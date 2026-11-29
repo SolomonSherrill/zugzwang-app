@@ -17,6 +17,7 @@ import {
   importedLine,
   progressFraction,
   progressText,
+  trainerBookLine,
   waitingLine,
   whenText,
 } from './settingsModel'
@@ -131,6 +132,14 @@ describe('books', () => {
   })
   it('state the floor as the book was built: moves played in N or more games', () => {
     expect(bookFloor(b(20, 1))).toBe('moves played in 20+ games')
+  })
+  it('say which book the trainer keeps when the elite book is in use (OPEN-1), and nothing otherwise', () => {
+    const books: BookInfo[] = [{ ...b(20, 1), id: 'all-20', label: 'Standard' }, { ...b(10, 1), id: 'elite-10', label: 'Elite', trainer: false }]
+    expect(trainerBookLine({ active: 'elite-10', trainerId: 'all-20', books })).toBe('The opening trainer keeps the lines of the Standard book.')
+    expect(trainerBookLine({ active: 'all-20', trainerId: 'all-20', books })).toBeNull()
+    expect(trainerBookLine({ active: 'elite-10', trainerId: 'elite-10', books })).toBeNull()
+    expect(trainerBookLine({ active: null, trainerId: null, books })).toBeNull()
+    expect(trainerBookLine({ active: 'all-20', books })).toBeNull()
   })
 })
 

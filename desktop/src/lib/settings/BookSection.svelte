@@ -8,7 +8,7 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import { sidecar, api, type BookDoneEvent, type BookJob, type BooksStatus } from '../api'
   import { jobFraction, jobText } from '../books'
-  import { BOOK_SWITCH_LINE, bookFloor, bookSize } from './settingsModel'
+  import { BOOK_SWITCH_LINE, bookFloor, bookSize, trainerBookLine } from './settingsModel'
 
   let status = $state<BooksStatus | null>(null)
   let readError = $state<string | null>(null)
@@ -75,7 +75,7 @@
     {#each status.books as b (b.id)}
       <li class:active={b.active} aria-current={b.active ? 'true' : undefined}>
         <span class="radio" class:on={b.active} aria-hidden="true"></span>
-        <span class="what"><span class="label">{b.label}</span> <span class="floor">{bookFloor(b)}</span></span>
+        <span class="what"><span class="label">{b.label}</span> <span class="floor">{bookFloor(b)}</span>{#if b.note}<span class="note">{b.note}</span>{/if}</span>
         <span class="size">{bookSize(b.bytes)}</span>
         <span class="act">
           {#if b.active}
@@ -104,10 +104,13 @@
   {:else if done}
     <p class="quiet">{done}</p>
   {/if}
+  {#if trainerBookLine(status)}<p class="quiet">{trainerBookLine(status)}</p>{/if}
   <p class="quiet">{BOOK_SWITCH_LINE}</p>
 {/if}
 
 <style>
+  /* One grid for the list, each row a subgrid of it (OPEN-1 C): the action column is as wide as the widest
+     button in any row, so the size and action columns line up from row to row. */
   .books {
     list-style: none;
     margin: 0;
@@ -115,11 +118,17 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     overflow: hidden;
+    display: grid;
+    /* the first column holds the row's 12px left padding (a subgrid's padding sits in its edge tracks) and the
+       14px radio; the last, auto, grows by the right padding itself */
+    grid-template-columns: 26px minmax(0, 1fr) 72px auto;
+    column-gap: var(--space-4);
   }
   li {
+    grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: 14px minmax(0, 1fr) 72px auto;
-    gap: var(--space-4);
+    grid-template-columns: subgrid;
+    column-gap: var(--space-4);
     align-items: center;
     padding: 10px 12px;
     min-height: 26px;
@@ -144,6 +153,12 @@
     font-weight: 500;
   }
   .floor {
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .note {
+    display: block;
+    margin-top: 2px;
     color: var(--text-3);
     font: var(--secondary);
   }

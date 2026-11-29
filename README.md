@@ -58,3 +58,5 @@ Public License, version 3 or any later version** ([LICENSE](LICENSE)). It bundle
 (GPLv3) and uses python-chess and chessground (GPL-3.0-or-later); the full list is in
 [desktop/public/licenses/THIRD-PARTY.txt](desktop/public/licenses/THIRD-PARTY.txt) and in the
 app under **Settings → About this build → Licences**.
+
+Opening book built from the Lichess Elite Database by nikonoel (database.nikonoel.fr), from Lichess's CC0 game database.

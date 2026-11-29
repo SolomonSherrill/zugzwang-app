@@ -81,6 +81,9 @@
     Puzzles come from the Lichess puzzle database (database.lichess.org), downloaded from Lichess and released by
     Lichess under CC0. Thank you, Lichess.
   </p>
+  <p class="quiet">
+    Opening book built from the Lichess Elite Database by nikonoel (database.nikonoel.fr), from Lichess's CC0 game database.
+  </p>
   {#if SHOW_FRIENDS}
     <p class="quiet">
       Friends' "≈" ratings convert Lichess ratings to Chess.com's scale with the ChessGoals rating comparison

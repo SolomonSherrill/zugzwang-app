@@ -9,6 +9,7 @@
   import { api, sidecar, type TrainerFamilySummary } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
   import { familyMovesText } from './trainerModel'
+  import { formatBytes } from '../books'
 
   interface Props {
     onselect: (f: TrainerFamilySummary) => void
@@ -24,6 +25,10 @@
   let progress = $state<{ done: number; total: number } | null>(null)
   let bookAvailable = $state(true)
   let bookId = $state<string | null>(null)
+  // BOOK1 (FIX-B10): with no trainer book, the first open downloads the Standard book (a progress state)
+  let trainerBook = $state<{ id: string; label: string; bytes: number } | null>(null)
+  let download = $state<{ done: number; total: number } | null>(null)
+  let downloadError = $state<string | null>(null)
   let query = $state('')
   let first = $state<'all' | 'e4' | 'd4' | 'other'>('all')
 
@@ -57,7 +62,10 @@
       bookAvailable = res.bookAvailable
       bookId = (res as { bookId?: string | null }).bookId ?? null
       families = res.families
+      trainerBook = res.trainerBook ?? null
+      if (res.trainerBookJob) download = { done: res.trainerBookJob.done, total: res.trainerBookJob.total }
       loaded = true
+      if (!bookAvailable && trainerBook && !download && !downloadError) await installTrainerBook()
       api.booksStatus().then((s) => (bookName = s.books.find((b) => b.id === bookId)?.label ?? null)).catch(() => {})
       if (!indexed && !indexing && bookAvailable) {
         indexing = true
@@ -66,6 +74,27 @@
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
     }
+  }
+  async function installTrainerBook() {
+    if (!trainerBook) return
+    downloadError = null
+    download = { done: 0, total: trainerBook.bytes }
+    try {
+      const r = await api.trainerBookInstall()
+      if (!r.started) download = null // installed already: the lobby's own state says why it has no book
+    } catch (e) {
+      download = null
+      downloadError = e instanceof Error ? e.message : String(e)
+    }
+  }
+  const onBookProgress = (d: { done: number; total: number }) => (download = { done: d.done, total: d.total })
+  const onBookDone = () => {
+    download = null
+    void refresh()
+  }
+  const onBookError = (d: { message: string }) => {
+    download = null
+    downloadError = d.message
   }
   const onProgress = (d: Record<string, unknown>) => (progress = { done: d.done as number, total: d.total as number })
   const onDone = () => {
@@ -81,12 +110,18 @@
     sidecar.on('trainer_index_progress', onProgress)
     sidecar.on('trainer_index_done', onDone)
     sidecar.on('trainer_index_error', onError)
+    sidecar.on('trainer_book_progress', onBookProgress)
+    sidecar.on('trainer_book_done', onBookDone)
+    sidecar.on('trainer_book_error', onBookError)
     void refresh()
   })
   onDestroy(() => {
     sidecar.off('trainer_index_progress', onProgress)
     sidecar.off('trainer_index_done', onDone)
     sidecar.off('trainer_index_error', onError)
+    sidecar.off('trainer_book_progress', onBookProgress)
+    sidecar.off('trainer_book_done', onBookDone)
+    sidecar.off('trainer_book_error', onBookError)
   })
   let bookName = $state<string | null>(null)
 </script>
@@ -101,6 +136,19 @@
       <EmptyState tone="error" sentence="The opening book could not be read." sub={error} action={{ label: 'Try again', run: refresh }} />
     {:else if !loaded}
       <EmptyState sentence="Loading the opening book…" />
+    {:else if !bookAvailable && download}
+      <EmptyState
+        sentence={`Downloading the ${trainerBook?.label ?? 'Standard'} book for the opening trainer. This happens once.`}
+        sub={`${formatBytes(download.done)} of ${formatBytes(download.total)}`}
+        progress={download.total ? download.done / download.total : null}
+      />
+    {:else if !bookAvailable && downloadError}
+      <EmptyState
+        tone="error"
+        sentence="The opening trainer's book could not be downloaded."
+        sub={downloadError}
+        action={{ label: 'Try again', run: installTrainerBook, primary: true }}
+      />
     {:else if !bookAvailable}
       <EmptyState
         sentence="Opening training needs an opening book, and none is installed."

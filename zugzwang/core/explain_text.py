@@ -42,7 +42,9 @@ from dataclasses import dataclass, field, replace
 import chess
 
 from .classification import WPL_EXCELLENT, win_prob, wpl
+from . import explain as _X     # the K3b switches, read at call time (FIX-B10)
 from .explain import (
+    GOOD_LABELS,
     _MATE_KINDS,
     MATE_CUTOFF,
     is_long_mate_against,
@@ -373,6 +375,7 @@ def qualifier(
     p_before: float | None,
     cond: bool,
     voice: Voice = SECOND_PERSON,
+    classification: str | None = None,
 ) -> str:
     """The two reframes the stored scores can support, keyed on `p_before` alone.
 
@@ -399,6 +402,13 @@ def qualifier(
         return ""
     if p_before <= LOST:
         return QUAL_LOST
+    if _X.K3B_REFRAME and classification in GOOD_LABELS and f.kind in LOSS_KINDS:
+        # K3b (a), behind its switch (FIX-B10): on a good-or-better move, a loss in a decided position says so
+        lost, won = _X.K3B_DECIDED
+        if p_before <= lost:
+            return QUAL_LOST
+        if p_before >= won:
+            return QUAL_WON_COND.format(was=voice.was)
     if p_before >= WINNING and f.kind in GAINS:
         template = QUAL_WON_COND if cond else QUAL_WON_INDICATIVE
         return template.format(was=voice.was)
@@ -535,7 +545,7 @@ def render(
         return None
     cond = is_conditional(f)
     lead = lead_move(f)
-    qual = qualifier(f, p_before, cond, voice) if qualify else ""
+    qual = qualifier(f, p_before, cond, voice, classification) if qualify else ""
 
     if f.kind in CLAIMS:
         if not f.pieces or lead is None:
@@ -1361,6 +1371,107 @@ def best_move_mate_not_lost(f: Finding, row) -> str | None:
     return None
 
 
+# ── K3a (FIX-B10, owner 2026-11-28): a loss every move suffered ────────────────────
+#
+# K3 (review/reads/FIX-B9-K3.md): a sentence that says the move loses something, on a move labelled good or better.
+# Defect 1, "shared" losses: the best move loses the same thing, so "drops" or "allows" names something the move did
+# not do. K3a silences it, by the stored lines alone: the best alternative's line (ply N's first stored line; on the
+# stored best move, its second, the best of the others) loses the same piece, standing on the same square and never
+# having moved, or is mated as soon, within the same horizon (the played line's length: the played move plus ply
+# N+1's stored line, or the claim's own line).
+
+#: The rule sentences that say the move loses something (K3's three rules; the two engine-line claims are compose's).
+LOSS_KINDS = frozenset({"hangs_piece", "ignored_threat", "walks_into_mate"})
+
+
+def _alternative_line(row) -> dict | None:
+    """The best alternative to the move played, as stored at its ply: the first line, or on the stored best move the
+    second (the best of the others). None where it is not stored."""
+    lines = [ln for ln in _lines_of(row) if ln.get("uci")]
+    if not lines:
+        return None
+    if row["best_uci"] and row["best_uci"] == row["played_uci"]:
+        return lines[1] if len(lines) > 1 and lines[1]["uci"][0] != row["played_uci"] else None
+    return lines[0] if lines[0]["uci"][0] != row["played_uci"] else None
+
+
+def mover_losses(fen: str, ucis, horizon: int) -> tuple[dict[str, int], int]:
+    """The mover's pieces (the side to move at `fen`) the opponent captures in the first `horizon` half-moves of a
+    line: {square: half-move index} for each piece taken on the square it stood on at the start, never having moved,
+    and how many taken pieces had moved first. Stops at the first illegal move."""
+    board = chess.Board(fen)
+    mover = board.turn
+    home = {sq for sq in chess.SQUARES if (p := board.piece_at(sq)) is not None and p.color == mover}
+    taken: dict[str, int] = {}
+    moved = 0
+    for i, u in enumerate(list(ucis)[:horizon]):
+        try:
+            mv = chess.Move.from_uci(u)
+        except ValueError:
+            break
+        if mv not in board.legal_moves:
+            break
+        if board.turn != mover:
+            if board.is_capture(mv):
+                victim = mv.to_square
+                if board.is_en_passant(mv):
+                    victim = chess.square(chess.square_file(mv.to_square), chess.square_rank(mv.from_square))
+                if victim in home:
+                    home.discard(victim)
+                    taken.setdefault(chess.square_name(victim), i)
+                else:
+                    moved += 1
+        else:
+            home.discard(mv.from_square)
+            if board.is_castling(mv):
+                rank = chess.square_rank(mv.from_square)
+                ks = chess.square_file(mv.to_square) > chess.square_file(mv.from_square)
+                home.discard(chess.square(7 if ks else 0, rank))
+        board.push(mv)
+    return taken, moved
+
+
+def _mated_within(line: dict | None, moves: int | None) -> bool:
+    """The stored line (side-to-move view) is a forced mate against the mover in at most `moves` moves."""
+    if line is None or moves is None:
+        return False
+    m = line.get("mate")
+    return m is not None and m < 0 and -m <= moves
+
+
+def shared_loss_reason(row, squares: frozenset[str] | None, mate_in: int | None, played_line_len: int) -> str | None:
+    """K3a's test, on the stored lines of one ply: why the best alternative suffers the same loss, or None. `squares`:
+    the pieces the sentence says are lost (their squares before the move; None for a mate); `mate_in`: the mate it
+    says the move allows; `played_line_len`: the horizon, in half-moves from the move."""
+    if row["classification"] not in GOOD_LABELS:
+        return None
+    alt = _alternative_line(row)
+    if alt is None:
+        return None
+    if mate_in is not None:
+        return "the best alternative is mated as soon" if _mated_within(alt, mate_in) else None
+    if not squares or row["played_uci"][2:4] in squares:
+        return None                  # the move put the piece there: the alternative does not lose that piece
+    horizon = played_line_len if played_line_len > 0 else len(alt["uci"])
+    taken, _ = mover_losses(row["fen_before"], alt["uci"], horizon)
+    if squares <= set(taken):
+        return "the best alternative loses the same piece on the same square"
+    return None
+
+
+def shared_loss(f: Finding, row, run: RunPlies | None) -> str | None:
+    """K3a for a rule sentence (`LOSS_KINDS`): why it is a loss every move suffered, or None."""
+    if f.kind not in LOSS_KINDS:
+        return None
+    reply = _first_line(after_lines(run)) if run is not None else None
+    length = 1 + len(reply) if reply else 0
+    if f.kind == "walks_into_mate":
+        return shared_loss_reason(row, None, f.mate_in, length)
+    if not f.pieces:
+        return None
+    return shared_loss_reason(row, frozenset(p.square for p in f.pieces), None, length)
+
+
 def stored_lines_contradict(f: Finding, row, run: RunPlies | None, fix_b9: bool = True) -> str | None:
     """Why the run's stored data contradicts `f`'s sentence, by the audit rulings of
     2026-11-11 and FIX-B9's S1–S3 (2026-11-27), or None. Applied in `_stored_pairs` after the adjacent-ply check.
@@ -1527,7 +1638,7 @@ def describe_ply_pairs(
         )
         if line is not None:
             if not qualified:
-                qual = qualifier(f, p_before, is_conditional(f), voice)
+                qual = qualifier(f, p_before, is_conditional(f), voice, classification)
                 qualified = bool(qual) and qual in line
             out.append((f, line))
         if len(out) >= cap:
@@ -1625,7 +1736,32 @@ def _stored_pairs(
         # S3 (FIX-B9): on the stored best move a walks-into-mate sentence shows only with its "lost either way" clause,
         # which `describe_ply_pairs` gives the first qualified sentence alone.
         pairs = [(f, s) for f, s in pairs if f.kind != "walks_into_mate" or QUAL_LOST in s]
+    if fix_b9:
+        # K3a (FIX-B10): a loss every move suffered. After rendering, so the ply's other sentences stay word for word as
+        # they were (no sentence takes the freed slot, no clause moves to another one): it only says less.
+        pairs = [(f, s) for f, s in pairs if shared_loss(f, row, run) is None]
+    if fix_b9 and _X.K3B_SILENCE:
+        # K3b (b), behind its switch (FIX-B10): an unframed loss on a good-or-better move in a decided position
+        pairs = [(f, s) for f, s in pairs
+                 if not (f.kind in LOSS_KINDS and unframed_decided_loss(row["classification"], p_before, s))]
     return findings, pairs
+
+
+#: The clauses that frame a loss sentence (it says why the label can still be good); K3b (b) silences one without.
+FRAMING_CLAUSES = (QUAL_LOST, ", though you were winning anyway", " was winning anyway", CLAUSE_FORCED,
+                   CLAUSE_ONLY_MOVE, QUAL_COST_NOTHING, QUAL_COST_NOTHING_PAST, CLAUSE_SACRIFICE)
+
+
+def decided(p_before: float | None) -> bool:
+    """K3b's decided position: the mover's win probability before the move at most 0.10 or at least 0.90."""
+    lost, won = _X.K3B_DECIDED
+    return p_before is not None and (p_before <= lost or p_before >= won)
+
+
+def unframed_decided_loss(classification: str | None, p_before: float | None, text: str) -> bool:
+    """K3b (b)'s test: a loss sentence on a good-or-better move, in a decided position, with no framing clause."""
+    return (classification in GOOD_LABELS and decided(p_before)
+            and not any(c in text for c in FRAMING_CLAUSES))
 
 
 def describe_stored_ply(

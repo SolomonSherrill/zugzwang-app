@@ -42,7 +42,22 @@ from .findings import MoveAbout, MoveRole
 # only where the played move's stored reply line takes that piece; S2 "would have won X" only where the gain survives
 # the recapture in the best line; S3 walks-into-mate on the stored best move only as "lost either way"; S4 no trapped
 # piece that can capture its way out (`_captures_out`); S5 no "by force" in an engine-line claim.
-RULE_VERSION = 23
+# 24 (FIX-B10 K3a, owner 2026-11-28; EXPLANATIONS.md "FIX-B10"): a "loses" sentence (drops / left hanging / allows a
+# mate, rule or engine-line claim) on a move labelled good or better is silent where the stored best line loses the
+# same piece on the same square, or is mated as soon, within the played line's horizon (`explain_text.shared_loss`).
+RULE_VERSION = 24
+
+# K3b (FIX-B10, owner 2026-11-28: measure only, ship neither until the owner picks): two options for a true but
+# unframed "loses" sentence on a good-or-better move in a decided position, each behind its switch, both OFF.
+#   K3B_REFRAME (a): the reframe "though the position was lost either way" also on the engine-line claims about the
+#     played move, and on good-or-better labels a decided position at K3B_DECIDED (0.10 lost / 0.90 won, the mover's
+#     win probability before the move; "though you were winning anyway" at the top);
+#   K3B_SILENCE (b): such a sentence, carrying no reframe or other clause, is silent.
+K3B_REFRAME = False
+K3B_SILENCE = False
+K3B_DECIDED = (0.10, 0.90)
+# The labels K3 is about: a move labelled one of these, and a sentence saying it loses something.
+GOOD_LABELS = frozenset({"brilliant", "great", "best", "excellent", "good"})
 
 # Two mate lengths, deliberately not one (owner rulings, stage B and 2026-10-21).
 #

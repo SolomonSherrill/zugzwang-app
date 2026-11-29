@@ -126,6 +126,14 @@ export function bookFloor(b: BookInfo): string {
   return `moves played in ${b.minGames}+ games`
 }
 
+/** OPEN-1: the line under the books when the book in use is one the opening trainer does not read
+ *  (the elite book): the trainer keeps the lines of the book it read before. Null otherwise. */
+export function trainerBookLine(st: { active: string | null; trainerId?: string | null; books: BookInfo[] }): string | null {
+  if (!st.active || !st.trainerId || st.trainerId === st.active) return null
+  const t = st.books.find((b) => b.id === st.trainerId)
+  return t ? `The opening trainer keeps the lines of the ${t.label} book.` : null
+}
+
 // ── the username check on Save (UI-BUILD-3 G, ruling 5) ─────────────────────────
 
 /** A field's check: asked and waiting, or the site's answer. */

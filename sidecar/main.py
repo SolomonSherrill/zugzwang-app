@@ -1960,9 +1960,13 @@ class BookRunner:
         return {
             "books": [{"id": b.id, "label": b.label, "minGames": b.min_games, "bytes": b.bytes,
                        "sha256": b.sha256, "url": b.url, "default": b.default,
+                       "trainer": b.trainer, "note": b.note,
                        "installed": books.installed(b),
                        "active": bool(st and st["id"] == b.id)} for b in books.MANIFEST],
             "active": st["id"] if st else None,
+            # the book the opening trainer reads (OPEN-1): the book in use, or, when that is the
+            # elite book, the trainer book that was in use before it
+            "trainerId": (t.id if (t := books.trainer_spec()) else None),
             "defaultId": books.DEFAULT_ID,
             "job": dict(self.job) if self.job else None,
             "last": self.last,
@@ -1972,9 +1976,73 @@ class BookRunner:
         self._cancel = True
 
 
+class TrainerBookRunner:
+    """BOOK1 (FIX-B10, owner 2026-11-28): the opening trainer's book (the Standard book,
+    `books.TRAINER_DEFAULT_ID`) downloaded the first time the trainer opens without one, on its own
+    thread, with `trainer_book_progress` events ({id, done, total}), then `trainer_book_done` ({id})
+    once the app thread has loaded it, or `trainer_book_error` ({id, message}). Download and verify
+    only (`books.download`): Review's book and every label stay as they are."""
+
+    def __init__(self, post_call) -> None:
+        self._post = post_call
+        self._cancel = False
+        self._thread: threading.Thread | None = None
+        self.job: dict | None = None        # {"id", "done", "total"}
+
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, book_id: str, on_done) -> None:
+        from zugzwang.core import books
+        books.spec(book_id)
+        if self.running():
+            return
+        self._cancel = False
+        self.job = {"id": book_id, "done": 0, "total": 0}
+        self._thread = threading.Thread(target=self._run, args=(book_id, on_done),
+                                        name="trainer-book", daemon=True)
+        self._thread.start()
+
+    def _run(self, book_id: str, on_done) -> None:
+        from zugzwang.core import books
+        b = books.spec(book_id)
+        last = {"pct": -1}
+
+        def progress(got: int, total: int) -> None:
+            pct = got * 100 // total
+            if pct != last["pct"]:
+                last["pct"] = pct
+                self.job = {"id": b.id, "done": got, "total": total}
+                _emit("trainer_book_progress", dict(self.job))
+
+        try:
+            books.download(b, progress=progress, cancelled=lambda: self._cancel)
+        except Exception as exc:
+            logger.exception("the opening trainer's book %s failed", book_id)
+            self.job = None
+            _emit("trainer_book_error", {"id": book_id, "message": str(exc)})
+            return
+        logger.info("the opening trainer's book %s installed", b.id)
+        self.job = None
+        self._post(lambda: on_done(b.id))
+
+    def shutdown(self) -> None:
+        self._cancel = True
+
+
 class Server:
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
+
+    #: BOOK1 (FIX-B10): the once-per-install switch to the default book, asked for by the webview
+    #: (`book_default`) and started when nothing it would race is running; class defaults as well, for a
+    #: Server built without __init__ (the tests' object.__new__)
+    _default_wanted = False
+    _default_timer: threading.Timer | None = None
+    #: BOOK2 (FIX-B10): a book switch to resume, waiting for the relabel on update to finish
+    _book_resume_pending = False
+    #: seconds between tries of a default switch that had to wait (a sync, an analysis, a relabel)
+    DEFAULT_RETRY_S = 15.0
 
     #: COACH-2 D: the coach's reading for background_jobs (None: not reading); a class default as well, for a
     #: Server built without __init__ (the tests' object.__new__)
@@ -1998,6 +2066,7 @@ class Server:
         self._relabel = RelabelRunner(
             on_done=lambda: self.post_call(self._after_relabel))
         self._books = BookRunner(self.post_call)
+        self._trainer_book = TrainerBookRunner(self.post_call)
         # Friends (FRIENDS-1 C): created here, its threads start at the first friends_ call
         self._friends = FriendsRunner(self.post_call, _emit, lambda: self._db_path)
         self._friends._app_db = lambda: self._db
@@ -2019,6 +2088,10 @@ class Server:
         # again and recomputed when that refill ends (it may have read the old labels).
         self._facts_dirty: set[int] = set()
         self._openings: OpeningsBook | None = None
+        # The opening trainer's own book (OPEN-1): the book in use unless that is the elite book,
+        # which is for Review's book moves only (`books.trainer_spec`). The same object as
+        # `_openings` when both read one file.
+        self._trainer_openings: OpeningsBook | None = None
         self._db: Database | None = None
         self._db_path: Path | None = None
         self._session: GameSession | None = None
@@ -2046,11 +2119,16 @@ class Server:
         self._sync.shutdown()
         self._relabel.shutdown()
         self._books.shutdown()
+        self._trainer_book.shutdown()
+        if self._default_timer is not None:
+            self._default_timer.cancel()
         self._friends.shutdown()
         if self._insights:
             self._insights.shutdown()
         if self._coach:
             self._coach.shutdown()
+        if self._trainer_openings and self._trainer_openings is not self._openings:
+            self._trainer_openings.close()
         if self._openings:
             self._openings.close()
         if self._db:
@@ -2095,7 +2173,13 @@ class Server:
 
     def _after_relabel(self) -> None:
         """A relabel on open finished (RelabelRunner, posted here): the pattern facts it made stale, then the brilliant
-        backfill of the runs now at this classifier version. App thread."""
+        backfill of the runs now at this classifier version; then a book switch that waited for it (BOOK2: a
+        resume, or the default switch). App thread."""
+        try:
+            self._resume_book_switch()
+            self._try_default_switch()
+        except Exception:
+            logger.exception("opening book switch after the relabel not started")
         self._start_facts_refill()
         try:
             self._start_brilliant_backfill()
@@ -2359,11 +2443,15 @@ class Server:
         """A book switch finished (BookRunner, posted to the app thread): load the new book,
         drop the trainer's coverage index (it is per book; the lobby rebuilds it), and refill
         the pattern facts of every run whose labels changed."""
-        old = self._openings
+        old, old_trainer = self._openings, self._trainer_openings
+        old_trainer_path = self._trainer_path
         self._openings = OpeningsBook()
-        if old is not None:
-            old.close()
-        if self._db is not None:
+        self._load_trainer_book()
+        for o in {id(x): x for x in (old, old_trainer) if x is not None}.values():
+            o.close()
+        # The coverage index is per trainer book: dropped only when the trainer's book changed
+        # (switching to the elite book leaves the trainer's lines as they were, OPEN-1).
+        if self._db is not None and self._trainer_path != old_trainer_path:
             self._db._conn.execute("DELETE FROM opening_book_coverage")
             self._db._conn.commit()
         self._facts_dirty.update(out.get("relabelledRuns", []))
@@ -2439,20 +2527,137 @@ class Server:
         except Exception:
             logger.exception("brilliant backfill not started")
         # BOOK-DL: a book switch the app closed during resumes (its download is done; it
-        # backs up again and relabels what is left).
+        # backs up again and relabels what is left). BOOK2 (FIX-B10): never beside the relabel on
+        # update, which would label a run from flags the switch is rewriting; it waits for it.
         try:
-            from zugzwang.core import books
-            st = books.active_state()
-            if st and not st.get("relabelled", True):
-                logger.info("opening book %s: resuming its relabel", st["id"])
-                self._books.start(st["id"], db_path, self._book_switched)
+            self._book_resume_pending = True
+            self._resume_book_switch()
         except Exception:
             logger.exception("opening book resume failed")
         # Before the engine, and unconditionally: nothing the book feeds —
         # opening labels, the whole trainer — needs Stockfish, so gating it on
         # the engine would take the trainer down with a missing binary.
         self._openings = OpeningsBook()
+        self._load_trainer_book()
         self._start_engine(find_stockfish())
+
+    def _resume_book_switch(self) -> None:
+        """BOOK-DL: resume a book switch the app closed during (`active.json` `relabelled: false`), unless the
+        relabel on update is running: then `_after_relabel` calls this again (BOOK2). App thread."""
+        if not self._book_resume_pending:
+            return
+        from zugzwang.core import books
+        if self._relabel.state == "running" or self._books.running():
+            return
+        self._book_resume_pending = False
+        st = books.active_state()
+        if st and not st.get("relabelled", True):
+            logger.info("opening book %s: resuming its relabel", st["id"])
+            self._books.start(st["id"], self._db_path, self._switch_done_callback(st["id"]))
+
+    def _switch_done_callback(self, book_id: str):
+        """What a finished switch to *book_id* calls: the default's also records it as done (BOOK1)."""
+        from zugzwang.core import books
+        if book_id != books.DEFAULT_ID:
+            return self._book_switched
+
+        def done(out: dict) -> None:
+            books.mark_default_switched()
+            self._book_switched(out)
+        return done
+
+    def _book_switch_blocked(self) -> str | None:
+        """Why an automatic book switch must wait, or None (BOOK1, BOOK2): another book job, the relabel on
+        update, a sync, or a game analysis (a run analysed during the relabel would keep the old book's
+        flags). App thread."""
+        if self._books.running():
+            return "book"
+        if self._relabel.state == "running":
+            return "relabel"
+        if self._sync.running() or self._analysis.games_pending:
+            return "analysis"
+        return None
+
+    def rpc_book_default(self) -> dict:
+        """BOOK1 (FIX-B10, owner 2026-11-28): put this install on the default book (the elite book) once,
+        through the switch as built (download, a verified backup, the relabel); asked for by the webview
+        at every start. Waits, retrying every `DEFAULT_RETRY_S`, while a relabel, a sync or an analysis
+        runs. Done once: a book picked in Settings afterwards stays."""
+        from zugzwang.core import books
+        if not books.default_switch_needed():
+            return {"started": False, "done": True, "id": books.DEFAULT_ID}
+        self._default_wanted = True
+        return self._try_default_switch()
+
+    def _try_default_switch(self) -> dict:
+        """App thread: start the default switch if it is wanted and nothing blocks it, else try later."""
+        from zugzwang.core import books
+        if not self._default_wanted:
+            return {"started": False}
+        if not books.default_switch_needed():
+            self._default_wanted = False
+            return {"started": False, "done": True, "id": books.DEFAULT_ID}
+        why = self._book_switch_blocked()
+        if why is None:
+            self._default_wanted = False
+            logger.info("opening book: switching this install to the default, %s", books.DEFAULT_ID)
+            self._books.start(books.DEFAULT_ID, self._db_path, self._switch_done_callback(books.DEFAULT_ID))
+            return {"started": True, "id": books.DEFAULT_ID}
+        t = self._default_timer
+        if t is None or not t.is_alive():
+            t = threading.Timer(self.DEFAULT_RETRY_S, lambda: self.post_call(self._try_default_switch))
+            t.daemon = True
+            t.start()
+            self._default_timer = t
+        return {"started": False, "waiting": why, "id": books.DEFAULT_ID}
+
+    def rpc_trainer_book_install(self) -> dict:
+        """BOOK1 (FIX-B10): the opening trainer's first open with no trainer book downloads the Standard book
+        (`books.TRAINER_DEFAULT_ID`), with `trainer_book_progress` events; Review's book is not touched."""
+        from zugzwang.core import books
+        t = books.trainer_spec()
+        if t is not None:
+            if books.book_path(t) != self._trainer_path:     # installed some other way: load it now
+                self._trainer_book_installed(t.id)
+            return {"started": False, "installed": True}
+        tid = books.TRAINER_DEFAULT_ID
+        job = self._books.job
+        if self._books.running() and job and job["id"] == tid:
+            raise RuntimeError("The Standard book is being downloaded in Settings; the trainer opens "
+                               "when it has finished.")
+        self._trainer_book.start(tid, self._trainer_book_installed)
+        return {"started": True, "id": tid}
+
+    def _trainer_book_installed(self, book_id: str) -> None:
+        """The trainer's book landed (TrainerBookRunner, posted here): load it, drop the coverage index if
+        the trainer's book changed (the lobby rebuilds it). App thread."""
+        old, old_path = getattr(self, "_trainer_openings", None), self._trainer_path
+        self._load_trainer_book()
+        if old is not None and old is not self._openings and old is not self._trainer_openings:
+            old.close()
+        if self._db is not None and self._trainer_path != old_path:
+            self._db._conn.execute("DELETE FROM opening_book_coverage")
+            self._db._conn.commit()
+        _emit("trainer_book_done", {"id": book_id})
+
+    _trainer_path: Path | None = None
+
+    @property
+    def _trainer_ob(self) -> OpeningsBook | None:
+        """The trainer's book, or `_openings` where none was loaded apart (a bare Server in tests)."""
+        t = getattr(self, "_trainer_openings", None)
+        return t if t is not None else getattr(self, "_openings", None)
+
+    def _load_trainer_book(self) -> None:
+        """The trainer's book (OPEN-1, `books.trainer_spec`): shares `_openings` when it is the
+        book in use, else its own reader."""
+        from zugzwang.core import books
+        path = books.trainer_book_path()
+        self._trainer_path = path
+        if path is None or path == books.active_book_path():
+            self._trainer_openings = self._openings
+        else:
+            self._trainer_openings = OpeningsBook(book_path=path)
 
     def _start_engine(self, sf_path: Path | None) -> bool:
         """Bring the engine up and announce the outcome as `ready`.
@@ -2547,7 +2752,10 @@ class Server:
             raise RuntimeError("Games are being analysed; switch the book when that has finished.")
         if self._relabel.state == "running":
             raise RuntimeError("Labels are being updated; switch the book when that has finished.")
-        self._books.start(id, self._db_path, self._book_switched)
+        if self._trainer_book.running() and self._trainer_book.job and self._trainer_book.job["id"] == id:
+            raise RuntimeError("This book is being downloaded for the opening trainer; use it when that "
+                               "has finished.")
+        self._books.start(id, self._db_path, self._switch_done_callback(id))
         return {"started": True, "id": id}
 
     def rpc_book_cancel(self) -> dict:
@@ -3962,7 +4170,7 @@ class Server:
 
     def rpc_trainer_lobby(self) -> dict:
         from zugzwang.core import books
-        index = self._openings.family_index() if self._openings else []
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
         progress = self._db.get_all_trainer_progress()
         families = []
         for fi in index:
@@ -3989,27 +4197,32 @@ class Server:
             # showing every family gated as "limited coverage" with no reason.
             # Read off the loaded reader, not inferred from the line counts —
             # a book that is present but thin is a different fact from no book.
-            "bookAvailable": self._openings.has_book if self._openings else False,
-            "bookPath": str(books.active_book_path() or books.books_dir()),
-            "bookId": (books.active_spec().id if books.active_spec() else None),
+            "bookAvailable": self._trainer_ob.has_book if self._trainer_ob else False,
+            "bookPath": str(books.trainer_book_path() or books.books_dir()),
+            "bookId": (books.trainer_spec().id if books.trainer_spec() else None),
+            # BOOK1 (FIX-B10): the book the trainer downloads on its first open without one, and that download
+            "trainerBook": {"id": (tb := books.spec(books.TRAINER_DEFAULT_ID)).id, "label": tb.label,
+                            "bytes": tb.bytes},
+            "trainerBookJob": (dict(self._trainer_book.job)
+                               if getattr(self, "_trainer_book", None) and self._trainer_book.job else None),
             "families": families,
         }
 
     def rpc_trainer_index_coverage(self) -> dict:
-        if self._openings is None or not self._openings.entries():
+        if self._trainer_ob is None or not self._trainer_ob.entries():
             raise RuntimeError("ECO data not loaded — cannot index coverage")
         from zugzwang.core import books
-        path = books.active_book_path()
+        path = books.trainer_book_path()
         if path is None:
             raise RuntimeError("No opening book installed (Settings → Opening book)")
         self._coverage.start(
-            self._openings.entries(), self._db_path, path,
+            self._trainer_ob.entries(), self._db_path, path,
             lambda: _emit("trainer_index_done", {}),
         )
         return {"started": True}
 
     def rpc_trainer_family(self, name: str) -> dict:
-        index = self._openings.family_index() if self._openings else []
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
         fam = next((fi for fi in index if fi.name == name), None)
         if fam is None:
             raise RuntimeError(f"unknown opening family: {name!r}")
@@ -4043,12 +4256,12 @@ class Server:
 
     def rpc_book_moves(self, fen: str, threshold: float = C.TRAINER_WEIGHT_THRESHOLD) -> dict:
         board = chess.Board(fen)
-        reader = self._openings.reader if self._openings else None
+        reader = self._trainer_ob.reader if self._trainer_ob else None
         return {"accepted": [m.uci() for m in accepted_book_moves(reader, board, threshold)]}
 
     def rpc_book_reply(self, fen: str, mode: str = "varied") -> dict:
         board = chess.Board(fen)
-        reader = self._openings.reader if self._openings else None
+        reader = self._trainer_ob.reader if self._trainer_ob else None
         if mode == "pinned":
             move = top_book_reply(reader, board)
         elif mode == "random":

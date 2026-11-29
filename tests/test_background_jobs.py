@@ -1,12 +1,25 @@
 """COACH-2 D (rulings CB1, CB2): a run is over once its end is announced, and every event and status carries the run's
 id, so a status check made on the end never revives it (the stuck "Syncing: fetching your games…" card)."""
 import threading
-import time
 import types
 
 import pytest
 
 import sidecar.main as sidecar
+
+#: A hang guard only (FIX-B10 D): every wait below returns on the event it waits for, never on a guessed time. The
+#: two sync tests failed once on Windows in beta.13's CI (sync_finished not seen within 2 s of polling; the thread
+#: alive after a 5 s join) while the worker opened a real database; they no longer sleep or open one.
+HANG = 120
+
+
+class _NoDb:
+    """The sync worker's database, stubbed: these tests read the run's events, not what it stores."""
+    def __init__(self, *a, **k):
+        pass
+
+    def close(self):
+        pass
 
 
 @pytest.fixture
@@ -20,17 +33,19 @@ def test_the_sync_is_not_running_once_sync_finished_is_emitted(events, monkeypat
     """The order that left the card stuck: sync_finished is emitted in the worker's finally while its thread is
     alive, and the coach's on_finished is posted after it; a sync_status asked on sync_finished said syncing: true."""
     seen = {}
+    finished = threading.Event()
     release = threading.Event()
     posted = []
 
     def post(fn):
         posted.append(fn)
-        release.wait(5)          # the thread stays alive after sync_finished, as the coach's post kept it
+        release.wait(HANG)       # held here until the test releases it: alive after sync_finished, as the coach's post kept it
 
     runner = sidecar.SyncRunner(post)
     runner.on_finished = lambda: None
     monkeypatch.setattr(runner, "_sync_source", lambda *a, **k: (0, 0))
     monkeypatch.setattr(sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(sidecar, "Database", _NoDb)
     real_emit = sidecar._emit
 
     def spy(e, d):
@@ -38,16 +53,17 @@ def test_the_sync_is_not_running_once_sync_finished_is_emitted(events, monkeypat
         if e == "sync_finished":
             seen["running_at_finished"] = runner.running()
             seen["alive"] = runner._thread.is_alive()
+            finished.set()
     monkeypatch.setattr(sidecar, "_emit", spy)
     runner.start(jobs=[("lichess", "someone")], usernames=["someone"], db_path=tmp_path / "z.db", depth=14)
-    for _ in range(200):
-        if "running_at_finished" in seen:
-            break
-        time.sleep(0.01)
-    assert seen == {"running_at_finished": False, "alive": True}
-    assert runner.running() is False                 # the thread still lives (posting), the run is over
-    release.set()
-    runner._thread.join(5)
+    try:
+        assert finished.wait(HANG), "no sync_finished"
+        assert seen == {"running_at_finished": False, "alive": True}
+        assert runner.running() is False             # the thread still lives (posting), the run is over
+    finally:
+        release.set()
+    runner._thread.join(HANG)
+    assert not runner._thread.is_alive()
     names = [e for e, _ in events]
     assert names[-2:] == ["sync_done", "sync_finished"]
     assert all(d.get("run") == 1 for _, d in events)
@@ -58,9 +74,11 @@ def test_every_run_has_its_own_id_on_status_and_events(events, monkeypatch, tmp_
     runner = sidecar.SyncRunner(lambda fn: None)
     monkeypatch.setattr(runner, "_sync_source", lambda *a, **k: (0, 0))
     monkeypatch.setattr(sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
+    monkeypatch.setattr(sidecar, "Database", _NoDb)
     for want in (1, 2):
         runner.start(jobs=[("lichess", "someone")], usernames=["someone"], db_path=tmp_path / "z.db", depth=14)
-        runner._thread.join(5)
+        runner._thread.join(HANG)                    # returns when the run's thread ends
+        assert not runner._thread.is_alive()
         assert runner.run_id == want and not runner.running()
     assert [d["run"] for e, d in events if e == "sync_finished"] == [1, 2]
 
@@ -78,25 +96,27 @@ def test_a_puzzle_import_is_over_when_its_end_is_announced(events):
     """The same race in the puzzle import: puzzle_import_done is posted to the app thread while the import's thread
     still lives; the lobby's status check on it read importing: true."""
     release = threading.Event()
+    announced = threading.Event()
     state = {}
     runner = sidecar.PuzzleImportRunner(lambda fn: fn())
 
     def gen(cancelled):
         yield ("progress", 10, 100, 5)
         yield ("done", {"count": 1})
-        release.wait(5)          # still alive after the end was announced
+        release.wait(HANG)       # still alive after the end was announced, until the test releases it
 
     def on_done(stats):
         state["running_at_done"] = runner.running()
+        announced.set()
     runner._start("lichess", gen, on_done)
-    for _ in range(200):
-        if "running_at_done" in state:
-            break
-        time.sleep(0.01)
-    assert state == {"running_at_done": False}
-    assert runner._thread.is_alive() and not runner.running()
-    release.set()
-    runner._thread.join(5)
+    try:
+        assert announced.wait(HANG), "no puzzle_import_done"
+        assert state == {"running_at_done": False}
+        assert runner._thread.is_alive() and not runner.running()
+    finally:
+        release.set()
+    runner._thread.join(HANG)
+    assert not runner._thread.is_alive()
     assert runner.run_id == 1
 
 

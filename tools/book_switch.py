@@ -120,8 +120,8 @@ def main() -> int:
     lab = [c for c in changed if c[3] != c[4]]
     print(f"database {a.db}: {res['runs']} complete runs; book {a.book}")
     print(f"  plies flagged in book {res['pliesFlagged']}, unflagged {res['pliesUnflagged']}; "
-          f"runs with a flag change {res['runsChanged']} ({res['runsFlagsOnly']} at an older "
-          "classifier: flags only)")
+          f"runs with a flag change {res['runsChanged']} ({res['runsOlderClassifier']} at an older "
+          "classifier: their labels change at the book's plies only)")
     print(f"  labels changed {res['labelsChanged']}: the player's "
           f"{sum(c[7] == 'player' for c in lab)}, the opponents' {sum(c[7] == 'opponent' for c in lab)}")
     for side in ("player", "opponent", None):

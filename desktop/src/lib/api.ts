@@ -1151,6 +1151,10 @@ export interface BookInfo {
   installed: boolean
   /** The book in use. */
   active: boolean
+  /** Whether the opening trainer may read it (OPEN-1: not the elite book, which is for Review's book moves). */
+  trainer?: boolean
+  /** One line under the book in Settings: where its games come from. */
+  note?: string
 }
 
 /** A book job in flight: downloading, backing up, or relabelling the book plies. */
@@ -1165,6 +1169,8 @@ export interface BooksStatus {
   books: BookInfo[]
   active: string | null
   defaultId: string
+  /** The book the opening trainer reads (OPEN-1): the book in use, or the one before the elite book. */
+  trainerId?: string | null
   job: BookJob | null
   last: { id: string; ok: boolean; message?: string; labelsChanged?: number } | null
 }
@@ -1277,6 +1283,9 @@ export const api = {
   /** Download (if needed), verify and switch to a book; progress arrives as book_progress. */
   bookUse: (id: string) => sidecar.request<{ started: boolean }>('book_use', { id }),
   bookCancel: () => sidecar.request<{ cancelled: boolean }>('book_cancel'),
+  /** BOOK1 (FIX-B10): put this install on the default book (the elite book) once; asked at every start. */
+  bookDefault: () =>
+    sidecar.request<{ started: boolean; done?: boolean; waiting?: string; id?: string }>('book_default'),
   /** "Flag this" (BETA): appended to a local file, never sent anywhere. */
   flagItem: (p: {
     kind: string
@@ -1498,8 +1507,15 @@ export const api = {
       bookPath: string
       /** The manifest id of the book in use, or null (BOOK-DL). */
       bookId: string | null
+      /** BOOK1 (FIX-B10): the book the trainer downloads on its first open without one (the Standard book). */
+      trainerBook?: { id: string; label: string; bytes: number }
+      /** That download, while it runs. */
+      trainerBookJob?: { id: string; done: number; total: number } | null
       families: TrainerFamilySummary[]
     }>('trainer_lobby'),
+  /** BOOK1 (FIX-B10): download the trainer's book (the Standard book); progress arrives as trainer_book_progress. */
+  trainerBookInstall: () =>
+    sidecar.request<{ started: boolean; installed?: boolean; id?: string }>('trainer_book_install'),
   trainerIndexCoverage: () =>
     sidecar.request<{ started: boolean }>('trainer_index_coverage'),
   trainerFamily: (name: string) => sidecar.request<TrainerFamily>('trainer_family', { name }),

@@ -470,16 +470,19 @@ def install_book(c: "Client", tmp: Path, book: Path | None) -> None:
     assert spec is not None, f"{book} is not a manifest book ({size} bytes)"
     st = c.request("books_status")
     assert st["active"] is None and not any(b["installed"] for b in st["books"]), st
-    dest = tmp.parent / "books" / spec.file
-    dest.parent.mkdir(exist_ok=True)
-    try:
-        dest.symlink_to(book.resolve())
-    except OSError:                   # Windows without the symlink privilege (CI): a hard link, else a copy
-        try:
-            os.link(book.resolve(), dest)
-        except OSError:
-            import shutil
-            shutil.copyfile(book.resolve(), dest)
+    _link_book(book, tmp.parent / "books" / spec.file)
+    trainer_src = None
+    if not spec.trainer:
+        # BOOK1 (FIX-B10): the trainer never reads the elite book; it keeps the Standard book, which the app
+        # downloads on the trainer's first open. Here: $ZUGZWANG_TEST_TRAINER_BOOK, else the dev run's copy.
+        tb = books.spec(books.TRAINER_DEFAULT_ID)
+        env = os.environ.get("ZUGZWANG_TEST_TRAINER_BOOK")
+        cand = Path(env) if env else Path.home() / ".zugzwang" / "books" / tb.file
+        if not (cand.exists() and cand.stat().st_size == tb.bytes):
+            raise AssertionError(f"{spec.id} is not a trainer book and no {tb.id} book was found for the "
+                                 "trainer: set ZUGZWANG_TEST_TRAINER_BOOK")
+        trainer_src = cand
+        _link_book(cand, tmp.parent / "books" / tb.file)
     lobby = c.request("trainer_lobby")
     assert lobby["bookAvailable"] is False
     t = time.monotonic()
@@ -493,6 +496,24 @@ def install_book(c: "Client", tmp: Path, book: Path | None) -> None:
         c.wait_event("pattern_facts_refilled", timeout=60)
     print(f"✓ book_use {spec.id}: backup, relabel of {done['runs']} runs "
           f"({done['labelsChanged']} labels → book) in {time.monotonic() - t:.1f}s")
+    if trainer_src is not None:
+        r = c.request("trainer_book_install")
+        assert r == {"started": False, "installed": True}, r
+        assert c.request("trainer_lobby")["bookId"] == books.TRAINER_DEFAULT_ID
+        print(f"✓ the trainer reads {books.TRAINER_DEFAULT_ID} while {spec.id} is in use (BOOK1)")
+
+
+def _link_book(src: Path, dest: Path) -> None:
+    """A manifest book into the temp data folder, as if downloaded: a symlink (read only)."""
+    dest.parent.mkdir(exist_ok=True)
+    try:
+        dest.symlink_to(src.resolve())
+    except OSError:                   # Windows without the symlink privilege (CI): a hard link, else a copy
+        try:
+            os.link(src.resolve(), dest)
+        except OSError:
+            import shutil
+            shutil.copyfile(src.resolve(), dest)
 
 
 def trainer(c: "Client", skip: bool) -> None:

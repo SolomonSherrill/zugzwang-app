@@ -39,9 +39,12 @@ def _opener(data, **kw):
 # ── the manifest ─────────────────────────────────────────────────────────────
 
 def test_manifest_is_the_three_hosted_books_default_first():
-    assert [b.id for b in books.MANIFEST] == ["all-20", "all-6", "all-3"]
-    assert [b.min_games for b in books.MANIFEST] == [20, 6, 3]
-    assert books.DEFAULT_ID == "all-20" and sum(b.default for b in books.MANIFEST) == 1
+    # and the elite book after them (OPEN-1; tests/test_books_elite.py)
+    assert [b.id for b in books.MANIFEST if b.trainer] == ["all-20", "all-6", "all-3"]
+    assert [b.min_games for b in books.MANIFEST if b.trainer] == [20, 6, 3]
+    # the default is the elite book since FIX-B10 (BOOK1); the Standard book is the trainer's
+    assert books.DEFAULT_ID == books.ELITE_ID and sum(b.default for b in books.MANIFEST) == 1
+    assert books.TRAINER_DEFAULT_ID == "all-20" and sum(b.trainer_default for b in books.MANIFEST) == 1
     for b in books.MANIFEST:
         assert b.url == ("https://github.com/SolomonSherrill/zugzwang-app/releases/download/"
                          f"books-v1/{b.file}")
@@ -177,10 +180,12 @@ def test_no_book_state(server, sent, tmp_path):
     server._coverage = types.SimpleNamespace(running=lambda: False)
     server._handle_request({"id": 1, "method": "books_status"})
     st = sent[-1]["result"]
-    assert st["active"] is None and st["defaultId"] == "all-20" and st["job"] is None
-    assert [(b["id"], b["installed"], b["active"]) for b in st["books"]] == [
+    assert st["active"] is None and st["defaultId"] == books.ELITE_ID and st["job"] is None
+    assert [(b["id"], b["installed"], b["active"]) for b in st["books"] if b["trainer"]] == [
         ("all-20", False, False), ("all-6", False, False), ("all-3", False, False)]
-    assert [b["bytes"] for b in st["books"]] == [151_320_480, 572_067_472, 1_323_905_200]
+    assert [b["bytes"] for b in st["books"] if b["trainer"]] == [151_320_480, 572_067_472, 1_323_905_200]
+    assert [b["id"] for b in st["books"] if not b["trainer"]] == [books.ELITE_ID]
+    assert st["trainerId"] is None
     server._handle_request({"id": 2, "method": "trainer_lobby"})
     lobby = sent[-1]["result"]
     assert lobby["bookAvailable"] is False and lobby["bookId"] is None

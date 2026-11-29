@@ -198,6 +198,12 @@
     if (backend === 'up') api.setActiveScreen(route).catch(() => {})
   })
 
+  // BOOK1 (FIX-B10, owner 2026-11-28): the default book for Review's book labels is the elite book; the
+  // sidecar puts this install on it once (a backup first), waiting for any relabel or analysis to finish.
+  $effect(() => {
+    if (backend === 'up') api.bookDefault().catch(() => {})
+  })
+
   // COACH-2 D (ruling CB1): the one store of background jobs, read again whenever the backend comes (back) up
   $effect(() => {
     if (backend === 'up') {

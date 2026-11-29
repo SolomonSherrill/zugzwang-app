@@ -138,6 +138,42 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         trainer_lobby: () => ({ ...(fx.responses[fixtureKey('trainer_lobby', {})] as object), bookAvailable: false, bookId: null }),
       }
     }
+    case 'elite-book': {
+      // OPEN-1 C: the elite book in use for Review, the trainer keeping the Standard book
+      const st = fx.responses[fixtureKey('books_status', {})] as { books: Record<string, unknown>[] }
+      return {
+        books_status: () => ({
+          ...st,
+          active: 'elite-10',
+          trainerId: 'all-20',
+          books: [
+            ...st.books.map((b) => ({ ...b, active: false, trainer: true, note: '', installed: b.id === 'all-20' })),
+            {
+              id: 'elite-10', label: 'Elite', minGames: 10, bytes: 64_212_960,
+              sha256: 'da6ec0ed795556f2ccda4ab1182ee14179f3786ea56faacb3595ff077e179552',
+              url: 'https://github.com/SolomonSherrill/zugzwang-app/releases/download/books-v1/zugzwang-book-elite-10-games.bin',
+              default: false, trainer: false, installed: true, active: true,
+              note: "From the Lichess Elite Database by nikonoel: games between players rated 2400+ and 2200+ (2500+ and 2300+ since December 2021), no bullet. It marks the book moves in your games; the opening trainer keeps its own book.",
+            },
+          ],
+        }),
+      }
+    }
+    case 'trainer-book-download':
+    case 'trainer-book-failed': {
+      // BOOK1 (FIX-B10): the trainer's first open with no trainer book downloads the Standard book
+      const lobby = fx.responses[fixtureKey('trainer_lobby', {})] as object
+      return {
+        trainer_lobby: () => ({ ...lobby, bookAvailable: false, bookId: null,
+          trainerBook: { id: 'all-20', label: 'Standard', bytes: 151_320_480 }, trainerBookJob: null }),
+        trainer_book_install: (_p, emit) => {
+          if (scenario === 'trainer-book-download')
+            setTimeout(() => emit('trainer_book_progress', { id: 'all-20', done: 93_818_697, total: 151_320_480 }), 50)
+          else setTimeout(() => emit('trainer_book_error', { id: 'all-20', message: 'all-20: <urlopen error [Errno 8] nodename nor servname provided, or not known>' }), 50)
+          return { started: true, id: 'all-20' }
+        },
+      }
+    }
     case 'book-downloading':
     case 'book-failed': {
       return {

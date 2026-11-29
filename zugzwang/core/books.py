@@ -4,7 +4,10 @@ B1–B6, and D").
 
 No book ships with the app. Three books, built from the Lichess dumps of 2026-08 and 2026-09
 (all bands, weight = games, positions first seen at ply <= 24), are release assets of the public
-repo's `books-v1` release, which is never marked latest, so the update feed is untouched.
+repo's `books-v1` release, which is never marked latest, so the update feed is untouched. A
+fourth, the elite book (OPEN-1, 2026-11-27), is built the same way from the Lichess Elite Database
+and hosted beside them; it marks Review's book moves only, and the opening trainer keeps the book
+it read before (`trainer_spec`).
 
 - **The manifest** (`MANIFEST`) is each book's URL, size and sha256. A download streams to
   `<file>.part` in `<data dir>/books/`, hashing as it goes, and becomes the book's file
@@ -20,9 +23,18 @@ repo's `books-v1` release, which is never marked latest, so the update feed is u
   (which applies the `book` rule: a book move is `book` when unscored or its loss is at most
   `WPL_INACCURACY`; brilliant, the only legal move and a mate keep their own labels; and book is
   a prefix, BOOK-PREFIX, version 8: no ply after the first that fails the rule is `book`), its
-  summary recomputed. A run at an older classifier version gets its flags only (its labels are the hand
-  procedure's or the relabel on update's business). The pattern facts of every run whose labels
-  changed are deleted, so the refill recomputes them (R6-REFILL).
+  summary recomputed. A run at an older classifier version (the dev run's, between the owner's hand
+  relabels) gets its flags and the book's own label changes only (FIX-B10, BOOK2): the plies where the
+  current classifier's labels with the new flags differ from its labels with the old ones take the new
+  label, every other ply keeps the label its own version wrote, and the run keeps its version stamp. (Until
+  FIX-B10 such a run got its flags only, so the owner's switch to the elite book on 2026-11-27 left 3,187 runs
+  on the Standard book's labels.) The pattern facts of every run whose labels changed are deleted, so the
+  refill recomputes them (R6-REFILL).
+
+- **The default** (BOOK1, FIX-B10, owner 2026-11-28) is the elite book, for Review's book labels, for
+  everyone: the app puts every install on it once (`default_switch_needed`; the sidecar's `book_default`,
+  through the switch as built: download, a verified backup, the relabel). The opening trainer keeps the
+  Standard book (`TRAINER_DEFAULT_ID`), downloaded the first time the trainer opens without one.
 
 The dev run and the packaged app use the same code, each in its own data directory
 (`config.USER_DIR`).
@@ -56,6 +68,13 @@ class BookSpec:
     bytes: int
     sha256: str
     default: bool = False
+    #: Whether the opening trainer may read this book (OPEN-1). The elite book is for Review's book
+    #: moves only: when it is in use, the trainer keeps the book it read before (`trainer_spec`).
+    trainer: bool = True
+    #: One line Settings shows under the book: where its games come from.
+    note: str = ""
+    #: The book the opening trainer downloads on its first open when it has none (BOOK1, FIX-B10).
+    trainer_default: bool = False
 
     @property
     def url(self) -> str:
@@ -63,16 +82,28 @@ class BookSpec:
 
 
 #: The hosted books (books-v1, uploaded 2026-11-19; sizes and digests measured from the files
-#: uploaded, OPENING_DATA.md "Books hosted"). The default first.
+#: uploaded, OPENING_DATA.md "Books hosted"). Since FIX-B10 (BOOK1, owner 2026-11-28) the default for
+#: Review's book labels is the elite book; the Standard book is the opening trainer's (`trainer_default`).
 MANIFEST: tuple[BookSpec, ...] = (
     BookSpec("all-20", "Standard", 20, "zugzwang-book-all-20-games.bin", 151_320_480,
-             "d2ab4795e227435450c55ef742dc1d634fa8323bf3535f92533eb54aaadf600a", default=True),
+             "d2ab4795e227435450c55ef742dc1d634fa8323bf3535f92533eb54aaadf600a", trainer_default=True),
     BookSpec("all-6", "Large", 6, "zugzwang-book-all-6-games.bin", 572_067_472,
              "4d322851fc46bbbe996596333ba7070d5b81415178bca9dfb5299323463e1b4f"),
     BookSpec("all-3", "Largest", 3, "zugzwang-book-all-3-games.bin", 1_323_905_200,
              "13ed897fe6a64896aed5dd7433d73afe171bd8f28be11c78cb2d7694cc86c80f"),
+    # OPEN-1 (owner, 2026-11-27): built from the Lichess Elite Database, 2013-09 to 2025-11 (30,177,249 games),
+    # moves played in 10+ of them; uploaded to books-v1 on 2026-11-27 (OPENING_DATA.md "OPEN-1 C"). For
+    # Review's book moves only: the trainer keeps its own book (trainer_spec). The default since FIX-B10
+    # (BOOK1, owner 2026-11-28: "the elite book is by definition better").
+    BookSpec("elite-10", "Elite", 10, "zugzwang-book-elite-10-games.bin", 64_212_960,
+             "da6ec0ed795556f2ccda4ab1182ee14179f3786ea56faacb3595ff077e179552", trainer=False, default=True,
+             note="From the Lichess Elite Database by nikonoel: games between players rated 2400+ and 2200+ "
+                  "(2500+ and 2300+ since December 2021), no bullet. It marks the book moves in your games; "
+                  "the opening trainer keeps its own book."),
 )
 DEFAULT_ID = next(b.id for b in MANIFEST if b.default)
+ELITE_ID = next(b.id for b in MANIFEST if not b.trainer)
+TRAINER_DEFAULT_ID = next(b.id for b in MANIFEST if b.trainer_default)
 CHUNK = 1 << 20
 
 
@@ -143,16 +174,83 @@ def active_stamp() -> dict | None:
 
 
 def set_active(book_id: str | None, *, relabelled: bool) -> None:
-    """Record the book in use (None: no book), atomically."""
+    """Record the book in use (None: no book), atomically. A book the trainer does not read (the
+    elite book, OPEN-1) also records the trainer's book at that moment as `trainer`, so the
+    trainer's lines stay as they were."""
     f = _active_file()
     if book_id is None:
         f.unlink(missing_ok=True)
         return
     b = spec(book_id)
+    rec = {"id": b.id, "file": b.file, "sha256": b.sha256, "relabelled": relabelled}
+    if not b.trainer:
+        t = trainer_spec()
+        if t is not None and t.trainer:
+            rec["trainer"] = t.id
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"id": b.id, "file": b.file, "sha256": b.sha256,
-                               "relabelled": relabelled}))
+    tmp.write_text(json.dumps(rec))
+    os.replace(tmp, f)
+
+
+def trainer_spec() -> BookSpec | None:
+    """The book the opening trainer reads (OPEN-1: the trainer's lines keep their own index).
+
+    The book in use when the trainer may read it (every Lichess book); otherwise (the elite book in
+    use, for Review's book moves only, or no book in use) the trainer book recorded when the elite
+    book was put in use, else the first installed trainer book in manifest order. None when no
+    trainer book is installed: the trainer never reads the elite book (BOOK1, FIX-B10: it keeps the
+    Standard book and all its families, downloaded on its first open, `TRAINER_DEFAULT_ID`)."""
+    st = active_state()
+    ids: list[str] = []
+    if st is not None:
+        b = spec(st["id"])
+        if b.trainer:
+            return b
+        if st.get("trainer"):
+            ids.append(st["trainer"])
+    ids += [x.id for x in MANIFEST if x.trainer]
+    for i in ids:
+        try:
+            c = spec(i)
+        except BookError:
+            continue
+        if c.trainer and installed(c):
+            return c
+    return None
+
+
+def trainer_book_path() -> Path | None:
+    t = trainer_spec()
+    return book_path(t) if t is not None else None
+
+
+def _default_file() -> Path:
+    return books_dir() / "default.json"
+
+
+def default_switch_needed() -> bool:
+    """BOOK1 (FIX-B10, owner 2026-11-28): whether this install still has to be put on the default book
+    (`DEFAULT_ID`, the elite book), once: a new install (no book) and an existing one (any other book)
+    alike. Done once the default is in use and relabelled (`mark_default_switched`); a book picked in
+    Settings after that stays."""
+    try:
+        if json.loads(_default_file().read_text()).get("id") == DEFAULT_ID:
+            return False
+    except (OSError, ValueError, AttributeError):
+        pass
+    st = active_state()
+    if st is not None and st["id"] == DEFAULT_ID and st.get("relabelled", True):
+        mark_default_switched()
+        return False
+    return True
+
+
+def mark_default_switched() -> None:
+    f = _default_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"id": DEFAULT_ID}))
     os.replace(tmp, f)
 
 
@@ -228,10 +326,13 @@ def download(b: BookSpec, *, progress: Callable[[int, int], None] | None = None,
 
 
 def remove(b: BookSpec) -> None:
-    """Delete a downloaded book that is not in use."""
+    """Delete a downloaded book that is not in use, by Review or by the trainer."""
     st = active_state()
     if st and st["id"] == b.id:
         raise BookError("the book in use cannot be removed")
+    t = trainer_spec()
+    if t is not None and t.id == b.id:
+        raise BookError("the opening trainer's book cannot be removed")
     book_path(b).unlink(missing_ok=True)
 
 
@@ -256,13 +357,14 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
     """Set every complete run's `is_book` from *new_book* (None: no book) and relabel the runs
     whose flags change; `write=False` is the dry run (nothing written).
 
-    Returns {"runs", "runsChanged", "runsFlagsOnly", "pliesFlagged", "pliesUnflagged",
+    Returns {"runs", "runsChanged", "runsOlderClassifier", "pliesFlagged", "pliesUnflagged",
     "labelsChanged", "transitions": {"old>new": n}, "factsDeleted", "relabelledRuns": [run ids
     whose labels changed]} (and "integrity" when written). *detail*, if given, gets
     (run_id, [(ply, old_label, new_label, old_is_book, new_is_book, open), ...]) for every run
     with a change, the dry run's exact set; *open* is whether the game's book prefix was still
-    open at that ply under the new flags (None for a run at an older classifier, whose labels
-    are not recomputed). One transaction per run."""
+    open at that ply under the new flags and labels. *runsOlderClassifier* counts the changed runs
+    at an older classifier version, whose labels change at the book's plies only (the module's
+    docstring, BOOK2). One transaction per run."""
     from zugzwang.core import labelling
     from zugzwang.core.classification import CLASSIFIER_VERSION
     from zugzwang.core.relabel import _COLS, _to_ma
@@ -290,22 +392,27 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
                 stats["runsChanged"] += 1
                 stats["pliesFlagged"] += sum(1 for a, b in zip(old, flags) if b and not a)
                 stats["pliesUnflagged"] += sum(1 for a, b in zip(old, flags) if a and not b)
-                current = ver == CLASSIFIER_VERSION
-                if current:
-                    plies = [replace(_to_ma(r), is_book=f) for r, f in zip(rows, flags)]
-                    new = labelling.label_game(plies, json.loads(fl) if fl else [],
-                                               ratings=labelling.game_ratings(source, pgn))
+                lines = json.loads(fl) if fl else []
+                ratings = labelling.game_ratings(source, pgn)
+                stored = [_to_ma(r) for r in rows]
+                plies = [replace(m, is_book=f) for m, f in zip(stored, flags)]
+                new = labelling.label_game(plies, lines, ratings=ratings)
+                if ver == CLASSIFIER_VERSION:
                     labels = [m.classification for m in new]
-                    opens: list[bool | None] = []
-                    still = True
-                    for m in new:
-                        opens.append(still)
-                        still = still and labelling.in_book(m)
                 else:
-                    stats["runsFlagsOnly"] += 1
-                    labels = [r[13] for r in rows]
-                    new = None
-                    opens = [None] * len(rows)
+                    # BOOK2: an older classifier's run takes the book's own changes only, the plies
+                    # where this classifier's labels with the new flags differ from its labels with
+                    # the old ones; every other ply keeps the label its own version wrote.
+                    stats["runsOlderClassifier"] += 1
+                    base = labelling.label_game(stored, lines, ratings=ratings)
+                    labels = [n.classification if n.classification != b.classification else r[13]
+                              for r, b, n in zip(rows, base, new)]
+                    new = [replace(m, classification=lab) for m, lab in zip(new, labels)]
+                opens: list[bool | None] = []
+                still = True
+                for m in new:
+                    opens.append(still)
+                    still = still and labelling.in_book(m)
                 changes = [(r[1], r[13], lab, a, f, o) for r, lab, a, f, o
                            in zip(rows, labels, old, flags, opens) if r[13] != lab or a != f]
                 n_lab = sum(1 for c in changes if c[1] != c[2])
@@ -321,13 +428,12 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
                         con.executemany(
                             "UPDATE move_analyses SET is_book=?, classification=? WHERE id=?",
                             [(int(f), lab, r[0]) for r, f, lab in zip(rows, flags, labels)])
-                        if new is not None:
-                            summ = labelling.summary(new)
-                            con.execute(
-                                "UPDATE analysis_runs SET payload_json=?, white_accuracy=?, "
-                                "black_accuracy=? WHERE id=?",
-                                (json.dumps(summ), summ["white"]["accuracy"],
-                                 summ["black"]["accuracy"], rid))
+                        summ = labelling.summary(new)
+                        con.execute(
+                            "UPDATE analysis_runs SET payload_json=?, white_accuracy=?, "
+                            "black_accuracy=? WHERE id=?",
+                            (json.dumps(summ), summ["white"]["accuracy"],
+                             summ["black"]["accuracy"], rid))
                         if n_lab:
                             stats["factsDeleted"] += con.execute(
                                 "DELETE FROM pattern_facts WHERE run_id=?", (rid,)).rowcount
@@ -337,7 +443,7 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
                         raise
             if progress is not None:
                 progress(k, len(runs))
-        out = {"runs": len(runs), "runsChanged": 0, "runsFlagsOnly": 0, "pliesFlagged": 0,
+        out = {"runs": len(runs), "runsChanged": 0, "runsOlderClassifier": 0, "pliesFlagged": 0,
                "pliesUnflagged": 0, "labelsChanged": 0, "factsDeleted": 0, **stats,
                "transitions": dict(trans.most_common()), "relabelledRuns": relabelled_runs}
         if write:

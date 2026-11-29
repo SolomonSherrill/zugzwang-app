@@ -31,7 +31,12 @@ import chess
 from zugzwang.core import describe as D
 from zugzwang.core import mechanisms as M
 from zugzwang.core import pv_reading as P
+from zugzwang.core import explain as X
+from zugzwang.core.classification import win_prob
 from zugzwang.core.explain_text import (
+    LOST,
+    QUAL_LOST,
+    QUAL_WON_COND,
     ClaimText,
     RunPlies,
     best_mates_on_a_non_error,
@@ -39,8 +44,12 @@ from zugzwang.core.explain_text import (
     description_silenced,
     explain_and_describe_stored_ply,
     render_only_move,
+    mover_losses,
     render_pv_claim,
+    shared_loss_reason,
     silenced_by_fix_b9,
+    unframed_decided_loss,
+    voice_for,
 )
 from zugzwang.core.findings import Description, ProvenClaim
 from zugzwang.core.labelling import captured_on_next_move
@@ -98,10 +107,62 @@ def taken_next_move(rows: Mapping[int, Mapping], ply: int, claim: ProvenClaim) -
                                  later_row["fen_before"], later_row["played_uci"])
 
 
+def _p_before(row: Mapping) -> float | None:
+    cp, mate = row["score_before_cp"], row["score_before_mate"]
+    return None if cp is None and mate is None else win_prob(cp, mate)
+
+
+def claim_shared_loss(row: Mapping, claim: ProvenClaim) -> str | None:
+    """K3a (FIX-B10) for an engine-line claim about the played move ("allows White to win a rook: 11...Nxh1", "allows
+    a forced mate"): why the best alternative suffers the same loss within the claim's own line, or None. Every piece
+    the claim's line takes must have stood on its square from before the move, and the alternative's line takes each
+    one there too; a mate, as soon."""
+    if claim.subject != "played":
+        return None
+    line = claim.proof.line
+    horizon = 1 + len(line)
+    if claim.kind == "line_mates":
+        return shared_loss_reason(row, None, (len(line) + 1) // 2, horizon)
+    taken, moved = mover_losses(row["fen_before"], [row["played_uci"], *line], horizon)
+    if moved or not taken:
+        return None
+    return shared_loss_reason(row, frozenset(taken), None, horizon)
+
+
+def _k3_silences(row: Mapping, claim: ProvenClaim) -> str | None:
+    """Why an engine-line claim about the played move is silent: K3a (shipped), or K3b (b) behind its switch."""
+    why = claim_shared_loss(row, claim)
+    if why is None and X.K3B_SILENCE and claim.subject == "played" and \
+            unframed_decided_loss(row["classification"], _p_before(row), ""):
+        why = "K3b (b): an unframed loss on a good-or-better move in a decided position"
+    return why
+
+
+def _k3b_reframe(text: str, row: Mapping, claim: ProvenClaim, player_color: str | None) -> str:
+    """K3b (a), behind its switch (FIX-B10): the reframe on an engine-line claim about the played move: "though the
+    position was lost either way" at `LOST` on any label, and on a good-or-better label at the decided band
+    (`explain.K3B_DECIDED`), "though you were winning anyway" at its top."""
+    if not X.K3B_REFRAME or claim.subject != "played":
+        return text
+    p = _p_before(row)
+    if p is None:
+        return text
+    good = row["classification"] in X.GOOD_LABELS
+    lost, won = X.K3B_DECIDED
+    if p <= LOST or (good and p <= lost):
+        clause = QUAL_LOST
+    elif good and p >= won:
+        clause = QUAL_WON_COND.format(was=voice_for(row["fen_before"], player_color).was)
+    else:
+        return text
+    return text[:-1] + clause + "." if text.endswith(".") else text + clause
+
+
 def _engine_output(rows: Mapping[int, Mapping], ply: int,
-                   final_lines: list[dict] | None) -> ProvenClaim | Description | None:
+                   final_lines: list[dict] | None, k3: bool = True) -> ProvenClaim | Description | None:
     """`_engine_line`, less the claims the audit rulings silence: what the screen may show
-    from the engine's line at this ply. Every reader of the precedence goes through here."""
+    from the engine's line at this ply. Every reader of the precedence goes through here.
+    `k3=False` leaves K3's checks out (`k3_silenced` alone)."""
     out = _engine_line(rows, ply, final_lines)
     if isinstance(out, ProvenClaim) and taken_next_move(rows, ply, out):
         return None
@@ -110,7 +171,19 @@ def _engine_output(rows: Mapping[int, Mapping], ply: int,
     if isinstance(out, ProvenClaim) and out.subject == "best" and \
             out.kind == "line_wins_material" and best_mates_on_a_non_error(rows[ply]):
         return None
+    if k3 and isinstance(out, ProvenClaim) and _k3_silences(rows[ply], out) is not None:
+        return None
     return out
+
+
+def k3_silenced(rows: Mapping[int, Mapping], ply: int, final_lines: list[dict] | None) -> bool:
+    """True where the ply's engine-line claim is silent by K3's checks alone: like FIX-B9's, they make the app say
+    less, so nothing (a description, the only-move line) takes the claim's place."""
+    row = rows[ply]
+    if not _diverges(row):
+        return False
+    out = _engine_output(rows, ply, final_lines, k3=False)
+    return isinstance(out, ProvenClaim) and _k3_silences(row, out) is not None
 
 
 def _diverges(row: Mapping) -> bool:
@@ -128,8 +201,9 @@ def run_plies(rows: Mapping[int, Mapping], ply: int,
 
     def engine_claim(p: int) -> bool:
         if p not in cache:
+            # A claim K3 silenced counts too: its ply shows no rule sentence either (`explain_ply_full`).
             cache[p] = p in rows and _diverges(rows[p]) and \
-                isinstance(_engine_output(rows, p, final_lines), ProvenClaim)
+                isinstance(_engine_output(rows, p, final_lines, k3=False), ProvenClaim)
         return cache[p]
     return RunPlies(dict(rows), ply, tuple(final_lines or ()), engine_claim=engine_claim)
 
@@ -151,7 +225,7 @@ def _shown_at(rows: Mapping[int, Mapping], ply: int, player_color: str | None,
         return []
     run = run_plies(rows, ply, final_lines)
     _, sentences = explain_and_describe_stored_ply(rows[ply], player_color, run=run)
-    if sentences or silenced_by_fix_b9(rows[ply], player_color, run=run):
+    if sentences or silenced_by_fix_b9(rows[ply], player_color, run=run) or k3_silenced(rows, ply, final_lines):
         return []
     out = _engine_output(rows, ply, final_lines)
     if isinstance(out, ProvenClaim):
@@ -191,6 +265,7 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
             if name is not None:
                 text = ClaimText(M.with_name(text, name))
                 notes["mechanism"] = name.mechanism
+            text = ClaimText(_k3b_reframe(text, row, out, player_color))
             pv_claims.append(text)
             pv_line = out.proof.line
             if sentences:
@@ -236,14 +311,24 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
             # FIX-B9 (owner, 2026-11-27): a sentence S1–S3 silenced leaves the ply as it was, not a description
             notes["descriptions"] = "suppressed where a FIX-B9 check silenced the rule sentence"
             descs = []
+        elif descs and k3_silenced(rows, ply, final_lines):
+            # K3a (FIX-B10): likewise where it silenced the engine-line claim
+            notes["descriptions"] = "suppressed where K3 silenced the engine-line claim"
+            descs = []
+    k3_quiet = not pv_claims and best and best != played and best_san and k3_silenced(rows, ply, final_lines)
+    if k3_quiet:
+        # K3 (FIX-B10) silenced the engine-line claim: the rule sentences it stood in front of stay hidden as they were
+        # (reversed precedence), so the ply says less and nothing new (no description, no only-move line either).
+        notes["claim"] = "silenced by K3"
     shown = tuple(("engine_line", str(t)) for t in pv_claims) if pv_claims else \
-        tuple(("rules", t) for t in sentences)
-    if not shown:
+        (() if k3_quiet else tuple(("rules", t) for t in sentences))
+    if not shown and not k3_quiet:
         # T4 (CLS-V3-T4, 2026-11-12): a critical-move miss with nothing else to say shows
         # the one fact the stored lines prove — never beside a claim or a rule sentence
         # (nor where a FIX-B9 check silenced one).
         only = render_only_move(row)
-        if only is not None and not silenced_by_fix_b9(row, player_color, run=run_plies(rows, ply, final_lines)):
+        if only is not None and not silenced_by_fix_b9(row, player_color, run=run_plies(rows, ply, final_lines)) \
+                and not k3_silenced(rows, ply, final_lines):
             shown = (("only_move", str(only)),)
     return PlyExplanation(
         findings=findings, sentences=sentences, pv_claims=tuple(pv_claims),
