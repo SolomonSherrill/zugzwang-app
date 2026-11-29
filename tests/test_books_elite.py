@@ -112,7 +112,7 @@ def test_the_sidecar_trainer_reads_its_own_book(two, tmp_path, sent):
     s._db.close()
 
 
-def test_switching_to_the_elite_book_keeps_the_trainers_coverage_index(two, tmp_path, sent):
+def test_switching_to_the_elite_book_keeps_the_trainers_coverage_index(two, tmp_path, sent, monkeypatch):
     std, el = two
     books.set_active("std", relabelled=True)
     s = _server(tmp_path)
@@ -122,8 +122,14 @@ def test_switching_to_the_elite_book_keeps_the_trainers_coverage_index(two, tmp_
     s._book_switched({"id": "el", "relabelledRuns": []})
     assert s._db.coverage_indexed()                                       # the trainer's book did not change
     assert s._trainer_path == books.book_path(std)
-    books.book_path(std).unlink()                                         # the trainer's book changes: dropped
-    books.set_active(None, relabelled=True)
-    s._book_switched({"id": None, "relabelledRuns": []})
+    # the trainer's book changes (a second trainer book put in use): dropped. Nothing is deleted, since on Windows a
+    # book file the trainer's reader holds open cannot be (FIX-B10 E: the second beta.14 cut's Windows job)
+    std2_src = write_book(tmp_path / "std2.bin", [(START, chess.Move.from_uci(u)) for u in ("e2e4", "c2c4")])
+    std2 = spec_for(std2_src, "std2", default=False)
+    monkeypatch.setattr(books, "MANIFEST", (std, el, std2))
+    books.book_path(std2).write_bytes(std2_src.read_bytes())
+    books.set_active("std2", relabelled=True)
+    s._book_switched({"id": "std2", "relabelledRuns": []})
+    assert s._trainer_path == books.book_path(std2)
     assert not s._db.coverage_indexed()
     s._db.close()
