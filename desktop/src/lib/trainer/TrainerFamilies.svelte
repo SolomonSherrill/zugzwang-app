@@ -9,14 +9,19 @@
   import { api, sidecar, type TrainerFamilySummary } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
   import Skeleton from '../ui/Skeleton.svelte'
-  import { familyMovesText } from './trainerModel'
+  import { familyMovesText, familyStatus } from './trainerModel'
+  import Button from '../ui/Button.svelte'
   import { formatBytes } from '../books'
 
   interface Props {
     onselect: (f: TrainerFamilySummary) => void
     onsettings: () => void
+    /** OPEN-2: Review the lines due (the queue, oldest due first) */
+    onreview?: () => void
   }
-  let { onselect, onsettings }: Props = $props()
+  let { onselect, onsettings, onreview = () => {} }: Props = $props()
+  /** OPEN-2: Review's queue length, as Home counts it */
+  let due = $state(0)
 
   let loaded = $state(false)
   let error = $state<string | null>(null)
@@ -47,12 +52,8 @@
     const bare = (s: string) => s.toLowerCase().replace(/\d+\.(\.\.)?\s*/g, '')
     return bare(f.sampleMoves).startsWith(bare(q)) || bare(f.sharedMoves ?? '').startsWith(bare(q))
   }
-  function status(f: TrainerFamilySummary): string {
-    if (!f.available) return 'Too few book lines'
-    if (f.mastered > 0) return `${f.mastered} mastered · ${f.drilled} finished`
-    if (f.drilled > 0) return `${f.drilled} finished`
-    return 'Not tried'
-  }
+  // OPEN-2: ruling 18's words replaced by the schedule's (DESIGN.md "OPEN-2"): the due count, then learned and learning
+  const status = (f: TrainerFamilySummary) => familyStatus(f)
 
   async function refresh() {
     error = null
@@ -63,6 +64,7 @@
       bookAvailable = res.bookAvailable
       bookId = (res as { bookId?: string | null }).bookId ?? null
       families = res.families
+      due = res.due ?? 0
       trainerBook = res.trainerBook ?? null
       if (res.trainerBookJob) download = { done: res.trainerBookJob.done, total: res.trainerBookJob.total }
       loaded = true
@@ -163,6 +165,15 @@
         progress={progress && progress.total ? progress.done / progress.total : null}
       />
     {:else}
+      {#if due > 0}
+        <div class="due" data-testid="lobby-due">
+          <span class="grow">
+            <span class="cap">Your lines</span>
+            <span class="what" style:display="block"><span class="n">{due.toLocaleString('en-US')}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+          </span>
+          <Button variant="primary" onclick={onreview}>Review</Button>
+        </div>
+      {/if}
       <div class="bar">
         <div class="seg" role="group" aria-label="First move">
           {#each [['all', 'All'], ['e4', '1.e4'], ['d4', '1.d4'], ['other', 'Other']] as [v, l] (v)}
@@ -179,7 +190,7 @@
             <span class="nm">{f.name}<span class="eco">{f.ecoLo === f.ecoHi ? f.ecoLo : `${f.ecoLo}–${f.ecoHi}`}</span></span>
             <span class="mv" class:several={!f.sharedMoves}>{familyMovesText(f)}</span>
             <span class="r">{f.lineCount}</span>
-            <span class="st">{status(f)}</span>
+            <span class="st">{#each status(f).split(' · ') as part, i (part)}{i ? ' · ' : ''}<span class:hasdue={i === 0 && (f.due ?? 0) > 0}>{part}</span>{/each}</span>
           </button>
         {:else}
           <p class="none">No opening matches “{query}”.</p>
@@ -316,6 +327,34 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .st .hasdue {
+    color: var(--text);
+  }
+  .due {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 16px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .cap {
+    display: block;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .what {
+    font-weight: 500;
+  }
+  .what .n {
+    color: var(--text-2);
+    font-weight: 400;
   }
   .mv.several {
     color: var(--text-3);

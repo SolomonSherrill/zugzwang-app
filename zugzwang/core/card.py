@@ -32,6 +32,9 @@ from .compose import run_plies
 from .explain_text import PIECE_NAMES, PATTERN_DISCOVERED_CHECK, piece_list, rendered_pairs_stored_ply
 
 ERROR_LABELS = frozenset({"inaccuracy", "mistake", "blunder", "miss"})
+# POS-2 C (POSITIONAL.md "POS-2", C; FIXPLAN POS-2-RUN): the engine's plan line beside the card's sentence, off until the
+# owner's read (review/reads/POS-2-plans.md). Off, the card is built exactly as before and the study's package is not imported.
+POS_PLANS = False
 TACTIC_KINDS = frozenset({"fork", "skewer", "discovered_attack", "trapped_piece", "pin"})
 
 
@@ -271,8 +274,11 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
     if line:
         card_line = {"root": root, "startFen": start, "ucis": line, "sans": _sans(start, line), "depth": depth,
                      "label": label_text}
-    return {"source": source, "sentence": sentence, "grey": grey, "marks": marks, "line": card_line,
-            "fen": fen}
+    out = {"source": source, "sentence": sentence, "grey": grey, "marks": marks, "line": card_line, "fen": fen}
+    if POS_PLANS:
+        from zugzwang.positional.plans import plan_for
+        out["plan"] = plan_for(rows, ply, depth=depth, final_lines=final_lines)
+    return out
 
 
 def _after_played(marks: list[dict], line: list[str], fen: str, played: str):

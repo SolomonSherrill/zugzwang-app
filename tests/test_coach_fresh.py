@@ -32,7 +32,7 @@ def test_the_migration_adds_the_two_columns(db, tmp_path):
     db.close()
     again = Database(tmp_path / "f.db")                   # re-runs
     assert again._conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == str(SCHEMA_VERSION)
-    assert SCHEMA_VERSION == 28
+    assert SCHEMA_VERSION >= 28                           # v28 is FIX-B11's; later migrations raise it (OPEN-2: 29)
 
 
 def test_one_game_identity_per_run(db):

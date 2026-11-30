@@ -87,6 +87,31 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
     await page.context().close()
   }, 30_000)
 
+  it('OPEN-2 E2: "this game" is not clipped and the header is on one line, in Review\'s panel', async () => {
+    const page = await review(8)
+    await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).click()
+    const x = page.locator('[data-testid="review-explorer"]')
+    await x.locator('button.row.here .tag').waitFor()
+    const m = await x.evaluate((el) => {
+      const box = (e: Element) => e.getBoundingClientRect()
+      const head = [...el.querySelectorAll('.hrow > *')] as HTMLElement[]
+      const cells = [...el.querySelectorAll('button.row > *, .hrow > *')] as HTMLElement[]
+      const here = el.querySelector('button.row.here')!
+      return {
+        headHeights: head.map((h) => Math.round(box(h).height)),
+        wdb: head[3]?.textContent,
+        cut: cells.filter((c) => c.scrollWidth > c.clientWidth).map((c) => `${c.textContent}: ${c.scrollWidth} > ${c.clientWidth}`),
+        tagRight: box(here.querySelector('.tag')!).right,
+        sanRight: box(here.querySelector('.san')!).right,
+      }
+    })
+    expect(m.wdb).toBe('White · Draw · Black')
+    expect(new Set(m.headHeights).size).toBe(1)                  // one line each: the same height
+    expect(m.cut).toEqual([])
+    expect(m.tagRight).toBeLessThanOrEqual(m.sanRight)
+    await page.context().close()
+  }, 30_000)
+
   it('a row plays its move: a variation from the position on the board', async () => {
     const page = await review(8)
     await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).click()

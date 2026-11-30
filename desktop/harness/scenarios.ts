@@ -26,6 +26,34 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
           return { ...r, clock: { ...r.clock, clocks: [], spent: [], base: null, increment: null } }
         },
       }
+    case 'plans': {
+      // POS-2 C: the cards of ?state=cards, each with the plan line core/card.py adds while POS_PLANS is on (a sample sentence
+      // for the layout; the plan lines themselves are tested in Python and measured on the copy)
+      const cards = scenarioHandlers(fx, 'cards')
+      return {
+        explain_move: (p, emit) => {
+          const r = cards.explain_move(p, emit) as { card?: Record<string, unknown> | null } | undefined
+          if (!r?.card) return r
+          const plan = {
+            rule: 'P', feature: 'passed', text: "The engine's line pushes the passed b-pawn (b5).", ucis: ['b4b5'],
+            line: '23.b5', depth: 14, at: 0, target: 'b4',
+          }
+          return { ...r, card: { ...r.card, plan } }
+        },
+      }
+    }
+    case 'slide':
+      // POS-2 D: the report with the slide line, as core/game_report.py adds it with REPORT_SLIDE on (sample figures for the
+      // layout; the figures themselves are tested in Python and re-derived on the copy)
+      return {
+        game_report: (p) => ({
+          ...(fx.responses[fixtureKey('game_report', p)] as Record<string, unknown>),
+          slideLine: {
+            fromPly: 20, toPly: 32, side: 'white', moves: 7, fromWp: 0.62, toWp: 0.31, fromMove: 11, toMove: 17,
+            largestLoss: 0.08, text: 'Over moves 11–17 you went from 62 % to 31 % without a mistake, miss or blunder.',
+          },
+        }),
+      }
     case 'cards': {
       // EXPLAIN-1 / BOARD-2: the recorded explanations carry no card (recorded before it); here every main-game move with a
       // shown claim gets one as core/card.py shapes it: the claim's sentence; the opponent's best reply after the move, red,

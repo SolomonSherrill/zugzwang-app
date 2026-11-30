@@ -19,13 +19,13 @@
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import { api, type Color, type TrainerFamily, type TrainerFamilySummary, type TrainerLine } from '../api'
+  import { api, type Color, type TrainerDueItem, type TrainerFamily, type TrainerFamilySummary, type TrainerLine, type TrainerSchedule } from '../api'
   import { registerCommands } from '../shell/commands.svelte'
   import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
   import {
     ACCEPT_DEFAULT, ACCEPT_OPTIONS, ACCEPT_THRESHOLD, REPLIES_OPTIONS, fullMoves, lineTail, movesText, plyLabel,
-    progressWord, shortName, summaryLine, type Accept, type Replies,
-    finishesLine,
+    shortName, summaryLine, type Accept, type Replies,
+    finishesLine, LearnRun, NEW_SCHEDULE, daysBetween, dueWhen, runSentence, scheduleSentence, stateWord,
   } from './trainerModel'
 
   interface Props {
@@ -34,12 +34,17 @@
     onplayfen: (fen: string) => void
     /** ANALYSIS-2 B7: the exact line sent from Analysis ("Train this opening"): selected when the family has it, else
      *  added first as its own line; trained from move 1, "This line only" */
-    focusLine?: { uci: string[]; eco: string; name: string; fen: string } | null
+    focusLine?: { uci: string[]; eco: string; name: string; fen: string; startFen?: string } | null
+    /** OPEN-2 Review: the due line being reviewed (played as a Test of This line only, from move 1, in its colour), the
+     *  queue it belongs to and where it stands in it; with onreviewnext for the next due line */
+    review?: { item: TrainerDueItem; index: number; queue: TrainerDueItem[] } | null
+    onreviewnext?: () => void
   }
-  let { family, onback, onplayfen, focusLine = null }: Props = $props()
+  let { family, onback, onplayfen, focusLine = null, review = null, onreviewnext = () => {} }: Props = $props()
   /** the line from Analysis, when the family does not have it */
   let ownLine: TrainerLine | null = null
   let focused = false
+  let reviewStarted = false
 
   const OPP_ANIM = 400
   const SETUP_DELAY = 500
@@ -55,6 +60,8 @@
   let replies = $state<Replies>('varied')
   let accept = $state<Accept>(ACCEPT_DEFAULT)
   let fromMove1 = $state(true)
+  /** OPEN-2: Learn (two passes, unscored) or Test (scored; it moves the schedule) */
+  let mode = $state<'learn' | 'test'>('test')
   let orientation = $state<Color>('white')
   $effect(() => {
     orientation = color
@@ -77,11 +84,15 @@
   let check = $state(false)
   let arrows = $state<Mark[]>([])
   let history = $state<string[]>([])
-  let feedback = $state<{ text: string; strong?: string; kind: 'ok' | 'wrong' | 'info' } | null>(null)
+  let feedback = $state<{ text: string; strong?: string; then?: string; tail?: string; kind: 'ok' | 'wrong' | 'info' } | null>(null)
   let right = $state(0)
   let yourMoves = $state(0)
   let hintsShown = $state(0)
-  let result = $state<{ title: string; detail: string; recorded: boolean } | null>(null)
+  let result = $state<{ title: string; detail: string; schedule?: string } | null>(null)
+  /** OPEN-2 Learn: the two passes (null in Test); `pass` mirrors it for the screen */
+  let learn: LearnRun | null = null
+  let pass = $state<0 | 1 | 2>(0)
+  let learnErrors = $state(0)
   let terminalFen = ''
 
   // the old workspace's counters, kept for the recorded accuracy (unchanged definition)
@@ -138,6 +149,12 @@
   }
   const arrowFor = (uci: string): Mark => uciArrow(uci, 'green')
 
+  /** the position the line starts from: the standard start, or (OPEN-2 E3) the set-up position it was sent from */
+  function toLineStart() {
+    if (line?.startFen) chess.load(line.startFen)
+    else chess.reset()
+  }
+
   // ── choose ──────────────────────────────────────────────────────────────
   function preview() {
     if (phase !== 'choose' || !line) return
@@ -168,8 +185,15 @@
     arrows = []
     lastMove = null
     terminalFen = ''
+    learn = null
+    pass = 0
+    learnErrors = 0
+    if (mode === 'learn') {
+      startLearn(gen)
+      return
+    }
     if (fromMove1) {
-      chess.reset()
+      toLineStart()
       steerLine = line.uci.slice()
     } else {
       chess.load(line.fen)
@@ -185,6 +209,103 @@
       later(SETUP_DELAY, gen, () => void playOpponentMove(gen))
     } else {
       busy = false
+    }
+  }
+
+  // ── Learn (OPEN-2): pass 1 shown, pass 2 from memory; the line itself whatever Accept says (DESIGN.md "OPEN-2") ──
+  const PASS_PAUSE = 1100
+  function startLearn(gen: number) {
+    if (!line) return
+    learn = new LearnRun(line.uci, color, line.startFen?.split(' ')[1] === 'b' ? 'black' : 'white')
+    pass = 1
+    beginPass(gen)
+  }
+  function beginPass(gen: number) {
+    toLineStart()
+    lastMove = null
+    arrows = []
+    busy = true
+    syncBoard()
+    later(learn && learn.sideAt(0) !== color ? SETUP_DELAY : 0, gen, () => learnAdvance(gen))
+  }
+  function learnAdvance(gen: number) {
+    if (gen !== generation || !learn) return
+    const run = learn
+    if (run.passEnded) {
+      if (run.pass === 1) {
+        feedback = { text: 'Pass 1 done. Now the line again from its start, from memory.', kind: 'info' }
+        busy = true
+        later(PASS_PAUSE, gen, () => {
+          run.startPassTwo()
+          pass = 2
+          feedback = { text: 'From memory: no arrows. A wrong move is shown, then you play the line\'s move.', kind: 'info' }
+          beginPass(gen)
+        })
+      } else void learnEnd(gen)
+      return
+    }
+    if (!run.yourTurn()) {
+      applyUci(run.opponent())
+      busy = true
+      later(OPP_ANIM + 50, gen, () => learnAdvance(gen))
+      return
+    }
+    busy = false
+    const shown = run.shown()
+    arrows = shown ? [arrowFor(shown)] : []
+    if (run.pass === 1) feedback = { text: 'is the line\'s next move. Play it.', strong: nextLabel(run.expected()), kind: 'info' }
+  }
+  /** "3. Nc3" / "3… Nf6": the move about to be played, with its number */
+  function nextLabel(uci: string): string {
+    return plyLabel(chess.moveNumber(), chess.turn() === 'w', sanOf(uci))
+  }
+  function learnMove(uci: string, gen: number) {
+    const run = learn!
+    const want = run.expected()
+    if (run.play(uci) === 'right') {
+      const last = run.pass === 2 && run.passEnded
+      const label = applyUci(uci)
+      playSound(correctMoveSound(chess.history().at(-1) ?? '', last))
+      arrows = []
+      feedback = { text: 'is in the line.', strong: label, kind: 'ok' }
+      busy = true
+      later(ANIM + 50, gen, () => learnAdvance(gen))
+      return
+    }
+    learnErrors = run.errors
+    playSound('wrong')
+    arrows = [arrowFor(want)]
+    feedback = { text: 'is not the line. The line plays', strong: sanOf(uci), then: nextLabel(want), tail: ': play it.', kind: 'wrong' }
+    board?.sync()
+  }
+  async function learnEnd(gen: number) {
+    if (!line || !learn) return
+    const run = learn
+    terminalFen = chess.fen()
+    phase = 'done'
+    busy = true
+    const before = scheduleOf(line)
+    result = { title: 'Both passes done', detail: `Pass 2 from memory: ${run.moves - run.errors} of ${run.moves} right first time.` }
+    await recordRun(gen, 'learn', run.moves, run.errors, 0, 'line_end', before)
+  }
+
+  /** OPEN-2: a finished run moves the line's schedule (and is logged); the result says what changed */
+  async function recordRun(
+    gen: number, runMode: 'learn' | 'test' | 'review', moves: number, errs: number, hints: number,
+    ended: 'line_end' | 'book_end', before: TrainerSchedule,
+  ) {
+    if (!line) return
+    const at = selectedIdx
+    try {
+      const res = await api.trainerRun({
+        eco: line.eco, name: line.name, color, mode: runMode, moves, errors: errs, hints, ended,
+        ...(runMode === 'learn' ? {} : { accept, replies }),
+      })
+      if (gen !== generation || !fam || !result) return
+      fam.lines[at].schedule = res.schedule
+      result = { ...result, schedule: runSentence(runMode, before, res.schedule[color], errs, hints) }
+    } catch (e) {
+      if (gen === generation && result) result = { ...result, schedule: `Not recorded: ${e instanceof Error ? e.message : String(e)}` }
     }
   }
 
@@ -238,6 +359,10 @@
     // the move as played: a promotion carries the piece chosen in the board's picker (UI-BUILD-4
     // D), and is judged with it: a book's e7e8n is not met by e7e8q
     const uci = uciOf(orig, dest, promo)
+    if (learn) {
+      learnMove(uci, gen)
+      return
+    }
     if (inSteering()) {
       const target = steerLine[steerIdx]
       if (target === uci) {
@@ -305,7 +430,7 @@
   }
 
   async function hint() {
-    if (busy || phase !== 'train' || !line) return
+    if (busy || phase !== 'train' || !line || learn) return
     let shown: string[]
     if (inSteering()) shown = [steerLine[steerIdx]]
     else shown = (await api.bookMoves(chess.fen(), threshold())).accepted.slice(0, 4)
@@ -324,8 +449,9 @@
     terminalFen = chess.fen()
     phase = 'done'
     busy = true
-    void refreshFamily()
-    result = { title: 'Line finished', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.`, recorded: false }
+    const before = line ? scheduleOf(line) : NEW_SCHEDULE
+    result = { title: 'Line finished', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.` }
+    void recordRun(generation, review ? 'review' : 'test', yourMoves, errors, hintsUsed, 'line_end', before)
   }
 
   async function bookEnd(gen: number) {
@@ -338,8 +464,9 @@
     const accuracy = postMoves > 0 ? Math.max(0, (postMoves - postErrors - postHints) / postMoves) : 1.0
     phase = 'done'
     busy = true
-    result = { title: 'End of the book', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.`, recorded: true }
+    result = { title: 'End of the book', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.` }
     if (!line) return
+    void recordRun(gen, review ? 'review' : 'test', yourMoves, errors, hintsUsed, 'book_end', scheduleOf(line))
     const res = await api.trainerComplete({
       eco: line.eco, name: line.name, color, mode: replies, terminal_fen: terminalFen,
       moves_played: movesPlayed, errors_made: errors, accuracy,
@@ -351,6 +478,8 @@
   function change() {
     generation += 1
     for (const t of timeouts) clearTimeout(t)
+    learn = null
+    pass = 0
     phase = 'choose'
     feedback = null
     result = null
@@ -362,18 +491,34 @@
       if (focusLine && !focused) {
         focused = true
         const want = focusLine.uci.join(' ')
-        const at = f.lines.findIndex((l) => l.uci.join(' ') === want)
+        // OPEN-2 E3: a line from a set-up position is never one of the family's (they start at the standard position)
+        const at = focusLine.startFen ? -1 : f.lines.findIndex((l) => l.uci.join(' ') === want)
         if (at < 0)
           ownLine = {
             // its own name (the list is keyed by name, and the family has lines under the opening's own: check-B round 1)
             eco: focusLine.eco, name: `${focusLine.name} (from Analysis)`, fen: focusLine.fen, pgn: '', uci: focusLine.uci.slice(),
             coverage: { white: true, black: true }, progress: { distinctLines: 0, bestAccuracy: null, mastered: false },
+            ...(focusLine.startFen ? { startFen: focusLine.startFen } : {}),
           }
         selectedIdx = at < 0 ? 0 : at
-        accept = 'line'
-        fromMove1 = true
+        // the line itself, from its start; a set-up position with no moves played: the book from that position
+        accept = focusLine.uci.length ? 'line' : ACCEPT_DEFAULT
+        fromMove1 = focusLine.uci.length > 0
       }
       fam = ownLine ? { ...f, lines: [ownLine, ...f.lines] } : f
+      if (review && !reviewStarted) {
+        // OPEN-2 Review: the due line, as a Test of This line only from move 1, in the colour it is due in
+        reviewStarted = true
+        const at = fam.lines.findIndex((l) => l.eco === review.item.eco && l.name === review.item.name)
+        if (at >= 0) {
+          selectedIdx = at
+          color = review.item.color
+          mode = 'test'
+          accept = 'line'
+          fromMove1 = true
+          start()
+        } else loadError = `${review.item.name} is no longer in the book's lines.`
+      }
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e)
     }
@@ -412,13 +557,19 @@
   })
 
   // ── derived ─────────────────────────────────────────────────────────────
-  const recordFor = (l: TrainerLine) => l.progress.byColor?.[color] ?? null
+  /** OPEN-2: the line's schedule in the chosen colour (ruling 18's words replaced by its states) */
+  const scheduleOf = (l: TrainerLine): TrainerSchedule => l.schedule?.[color] ?? NEW_SCHEDULE
   const lineName = $derived(line ? shortName(family.name, line.name) : '')
-  const moveNo = $derived(chess && fen ? Number(fen.split(' ')[5]) : 1)
-  const totalMoves = $derived(line ? fullMoves(line.uci.length) : 0)
+  // the move number within the line (a line from a set-up position counts from its own start: OPEN-2 E3)
+  const moveNo = $derived(chess && fen ? Number(fen.split(' ')[5]) - Number(line?.startFen?.split(' ')[5] ?? 1) + 1 : 1)
+  // the move numbers the line spans (a line from a set-up position with Black to move spans one more: OPEN-2 E3)
+  const totalMoves = $derived(line ? (line.startFen?.split(' ')[1] === 'b' ? Math.ceil((line.uci.length + 1) / 2) : fullMoves(line.uci.length)) : 0)
   const repliesLabel = $derived(REPLIES_OPTIONS.find((o) => o.value === replies)!.label)
   const yourTurn = $derived(phase === 'train' && !busy && turnColor === color)
-  const progressNow = $derived(line ? progressWord(recordFor(line)) : null)
+  /** a review item's days until due, against the day the sidecar read the schedule */
+  const dueDays = (iso: string) => daysBetween(fam?.today ?? new Date().toISOString().slice(0, 10), iso)
+  const scheduleNow = $derived(line ? scheduleOf(line) : NEW_SCHEDULE)
+  const learning = $derived(phase !== 'choose' && pass > 0)
 
   // the board fills its column
   let col: HTMLElement | undefined = $state()
@@ -443,7 +594,7 @@
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Openings</button>
       <span class="sep" aria-hidden="true">/</span>
-      <span class="title">{family.name}{#if phase !== 'choose' && line}, {lineName}{/if}</span>
+      <span class="title">{#if review}Review, {review.index + 1} of {review.queue.length}: {family.name}{:else}{family.name}{/if}{#if phase !== 'choose' && line}, {lineName}{/if}</span>
     </div>
     <Button kbd="F" onclick={() => (orientation = orientation === 'white' ? 'black' : 'white')}>Flip</Button>
   </header>
@@ -474,8 +625,8 @@
           <span class="you"><span class="av" aria-hidden="true">Y</span><span class="strong">You</span><span class="dim">{color === 'white' ? 'White' : 'Black'}</span></span>
           {#if phase === 'choose'}
             <span class="dim">Preview: the line's position</span>
-          {:else if accept === 'line'}
-            <span class="prog"><span class="dim">Move {Math.min(moveNo, totalMoves)} of {totalMoves}</span><span class="track" aria-hidden="true"><span style:width="{(100 * Math.min(history.length, line?.uci.length ?? 0)) / Math.max(1, line?.uci.length ?? 1)}%"></span></span></span>
+          {:else if accept === 'line' || learning}
+            <span class="prog"><span class="dim">{learning ? `Pass ${pass} of 2 · ` : ''}Move {Math.min(moveNo, totalMoves)} of {totalMoves}</span><span class="track" aria-hidden="true"><span style:width="{(100 * Math.min(history.length, line?.uci.length ?? 0)) / Math.max(1, line?.uci.length ?? 1)}%"></span></span></span>
           {:else}
             <span class="dim">Move {moveNo}</span>
           {/if}
@@ -494,12 +645,14 @@
             <div class="sh"><span class="strong">Lines</span><span class="dim">{fam.lines.length}</span></div>
             <ul class="lines">
               {#each showAllLines ? fam.lines : fam.lines.slice(0, Math.max(LINES_SHOWN, selectedIdx + 1)) as l, i (l.eco + l.name)}
-                {@const w = progressWord(recordFor(l))}
+                {@const s = scheduleOf(l)}
                 <li>
                   <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} onclick={() => (selectedIdx = i)}>
                     <span class="ln">{shortName(family.name, l.name)}</span>
-                    <span class="lt">{lineTail(l.uci)}</span>
-                    <span class="lw" class:mastered={w.word === 'Mastered'}>{w.word}</span>
+                    <span class="lt">{lineTail(l.uci, l.startFen)}</span>
+                    <span class="lw" class:due={s.state === 'due'} class:learned={s.state === 'learned'} data-state={s.state}
+                      >{stateWord(s.state)}{#if dueWhen(s)}<span class="ld">{dueWhen(s)}</span>{/if}</span
+                    >
                   </button>
                 </li>
               {/each}
@@ -513,11 +666,16 @@
           {#if line}
             <div class="sec sel">
               <div class="strong">{lineName}</div>
-              <div class="dim">{movesText(line.uci)}, {totalMoves} {totalMoves === 1 ? 'move' : 'moves'}</div>
-              {#if progressNow}<div class="dim small">As {color === 'white' ? 'White' : 'Black'}: {progressNow.word}{progressNow.detail ? `, ${progressNow.detail}` : ''}</div>{/if}
+              <div class="dim">{line.uci.length ? `${movesText(line.uci, line.startFen)}, ${totalMoves} ${totalMoves === 1 ? 'move' : 'moves'}` : 'From the position set up in Analysis'}</div>
+              <div class="dim small" data-testid="line-schedule">As {color === 'white' ? 'White' : 'Black'}: {scheduleSentence(scheduleNow)}</div>
             </div>
           {/if}
           <div class="sec opts">
+            <span class="ol">Mode</span>
+            <div class="seg" role="group" aria-label="Mode">
+              <button type="button" aria-pressed={mode === 'learn'} title="See the line, then play it back from memory; not scored" onclick={() => (mode = 'learn')}>Learn</button>
+              <button type="button" aria-pressed={mode === 'test'} title="Play the line yourself; scored, and it moves the line's next review" onclick={() => (mode = 'test')}>Test</button>
+            </div>
             <span class="ol">Colour</span>
             <div class="seg">
               {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
@@ -527,29 +685,29 @@
             <span class="ol">Replies</span>
             <div class="seg">
               {#each REPLIES_OPTIONS as o (o.value)}
-                <button type="button" aria-pressed={replies === o.value} disabled={accept === 'line'} title={accept === 'line' ? 'This line only plays the line\'s own replies' : undefined} onclick={() => (replies = o.value)}>{o.label}</button>
+                <button type="button" aria-pressed={replies === o.value} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line\'s own replies' : accept === 'line' ? 'This line only plays the line\'s own replies' : undefined} onclick={() => (replies = o.value)}>{o.label}</button>
               {/each}
             </div>
             <span class="ol">Accept</span>
             <div class="seg">
               {#each ACCEPT_OPTIONS as o (o.value)}
-                <button type="button" aria-pressed={accept === o.value} onclick={() => (accept = o.value)}>{o.label}</button>
+                <button type="button" aria-pressed={accept === o.value} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn takes only the line\'s own move' : undefined} onclick={() => (accept = o.value)}>{o.label}</button>
               {/each}
             </div>
             <span class="ol">Start</span>
             <div class="seg">
-              <button type="button" aria-pressed={fromMove1} onclick={() => (fromMove1 = true)}>Move 1</button>
-              <button type="button" aria-pressed={!fromMove1} disabled={accept === 'line'} title={accept === 'line' ? 'This line only ends where Line start begins' : undefined} onclick={() => (fromMove1 = false)}>Line start</button>
+              <button type="button" aria-pressed={fromMove1 || mode === 'learn'} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : undefined} onclick={() => (fromMove1 = true)}>Move 1</button>
+              <button type="button" aria-pressed={!fromMove1 && mode !== 'learn'} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : accept === 'line' ? 'This line only ends where Line start begins' : undefined} onclick={() => (fromMove1 = false)}>Line start</button>
             </div>
           </div>
         </div>
-        <div class="foot"><Button variant="primary" kbd="↵" disabled={!line} onclick={start}>Start training</Button></div>
+        <div class="foot"><Button variant="primary" kbd="↵" disabled={!line} onclick={start}>{mode === 'learn' ? 'Start learning' : 'Start training'}</Button></div>
       {:else}
         <div class="scroll">
           <div class="sec sumrow">
             <div>
               <div class="strong">{lineName}</div>
-              <div class="dim small">{summaryLine(color, replies, accept, fromMove1)}</div>
+              <div class="dim small">{#if learning}As {color === 'white' ? 'White' : 'Black'}, learning the line: {pass === 1 ? 'pass 1 of 2, shown' : 'pass 2 of 2, from memory'}{:else}{review ? 'Review: ' : ''}{summaryLine(color, replies, accept, fromMove1)}{/if}</div>
             </div>
             <Button size="sm" onclick={change}>Change</Button>
           </div>
@@ -557,30 +715,65 @@
             {#if phase === 'done' && result}
               <div class="res">
                 <div class="heading">{result.title}</div>
-                <p class="dim">{result.detail}{#if !result.recorded}{' '}A line-only run is not counted toward Finished or Mastered.{/if}</p>
+                <p class="dim">{result.detail}</p>
+                {#if result.schedule}<p class="sched" data-testid="run-schedule">{result.schedule}</p>{/if}
               </div>
             {:else}
               {#if feedback}
                 <p class="fb {feedback.kind}">
                   {#if feedback.kind === 'ok'}<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="var(--q-good)" /><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="var(--q-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>{/if}
-                  {#if feedback.strong}<span class="strong">{feedback.strong}</span> {/if}{feedback.text}
+                  <span class="fbt">{#if feedback.strong}<span class="strong">{feedback.strong}</span>{' '}{/if}{feedback.text}{#if feedback.then}{' '}<span class="strong">{feedback.then}</span>{feedback.tail ?? ''}{/if}</span>
                 </p>
               {/if}
-              <div class="heading">{yourTurn ? 'Your move' : busy ? 'The book is replying…' : ''}</div>
+              <div class="heading">{yourTurn ? 'Your move' : busy ? (learning ? 'The line is playing…' : 'The book is replying…') : ''}</div>
             {/if}
             <p class="moves">{history.length ? runMoves() : 'No moves yet.'}</p>
           </div>
-          <dl class="sec score">
-            <div><dt>This run</dt><dd>{right} of {yourMoves} right</dd></div>
-            <div><dt>Hints</dt><dd>{hintsShown}</dd></div>
-            <div><dt>Progress</dt><dd>{progressNow?.word ?? '–'}</dd></div>
-          </dl>
+          {#if learning}
+            <dl class="sec score">
+              <div><dt>Pass</dt><dd>{pass} of 2</dd></div>
+              <div><dt>{pass === 1 ? 'Shown' : 'From memory'}</dt><dd>{pass === 1 ? 'Every move' : `${learnErrors} wrong`}</dd></div>
+              <div><dt>Schedule</dt><dd>{stateWord(scheduleNow.state)}</dd></div>
+            </dl>
+          {:else}
+            <dl class="sec score">
+              <div><dt>This run</dt><dd>{right} of {yourMoves} right</dd></div>
+              <div><dt>Hints</dt><dd>{hintsShown}</dd></div>
+              <div><dt>Schedule</dt><dd>{stateWord(scheduleNow.state)}</dd></div>
+            </dl>
+          {/if}
+          {#if review}
+            <div class="sec queue" data-testid="review-queue">
+              <div class="sh"><span class="strong">Review</span><span class="dim">{review.index + 1} of {review.queue.length}</span></div>
+              <ol>
+                {#each review.queue as q, i (q.eco + q.name + q.color)}
+                  <li class:on={i === review.index} class:done={i < review.index}>
+                    <span class="qn" title={q.name}>{shortName(q.family, q.name)}</span><span>{q.color === 'white' ? 'White' : 'Black'}</span><span class="qd">{dueWhen({ state: 'due', dueOn: q.dueOn, intervalDays: q.intervalDays, dueInDays: dueDays(q.dueOn) })}</span>
+                  </li>
+                {/each}
+              </ol>
+            </div>
+          {/if}
         </div>
         <div class="foot two">
-          {#if phase === 'done'}
+          {#if phase === 'done' && review}
+            <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+            {#if review.index + 1 < review.queue.length}
+              <Button variant="primary" onclick={onreviewnext}>Next due line</Button>
+            {:else}
+              <Button variant="primary" onclick={onback}>Review done</Button>
+            {/if}
+          {:else if phase === 'done' && mode === 'learn'}
+            <Button onclick={start}>Learn again</Button>
+            <Button onclick={nextLine}>Next line</Button>
+            <Button variant="primary" onclick={() => { mode = 'test'; start() }}>Test it now</Button>
+          {:else if phase === 'done'}
             <Button onclick={start}>Again</Button>
             <Button onclick={nextLine}>Next line</Button>
             <Button variant="primary" onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+          {:else if learning}
+            <Button onclick={change}>Stop</Button>
+            <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
           {:else}
             <Button kbd="H" disabled={!yourTurn} onclick={() => void hint()}>Hint</Button>
             <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
@@ -739,7 +932,7 @@
   .lines button {
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 72px;
+    grid-template-columns: minmax(0, 1fr) auto 84px;
     gap: 12px;
     align-items: center;
     padding: 6px 8px;
@@ -773,9 +966,57 @@
   .lw {
     text-align: right;
     color: var(--text-3);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-end;
+    line-height: 1.25;
+    min-height: 2.5em;
   }
-  .lw.mastered {
+  .lw.learned {
+    color: var(--text-2);
+  }
+  .lw.due {
     color: var(--text);
+    font-weight: 500;
+  }
+  .ld {
+    color: var(--text-3);
+    font-weight: 400;
+    font-size: 11px;
+  }
+  .sched {
+    margin: 0 0 8px;
+    color: var(--text-2);
+  }
+  .queue ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .queue li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 84px;
+    gap: 10px;
+    padding: 2px 0;
+    color: var(--text-2);
+    font: var(--secondary);
+  }
+  .queue li.on {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .queue li.done {
+    color: var(--text-3);
+  }
+  .qn {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .qd {
+    text-align: right;
+    white-space: nowrap;
   }
   .more {
     margin-top: 6px;
@@ -862,7 +1103,8 @@
   .fb.wrong {
     color: var(--loss);
   }
-  .fb.wrong .strong {
+  .fb.wrong .strong,
+  .fb.info .strong {
     color: var(--text);
   }
   .moves {

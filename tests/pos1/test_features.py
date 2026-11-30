@@ -135,11 +135,19 @@ def test_context():
 
 
 def test_the_app_does_not_import_the_study():
+    """POS-1: the app never imports the study. POS-2 C (POSITIONAL.md "POS-2", C): one exception, core/card.py's import of
+    the plan line inside `if POS_PLANS:` (off until the owner's read); tests/pos2/test_plans.py checks at run time that
+    the package stays unloaded while the switch is off."""
     root = Path(__file__).resolve().parents[2]
+    allowed = {("card.py", "        from zugzwang.positional.plans import plan_for")}
     for folder in ("zugzwang", "sidecar"):
         for p in (root / folder).rglob("*.py"):
             if "positional" in p.parts:
                 continue
-            text = p.read_text(errors="replace")
-            for needle in ("zugzwang.positional", "import positional", ".positional import"):
-                assert needle not in text, p
+            lines = p.read_text(errors="replace").splitlines()
+            for i, line in enumerate(lines):
+                if (p.name, line) in allowed:
+                    assert lines[i - 1].strip() == "if POS_PLANS:", p
+                    continue
+                for needle in ("zugzwang.positional", "import positional", ".positional import"):
+                    assert needle not in line, (p, i + 1)

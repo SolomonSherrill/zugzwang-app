@@ -64,7 +64,7 @@
     onsettings: () => void
     /** the explorer's "Train this opening": the board's line (from the starting position) and the opening it reaches, in
      *  the trainer (ANALYSIS-2 B7) */
-    ontrain?: ((opening: { eco: string; name: string; line?: { uci: string[]; fen: string } | null }) => void) | null
+    ontrain?: ((opening: { eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null }) => void) | null
   }
   let {
     fen = null, initialMoves = null, initialPly = null, title = null, backLabel = null, onback = null, onplayfen, onplayfrom, onsettings,
@@ -467,13 +467,16 @@
   /** true: opened; false: no opening named on the way here; null: the lookup failed */
   async function train(): Promise<boolean | null> {
     if (!ontrain) return false
-    // the board's line from the starting position, sent as it is (ANALYSIS-2 B7); a set-up position has none
-    const lineUcis = startFen === START_FEN
-      ? varNode
-        ? [...main.slice(0, varNode.rootPly).map((m) => m.uci), ...pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci)]
-        : main.slice(0, cur).map((m) => m.uci)
-      : []
-    const line = lineUcis.length ? { uci: lineUcis, fen: boardFen } : null
+    // the board's line, sent as it is (ANALYSIS-2 B7): from the starting position, or (OPEN-2 E3) from a set-up position
+    // with that position as its start, so the trainer plays it from there (no moves yet: the position itself)
+    const lineUcis = varNode
+      ? [...main.slice(0, varNode.rootPly).map((m) => m.uci), ...pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci)]
+      : main.slice(0, cur).map((m) => m.uci)
+    const line = startFen !== START_FEN
+      ? { uci: lineUcis, fen: boardFen, startFen }
+      : lineUcis.length
+        ? { uci: lineUcis, fen: boardFen }
+        : null
     const fens = [boardFen]
     if (varNode) for (const id of [...pathTo(tree, varNode.id)].reverse().slice(1)) fens.push(tree.nodes.get(id)!.fen)
     for (let p = place.cur; p > 0; p--) fens.push(main[p - 1].fen)

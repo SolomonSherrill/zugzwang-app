@@ -1156,7 +1156,39 @@ export interface TrainerFamilySummary {
   sharedMoves: string
   drilled: number
   mastered: number
+  /** OPEN-2: lines (a line and colour each) by the schedule's shown state; absent from an older sidecar */
+  due?: number
+  learned?: number
+  learning?: number
 }
+
+/** OPEN-2 (DESIGN.md "OPEN-2"): one line and colour's place on the review schedule, as the sidecar reads it today. */
+export type TrainerState = 'new' | 'learning' | 'due' | 'learned'
+export interface TrainerSchedule {
+  state: TrainerState
+  /** YYYY-MM-DD; null when new */
+  dueOn: string | null
+  intervalDays: number | null
+  /** days from today to the due date (0 or less: due); null when new */
+  dueInDays: number | null
+}
+export type TrainerLineSchedule = { white: TrainerSchedule; black: TrainerSchedule }
+
+/** A line due for review (Review's queue, oldest due first). */
+export interface TrainerDueItem {
+  family: string
+  eco: string
+  name: string
+  color: Color
+  fen: string
+  uci: string[]
+  dueOn: string
+  state: 'due'
+  intervalDays: number
+  lastRunAt: string | null
+}
+
+export type TrainerMode = 'learn' | 'test' | 'review'
 
 export interface TrainerLineRecord {
   attempts: number
@@ -1182,10 +1214,16 @@ export interface TrainerLine {
   uci: string[]
   coverage: { white: boolean; black: boolean }
   progress: TrainerLineProgress
+  /** OPEN-2: the schedule per colour; absent = new */
+  schedule?: TrainerLineSchedule
+  /** OPEN-2 E3: a line sent from a set-up position in Analysis starts there (absent: the standard start) */
+  startFen?: string
 }
 
 export interface TrainerFamily {
   label: string
+  /** OPEN-2: the day the schedule was read (YYYY-MM-DD) */
+  today?: string
   lines: TrainerLine[]
   mastered: number
   drilled: number
@@ -1633,7 +1671,30 @@ export const api = {
       /** That download, while it runs. */
       trainerBookJob?: { id: string; done: number; total: number } | null
       families: TrainerFamilySummary[]
+      /** OPEN-2: the day the schedule was read, and Review's queue length (Home's count is the same) */
+      today?: string
+      due?: number
     }>('trainer_lobby'),
+  /** OPEN-2: the lines due for review, oldest due first */
+  trainerDue: () =>
+    sidecar.request<{ today: string; count: number; queue: TrainerDueItem[] }>('trainer_due'),
+  /** OPEN-2: a finished run (Learn after its second pass; Test or Review at its end): the schedule moves, the run is logged */
+  trainerRun: (params: {
+    eco: string
+    name: string
+    color: Color
+    mode: TrainerMode
+    moves: number
+    errors: number
+    hints: number
+    ended: 'line_end' | 'book_end'
+    accept?: string
+    replies?: string
+  }) =>
+    sidecar.request<{ schedule: TrainerLineSchedule; today: string; run: { result: 'clean' | 'miss' | 'learned'; accuracy: number | null } }>(
+      'trainer_run',
+      { ...params },
+    ),
   /** BOOK1 (FIX-B10): download the trainer's book (the Standard book); progress arrives as trainer_book_progress. */
   trainerBookInstall: () =>
     sidecar.request<{ started: boolean; installed?: boolean; id?: string }>('trainer_book_install'),

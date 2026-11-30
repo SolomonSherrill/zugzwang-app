@@ -9,9 +9,11 @@ searches (the searches already made are kept, per position, for every later line
 - **Positions** come from the request's stored rows (Review: the game's own depth-14 analysis, up to the branch), the
   live search's depth-14 answer (Analysis: `Live14`, filled by `core/live_stream.py`; a position the live engine is
   searching now is waited for, briefly, rather than searched twice), or a depth-14 search here (`move_labels.search_position`).
-- **Brilliant's depth-22 searches** (BR-F's verification, BR-H's captures) go to the screen's live engine through
-  *background(screen, fn)*: run there only while it has no live search to do, and stopped when one arrives (then asked
-  again). The move shows its ladder label, `checking`, until they finish; then the line is labelled again.
+- **Brilliant's depth-22 searches** (BR-F's verification, BR-H's captures) go through *background(screen, fn)*: in Review,
+  to the screen's live engine, run there only while it has no live search to do, and stopped when one arrives (then
+  asked again); in Analysis (OPEN-2 E1, owner 2026-11-30: "starts at once"), to this worker's own engine (`self.bg`),
+  run as soon as no label line waits, and stopped when one arrives. The move shows its ladder label, `checking`, until
+  they finish; then the line is labelled again.
 - Each change is sent as a `move_labels` event: {key, labels: [{index, label, checking}], done}.
 """
 from __future__ import annotations
@@ -106,6 +108,8 @@ class LabelRunner:
         self._recheck = False
         self._quit = False
         self._thread: threading.Thread | None = None
+        #: OPEN-2 E1: brilliant's depth-22 checks run on this worker's own engine (Analysis's), between label lines
+        self.bg = Background()
 
     # ── requests ────────────────────────────────────────────────────────────
 
@@ -135,6 +139,34 @@ class LabelRunner:
             for k in [k for k in self._jobs if k.startswith(prefix)]:
                 del self._jobs[k]
 
+    def submit_check(self, fn: Callable) -> None:
+        """OPEN-2 E1: a depth-22 check to run on this worker's engine as soon as no label line waits (Analysis)."""
+        self.bg.submit(fn)
+        with self._lock:
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="move-labels", daemon=True)
+                self._thread.start()
+        self._wake.set()
+
+    def _jobs_waiting(self) -> bool:
+        with self._lock:
+            return bool(self._jobs)
+
+    def _run_check(self) -> None:
+        """One depth-22 check on this worker's engine; it yields (stays first) when a label line arrives."""
+        if self._engine is None:
+            self._engine = self._start_engine()
+        self._on_busy(True)
+        try:
+            self.bg.run_one(self._engine, self._jobs_waiting)
+        except Exception:
+            logger.exception("a brilliant check on the label engine failed")
+            self._bury()
+        finally:
+            self._on_busy(False)
+        if self.bg.pending():
+            self._wake.set()
+
     def shutdown(self) -> None:
         with self._lock:
             self._quit = True
@@ -157,6 +189,9 @@ class LabelRunner:
                 if job is not None:
                     self._wake.set()          # more may wait behind it
             if job is None:
+                # OPEN-2 E1: no label line waits: a depth-22 check, if one is asked
+                if self.bg.pending():
+                    self._run_check()
                 continue
             with self._lock:
                 self._serving, self._recheck = job, False
@@ -188,6 +223,8 @@ class LabelRunner:
                     # yielded to a newer line: back in the queue, behind it
                     self._jobs[job.key] = job
                     self._jobs.move_to_end(job.key, last=False)
+            if self.bg.pending():
+                self._wake.set()              # OPEN-2 E1: the checks this line asked for
         self._bury()
 
     def _bury(self) -> None:
@@ -280,7 +317,7 @@ class LabelRunner:
                 lines = ML.search_position(self._engine, fen)
             self._store(fen, lines)
 
-    # ── brilliant's depth-22 searches, on the live engine ──────────────────────
+    # ── brilliant's depth-22 searches: Review's on its live engine, Analysis's on this worker's (OPEN-2 E1) ──
 
     def _ask(self, job: Job, needs: ML.Needs) -> None:
         for item in needs.items:
@@ -296,7 +333,7 @@ class LabelRunner:
                 else:
                     r = ML.declined_search(engine, _item[1], _item[2], _item[3], is_cancelled)
                 if r is None:
-                    return False          # stopped for the live lines: asked again later
+                    return False          # stopped (for the live lines, or a label line): asked again later
                 self._checked(_key, r)
                 return True
 
@@ -323,8 +360,9 @@ class LabelRunner:
 
 
 class Background:
-    """A live engine's background slot (brilliant's depth-22 searches): `run_one(engine, busy)` takes the oldest job
-    and runs it while *busy()* is False; a job stopped because the live lines want the engine stays first in line."""
+    """An engine's background slot (brilliant's depth-22 searches): Review's live engine's, and since OPEN-2 E1 the label
+    worker's own (`LabelRunner.bg`, Analysis's checks). `run_one(engine, busy)` takes the oldest job and runs it while
+    *busy()* is False; a job stopped because the engine is wanted (live lines, a label line) stays first in line."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()

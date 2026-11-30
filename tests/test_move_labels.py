@@ -144,6 +144,71 @@ def test_the_runner_labels_as_positions_arrive_and_after_the_check(monkeypatch):
         runner.shutdown()
 
 
+def test_analysis_checks_run_at_once_on_the_label_engine(monkeypatch):
+    """OPEN-2 E1 (owner, 2026-11-30): Analysis's depth-22 check runs on the label worker's own engine as soon as no label
+    line waits, not behind the live lines (ANALYSIS-2 waited for depth 24: p50 21.5 s); it yields to a label line."""
+    fens = ML.positions(chess.STARTING_FEN, MOVES)
+
+    def fake_search(_engine, fen, depth=ML.DEPTH):
+        j = fens.index(fen)
+        if j == len(MOVES):
+            return [{"cp": -20, "mate": None, "uci": ["d2d4"], "san": []}]
+        return _fake_lines(MOVES, j)
+    monkeypatch.setattr(ML, "search_position", fake_search)
+
+    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None):
+        r = verify(ma) if ma.played_uci == "g1f3" else None
+        return r is not None
+    monkeypatch.setattr(labelling, "brilliant", fake_brilliant)
+    engines: list = []
+    cancelled: list = []
+
+    def fake_verify(engine, _f, _u, is_cancelled=None):
+        engines.append(engine)
+        cancelled.append(is_cancelled())
+        return (40, None)
+    monkeypatch.setattr(ML, "verification_search", fake_verify)
+    events: list[dict] = []
+    label_engine = object()
+    holder: dict = {}
+
+    def background(screen, fn):                    # as sidecar/main.py's _label_background routes it
+        assert screen == "analysis"
+        holder["runner"].submit_check(fn)
+    runner = holder["runner"] = LR.LabelRunner(lambda: label_engine, lambda name, d: events.append(d), lambda: None,
+                                               background)
+
+    def labels():
+        return {la["index"]: la for la in (events[-1]["labels"] if events else [])}
+    try:
+        runner.request(LR.Job(key="a", screen="analysis", start_fen=chess.STARTING_FEN, moves=MOVES, from_index=0,
+                              rows=[], book_open=True, ratings=None))
+        _until(lambda: 2 in labels() and labels()[2]["label"] == "brilliant" and not labels()[2]["checking"])
+        assert engines == [label_engine]           # on the label engine, with nothing else to drive it
+        assert cancelled == [False]                # no label line waited
+        assert not runner.bg.pending()
+    finally:
+        runner.shutdown()
+
+
+def test_a_check_on_the_label_engine_yields_to_a_label_line():
+    runner = LR.LabelRunner(lambda: object(), lambda name, d: None, lambda: None, lambda s, fn: None)
+    seen = []
+
+    def fn(_engine, busy):
+        seen.append(busy())
+        return not busy()
+    with runner._lock:
+        runner._jobs["waiting"] = None            # a label line waits
+    runner.bg.submit(fn)
+    runner._run_check()
+    assert seen == [True] and runner.bg.pending()  # stopped, kept first
+    with runner._lock:
+        runner._jobs.clear()
+    runner._run_check()
+    assert seen == [True, False] and not runner.bg.pending()
+
+
 def test_the_background_slot_yields_to_the_live_lines():
     slot = LR.Background()
     calls = []

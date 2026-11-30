@@ -67,6 +67,9 @@
   const patternAt = $derived(patternsByPly(patterns))
   const themeOf = (m: ReportMoment) => patternAt.get(m.ply) ?? (m.side !== you ? patternAt.get(m.ply + 1) : undefined) ?? null
   const kinds = $derived(new Map((extras?.errors ?? []).map((e) => [e.ply, e.kind])))
+  // POS-2 D (POSITIONAL.md "POS-2", D): the slide line, in the report only while the sidecar's REPORT_SLIDE is on (off until
+  // the owner's read); its sentence is the sidecar's, as every line here
+  const slideLine = $derived((report as AnalysedReport & { slideLine?: { text: string } | null }).slideLine ?? null)
 
   // The chart's readout (ruling 12 of 2026-11-20, fourth): the move and its value in this mode.
   const sans = $derived(game.plies.map((p) => p.san))
@@ -109,6 +112,9 @@
     {#if report.headline?.length}
       <h1>{report.headline[0]}<FlagThis kind="report headline" gameId={game.id} shown={report.headline[0]} /></h1>
       {#each report.headline.slice(1) as s, i (i)}<p class="sub">{s}<FlagThis kind="report headline" gameId={game.id} shown={s} /></p>{/each}
+    {/if}
+    {#if slideLine}
+      <p class="sub" data-testid="slide-line">{slideLine.text}<FlagThis kind="report line" gameId={game.id} shown={slideLine.text} /></p>
     {/if}
     <div class="meta">
       {#each meta as m, i (i)}<span>{m}</span>{/each}

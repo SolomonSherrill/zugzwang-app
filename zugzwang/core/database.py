@@ -12,7 +12,7 @@ import sqlite3
 import urllib.parse
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import chess.pgn
@@ -301,7 +301,7 @@ class GameRecord:
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 28
+SCHEMA_VERSION = 29
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -653,6 +653,7 @@ class Database:
         self._migrate_v26()
         self._migrate_v27()
         self._migrate_v28()
+        self._migrate_v29()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -1035,6 +1036,85 @@ class Database:
                 PRIMARY KEY (run_id, seq)
             )""")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_timeline_events_kind ON timeline_events(kind, ply)")
+
+    def _migrate_v29(self) -> None:
+        # OPEN-2 B (ruling 22c; DESIGN.md "OPEN-2: Learn, Test, Review and the schedule"; core/open_schedule.py):
+        # - `opening_line_schedule`: per line (ECO + name) and colour, its place on the review schedule (step, interval,
+        #   due date as YYYY-MM-DD, the stored level 'learning' | 'learned', lapses, clean runs).
+        # - `opening_trainer_runs`: every finished run (Learn, Test, Review), append-only (triggers): mode, time, the
+        #   user's moves, wrong moves, hints, the run's own accuracy (NULL for Learn), the result, and the schedule's
+        #   due date and interval before and after it. It closes ruling 18's note (no run's own accuracy was stored).
+        # Additive. Today's records are mapped once, when the schedule's table is first made (probed in sqlite_master):
+        # mastered lines start Learned with their first reviews spread over seven days, every other line Learning, due
+        # today (`open_schedule.mapped`); nothing in the progress or completions tables is changed.
+        had = self._conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='opening_line_schedule'").fetchone() is not None
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS opening_line_schedule (
+                eco           TEXT    NOT NULL,
+                name          TEXT    NOT NULL,
+                color         TEXT    NOT NULL,
+                step          INTEGER NOT NULL,
+                interval_days INTEGER NOT NULL,
+                due_on        TEXT    NOT NULL,         -- YYYY-MM-DD, the machine's calendar day
+                state         TEXT    NOT NULL,         -- 'learning' | 'learned' (Due is read against today)
+                lapses        INTEGER NOT NULL DEFAULT 0,
+                clean_runs    INTEGER NOT NULL DEFAULT 0,
+                last_run_at   TEXT,
+                created_at    TEXT    NOT NULL,
+                source        TEXT    NOT NULL,         -- 'mapped' (migration v29) | 'learn' | 'test' | 'review'
+                PRIMARY KEY (eco, name, color)
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS opening_trainer_runs (
+                id              INTEGER PRIMARY KEY AUTOINCREMENT,
+                eco             TEXT    NOT NULL,
+                name            TEXT    NOT NULL,
+                color           TEXT    NOT NULL,
+                mode            TEXT    NOT NULL,       -- 'learn' | 'test' | 'review'
+                accept          TEXT,                   -- Test's Accept: 'line' | 'popular' | 'any'
+                replies         TEXT,                   -- Test's Replies: 'varied' | 'random' | 'pinned'
+                at              TEXT    NOT NULL,       -- ISO time, UTC
+                on_day          TEXT    NOT NULL,       -- the calendar day the schedule read
+                moves           INTEGER NOT NULL,
+                errors          INTEGER NOT NULL,
+                hints           INTEGER NOT NULL,
+                accuracy        REAL,                   -- the run's own; NULL for Learn (unscored)
+                result          TEXT    NOT NULL,       -- 'clean' | 'miss' | 'learned'
+                ended           TEXT    NOT NULL,       -- 'line_end' | 'book_end'
+                due_before      TEXT,
+                interval_before INTEGER,
+                due_after       TEXT    NOT NULL,
+                interval_after  INTEGER NOT NULL,
+                schedule_version INTEGER NOT NULL
+            )""")
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_trainer_runs_line ON opening_trainer_runs(eco, name, color)")
+        self._conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS opening_trainer_runs_append_only_u BEFORE UPDATE ON opening_trainer_runs
+            BEGIN SELECT RAISE(ABORT, 'opening_trainer_runs is append-only'); END""")
+        self._conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS opening_trainer_runs_append_only_d BEFORE DELETE ON opening_trainer_runs
+            BEGIN SELECT RAISE(ABORT, 'opening_trainer_runs is append-only'); END""")
+        if not had:
+            self.map_trainer_progress_to_schedule(date.today())
+
+    def map_trainer_progress_to_schedule(self, today: date) -> int:
+        """Migration v29's mapping (`open_schedule.mapped`), also called by tests with a fixed day: a schedule row for
+        each progress row that has none. Returns how many were written."""
+        from zugzwang.core import open_schedule as OS
+        rows = [dict(r) for r in self._conn.execute(
+            "SELECT eco, name, color, attempts, completions, distinct_lines, best_accuracy"
+            " FROM opening_trainer_progress").fetchall()]
+        have = {(r[0], r[1], r[2]) for r in self._conn.execute(
+            "SELECT eco, name, color FROM opening_line_schedule").fetchall()}
+        now = datetime.now(timezone.utc).isoformat()
+        n = 0
+        for key, s in OS.mapped([r for r in rows if (r["eco"], r["name"], r["color"]) not in have], today,
+                                mastered=trainer_mastered):
+            self._write_schedule(key, s, now=now, source="mapped", last_run_at=None)
+            n += 1
+        return n
 
     def _migrate_v28(self) -> None:
         # FIX-B11 (owner, 2026-11-29 23:48; COACH.md "FIX-B11", BRILLIANT.md "FIX-B11 — BR-H"). Additive, nullable, no backfill:
@@ -2964,8 +3044,90 @@ class Database:
         ).fetchone()
         return row[0] if row else 0
 
+    # ── OPEN-2: the review schedule and the run log (v29) ──────────────────────
+
+    def _write_schedule(self, key: tuple[str, str, str], s, *, now: str, source: str,
+                        last_run_at: str | None) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO opening_line_schedule
+                (eco, name, color, step, interval_days, due_on, state, lapses, clean_runs, last_run_at, created_at, source)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(eco, name, color) DO UPDATE SET
+                step = excluded.step, interval_days = excluded.interval_days, due_on = excluded.due_on,
+                state = excluded.state, lapses = excluded.lapses, clean_runs = excluded.clean_runs,
+                last_run_at = excluded.last_run_at
+            """,
+            (*key, s.step, s.interval_days, s.due_on.isoformat(), s.state, s.lapses, s.clean_runs, last_run_at, now,
+             source),
+        )
+
+    def get_line_schedule(self, eco: str, name: str, color: str):
+        """The line and colour's `open_schedule.Schedule`, or None (New)."""
+        row = self._conn.execute(
+            "SELECT * FROM opening_line_schedule WHERE eco=? AND name=? AND color=?", (eco, name, color)).fetchone()
+        return _schedule_of(row) if row is not None else None
+
+    def all_line_schedules(self) -> dict[tuple[str, str, str], dict]:
+        """Every schedule row keyed by (eco, name, color): {'schedule': Schedule, 'last_run_at': str | None}."""
+        return {(r["eco"], r["name"], r["color"]): {"schedule": _schedule_of(r), "last_run_at": r["last_run_at"]}
+                for r in self._conn.execute("SELECT * FROM opening_line_schedule").fetchall()}
+
+    def record_trainer_run(self, *, eco: str, name: str, color: str, mode: str, today: date, moves: int, errors: int,
+                           hints: int, ended: str, accept: str | None = None, replies: str | None = None):
+        """A finished run: the schedule moved by `open_schedule.after_run` and the run appended to the log, in one
+        transaction. Returns (the schedule after, the logged row as a dict)."""
+        from zugzwang.core import open_schedule as OS
+        if ended not in ("line_end", "book_end"):
+            raise ValueError(f"unknown run end: {ended!r}")
+        before = self.get_line_schedule(eco, name, color)
+        after = OS.after_run(before, today, mode, errors=errors, hints=hints)
+        now = datetime.now(timezone.utc).isoformat()
+        result = "learned" if mode == "learn" else ("clean" if OS.is_clean(errors, hints) else "miss")
+        accuracy = None if mode == "learn" else OS.run_accuracy(moves, errors, hints)
+        with self._conn:
+            self._write_schedule((eco, name, color), after, now=now, source=mode, last_run_at=now)
+            cur = self._conn.execute(
+                """
+                INSERT INTO opening_trainer_runs
+                    (eco, name, color, mode, accept, replies, at, on_day, moves, errors, hints, accuracy, result, ended,
+                     due_before, interval_before, due_after, interval_after, schedule_version)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (eco, name, color, mode, accept, replies, now, today.isoformat(), moves, errors, hints, accuracy, result,
+                 ended, before.due_on.isoformat() if before else None, before.interval_days if before else None,
+                 after.due_on.isoformat(), after.interval_days, OS.SCHEDULE_VERSION),
+            )
+        row = self._conn.execute("SELECT * FROM opening_trainer_runs WHERE id=?", (cur.lastrowid,)).fetchone()
+        return after, dict(row)
+
+    def trainer_runs(self, eco: str | None = None, name: str | None = None, color: str | None = None) -> list[dict]:
+        """The run log, oldest first; filtered to one line and colour when given."""
+        if eco is None:
+            rows = self._conn.execute("SELECT * FROM opening_trainer_runs ORDER BY id").fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM opening_trainer_runs WHERE eco=? AND name=? AND color=? ORDER BY id",
+                (eco, name, color)).fetchall()
+        return [dict(r) for r in rows]
+
     def close(self) -> None:
         self._conn.close()
+
+
+def trainer_mastered(row) -> bool:
+    """Ruling 18's "mastered" as built: at least TRAINER_MASTERY_DISTINCT_LINES book ends and one run at
+    TRAINER_MASTERY_MIN_ACCURACY or better, for one colour."""
+    acc = row["best_accuracy"]
+    return (int(row["distinct_lines"] or 0) >= C.TRAINER_MASTERY_DISTINCT_LINES
+            and acc is not None and acc >= C.TRAINER_MASTERY_MIN_ACCURACY)
+
+
+def _schedule_of(row):
+    from zugzwang.core.open_schedule import Schedule
+    return Schedule(step=int(row["step"]), interval_days=int(row["interval_days"]),
+                    due_on=date.fromisoformat(row["due_on"]), state=row["state"], lapses=int(row["lapses"]),
+                    clean_runs=int(row["clean_runs"]))
 
 
 def _exact_plies(stored: int, lo: int | None, hi: int | None, n: int) -> bool:

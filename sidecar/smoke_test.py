@@ -599,6 +599,20 @@ def trainer(c: "Client", skip: bool) -> None:
     assert italian["mastered"] == 1
     print("✓ mastery: 3 distinct completions @100% → line mastered, counts roll up")
 
+    # OPEN-2 B: a Learn leaves the line Learning, due tomorrow; nothing is due today; the lobby and Review agree
+    run = c.request("trainer_run", {"eco": line["eco"], "name": line["name"], "color": "black", "mode": "learn",
+                                    "moves": 4, "errors": 1, "hints": 0, "ended": "line_end"})
+    assert run["schedule"]["black"]["state"] == "learning" and run["schedule"]["black"]["dueInDays"] == 1, run
+    assert run["run"]["accuracy"] is None and run["run"]["result"] == "learned"
+    t4 = time.monotonic()
+    due = c.request("trainer_due")
+    lobby = c.request("trainer_lobby")
+    assert due["count"] == lobby["due"] == 0, (due["count"], lobby["due"])
+    italian = next(f for f in lobby["families"] if f["name"] == "Italian Game")
+    assert italian["learning"] == 1 and italian["due"] == 0, italian
+    print(f"✓ schedule: Learn → Learning, due tomorrow; 0 due today in trainer_due and the lobby "
+          f"(trainer_due {1000 * (time.monotonic() - t4):.0f} ms with the lobby)")
+
 
 def finish(c: "Client", tmp: Path, t0: float, failed: list[str] | None = None) -> None:
     c.close()

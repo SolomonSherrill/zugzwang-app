@@ -351,6 +351,9 @@
   }
   .ev {
     margin-left: 4px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     color: var(--text-3);
     font: var(--secondary);
     font-variant-numeric: tabular-nums;
@@ -367,13 +370,19 @@
   .hrow,
   .row {
     display: grid;
-    /* ANALYSIS-2 B6: the move cell holds the "best" icon, the eval and "this game" too (visual-check, review-explorer 1) */
-    grid-template-columns: minmax(0, 1.45fr) 48px 62px minmax(0, 1fr);
-    gap: 8px;
+    /* ANALYSIS-2 B6: the move cell holds the "best" icon, the eval and "this game" too (visual-check, review-explorer 1).
+       OPEN-2 E2: narrower gaps and padding, so that in Review's 420 px panel "this game" is not clipped and the header
+       stays on one line ("White · Draw · Black" included); checked by reviewExplorer.browser.test.ts */
+    grid-template-columns: minmax(0, 1.25fr) 49px 56px minmax(0, 1fr);
+    gap: 5px;
     align-items: center;
-    padding: 0 8px;
+    padding: 0 6px;
+  }
+  .hrow > :last-child {
+    text-align: center;          /* OPEN-2 E2: over its bars, clear of "How often" (visual-check review-explorer 2, 3) */
   }
   .hrow {
+    white-space: nowrap;
     padding-bottom: 4px;
     font-size: 11.5px;
     color: var(--text-3);
@@ -417,13 +426,14 @@
     overflow: hidden;
   }
   .tag {
+    flex-shrink: 0;
     font-size: 10.5px;
     font-weight: 400;
     color: var(--focus);
     border: 1px solid #3d3f7a;
     border-radius: 4px;
     padding: 0 4px;
-    margin-left: 6px;
+    margin-left: 4px;
   }
   .dim {
     color: var(--text-3);

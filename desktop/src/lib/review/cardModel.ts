@@ -9,6 +9,30 @@ import type { CardMark } from '../api'
 import type { Mark } from '../board/marks'
 import { onVariation, type Place } from './explore'
 
+/** POS-2 C (POSITIONAL.md "POS-2", C): the engine's plan line beside the card's sentence, as core/card.py adds it while its
+ *  POS_PLANS switch is on (off until the owner's read); absent otherwise. */
+export interface CardPlan {
+  rule: string
+  feature: string
+  text: string
+  ucis: string[]
+  line: string
+  depth: number | null
+  at: number
+  target: string
+}
+
+/** The card's plan line, or null (no field: the switch off, an older sidecar, or no plan on this card). */
+export function planOf(card: unknown): CardPlan | null {
+  const p = (card as { plan?: CardPlan | null } | null)?.plan
+  return p && typeof p.text === 'string' && p.text ? p : null
+}
+
+/** The plan's evidence, for its tooltip: the stored line it rests on, with its depth. */
+export function planEvidence(p: CardPlan): string {
+  return `The engine's line${p.depth ? ` at depth ${p.depth}` : ''}: ${p.line}`
+}
+
 export function cardMarks(marks: CardMark[]): Mark[] {
   return marks.map((m) =>
     m.kind === 'arrow'

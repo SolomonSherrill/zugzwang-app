@@ -12,6 +12,7 @@
   import FlagThis from '../FlagThis.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY, isQualityClass } from '../ui/moveQuality'
+  import { planEvidence, planOf } from './cardModel'
 
   interface Props {
     gameId: number
@@ -37,10 +38,12 @@
   const card = $derived(
     mine?.card ?? (mine?.claims?.length ? { source: mine.claims[0].source, sentence: mine.claims[0].text as string, grey: null, marks: [], line: null, fen: '' } : null),
   )
+  // POS-2 C: the engine's plan line, present only while the sidecar's POS_PLANS is on (off until the owner's read)
+  const plan = $derived(planOf(card))
   const descriptions = $derived<string[]>(mine && !card ? (mine.descriptions ?? []).map((d) => d.text) : [])
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
   const shown = $derived(
-    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
+    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : []), ...(plan ? [plan.text] : [])] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
   )
 </script>
 
@@ -63,6 +66,7 @@
   {:else if card}
     <p class="say" data-testid="card-sentence">{card.sentence}</p>
     {#if card.grey}<p class="grey" data-testid="card-grey">{card.grey}</p>{/if}
+    {#if plan}<p class="plan" data-testid="card-plan" title={planEvidence(plan)}>{plan.text}</p>{/if}
     {#if card.line || ontry || onnext}
       <div class="acts">
         {#if card.line}<button type="button" class="pri" class:on={showing} aria-pressed={showing} data-testid="card-show" onclick={() => onstep?.()}>{card.line.label}</button>{/if}
@@ -126,6 +130,12 @@
   .grey {
     margin: 6px 0 0;
     color: var(--text-2);
+  }
+  /* POS-2 C: the plan line, a short line under the sentence */
+  .plan {
+    margin: 6px 0 0;
+    color: var(--text-2);
+    font: var(--secondary);
   }
   .cmp {
     margin: 8px 0 0;

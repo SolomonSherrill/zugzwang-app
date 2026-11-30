@@ -28,8 +28,12 @@
     onanalyze: () => void
     onopen: (gameId: number) => void
     onopenat: (gameId: number, ply: number, action: 'try' | 'best') => void
+    /** OPEN-2: the trainer's Review (the lines due) */
+    onreview?: () => void
   }
-  let { showTrain, onnav, onanalyze, onopen, onopenat }: Props = $props()
+  let { showTrain, onnav, onanalyze, onopen, onopenat, onreview = () => {} }: Props = $props()
+  /** OPEN-2 (ruling 22c: "Home may show 'due'"): Review's queue length, the lobby's count; the card only when it is > 0 */
+  let due = $state(0)
 
   let summary = $state<HomeSummary | null>(null)
   let error = $state<string | null>(null)
@@ -55,6 +59,9 @@
       latestGame = g
       latestReport = r
     }
+    // OPEN-2: asked last: the sidecar's first count builds the trainer's family index (1.3–2.4 s measured 2026-11-30,
+    // once per sidecar), and nothing on Home waits for it
+    if (showTrain) api.trainerDue().then((d) => (due = d.count)).catch(() => (due = 0))
   }
 
   const latest = $derived(summary?.recent[0] ?? null)
@@ -142,6 +149,16 @@
             <span class="what"><span class="n">{fmt(pending)}</span> synced {pending === 1 ? 'game' : 'games'} waiting for analysis</span>
           </span>
           <Button disabled={resuming} onclick={resume}>{resuming ? 'Started' : 'Analyse now'}</Button>
+        </div>
+      {/if}
+
+      {#if showTrain && due > 0}
+        <div class="continue due" data-testid="home-due">
+          <span class="grow">
+            <span class="cap">Openings</span>
+            <span class="what"><span class="n">{fmt(due)}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+          </span>
+          <Button onclick={onreview}>Review</Button>
         </div>
       {/if}
 

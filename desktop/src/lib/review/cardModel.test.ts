@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CardMark } from '../api'
-import { cardMarks, legend, marksAt, samePlace } from './cardModel'
+import { cardMarks, legend, marksAt, planEvidence, planOf, samePlace } from './cardModel'
 
 describe('the card on the board (EXPLAIN-1, BOARD-2)', () => {
   // the Round 8 case 5...Qxe4+ (S4, S5: EXPLAIN-1's first case, keyed in EXPLANATIONS.md): the card core/card.py builds
@@ -39,5 +39,19 @@ describe('the card on the board (EXPLAIN-1, BOARD-2)', () => {
     expect(samePlace({ cur: 9, path: ['v1'], at: 1 }, { cur: 9, path: ['v1', 'v2', 'v3'], at: 1 })).toBe(true)
     expect(samePlace({ cur: 9, path: ['v1', 'v2'], at: 2 }, { cur: 9, path: ['v1', 'v2', 'v3'], at: 1 })).toBe(false)
     expect(samePlace({ cur: 9, path: [], at: 0 }, { cur: 9, path: ['v1'], at: 1 })).toBe(false)
+  })
+})
+
+describe('POS-2 C: the plan line on the card', () => {
+  const plan = { rule: 'P', feature: 'passed', text: "The engine's line pushes the passed b-pawn (b5).", ucis: ['b4b5'], line: '23.b5', depth: 14, at: 0, target: 'b4' }
+  it('is read from the card only when core/card.py sent one (POS_PLANS on)', () => {
+    expect(planOf({ sentence: 'x', plan })).toEqual(plan)
+    expect(planOf({ sentence: 'x' })).toBeNull()
+    expect(planOf({ sentence: 'x', plan: null })).toBeNull()
+    expect(planOf(null)).toBeNull()
+  })
+  it('opens to its evidence: the stored line with its depth', () => {
+    expect(planEvidence(plan)).toBe("The engine's line at depth 14: 23.b5")
+    expect(planEvidence({ ...plan, depth: null })).toBe("The engine's line: 23.b5")
   })
 })

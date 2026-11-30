@@ -164,6 +164,28 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     await page.close()
   }, 60_000)
 
+  it('OPEN-2 E4: the best-move arrow is hidden during Guess first, and shown on the move before', async () => {
+    const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
+    await page.addInitScript(() => localStorage.setItem('zugzwang.prefs', JSON.stringify({ guessFirst: true, bestArrowReview: true })))
+    await page.goto(base + '/?screen=review&game=main&ply=1&state=cards')
+    await page.locator('cg-board:visible').first().waitFor()
+    await page.getByRole('tab', { name: 'Moves' }).click()
+    for (let i = 0; i < 80 && !(await page.getByText('Guess first: play the move you would have played.').count()); i++) {
+      await page.keyboard.press('ArrowRight')
+      await page.waitForTimeout(60)
+    }
+    await page.getByText('Guess first: play the move you would have played.').waitFor()
+    const greens = () => page.locator('svg.marks g.arrow[data-color="green"]').count()
+    await page.waitForTimeout(400)
+    expect(await greens()).toBe(0)                               // guessing: no best-move arrow
+    await page.keyboard.press('ArrowLeft')                       // the move before: no guess there, the arrow is drawn
+    await expect.poll(greens, { timeout: 5000 }).toBe(1)
+    await page.keyboard.press('ArrowRight')                      // back to the guess: hidden again
+    await page.getByText('Guess first: play the move you would have played.').waitFor()
+    await expect.poll(greens, { timeout: 5000 }).toBe(0)
+    await page.close()
+  }, 60_000)
+
   it('a Report moment opens its move in the Moves tab with its card', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await page.goto(base + '/?screen=review&game=main&state=cards')

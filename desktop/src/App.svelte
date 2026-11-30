@@ -89,7 +89,9 @@
   let backend = $state<SidecarStatus>('starting')
   let play: PlayView | undefined = $state()
   // deep-link: an opening picked from Insights to train directly
-  let trainerOpening = $state<{ eco: string; name: string; line?: { uci: string[]; fen: string } | null } | null>(null)
+  let trainerOpening = $state<{ eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null } | null>(null)
+  // OPEN-2: Home's Review button: the trainer opens on the review queue
+  let trainerReview = $state(false)
 
   // ── Analyse a position, as a dialog (Home's "Analyse a game"; UI-BUILD-3 E) ──────
   let positionDialog = $state(false)
@@ -354,6 +356,10 @@
             onanalyze={() => (positionDialog = true)}
             onopen={openFromHomeList}
             onopenat={openFromHome}
+            onreview={() => {
+              trainerReview = true
+              navTo('trainer')
+            }}
           />
         </ScreenBoundary>
       {:else if route === 'games'}
@@ -408,6 +414,8 @@
             openingRequest={trainerOpening}
             onrequesthandled={() => (trainerOpening = null)}
             onsettings={() => navTo('settings')}
+            reviewRequest={trainerReview}
+            onreviewhandled={() => (trainerReview = false)}
           />
         </ScreenBoundary>
       {:else if route === 'coach'}

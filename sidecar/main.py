@@ -30,7 +30,7 @@ import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -181,6 +181,12 @@ def _send(obj: dict) -> None:
     with _out_lock:
         sys.stdout.write(json.dumps(obj) + "\n")
         sys.stdout.flush()
+
+
+def _today() -> date:
+    """OPEN-2: the calendar day the trainer's schedule reads, once per call (the machine's local day). Tests fix it by
+    patching this function."""
+    return date.today()
 
 
 def _reply(req_id, result: dict) -> None:
@@ -3114,9 +3120,11 @@ class Server:
     # ── labels on dragged moves and Analysis's moves (ANALYSIS-2 C) ──────────────
 
     def _label_background(self, screen: str, fn) -> None:
-        """Brilliant's depth-22 checks go to the screen's live engine, behind its live lines."""
+        """Brilliant's depth-22 checks: Analysis's on the label engine itself, at once (OPEN-2 E1: they waited behind the
+        live lines' depth 24 on the analysis-board engine, ANALYSIS-2's p50 21.5 s); Review's on its live engine, behind
+        its live lines."""
         if screen == "analysis":
-            self._analysis_stream().background(fn)
+            self._labels.submit_check(fn)
         else:
             self._live.bg.submit(fn)
 
@@ -4352,6 +4360,60 @@ class Server:
             mastered += int(done_master)
         return drilled, mastered
 
+    # ── OPEN-2: the review schedule (core/open_schedule.py; DESIGN.md "OPEN-2") ──────────────────────────────
+
+    def _schedule_view(self, s, today) -> dict:
+        """One line and colour's schedule as the screens read it: the shown state (new, learning, due, learned), the due
+        date and interval, and the days until it is due (0 or less: due)."""
+        from zugzwang.core import open_schedule as OS
+        if s is None:
+            return {"state": "new", "dueOn": None, "intervalDays": None, "dueInDays": None}
+        return {"state": OS.shown_state(s, today), "dueOn": s.due_on.isoformat(), "intervalDays": s.interval_days,
+                "dueInDays": (s.due_on - today).days}
+
+    def _line_schedule(self, eco: str, name: str, today) -> dict:
+        return {c: self._schedule_view(self._db.get_line_schedule(eco, name, c), today) for c in ("white", "black")}
+
+    def _due_queue(self, today) -> list[dict]:
+        """Review's queue (DESIGN.md "OPEN-2", the rule's "Review's queue"): every line and colour due today or earlier
+        whose line is in the trainer's family list, the oldest due date first, then the one run longest ago (never run
+        first), then ECO, name, colour. Home's count and the lobby's are this list's length."""
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
+        where: dict[tuple[str, str], tuple[str, str, str]] = {}
+        for fi in index:
+            for eco, name, fen, pgn in fi.lines:
+                where.setdefault((eco, name), (fi.name, fen, pgn))
+        out = []
+        for (eco, name, color), row in self._db.all_line_schedules().items():
+            s = row["schedule"]
+            if s.due_on > today or (eco, name) not in where:
+                continue
+            fam, fen, pgn = where[(eco, name)]
+            out.append({"family": fam, "eco": eco, "name": name, "color": color, "fen": fen,
+                        "uci": [m.uci() for m in parse_pgn_moves(pgn)],
+                        "dueOn": s.due_on.isoformat(), "state": "due", "intervalDays": s.interval_days,
+                        "lastRunAt": row["last_run_at"]})
+        out.sort(key=lambda q: (q["dueOn"], q["lastRunAt"] or "", q["eco"], q["name"], q["color"]))
+        return out
+
+    def rpc_trainer_due(self) -> dict:
+        """OPEN-2: the lines due for review (Home's card, the lobby's Review, Review's queue)."""
+        today = _today()
+        queue = self._due_queue(today)
+        return {"today": today.isoformat(), "count": len(queue), "queue": queue}
+
+    def rpc_trainer_run(self, *, eco: str, name: str, color: str, mode: str, moves: int, errors: int, hints: int,
+                        ended: str, accept: str | None = None, replies: str | None = None) -> dict:
+        """OPEN-2: a finished run (Learn after its second pass; Test or Review at the line's or the book's end): the
+        schedule moved by its rule and the run logged. Returns the line's schedule (both colours) and the logged run."""
+        if color not in ("white", "black"):
+            raise ValueError(f"unknown colour: {color!r}")
+        today = _today()
+        _after, run = self._db.record_trainer_run(
+            eco=eco, name=name, color=color, mode=mode, today=today, moves=int(moves), errors=int(errors),
+            hints=int(hints), ended=ended, accept=accept, replies=replies)
+        return {"schedule": self._line_schedule(eco, name, today), "run": run, "today": today.isoformat()}
+
     # ── Friends (FRIENDS.md, FRIENDS-1 C) ─────────────────────────────────────
     # The deferred ones run on the Friends thread (core/friends/runner.py) and reply from it; a
     # refusal by the server replies {"error": {code, message, status}} (api.ts raises FriendsError).
@@ -4648,10 +4710,15 @@ class Server:
         from zugzwang.core import books
         index = self._trainer_ob.family_index() if self._trainer_ob else []
         progress = self._db.get_all_trainer_progress()
+        # OPEN-2: each family's due and learned counts (a line and colour each), and the review queue's length
+        from zugzwang.core import open_schedule as OS
+        today = _today()
+        schedules = self._db.all_line_schedules()
         families = []
         for fi in index:
             pairs = {(eco, name) for eco, name, _fen, _pgn in fi.lines}
             drilled, mastered = self._family_progress(pairs, progress)
+            states = [OS.shown_state(row["schedule"], today) for (e, n, _c), row in schedules.items() if (e, n) in pairs]
             families.append({
                 "name": fi.name,
                 "ecoLo": fi.eco_lo,
@@ -4665,8 +4732,13 @@ class Server:
                 "sharedMoves": fi.shared_moves,
                 "drilled": drilled,
                 "mastered": mastered,
+                "due": states.count("due"),
+                "learned": states.count("learned"),
+                "learning": states.count("learning"),
             })
         return {
+            "today": today.isoformat(),
+            "due": len(self._due_queue(today)) if index else 0,
             "indexed": self._db.coverage_indexed(),
             "indexing": self._coverage.running(),
             # Reported so the lobby can explain an untrainable list instead of
@@ -4703,6 +4775,7 @@ class Server:
         if fam is None:
             raise RuntimeError(f"unknown opening family: {name!r}")
         out = []
+        today = _today()
         drilled_pairs: set[tuple[str, str]] = set()
         mastered_pairs: set[tuple[str, str]] = set()
         for eco, line_name, fen, pgn in fam.lines:
@@ -4716,6 +4789,7 @@ class Server:
                 "name": line_name,
                 "fen": fen,
                 "pgn": pgn,
+                "schedule": self._line_schedule(eco, line_name, today),
                 "uci": [m.uci() for m in parse_pgn_moves(pgn)],
                 "coverage": {
                     "white": self._db.get_coverage(eco, line_name, "white"),
@@ -4725,6 +4799,7 @@ class Server:
             })
         return {
             "label": fam.name,
+            "today": today.isoformat(),
             "lines": out,
             "mastered": len(mastered_pairs),
             "drilled": len(drilled_pairs),

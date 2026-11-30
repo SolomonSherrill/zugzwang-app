@@ -373,6 +373,78 @@ def _last_stretch(v: list[str | None], side: str) -> tuple[int, int] | None:
     return start, end
 
 
+# POS-2 D (POSITIONAL.md "POS-2", D; FIXPLAN POS-2-RUN): the slide line, behind REPORT_SLIDE (off until the owner's
+# read). A stretch of the user's consecutive moves, none labelled mistake, miss or blunder, over which the user's win
+# probability fell by at least SLIDE_LINE_T, at least SLIDE_LINE_L moves long; the largest such fall in the game (the
+# shortest on a tie), at most one per game. T and L were chosen on half A of the owner's games and judged on half B
+# (review/scratch/pos2/slide_choose.out).
+REPORT_SLIDE = False
+SLIDE_LINE_T = 0.20
+SLIDE_LINE_L = 3
+SLIDE_LINE_ERRORS = frozenset({"mistake", "miss", "blunder"})
+
+
+def slide_stretch(est: list[list[float]], movers: Sequence[str], labels: Sequence[str | None], side: str,
+                  t: float = SLIDE_LINE_T, min_moves: int = SLIDE_LINE_L) -> dict | None:
+    """The slide line's stretch for *side* ("white" / "black"), or None.
+
+    *est* is `white_estimates` (position j = before ply j, the last one after the last ply), *movers* each ply's mover,
+    *labels* each ply's stored label. A stretch is the side's consecutive moves i_1 … i_k (k >= *min_moves*), none
+    labelled mistake, miss or blunder, every position from before i_1 to after i_k scored; its fall is the side's lowest
+    estimate before i_1 less its highest estimate after i_k (conservative, as the report's slides). Returns the largest
+    fall of at least *t* (the shortest stretch on a tie) as {"from": ply i_1, "to": ply i_k, "moves": k, "fromWp",
+    "toWp", "fall"}."""
+    mine = [[x if side == "white" else 1.0 - x for x in e] for e in est]
+    low = [min(e) if e else None for e in mine]
+    high = [max(e) if e else None for e in mine]
+    own = [i for i, m in enumerate(movers) if m == side]
+    best = None
+    for a in range(len(own)):
+        i0 = own[a]
+        if labels[i0] in SLIDE_LINE_ERRORS or low[i0] is None:
+            continue
+        scored_to = i0                      # every position i0 .. scored_to is scored
+        for b in range(a, len(own)):
+            ik = own[b]
+            if labels[ik] in SLIDE_LINE_ERRORS:
+                break
+            while scored_to < ik + 1 and scored_to + 1 < len(high) and high[scored_to + 1] is not None:
+                scored_to += 1
+            if scored_to < ik + 1:
+                break
+            k = b - a + 1
+            if k < min_moves:
+                continue
+            fall = low[i0] - high[ik + 1]
+            if best is None or fall > best["fall"] + 1e-9 or (
+                    abs(fall - best["fall"]) <= 1e-9 and k < best["moves"]):
+                best = {"from": i0, "to": ik, "moves": k, "fromWp": low[i0], "toWp": high[ik + 1], "fall": fall}
+    return best if best is not None and best["fall"] >= t - 1e-9 else None
+
+
+def slide_line(plies: list[_Ply], final: chess.Board | None, labels: Sequence[str | None], you: str | None,
+               t: float = SLIDE_LINE_T, min_moves: int = SLIDE_LINE_L) -> dict | None:
+    """The report's slide line (POS-2 D): the stretch for the user (for either side, the larger, where the game has no
+    user colour), its figures in the report's units (win percentages) and its sentence. None where there is none."""
+    est = white_estimates(plies, final)
+    movers = ["white" if " w " in p.fen else "black" for p in plies]
+    sides = [you] if you in ("white", "black") else ["white", "black"]
+    found = [(s, slide_stretch(est, movers, labels, s, t, min_moves)) for s in sides]
+    found = [(s, f) for s, f in found if f is not None]
+    if not found:
+        return None
+    side, f = max(found, key=lambda sf: sf[1]["fall"])
+    a, b = _move_number(plies[f["from"]].fen), _move_number(plies[f["to"]].fen)
+    who = "you" if side == you else side.capitalize()
+    text = (f"Over moves {a}–{b} {who} went from {_pct(f['fromWp'])} to {_pct(f['toWp'])} "
+            "without a mistake, miss or blunder.")
+    largest = max(((plies[i].pb - plies[i].pa14) for i in range(f["from"], f["to"] + 1)
+                   if movers[i] == side and plies[i].pb is not None and plies[i].pa14 is not None), default=None)
+    return {"fromPly": plies[f["from"]].ply, "toPly": plies[f["to"]].ply, "side": side, "moves": f["moves"],
+            "fromWp": round(f["fromWp"], 4), "toWp": round(f["toWp"], 4), "fromMove": a, "toMove": b,
+            "largestLoss": None if largest is None else round(largest, 4), "text": text}
+
+
 def _move_label(fen: str, san: str) -> str:
     """'23.Qxb7' / '23…Qxb7', numbered from the position's own FEN: a game can
     start from a set-up position, where ply parity says nothing (game 162)."""
@@ -1085,6 +1157,10 @@ def build_report(
         # verdicts they state.
         "lines": [],
     }
+    if REPORT_SLIDE:
+        # POS-2 D: the slide line, off until the owner's read (POSITIONAL.md "POS-2", D)
+        report["slideLine"] = slide_line(plies, final, [getattr(m, "classification", None) for m in moves],
+                                         player_color if player_color in ("white", "black") else None)
     if n:
         report["lastMove"] = {
             "label": _move_label(plies[-1].fen, _san(plies[-1].fen, plies[-1].played) or plies[-1].played),

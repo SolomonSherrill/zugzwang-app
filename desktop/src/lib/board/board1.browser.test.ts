@@ -274,10 +274,10 @@ describe.skipIf(!ready)(`BOARD-1 B, the board [${harnessBrowserName}]`, () => {
   }, 30_000)
 
   // ── B4: premoves ───────────────────────────────────────────────────────────
-  async function stockfishGame(): Promise<Page> {
+  async function stockfishGame(query = ''): Promise<Page> {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await page.addInitScript(() => localStorage.setItem('zugzwang-play-prefs', JSON.stringify({ color: 'white', skill: 3, tc: 0 })))
-    await page.goto(base + '/?screen=play')
+    await page.goto(base + '/?screen=play' + query)
     await page.locator('cg-board:visible').first().waitFor()
     await page.locator('.startbtn').click()
     await expect.poll(async () => (await sent(page, 'new_game')).length).toBe(1)
@@ -292,7 +292,9 @@ describe.skipIf(!ready)(`BOARD-1 B, the board [${harnessBrowserName}]`, () => {
     await page.close()
   }, 30_000)
   it('B4: against Stockfish, a premove the reply made illegal is cancelled, with the cancel sound', async () => {
-    const page = await stockfishGame()
+    // the scripted reply at 1.5 s, not 250 ms: under the gate's load the premove's drag could land after the reply, so no
+    // premove was left to cancel (OPEN-2: gates 44e24edbbf96, f01a3840ee20 and 2fd71563d001 failed so, one run each)
+    const page = await stockfishGame('&replyMs=1500')
     await leftDrag(page, 'e2', 'e4')
     await leftDrag(page, 'e4', 'd5') // exd5, but the reply is c5: nothing on d5
     // the reply's arrival, polled (a fixed 1.2 s wait failed under the gate's load: BOARD-2 B, gate fe869bd79449)

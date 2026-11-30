@@ -12,6 +12,7 @@ import type { SidecarProcess, SidecarTransport } from '../src/lib/sidecar'
 import { playHandlers } from './fakePlay'
 import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fakeAnalysis'
 import { explorerHandlers } from './fakeExplorer'
+import { open2Handlers } from './open2Harness'
 
 export interface Fixtures {
   meta: Record<string, unknown> & { mainGameId: number; unanalysedGameId: number }
@@ -81,6 +82,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     client_error: () => ({ ok: true }),
     // the trainer's record writes (UI-BUILD-2 E3): acknowledged, nothing stored
     trainer_attempt: () => ({ ok: true }),
+    // OPEN-2: the review schedule, in memory on a fixed day (?state=open2 seeds it; open2Harness.ts)
+    ...open2Handlers(fx, opts.scenario),
     // "Flag this" (beta builds): kept in memory, never written anywhere
     flag_item: (p) => {
       flagLog.push(p)
