@@ -103,3 +103,11 @@ export function plyLabel(moveNumber: number, white: boolean, san: string): strin
 export function familyMovesText(f: { sharedMoves?: string }): string {
   return f.sharedMoves && f.sharedMoves.trim() ? f.sharedMoves : 'Several move orders'
 }
+
+/** FIX-B11 D (owner, 2026-11-30: "right" only on the last correct move): whether the user's move at the steered line's
+ *  index *idx* finishes the line, known when it is made: "This line only" (the run ends with the line) and no move of the
+ *  user's is left in it (the user's next would be two plies on). A book run's end is known only after the opponent's
+ *  reply is looked up, so the book's end plays "right" when it comes (`TrainerLine`'s `bookEnd`). */
+export function finishesLine(steering: boolean, accept: Accept, lineLength: number, idx: number): boolean {
+  return steering && accept === 'line' && idx + 2 >= lineLength
+}

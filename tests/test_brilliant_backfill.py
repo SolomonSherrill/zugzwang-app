@@ -45,7 +45,7 @@ def _store(db: Database, *, version: int | None = None) -> tuple[int, int]:
     return gid, run
 
 
-def _stand_in(ma, after=None, *, rating=None, verify=None):
+def _stand_in(ma, after=None, *, rating=None, verify=None, declined=None):
     """BR-F's stand-in: ply 0 is a candidate, brilliant when its verification search holds (cp >= 0)."""
     if ma.ply != 0 or verify is None:
         return None

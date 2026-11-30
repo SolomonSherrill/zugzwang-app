@@ -46,6 +46,13 @@ export function moveSound(san: string): SoundEvent {
   return 'move'
 }
 
+/** FIX-B11 D (owner, 2026-11-30: "right 3 but it ONLY fires on the last correct move"): a correct move in a puzzle or the
+ *  opening trainer plays "right" only when it is the last one (it solves the puzzle, or finishes the line); every earlier
+ *  correct move plays its own move sound, once. */
+export function correctMoveSound(san: string, last: boolean): SoundEvent {
+  return last ? 'right' : moveSound(san)
+}
+
 /** The game-end sound, one per ending as the user saw it (D2): won, lost, drawn; a game the user did not play (no
  *  side) reads as White's. The sets have no separate sounds for mate, resignation or time (lila maps them the same). */
 export function endSound(result: string, you: 'white' | 'black' | null): SoundEvent {

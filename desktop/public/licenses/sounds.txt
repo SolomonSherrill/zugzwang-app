@@ -1,4 +1,4 @@
-Zugzwang's move sounds (BOARD-1 D2)
+Zugzwang's move sounds (BOARD-1 D2; FIX-B11 D: Wood)
 
 The three sound sets Piano, SFX and NES are by Enigmahack (https://github.com/Enigmahack), made for
 Lichess, and licensed under the GNU Affero General Public License, version 3 or (at your option) any
@@ -88,3 +88,38 @@ sounds/nes/GenericNotify.mp3  8461 bytes  sha256 b3eee508d3d69176cb6d336a12e9def
   source: https://raw.githubusercontent.com/lichess-org/lila/9805c8daf548e3d9ca1ca3bae09c59e6dc377a7d/public/sound/nes/GenericNotify.mp3
 sounds/nes/Explosion.mp3  8029 bytes  sha256 efba77e07a958f0005eaf8a40aec6be5665a2d875cad01023315ce1676e330f1
   source: https://raw.githubusercontent.com/lichess-org/lila/9805c8daf548e3d9ca1ca3bae09c59e6dc377a7d/public/sound/nes/Explosion.mp3
+
+Wood (FIX-B11 D; the owner's picks, 2026-11-30): the default set
+
+Made for Zugzwang from one recording and from tones made here. The recording: "Chess Pieces Move (Close)" by
+JJTaynos, Freesound sound 733927 (https://freesound.org/people/JJTaynos/sounds/733927/), released under CC0 1.0
+(http://creativecommons.org/publicdomain/zero/1.0/), cut from its HQ preview
+(https://cdn.freesound.org/previews/733/733927_15803939-hq.mp3, sha256
+cd35d8e3032769b3ab3e48b7250fa2b1569bf68389cd1f584536908636700443). The other files are tones synthesised here or
+made from that recording; Zugzwang's authors release them under CC0 1.0 too. No sound plays at a game's start. Each
+file's size and SHA-256:
+
+sounds/wood/move-3.wav  8404 bytes  sha256 d0a8bcf1eeadadfd1a8fb32ccc411175f2dcb7d07cf69b52bbee3e17db51d367
+  event: move; source: Chess Pieces Move (Close), its first hit: Freesound 733927 by JJTaynos, https://freesound.org/people/JJTaynos/sounds/733927/, CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+sounds/wood/capture-3.wav  15898 bytes  sha256 841e38d99e6afad9902cb36ec2f308936f45e673f702d9fc3aff99fe0a6bdfd9
+  event: capture; source: two hits 70 ms apart (a knock, then the piece): Freesound 733927 by JJTaynos, https://freesound.org/people/JJTaynos/sounds/733927/, CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/)
+sounds/wood/castle-c.wav  14578 bytes  sha256 5e8b65e121cb3380d1abfc61370ee5e74094838263ecfd8de3efed76817bd2ec
+  event: castle; source: made from move-3 (Freesound 733927 by JJTaynos, CC0 1.0): two quick hits of move-3, 70 ms apart, the second at 0.65 (make_castle_promo.py); CC0 1.0
+sounds/wood/promote-c.wav  16200 bytes  sha256 bc3ba5e690d1fe5c51b54ff6bd98bd6ddb107a2acf48668fe0a4e846a6834597
+  event: promotion; source: made from move-3 (Freesound 733927 by JJTaynos, CC0 1.0): three rising hits 60 ms apart: move-3, move-3 pitched up by 1.25 at 0.85, move-3 pitched up by 1.5 at 0.75 (make_castle_promo.py); CC0 1.0
+sounds/wood/check-b.wav  6732 bytes  sha256 e7572cba24807932a9e46a43f4e89eac2691a96fdf6e8d35282797ad6109d84f
+  event: check; source: made from move-3 (Freesound 733927 by JJTaynos, CC0 1.0): move-3 pitched up by 1.25 (make_check.py); CC0 1.0
+sounds/wood/end-win-1.wav  63548 bytes  sha256 06c3a125c97e12c1b3f3c0a279a918da7d17fcc4f30c951bf7b8abfb3cb0d5fb
+  event: game won; source: three rising notes (C E G): synthesised here; CC0 1.0
+sounds/wood/end-loss-1.wav  75896 bytes  sha256 1426ed9525a5862d76b40b6889faafb2cf3f6458aecfd11f0311c9eed5cf3e30
+  event: game lost; source: three falling notes: synthesised here; CC0 1.0
+sounds/wood/end-draw-1.wav  52082 bytes  sha256 01380cf8e559f04d13a3bc0d09692278ae30a966dcca4d39553040b5a163d4b0
+  event: game drawn; source: the same note twice: synthesised here; CC0 1.0
+sounds/wood/lowtime-2.wav  24740 bytes  sha256 7b811dbb40306d2126405094e28d1c6314dcb9f2b943cf6ed08829e1ff139cb8
+  event: low time; source: three short notes: synthesised here; CC0 1.0
+sounds/wood/illegal-e.wav  13976 bytes  sha256 d0dae1636b65ab788ccd8026b1124b5cdbf6064d74c1ca7a800b86dc06dd67ab
+  event: illegal move / cancelled premove; source: made from move-3 (Freesound 733927 by JJTaynos, CC0 1.0): move-3 pitched down to 0.6, a deep knock (make_illegal.py); CC0 1.0
+sounds/wood/right-3.wav  38852 bytes  sha256 ca8393fc66f24b75eb510da2b0758563d62bff2af0ff9b5da35628be3806a8ae
+  event: puzzle or trainer: finished; source: three quick rising notes: synthesised here; CC0 1.0
+sounds/wood/wrong-1.wav  36206 bytes  sha256 359bd68d64d83423cc926c1bb7bfe68ad1ad968693615066a4e8d04dbc94b33c
+  event: puzzle or trainer: wrong; source: two falling notes: synthesised here; CC0 1.0

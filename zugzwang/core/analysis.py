@@ -166,7 +166,8 @@ def analyze_game_plies(
     a game without platform ratings) reach the classifier for BR-A/C's bounds (BRIL-2 B). BR-F's
     verification search runs here and only here: `brilliant_path` calls `_verify` on a candidate
     only, and only while `BRILLIANT_EVAL_SOUND` is on; its result is stored on the row
-    (`verify_*`) for every later relabel, which never searches."""
+    (`verify_*`) for every later relabel, which never searches. BR-H's capture searches (FIX-B11) likewise: `_declined`,
+    on a candidate only, only while `BRILLIANT_DECLINED` is on, stored as `declined_json`."""
     game = chess.pgn.read_game(io.StringIO(pgn_str))
     if game is None:
         yield ("error", "Could not parse PGN.")
@@ -212,12 +213,40 @@ def analyze_game_plies(
         verified[ma.ply] = _extract_score_negated(info[0] if info else None)
         return verified[ma.ply]
 
+    declined: dict[int, dict] = {}
+
+    def _declined(ma: MoveAnalysis, captures: list[str]) -> dict | None:
+        # BR-H (FIX-B11; BRILLIANT.md "FIX-B11 — BR-H"), asked by `brilliant_path` only on a candidate and only with
+        # BRILLIANT_DECLINED on: each capture of the offered piece searched at BRILLIANT_VERIFY_DEPTH, one search in a
+        # new game each (as BR-F's), the score from the mover's side (the mover to move after the capture) and the
+        # line. A failed search is left out, so that capture proves nothing.
+        out: dict[str, list] = {}
+        pos = chess.Board(ma.fen_before)
+        pos.push(chess.Move.from_uci(ma.played_uci))
+        for u in captures:
+            b = pos.copy(stack=False)
+            b.push(chess.Move.from_uci(u))
+            try:
+                info = engine.analyse(b, chess.engine.Limit(depth=C.BRILLIANT_VERIFY_DEPTH),
+                                      multipv=1, game=object())
+            except Exception as exc:
+                logger.warning("BR-H capture search failed at ply %d (%s): %s", ma.ply, u, exc)
+                continue
+            top = info[0] if info else None
+            cp, mate = _extract_score(top, b.turn)
+            out[u] = [cp, mate, [m.uci() for m in (top or {}).get("pv", [])][:16]]
+        declined[ma.ply] = out
+        return out
+
     def _labelled(i: int, final: list[dict] | None) -> MoveAnalysis:
-        ma = label_ply(plies, i, final, book_open=book_open[0], ratings=ratings, verify=_verify)
+        ma = label_ply(plies, i, final, book_open=book_open[0], ratings=ratings, verify=_verify,
+                       declined=_declined)
         if ma.ply in verified:
             v_cp, v_mate = verified[ma.ply]
             ma = replace(ma, verify_cp=v_cp, verify_mate=v_mate,
                          verify_depth=C.BRILLIANT_VERIFY_DEPTH)
+        if ma.ply in declined:
+            ma = replace(ma, declined_json=json.dumps(declined[ma.ply]))
         book_open[0] = book_open[0] and in_book(ma)
         labelled.append(ma)
         return ma

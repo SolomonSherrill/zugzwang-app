@@ -41,7 +41,9 @@ from zugzwang.core.pv_reading import (
 from zugzwang.core.stats import benjamini_hochberg, normal_two_sided_p
 
 #: 2 (FIX-B8, ruling D9a, 2026-11-25): a threat parried only by moving the attacked piece away is no longer a catch.
-COACH_VERSION = 2
+#: 3 (FIX-B11, owner 2026-11-29 23:48; COACH.md "FIX-B11"): every row recomputed once with reproducible null searches (one
+#: engine game identity per run) and with the fingerprint of its inputs (W32).
+COACH_VERSION = 3
 
 #: The themes the coach counts: tactical motifs, of those that shipped (themes.SHIPPED).
 #: Mate lengths, the descriptive tags (castling, en passant, quiet or defensive moves) and the

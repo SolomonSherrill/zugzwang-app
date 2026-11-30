@@ -17,7 +17,7 @@
 <div class="rows" data-testid="settings-sound">
   <div class="line">
     <span class="cap">Sound set</span>
-    <SegmentedControl label="Sound set" value={prefs.soundSet} onchange={(v: string) => setPref('soundSet', v)} {options} />
+    <SegmentedControl label="Sound set" value={prefs.soundSet} onchange={(v: string) => { setPref('soundChosen', true); setPref('soundSet', v) }} {options} />
     <Button size="sm" disabled={prefs.soundSet === 'none'} onclick={sample}>Play a sample</Button>
   </div>
   <label class="line">

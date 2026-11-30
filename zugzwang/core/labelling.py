@@ -18,6 +18,7 @@ conservative swing estimate reads it (owner ruling 10), and nothing else does.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from dataclasses import replace
@@ -819,13 +820,81 @@ def eval_holds(ma: MoveAnalysis, deep_after: tuple[int | None, int | None] | Non
     return win_prob(ma.score_before_cp, ma.score_before_mate) - win_prob(*deep_after) <= WPL_EXCELLENT
 
 
+# ── FIX-B11 C: BR-H, a sacrifice the opponent should decline (owner, 2026-11-29 23:48; BRILLIANT.md "FIX-B11 — BR-H") ──
+
+def offered_captures(board: chess.Board, move: chess.Move) -> list[chess.Move]:
+    """The opponent's captures of the piece *move* puts on its landing square, in the position after it."""
+    pos = board.copy(stack=False)
+    pos.push(move)
+    return [m for m in pos.legal_moves if m.to_square == move.to_square and pos.is_capture(m)]
+
+
+def declines(line: Sequence[str], move: chess.Move) -> bool:
+    """The line B1 reads (the played move first) goes on with a reply that does not take the offered piece on its
+    landing square: the best reply declines it."""
+    if len(line) < 2:
+        return False
+    return chess.Move.from_uci(line[1]).to_square != move.to_square
+
+
+def declined_candidate(ma: MoveAnalysis, line: Sequence[str],
+                       after: tuple[int | None, int | None]) -> bool:
+    """BR-H (switch `BRILLIANT_DECLINED`) without its searches, for a piece offered on the landing square that B4 and
+    B4b do not prove: the before- and after-scores are scored, the line declines the piece (`declines`) so BR-F's
+    check (1) fails (`down_along_line` false), no `failure_shape`, the material not `already_lost` (T1 included). The
+    candidates are what the capture searches (`taking_loses`) and BR-F's verification (`eval_holds`) are run on."""
+    if not _scored(*after) or not _scored(ma.score_before_cp, ma.score_before_mate):
+        return False
+    board = chess.Board(ma.fen_before)
+    move = chess.Move.from_uci(ma.played_uci)
+    return declines(line, move) and not down_along_line(ma.fen_before, line) and \
+        failure_shape(board, move) is None and already_lost(board, move) is None and \
+        bool(offered_captures(board, move))
+
+
+def score_key(cp: int | None, mate: int | None) -> float:
+    """A total order on (cp, mate) from one side's view: its own mate, the sooner the higher; then centipawns; then
+    being mated, the sooner the lower (mate 0: mated now)."""
+    if mate is not None:
+        if mate > 0:
+            return 100_000 - mate
+        return -100_000 - mate if mate < 0 else -100_000
+    return float(cp if cp is not None else 0)
+
+
+def stored_declined(ma: MoveAnalysis) -> dict | None:
+    """BR-H's capture searches as stored on the row (`declined_json`, written by the analysis loop for a candidate while
+    `BRILLIANT_DECLINED` was on); None when none was run. A relabel reads this and never searches."""
+    js = getattr(ma, "declined_json", None)
+    return json.loads(js) if js else None
+
+
+def taking_loses(after: tuple[int | None, int | None], results: dict | None, captures: Sequence[str]) -> bool:
+    """BR-H's proof: every capture of the offered piece was searched (*results*: {uci: [cp, mate, ...]} from the
+    mover's side, the mover to move after the capture), and after the opponent's best capture (the one worst for the
+    mover) the mover's score is at least *after*, the stored after-score from the mover's side: declining really is the
+    opponent's better choice. A capture not searched, or unscored, proves nothing."""
+    if not results or not captures:
+        return False
+    keys = []
+    for u in captures:
+        r = results.get(u)
+        if not r or not _scored(r[0], r[1]):
+            return False
+        keys.append(score_key(r[0], r[1]))
+    return min(keys) >= score_key(*after)
+
+
 def brilliant_path(ma: MoveAnalysis,
                    after: tuple[int | None, int | None] | None = None, *,
                    rating: int | None = None,
                    verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
+                   declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
                    ) -> str | None:
     """Which way ply *ma* is brilliant, or None: "landing" (B3 + B4 / B4b, the rule since W),
-    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`), "other" (BR-E, switch `BRILLIANT_OTHER_PIECE`).
+    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`), "declined" (BR-H, switch `BRILLIANT_DECLINED`; FIX-B11), "other"
+    (BR-E, switch `BRILLIANT_OTHER_PIECE`). *declined* is BR-H's capture searches, called only on a candidate
+    (`declined_candidate`) with the row and the captures (UCI), returning `taking_loses`'s *results*.
     `brilliant` is its truth value; the gates are `brilliant`'s docstring. *rating* is the
     mover's (BR-A/C's bounds); *verify* is BR-F's verification search, called only on a
     candidate (`eval_sound_candidate`) with the row, returning the after-move score from the
@@ -863,6 +932,11 @@ def brilliant_path(ma: MoveAnalysis,
         if C.BRILLIANT_EVAL_SOUND and verify is not None and \
                 eval_sound_candidate(ma, line, (a_cp, a_mate)) and eval_holds(ma, verify(ma)):
             return "eval"                                            # BR-F
+        if C.BRILLIANT_DECLINED and declined is not None and verify is not None and \
+                declined_candidate(ma, line, (a_cp, a_mate)):           # BR-H (FIX-B11)
+            caps = [m.uci() for m in offered_captures(board, move)]
+            if taking_loses((a_cp, a_mate), declined(ma, caps), caps) and eval_holds(ma, verify(ma)):
+                return "declined"
     if C.BRILLIANT_OTHER_PIECE and other_piece_offered(board, move):  # BR-E
         return "other"
     return None
@@ -872,6 +946,7 @@ def brilliant(ma: MoveAnalysis,
               after: tuple[int | None, int | None] | None = None, *,
               rating: int | None = None,
               verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
+              declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
               ) -> bool:
     """BRILLIANT.md's rule as ruled in W (owner, 2026-11-19: "brilliant is more about
     sacrificing"; classifier version 6), from the stored row and its FEN only (no engine):
@@ -909,7 +984,7 @@ def brilliant(ma: MoveAnalysis,
 
     Checking sacrifices are included (ruling 9: "keep checking sacrifices, even if it's a
     book move it's still brilliant"); B4's minimax answers checks."""
-    return brilliant_path(ma, after, rating=rating, verify=verify) is not None
+    return brilliant_path(ma, after, rating=rating, verify=verify, declined=declined) is not None
 
 
 def forfeited_mate_in_one(board: chess.Board, played: chess.Move) -> bool:
@@ -946,6 +1021,7 @@ def label_ply(
     book_open: bool = True,
     ratings: tuple[int | None, int | None] | None = None,
     verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
+    declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
 ) -> MoveAnalysis:
     """Ply *i* with its version-3 after-score and label.
 
@@ -965,6 +1041,8 @@ def label_ply(
     (`stored_verify`): only the analysis loop passes a search (BRIL-2 B)."""
     if verify is None:
         verify = stored_verify
+    if declined is None:
+        declined = lambda m, _caps: stored_declined(m)      # noqa: E731 — FIX-B11 C: a relabel reads, never searches
     ma = plies[i]
     book = ma.is_book and book_open
     s_cp, s_mate = search_after(ma)
@@ -990,7 +1068,7 @@ def label_ply(
         forfeited_mate_in_one=forfeited,
         brilliant=brilliant(ma, (a_cp, a_mate),
                             rating=None if ratings is None else ratings[0 if board.turn else 1],
-                            verify=verify),
+                            verify=verify, declined=declined),
         missed_win=event is not None,
         critical_missed=critical_missed(plies, i, final_lines, a_cp, a_mate),
         great_eligible=great_eligible(plies, i),
@@ -1035,13 +1113,14 @@ def label_game(
     *,
     ratings: tuple[int | None, int | None] | None = None,
     verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
+    declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
 ) -> list[MoveAnalysis]:
     """Every ply of a run, labelled. *plies* ordered by ply, 0..n−1. The book prefix
     (`label_ply`'s *book_open*) is kept here, in ply order, as the analysis loop keeps it."""
     out: list[MoveAnalysis] = []
     book_open = True
     for i in range(len(plies)):
-        ma = label_ply(plies, i, final_lines, book_open=book_open, ratings=ratings, verify=verify)
+        ma = label_ply(plies, i, final_lines, book_open=book_open, ratings=ratings, verify=verify, declined=declined)
         book_open = book_open and in_book(ma)
         out.append(ma)
     return out

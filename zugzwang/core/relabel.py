@@ -42,7 +42,7 @@ COUNTED = ("games", "analysis_runs", "move_analyses")
 _COLS = ("id, ply, fen_before, played_uci, best_uci, pv_uci, score_before_cp, "
          "score_before_mate, score_after_cp, score_after_mate, second_best_uci, "
          "second_best_cp, second_best_mate, classification, is_book, lines_json, "
-         "after_search_cp, after_search_mate, hard_only_move, verify_cp, verify_mate, verify_depth")
+         "after_search_cp, after_search_mate, hard_only_move, verify_cp, verify_mate, verify_depth, declined_json")
 
 
 class BackupFailed(RuntimeError):
@@ -102,7 +102,8 @@ def _to_ma(r) -> MoveAnalysis:
         second_best_mate=r[12], classification=r[13], is_book=bool(r[14]),
         lines=json.loads(r[15]) if r[15] else [], after_search_cp=r[16],
         after_search_mate=r[17], hard_only_move=None if r[18] is None else bool(r[18]),
-        verify_cp=r[19], verify_mate=r[20], verify_depth=r[21])
+        verify_cp=r[19], verify_mate=r[20], verify_depth=r[21],
+        declined_json=r[22] if len(r) > 22 else None)          # FIX-B11 C: BR-H's stored capture searches
 
 
 def _hom(v) -> int | None:

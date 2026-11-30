@@ -16,7 +16,7 @@
   import type { Key } from 'chessground/types'
   import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
-  import { playSound } from '../sound/events'
+  import { correctMoveSound, playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -309,10 +309,11 @@
     })
   }
 
-  function applyMove(uci: string, kind: PlyKind) {
+  function applyMove(uci: string, kind: PlyKind): string {
     line = withPly(line, uci, kind)
-    chess.move(uciToMove(uci))
+    const m = chess.move(uciToMove(uci))
     syncBoard()
+    return m.san
   }
 
   // ── user moves ───────────────────────────────────────────────────────────
@@ -341,10 +342,11 @@
   }
 
   function onCorrect(uci: string) {
-    playSound('right')
+    // FIX-B11 D: "right" only on the move that solves the puzzle; an earlier correct move plays its own move sound
+    const last = solutionIdx >= solutionMoves.length - 1
     sstate = 'animating'
     hintArrow = []
-    applyMove(uci, 'played')
+    playSound(correctMoveSound(applyMove(uci, 'played'), last))
     solutionIdx += 1
     later(280, () => {
       if (solutionIdx >= solutionMoves.length) void complete()

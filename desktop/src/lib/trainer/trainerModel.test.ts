@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  familyMovesText,
+  familyMovesText, finishesLine,
   ACCEPT_DEFAULT, ACCEPT_OPTIONS, ACCEPT_THRESHOLD, REPLIES_OPTIONS, fullMoves, lineTail, movesText,
   plyLabel, progressWord, shortName, summaryLine,
 } from './trainerModel'
@@ -68,5 +68,17 @@ describe('movesText from a line start (FIX-B7)', () => {
   })
   it('throws from the standard start, which is why the run passes its first position', () => {
     expect(() => movesText(['b7a8n'])).toThrow()
+  })
+})
+
+describe('the "right" sound finishes a line (FIX-B11 D)', () => {
+  it('"This line only": the user\'s last move of the line, whether the line ends on it or on the reply', () => {
+    // 1. e4 e5 2. Nf3 Nc6 3. Bc4 as White: e4 (0), Nf3 (2), Bc4 (4) the last
+    expect([0, 2, 4].map((i) => finishesLine(true, 'line', 5, i))).toEqual([false, false, true])
+    // as Black in a 5-ply line: e5 (1) no, Nc6 (3) yes (only White's Bc4 is left)
+    expect([1, 3].map((i) => finishesLine(true, 'line', 5, i))).toEqual([false, true])
+    // the book takes over after the line: not known at the move
+    expect(finishesLine(true, 'popular', 5, 4)).toBe(false)
+    expect(finishesLine(false, 'popular', 0, 0)).toBe(false)
   })
 })

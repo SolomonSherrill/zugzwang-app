@@ -3,6 +3,7 @@ SQLite persistence layer. All public methods are called from the main thread.
 Schema is created on first use; future migrations are additive (new tables/columns only).
 """
 
+import hashlib
 import io
 import json
 import logging
@@ -166,6 +167,10 @@ class MoveAnalysis:
     # backfill for brilliant plies only (`core/brilliant_backfill.only_move_proof`); None: not searched (migration v26).
     avoids_mate_depth: int | None = None
     avoids_mate_json: str | None = None
+    # FIX-B11 C (BR-H, BRILLIANT.md "FIX-B11 — BR-H"): the depth-22 searches of each capture of the offered piece, JSON
+    # {capture uci: [cp, mate, pv uci list]} from the mover's side, written by the analysis loop only with
+    # `BRILLIANT_DECLINED` on; a relabel reads it (`labelling.stored_declined`). None: not searched (migration v28).
+    declined_json: str | None = None
 
 
 @dataclass
@@ -296,7 +301,7 @@ class GameRecord:
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 27
+SCHEMA_VERSION = 28
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -647,6 +652,7 @@ class Database:
         self._migrate_v25()
         self._migrate_v26()
         self._migrate_v27()
+        self._migrate_v28()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -1030,6 +1036,20 @@ class Database:
             )""")
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_timeline_events_kind ON timeline_events(kind, ply)")
 
+    def _migrate_v28(self) -> None:
+        # FIX-B11 (owner, 2026-11-29 23:48; COACH.md "FIX-B11", BRILLIANT.md "FIX-B11 — BR-H"). Additive, nullable, no backfill:
+        # - `coach_moments.inputs_fp`: the fingerprint of everything the coach read from the run's rows
+        #   (`coach_input_fingerprints`); a row whose fingerprint differs from its rows' now is recomputed (W32). NULL: not
+        #   recorded (read as differing).
+        # - `move_analyses.declined_json`: BR-H's depth-22 searches of each capture of the offered piece ({capture uci: [cp,
+        #   mate, pv]}), written by the analysis loop only with `BRILLIANT_DECLINED` on; NULL: not searched.
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(coach_moments)").fetchall()}
+        if "inputs_fp" not in cols:
+            self._conn.execute("ALTER TABLE coach_moments ADD COLUMN inputs_fp TEXT")
+        mcols = {row[1] for row in self._conn.execute("PRAGMA table_info(move_analyses)").fetchall()}
+        if "declined_json" not in mcols:
+            self._conn.execute("ALTER TABLE move_analyses ADD COLUMN declined_json TEXT")
+
     def _migrate_v25(self) -> None:
         # BRIL-2 B (owner, 2026-11-26): BR-F's depth-22 verification result per candidate ply
         # (`MoveAnalysis.verify_*`), so a label stays a function of stored data. Nullable, no
@@ -1168,31 +1188,73 @@ class Database:
 
     # ── the coach's moments (COACH-1 C) ───────────────────────────────────────
 
-    def runs_without_coach_moments(self, coach_version: int, themes_version: int) -> list[int]:
+    def runs_without_coach_moments(self, coach_version: int, themes_version: int, *,
+                                   inputs: bool = True) -> list[int]:
         """Complete standard runs of the user's games with no current coach_moments row, newest first
-        (the games the user looks at first)."""
-        return [r[0] for r in self._conn.execute(
-            f"""SELECT r.id FROM analysis_runs r JOIN games g ON g.id = r.game_id
+        (the games the user looks at first). With *inputs* (FIX-B11 B, W32) also a run whose current row's
+        fingerprint (`inputs_fp`) is not its rows' fingerprint now (`coach_input_fingerprints`): a book or classifier
+        relabel that changed what the coach reads. That compare reads every such run's plies (about 2 s for 3,725
+        runs), so the sidecar calls this off the app thread."""
+        rows = self._conn.execute(
+            f"""SELECT r.id, c.inputs_fp, c.coach_version = ? AND c.themes_version = ?
+                FROM analysis_runs r JOIN games g ON g.id = r.game_id
+                LEFT JOIN coach_moments c ON c.run_id = r.id
                 WHERE r.completed_at IS NOT NULL AND {standard_run_sql('r')}
                   AND g.player_color IN ('white', 'black')
-                  AND NOT EXISTS (SELECT 1 FROM coach_moments c WHERE c.run_id = r.id
-                                  AND c.coach_version = ? AND c.themes_version = ?)
-                ORDER BY g.played_at DESC, r.id DESC""", (coach_version, themes_version))]
+                ORDER BY g.played_at DESC, r.id DESC""", (coach_version, themes_version)).fetchall()
+        current = {r[0]: r[1] for r in rows if r[2]}
+        now = self.coach_input_fingerprints(list(current)) if inputs and current else {}
+        return [r[0] for r in rows
+                if r[0] not in current or (inputs and (current[r[0]] is None or now.get(r[0]) != current[r[0]]))]
+
+    #: FIX-B11 B: every column of a run's plies that `coach.moments_for_run` reads (through `load_move_analyses`):
+    #: the ply, its board and move, the best move and its line, the scores before and after, the book flag, the stored
+    #: lines. The label is not read (a relabel that changes only labels leaves the moments as they are).
+    COACH_INPUT_COLUMNS = ("ply", "fen_before", "played_uci", "best_uci", "pv_uci", "score_before_cp",
+                           "score_before_mate", "score_after_cp", "score_after_mate", "is_book", "lines_json")
+
+    def coach_input_fingerprints(self, run_ids: list[int]) -> dict[int, str]:
+        """FIX-B11 B (W32): per complete run, a SHA-256 over everything the coach's moments are computed from: the user's
+        colour, the run's final lines and, per ply in order, `COACH_INPUT_COLUMNS` (`best_uci` '' read as NULL and the book
+        flag as 0/1, as `load_move_analyses` reads them). Equal fingerprints: `moments_for_run` sees equal inputs."""
+        out: dict[int, str] = {}
+        cols = ", ".join("m." + c for c in self.COACH_INPUT_COLUMNS)
+        for i in range(0, len(run_ids), 500):
+            chunk = run_ids[i:i + 500]
+            qs = ",".join("?" * len(chunk))
+            heads = {r[0]: (r[1], r[2]) for r in self._conn.execute(
+                f"""SELECT r.id, g.player_color, r.final_lines_json FROM analysis_runs r JOIN games g ON g.id = r.game_id
+                    WHERE r.completed_at IS NOT NULL AND r.id IN ({qs})""", chunk)}
+            hashes = {rid: hashlib.sha256(json.dumps(list(h), separators=(",", ":")).encode())
+                      for rid, h in heads.items()}
+            for r in self._conn.execute(f"SELECT m.run_id, {cols} FROM move_analyses m WHERE m.run_id IN ({qs})"
+                                        " ORDER BY m.run_id, m.ply", chunk):
+                h = hashes.get(r[0])
+                if h is None:
+                    continue
+                row = list(r[1:])
+                row[3] = row[3] or None
+                row[9] = int(bool(row[9]))
+                h.update(json.dumps(row, separators=(",", ":")).encode())
+            out.update({rid: h.hexdigest() for rid, h in hashes.items()})
+        return out
 
     def save_coach_moments(self, rows: list[tuple]) -> int:
-        """(run_id, coach_version, themes_version, moments_json[, null_json]) rows computed on another thread; a run
-        no longer complete is skipped. null_json: the null-move searches' results (TIMELINE-1, owner decision 1)."""
+        """(run_id, coach_version, themes_version, moments_json[, null_json[, inputs_fp]]) rows computed on another thread;
+        a run no longer complete is skipped. null_json: the null-move searches' results (TIMELINE-1, owner decision 1);
+        inputs_fp: the fingerprint of the rows they were computed from (FIX-B11 B)."""
         n = 0
         now = datetime.now(timezone.utc).isoformat()
         for row in rows:
             run_id, cv, tv, js = row[:4]
             nj = row[4] if len(row) > 4 else None
+            fp = row[5] if len(row) > 5 else None
             if self._conn.execute("SELECT 1 FROM analysis_runs WHERE id = ? AND completed_at IS NOT NULL",
                                   (run_id,)).fetchone() is None:
                 continue
             self._conn.execute(
                 "INSERT OR REPLACE INTO coach_moments (run_id, coach_version, themes_version, moments_json,"
-                " computed_at, null_json) VALUES (?, ?, ?, ?, ?, ?)", (run_id, cv, tv, js, now, nj))
+                " computed_at, null_json, inputs_fp) VALUES (?, ?, ?, ?, ?, ?, ?)", (run_id, cv, tv, js, now, nj, fp))
             n += 1
         self._conn.commit()
         return n
@@ -2317,8 +2379,8 @@ class Database:
                  second_best_uci, second_best_cp, second_best_mate,
                  classification, is_book, lines_json, after_search_cp, after_search_mate,
                  hard_only_move, verify_cp, verify_mate, verify_depth,
-                 avoids_mate_depth, avoids_mate_json)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 avoids_mate_depth, avoids_mate_json, declined_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci, ma.pv_uci,
@@ -2332,6 +2394,7 @@ class Database:
                 ma.verify_cp, ma.verify_mate, ma.verify_depth,
                 # BOARD-2 E1: M1's proof, computed inside the analysis (it was the backfill's alone, written by UPDATE)
                 getattr(ma, "avoids_mate_depth", None), getattr(ma, "avoids_mate_json", None),
+                getattr(ma, "declined_json", None),             # FIX-B11 C: BR-H's capture searches
             ),
         )
 
@@ -2524,7 +2587,7 @@ class Database:
                    second_best_uci, second_best_cp, second_best_mate,
                    classification, is_book, lines_json, after_search_cp, after_search_mate,
                    hard_only_move, verify_cp, verify_mate, verify_depth,
-                   avoids_mate_depth, avoids_mate_json
+                   avoids_mate_depth, avoids_mate_json, declined_json
             FROM move_analyses WHERE run_id=? ORDER BY ply
             """,
             (run_id,),
@@ -2558,6 +2621,7 @@ class Database:
                 verify_depth=r["verify_depth"],
                 avoids_mate_depth=r["avoids_mate_depth"],
                 avoids_mate_json=r["avoids_mate_json"],
+                declined_json=r["declined_json"],
             )
             for r in rows
         ]

@@ -48,7 +48,7 @@ def test_the_refill_computes_moments_and_the_report_reads_them(db, tmp_path, mon
     assert db.runs_without_coach_moments(CO.COACH_VERSION, THEMES_VERSION) == [run]
     runner = object.__new__(sidecar.AnalysisRunner)
     searched = []
-    runner._engine = types.SimpleNamespace(analyse=lambda board, limit: searched.append(board.fen()) or {"pv": []})
+    runner._engine = types.SimpleNamespace(analyse=lambda board, limit, **_kw: searched.append(board.fen()) or {"pv": []})
     row = runner._coach_row(db, run)
     assert row[0] == run and row[1] == CO.COACH_VERSION and row[2] == THEMES_VERSION
     moments = json.loads(row[3])

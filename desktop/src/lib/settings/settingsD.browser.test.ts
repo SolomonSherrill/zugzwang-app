@@ -63,8 +63,8 @@ describe.skipIf(!ready)(`BOARD-1 D, Settings and sound [${harnessBrowserName}]`,
     expect(await checked('Piece animation')).toBe('Normal')
     expect(await checked('Game end')).toBe('Badges and king tips over')
     expect(await checked('Low-time warning')).toBe('20 s')
-    // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default
-    expect(await checked('Sound set')).toBe('None')
+    // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default until the new set lands; FIX-B11 D: Wood landed
+    expect(await checked('Sound set')).toBe('Wood')
     const sw = async (name: string) => page.getByRole('switch', { name: new RegExp('^' + name) }).getAttribute('aria-checked')
     for (const on of ['Premoves', 'Show legal moves', 'Confirm resigning', 'Draw arrows and highlight squares', 'Tenths of a second', 'Follow the system', 'Eval bar', 'Colour the last move'])
       expect(await sw(on), on).toBe('true')
@@ -87,7 +87,7 @@ describe.skipIf(!ready)(`BOARD-1 D, Settings and sound [${harnessBrowserName}]`,
     await page.getByRole('slider', { name: 'Volume' }).fill('0.35')
     const expected = {
       promotion: 'ask', moveInput: 'click', coordinates: 'outside', animation: 'fast', gameEnd: 'off', lowTime: true, lowTimeSeconds: 30,
-      soundSet: 'nes', premoves: false, legalMoves: false, confirmResign: false, drawing: false, tenths: false, zen: true,
+      soundSet: 'nes', soundChosen: true, premoves: false, legalMoves: false, confirmResign: false, drawing: false, tenths: false, zen: true,
       followReducedMotion: false, evalBar: false, labelColour: false, guessFirst: true, volume: 0.35,
     }
     expect(await prefsOf(page)).toMatchObject(expected)
@@ -118,12 +118,13 @@ describe.skipIf(!ready)(`BOARD-1 D, Settings and sound [${harnessBrowserName}]`,
   }, 60_000)
 
   it('Sound: a move plays the chosen set\'s file; None plays nothing; the sample plays the set', async () => {
-    for (const [set, want] of [['sfx', '/sounds/sfx/Move.mp3'], ['none', null]] as const) {
+    // FIX-B11 D: Wood (the default); a None the user picked (soundChosen) stays silent
+    for (const [set, want] of [['sfx', '/sounds/sfx/Move.mp3'], ['wood', '/sounds/wood/move-3.wav'], ['none', null]] as const) {
       const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
       const got: string[] = []
       page.on('request', (r) => { if (r.url().includes('/sounds/')) got.push(new URL(r.url()).pathname) })
       await page.addInitScript((s) => {
-        localStorage.setItem('zugzwang.prefs', JSON.stringify({ soundSet: s }))
+        localStorage.setItem('zugzwang.prefs', JSON.stringify({ soundSet: s, soundChosen: true }))
         localStorage.setItem('zugzwang-play-prefs', JSON.stringify({ color: 'white', skill: 3, tc: 0 }))
       }, set)
       await page.goto(base + '/?screen=review&fen=' + encodeURIComponent('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'))

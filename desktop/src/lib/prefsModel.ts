@@ -31,6 +31,8 @@ export interface Prefs {
   guessFirst: boolean
   // Sound
   soundSet: string
+  /** FIX-B11 D: the user picked the sound set (Settings); until then a stored "none", beta.16's default, reads as Wood */
+  soundChosen: boolean
   volume: number
   // Play's focus mode (C4): not a setting, a toggle remembered until turned off
   focusMode: boolean
@@ -54,8 +56,10 @@ export const DEFAULT_PREFS: Prefs = {
   evalBar: true,
   labelColour: true,
   guessFirst: false,
-  // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default until the new set lands
-  soundSet: 'none',
+  // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default until the new set lands; it landed (FIX-B11 D,
+  // owner 2026-11-30): Wood is the default
+  soundSet: 'wood',
+  soundChosen: false,
   volume: 0.7,
   focusMode: false,
 }
@@ -87,6 +91,8 @@ export function readPrefs(raw: string | null): Prefs {
     if (typeof v === 'number' && !Number.isFinite(v)) continue
     ;(out as unknown as Record<string, unknown>)[k] = v
   }
+  // FIX-B11 D: beta.16 saved its default "none" with any other setting; a set the user never picked becomes Wood
+  if (!out.soundChosen && out.soundSet === 'none') out.soundSet = DEFAULT_PREFS.soundSet
   out.volume = Math.min(1, Math.max(0, out.volume))
   out.lowTimeSeconds = Math.min(120, Math.max(5, Math.round(out.lowTimeSeconds)))
   return out

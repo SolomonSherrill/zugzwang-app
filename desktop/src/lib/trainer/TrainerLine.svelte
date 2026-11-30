@@ -15,7 +15,7 @@
   import type { Key } from 'chessground/types'
   import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
-  import { playSound } from '../sound/events'
+  import { correctMoveSound, playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -25,6 +25,7 @@
   import {
     ACCEPT_DEFAULT, ACCEPT_OPTIONS, ACCEPT_THRESHOLD, REPLIES_OPTIONS, fullMoves, lineTail, movesText, plyLabel,
     progressWord, shortName, summaryLine, type Accept, type Replies,
+    finishesLine,
   } from './trainerModel'
 
   interface Props {
@@ -278,7 +279,10 @@
       attemptRecorded = true
       api.trainerAttempt(line.eco, line.name, color).catch(() => {})
     }
+    // FIX-B11 D: "right" only on the move that finishes the line; an earlier correct move plays its own move sound
+    const last = finishesLine(steering, accept, steerLine.length, steerIdx)
     const label = applyUci(uci)
+    playSound(correctMoveSound(chess.history().at(-1) ?? '', last))
     movesPlayed += 1
     yourMoves += 1
     if (!wrongThisPos && !hintUsedThisPos) right += 1
@@ -287,7 +291,6 @@
       steerIdx += 1
       steerUserMoves += 1
     }
-    playSound('right')
     feedback = { text: steering ? 'is in the line.' : 'is in the book.', strong: label, kind: 'ok' }
     arrows = []
     busy = true
@@ -320,6 +323,8 @@
   }
 
   async function bookEnd(gen: number) {
+    // FIX-B11 D: a book run's end is known only now (the opponent's reply looked up): "right" for finishing it
+    if (yourMoves > 0) playSound('right')
     terminalFen = chess.fen()
     const postErrors = errors - steerErrors
     const postMoves = movesPlayed - steerUserMoves

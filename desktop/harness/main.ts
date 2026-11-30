@@ -28,6 +28,7 @@ import { jobsHandlers } from './jobsHarness'
 import { puzzleHandlers, type PuzzleFixtures } from './puzzlesHarness'
 import { gamesHandlers, type GamesFixtures } from './gamesHarness'
 import { PROMO_GAME_ID, promotionHandlers } from './promotionHarness'
+import { soundsHandlers } from './soundsHarness'
 import { friendsHandlers, type FriendsFixtures } from './friendsHarness'
 import { coachHandlers } from './coachHarness'
 import { longNamer } from './longNames'
@@ -96,7 +97,7 @@ function withLongNames(t: SidecarTransport): SidecarTransport {
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: { ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario) },
+    handlers: { ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario) },
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

@@ -601,11 +601,17 @@ class AnalysisRunner:
     # ── worker thread ─────────────────────────────────────────────────────────
 
     def _coach_row(self, ro: Database, run_id: int) -> tuple | None:
+        # FIX-B11 B (W32): the fingerprint of the rows read, taken before they are read, so a write landing between
+        # leaves the stored fingerprint the older one and the next refill computes the run again
+        fp = ro.coach_input_fingerprints([run_id]).get(run_id)
         info = ro.coach_run_inputs(run_id)
         if info is None:
             return None
         colour, final_json = info
         plies = ro.load_move_analyses(run_id)
+        # FIX-B11 B: one engine game identity for the run's null searches, so python-chess sends `ucinewgame` (a cleared
+        # hash) once, before the first: the moments are a function of the run alone, whatever was searched before it
+        this_run = object()
         final = json.loads(final_json) if final_json else []
         null_lines: dict[int, list[str]] = {}
         kept: dict[int, dict] = {}         # TIMELINE-1 (owner decision 1): every null-search result, kept
@@ -614,13 +620,13 @@ class AnalysisRunner:
             if fen is None:
                 continue
             res = self._engine.analyse(chess.Board(fen),
-                                       chess.engine.Limit(depth=C.ANALYSIS_STANDARD_DEPTH))
+                                       chess.engine.Limit(depth=C.ANALYSIS_STANDARD_DEPTH), game=this_run)
             null_lines[i] = [m.uci() for m in res.get("pv", [])]
             kept[plies[i].ply] = timeline_core.null_result(res, null_lines[i])
         moments = coach_core.moments_for_run(plies, final, colour, null_lines)
         return (run_id, coach_core.COACH_VERSION, THEMES_VERSION,
                 json.dumps([m.to_dict() for m in moments]),
-                timeline_core.null_payload(C.ANALYSIS_STANDARD_DEPTH, kept))
+                timeline_core.null_payload(C.ANALYSIS_STANDARD_DEPTH, kept), fp)
 
     def _do_coach(self, db_path, todo, on_rows, on_done, stats, ro) -> None:
         if self._stopping:
@@ -2274,6 +2280,10 @@ class Server:
             logger.exception("opening book switch after the relabel not started")
         self._start_facts_refill()
         try:
+            self._start_coach_refill()            # FIX-B11 B (W32): the runs whose coach inputs the relabel changed
+        except Exception:
+            logger.exception("coach refill not started")
+        try:
             self._start_brilliant_backfill()
         except Exception:
             logger.exception("brilliant backfill not started")
@@ -2352,19 +2362,52 @@ class Server:
     def _start_coach_refill(self) -> None:
         """COACH-1 C: compute the coach's moments for every standard run of the user's that has none at
         this version, on the analysis thread in small batches (a game analysis waits one batch at most),
-        then rebuild the overview. Asked again while running: once more when it ends. App thread."""
+        then rebuild the overview. Asked again while running: once more when it ends. App thread.
+
+        FIX-B11 B (W32): the runs to compute include those whose rows changed since their moments were computed (the
+        fingerprint, `Database.runs_without_coach_moments`); that compare reads every run's plies (about 2 s), so it runs
+        on a thread of its own with a read-only connection and hands the list back here (`_coach_scanned`)."""
         if self._db is None or self._db_path is None:
             return
         if self._coach_refill_running:
             self._coach_again = True
             return
-        todo = self._db.runs_without_coach_moments(coach_core.COACH_VERSION, THEMES_VERSION)
+        self._coach_refill_running = True
+        db_path = self._db_path
+
+        def scan() -> None:
+            todo = None
+            try:
+                ro = Database(db_path, read_only=True)
+                try:
+                    todo = ro.runs_without_coach_moments(coach_core.COACH_VERSION, THEMES_VERSION)
+                finally:
+                    ro.close()
+            except Exception:
+                logger.exception("coach refill: the scan for stale moments failed")
+            self.post_call(lambda: self._coach_scanned(todo))
+
+        self._coach_scan_thread = threading.Thread(target=scan, name="coach-scan", daemon=True)
+        self._coach_scan_thread.start()
+
+    def _coach_scanned(self, todo: list[int] | None) -> None:
+        """The scan's list (`_start_coach_refill`), on the app thread: the refill of those runs. A failed scan falls back
+        to the runs with no current row."""
+        if self._db is None:
+            self._coach_refill_running = False
+            return
+        if todo is None:
+            todo = self._db.runs_without_coach_moments(coach_core.COACH_VERSION, THEMES_VERSION, inputs=False)
         if self._coach is not None:
             self._coach.rebuild(pending=len(todo))
         if not todo:
+            self._coach_refill_running = False
+            if self._coach_again:
+                self._coach_again = False
+                self._start_coach_refill()
+                return
             self._start_timeline_refill()             # TIMELINE-1 B: the record follows the moments
             return
-        self._coach_refill_running = True
         logger.info("coach refill: %d runs", len(todo))
         written = {"n": 0}
         self._coach_reading = {"done": 0, "total": len(todo)}
@@ -2601,6 +2644,10 @@ class Server:
             self._db._conn.commit()
         self._facts_dirty.update(out.get("relabelledRuns", []))
         self._refill_dirty_facts()
+        try:
+            self._start_coach_refill()            # FIX-B11 B (W32): the runs whose book flags the relabel changed
+        except Exception:
+            logger.exception("coach refill not started")
         _emit("book_done", {k: v for k, v in out.items() if k != "relabelledRuns"})
 
     def _refuse_during_book_relabel(self) -> None:

@@ -35,3 +35,12 @@ describe('preferences (BOARD-1 B3, D1)', () => {
     expect(animationMs('normal', true)).toBe(0)
   })
 })
+
+describe('the sound set (FIX-B11 D: Wood, the default)', () => {
+  it('Wood by default; a "none" saved by beta.16 (never picked) reads as Wood; a picked None stays None', () => {
+    expect(DEFAULT_PREFS.soundSet).toBe('wood')
+    expect(readPrefs(JSON.stringify({ soundSet: 'none', zen: true })).soundSet).toBe('wood')
+    expect(readPrefs(JSON.stringify({ soundSet: 'none', soundChosen: true })).soundSet).toBe('none')
+    expect(readPrefs(JSON.stringify({ soundSet: 'nes' })).soundSet).toBe('nes')
+  })
+})

@@ -173,7 +173,7 @@ def test_d9a_a_defence_still_counts_as_caught_and_so_does_moving_away_from_a_lon
     assert not CO.moved_away(CO.null_fen(LOOSE_KNIGHT_FEN), ["d1d5"], "e7e6")
     # a threat longer than one move (the knight fork) is a catch even when the forked rook steps away
     assert not CO.moved_away(CO.null_fen("r3k3/8/8/1N6/8/8/8/4K3 b - - 0 1"), FORK_LINE, "a8b8")
-    assert CO.COACH_VERSION == 2      # moments refill under the new rule
+    assert CO.COACH_VERSION >= 2      # moments refill under the new rule (3: FIX-B11's full refresh)
 
 
 def test_d9b_the_threat_side_says_hanging_piece_the_chance_side_loose_piece():

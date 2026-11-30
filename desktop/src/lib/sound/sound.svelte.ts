@@ -1,6 +1,7 @@
 /**
  * The sound player (BOARD-1 D2): the chosen set's file for each event at the chosen volume; "None" plays nothing.
- * Sets: Piano, SFX and NES by Enigmahack (AGPLv3+; public/licenses/sounds.txt lists each file's source and SHA-256).
+ * Sets: Wood (FIX-B11 D, the default; CC0) and Piano, SFX and NES by Enigmahack (AGPLv3+); public/licenses/sounds.txt
+ * lists each file's source and SHA-256.
  *
  * BOARD-2 C1 (owner, 2026-11-29 20:17: "move sounds should be played as soon as the move is played"): every file of the
  * chosen set is fetched and decoded ahead (Web Audio's decodeAudioData, off the main thread), so playing one is a buffer

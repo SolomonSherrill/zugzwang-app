@@ -13,7 +13,7 @@ import pytest
 import sidecar.main as sidecar
 from zugzwang.core import coach as CO
 from zugzwang.core import timeline as TL
-from zugzwang.core.database import Database, MoveAnalysis
+from zugzwang.core.database import SCHEMA_VERSION, Database, MoveAnalysis
 from zugzwang.core.themes import THEMES_VERSION
 
 
@@ -205,7 +205,7 @@ def test_the_migration_is_additive_and_re_runs(db, tmp_path):
         assert db._conn.execute("SELECT count(*) FROM sqlite_master WHERE name = ?", (t,)).fetchone()[0] == 1
     db.close()
     again = Database(tmp_path / "t.db")
-    assert again._conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "27"
+    assert again._conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == str(SCHEMA_VERSION)
 
 
 def test_save_read_back_and_recompute_on_version(db):
@@ -235,9 +235,9 @@ def test_the_coach_keeps_its_null_search_results(db, monkeypatch):
     monkeypatch.setattr(sidecar, "_send", lambda obj: None)
     gid, run = _store(db)
     runner = object.__new__(sidecar.AnalysisRunner)
-    runner._engine = types.SimpleNamespace(analyse=lambda _board, _limit: {"pv": []})
+    runner._engine = types.SimpleNamespace(analyse=lambda _board, _limit, **_kw: {"pv": []})
     row = runner._coach_row(db, run)
-    assert len(row) == 5
+    assert len(row) == 6                              # FIX-B11 B: and the inputs' fingerprint
     kept = json.loads(row[4])
     assert kept["depth"] == 14 and set(kept["plies"]) == {"0", "2", "4"}
     assert all(v == {"pv": [], "cp": None, "mate": None} for v in kept["plies"].values())   # searched: "none"
@@ -286,5 +286,9 @@ def test_the_record_follows_the_coach_refill(db, tmp_path, monkeypatch):
     srv._coach_refill_running = False
     asked = []
     monkeypatch.setattr(sidecar.Server, "_start_timeline_refill", lambda self: asked.append(1))
+    srv._coach_again = False
+    srv.post_call = lambda fn: fn()                   # FIX-B11 B: the scan hands its list back to the app thread
     srv._start_coach_refill()                         # nothing for the coach to do: the record is asked for
+    srv._coach_scan_thread.join(10)
     assert asked == [1]
+    assert not srv._coach_refill_running
