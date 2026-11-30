@@ -20,9 +20,14 @@
     size?: 'md' | 'lg'
     /** a muted word in place of "You" ("Your move" on Play) */
     note?: string | null
+    /** BOARD-2 C2: the pieces this side took and its lead, beside the name (board/captured.ts stripOf); null: none shown */
+    captured?: { glyphs: { kind: string; glyph: string; same: boolean }[]; lead: number } | null
   }
-  let { name, rating = null, you = false, clock = null, active = false, engine = false, size = 'md', note = null }: Props =
+  let { name, rating = null, you = false, clock = null, active = false, engine = false, size = 'md', note = null, captured = null }: Props =
     $props()
+  const capLabel = $derived(
+    captured ? `Captured: ${captured.glyphs.length} ${captured.glyphs.length === 1 ? 'piece' : 'pieces'}${captured.lead > 0 ? `, ahead by ${captured.lead}` : ''}` : '',
+  )
   const initial = $derived((name.trim()[0] ?? '?').toUpperCase())
   // "You (You)" would repeat itself: a user with no account name is just "You"
   const youWord = $derived(you && name !== 'You')
@@ -50,6 +55,14 @@
       >{name}{#if rating != null && rating !== ''}{' '}<span class="rating">({rating})</span>{/if}</span
     >
     {#if note}<span class="you-word">{note}</span>{:else if youWord}<span class="you-word">You</span>{/if}
+    {#if captured && (captured.glyphs.length || captured.lead > 0)}
+      <span class="caps" role="img" aria-label={capLabel} data-testid="captured"
+        >{#each captured.glyphs as g, i (i)}<span class="cap" class:same={g.same} data-kind={g.kind}>{g.glyph}</span>{/each}{#if captured.lead > 0}<span
+            class="lead"
+            data-testid="lead">+{captured.lead}</span
+          >{/if}</span
+      >
+    {/if}
   </div>
   {#if clock && size === 'lg'}
     <span class="clock" class:active role="timer" aria-label={timerLabel}>{clock}</span>
@@ -59,6 +72,30 @@
 </div>
 
 <style>
+  /* BOARD-2 C2, as the F11 strips: 15 px glyphs in #A1A1AA, the same type stacked, the lead 12 px muted */
+  .caps {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 4px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .cap {
+    margin-left: 3px;
+    font-family: 'Noto Sans Symbols 2', 'Apple Symbols', 'Segoe UI Symbol', sans-serif;
+    font-size: 15px;
+    line-height: 1;
+    color: #a1a1aa;
+  }
+  .cap.same {
+    margin-left: -5px;
+  }
+  .lead {
+    margin-left: 6px;
+    font-size: 12px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
   .strip {
     display: flex;
     align-items: center;

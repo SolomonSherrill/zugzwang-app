@@ -27,38 +27,69 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         },
       }
     case 'cards': {
-      // EXPLAIN-1: the recorded explanations carry no card (recorded before it); here every main-game move with a shown
-      // claim gets one as core/card.py shapes it: the claim's sentence, the played move grey, the stored best move green,
-      // a stepper over the stored best line (sample data for the layout; core/card.py's marks are tested in Python)
-      const plies = game.plies as { uci: string; fen: string }[]
-      const moves = (game.analysis?.moves ?? []) as { ply: number; bestUci: string | null; pvUci: string }[]
-      const fenBefore = (p: number) => (p === 0 ? 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' : plies[p - 1].fen)
+      // EXPLAIN-1 / BOARD-2: the recorded explanations carry no card (recorded before it); here every main-game move with a
+      // shown claim gets one as core/card.py shapes it: the claim's sentence; the opponent's best reply after the move, red,
+      // on the move's own board; the stored best move green (before the move); a line over the stored best line, rooted
+      // before the move, with a red square on its first move where the next capture lands (sample data for the layout;
+      // core/card.py's marks are tested in Python and on the copy's corpus)
+      // BOARD-2 D3: any recorded game (the main game's claims; another game's moves with a best move other than the one
+      // played get a sample sentence), so the perf run can open a 60-move game with cards
+      // the cards of a game are built once, on its first request (the page's load), so stepping through it in the perf run
+      // measures the app, not this stand-in sidecar's chess.js (the real sidecar is another process)
+      const built = new Map<string, unknown>()
+      const one = (p: Record<string, unknown>): unknown => cardFor(p)
       return {
         explain_move: (p) => {
+          const k = `${p.game_id}:${p.ply}`
+          if (!built.has(k)) {
+            const gg = fx.responses[fixtureKey('get_game', { game_id: p.game_id })] as { plies: unknown[] } | undefined
+            const n = gg?.plies.length ?? 0
+            for (let i = 0; i < n; i++) built.set(`${p.game_id}:${i}`, one({ ...p, ply: i }))
+            if (!built.has(k)) built.set(k, one(p))
+          }
+          return built.get(k)
+        },
+      }
+      function cardFor(p: Record<string, unknown>): unknown {
+        {
           const r = fx.responses[fixtureKey('explain_move', p)] as Record<string, unknown> | undefined
           const ply = Number(p.ply)
+          const gg = fx.responses[fixtureKey('get_game', { game_id: p.game_id })] as typeof game | undefined
+          if (!gg) return r ?? { ply, findings: [], sentences: [], claims: [], descriptions: [], analysed: true, card: null }
+          const plies = gg.plies as { uci: string; fen: string }[]
+          const moves = (gg.analysis?.moves ?? []) as { ply: number; bestUci: string | null; pvUci: string }[]
+          const fenBefore = (q: number) => (q === 0 ? 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' : plies[q - 1].fen)
           const base = r ?? { ply, findings: [], sentences: [], claims: [], descriptions: [], analysed: true }
-          const claims = (base.claims ?? []) as { text: string }[]
-          if (p.game_id !== main || !claims.length) return { ...base, card: null }
+          let claims = (base.claims ?? []) as { text: string }[]
+          if (p.game_id !== main && !claims.length) {
+            const mm = moves.find((x) => x.ply === ply)
+            if (mm?.bestUci && mm.bestUci !== plies[ply]?.uci) claims = [{ text: 'A sample sentence for the card (harness).' }]
+          }
+          if (!claims.length) return { ...base, card: null }
           const m = moves.find((x) => x.ply === ply)
+          const reply = moves.find((x) => x.ply === ply + 1)?.bestUci ?? null
           const played = plies[ply].uci
           const best = m?.bestUci && m.bestUci !== played ? m.bestUci : null
           const pv = (m?.pvUci ?? '').split(' ').filter(Boolean).slice(0, 4)
-          const marks = [
-            { kind: 'arrow', from: played.slice(0, 2), to: played.slice(2, 4), color: 'grey', dashed: false, field: 'played' },
-            ...(best ? [{ kind: 'arrow', from: best.slice(0, 2), to: best.slice(2, 4), color: 'green', dashed: false, field: 'about (best)' }] : []),
-            ...(best ? [{ kind: 'square', sq: best.slice(2, 4), color: 'red', field: 'pieces[0]' }] : []),
-          ]
           const fen = fenBefore(ply)
+          const marks: Record<string, unknown>[] = [
+            ...(reply ? [{ kind: 'arrow', from: reply.slice(0, 2), to: reply.slice(2, 4), color: 'red', dashed: false, field: 'proof.line[0]', position: 'after', step: 0 }] : []),
+            ...(best ? [{ kind: 'arrow', from: best.slice(0, 2), to: best.slice(2, 4), color: 'green', dashed: false, field: 'about (best)', position: 'before', step: 0 }] : []),
+          ]
           let line = null
           if (best && pv.length >= 2 && pv[0] === best) {
             const c = new Chess(fen)
             const sans: string[] = []
             for (const u of pv) sans.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san)
-            line = { startFen: fen, ucis: pv, sans, depth: 14, label: 'Show the tactic' }
+            const c1 = new Chess(fen)
+            c1.move({ from: pv[0].slice(0, 2), to: pv[0].slice(2, 4), promotion: pv[0][4] })
+            const target = pv[2]?.slice(2, 4)
+            const held = target ? c1.get(target as never) : undefined
+            if (held) marks.push({ kind: 'square', sq: target, color: 'red', field: 'pieces[0]', position: 'before', step: 1, piece: held.type.toUpperCase(), pieceColor: held.color === 'w' ? 'white' : 'black' })
+            line = { root: 'before', startFen: fen, ucis: pv, sans, depth: 14, label: 'Show the tactic' }
           }
           return { ...base, card: { source: 'rules', sentence: claims[0].text, grey: best ? 'The move played only won a pawn.' : null, marks, line, fen } }
-        },
+        }
       }
     }
     case 'report-throws':

@@ -152,6 +152,8 @@ describe("Review's running state from analysis_ply (FIX-B8 B, ruling CB1)", () =
   it("takes the event's own depth first: Review opened mid-run at depth 24 reads 24", () => {
     expect(runFromPly({ ply: 9, total: 80, depth: 24 }, null)).toEqual({ state: 'running', done: 10, total: 80, depth: 24 })
     expect(runFromPly({ ply: 9, total: 80, depth: 24 }, { depth: 14 }).depth).toBe(24)
+    // BOARD-2 E1: a brilliant ply sent again with M1's proof after the last ply does not take the count back
+    expect(runFromPly({ ply: 32, total: 80 }, { depth: 14, done: 80, total: 80 }).done).toBe(80)
   })
   it('falls back to the depth Review knew, then 14', () => {
     expect(runFromPly({ ply: 0, total: 80, depth: null }, { depth: 18 }).depth).toBe(18)

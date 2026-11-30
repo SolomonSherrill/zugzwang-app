@@ -299,7 +299,8 @@
   const gid = (d: Record<string, unknown>) => (d as { gameId?: number }).gameId
   const onPly = (d: Record<string, unknown>) => {
     const e = d as { gameId: number; ply: number; total: number }
-    if (rowRun && e.gameId === rowRun.id) rowRun = { id: e.gameId, done: e.ply + 1, total: e.total }
+    // BOARD-2 E1: a brilliant ply comes again with M1's proof; the count never goes back
+    if (rowRun && e.gameId === rowRun.id) rowRun = { id: e.gameId, done: Math.max(rowRun.done, e.ply + 1), total: e.total }
   }
   const onRowDone = (d: Record<string, unknown>) => {
     if (!rowRun || gid(d) !== rowRun.id) return

@@ -57,6 +57,16 @@ describe('the background jobs store (COACH-2 D, ruling CB1)', () => {
     expect(j.brilliant).toBeNull()
     expect(fromSnapshot(EMPTY, snap({ brilliant: { done: 5, total: 9 } })).brilliant).toEqual({ done: 5, total: 9 })
     expect(fromSnapshot(EMPTY, snap()).brilliant).toBeNull()        // a sidecar older than BRIL-3 sends none
+    // BOARD-2 E1: a brilliant ply sent again with M1's proof does not take the count back
+    let a = run(EMPTY, ['analysis_ply', { gameId: 7, runId: 3, ply: 79, total: 80, depth: 14 }])
+    a = run(a, ['analysis_ply', { gameId: 7, runId: 3, ply: 32, total: 80, depth: 14 }])
+    expect(a.analysis!.done).toBe(80)
+    // BOARD-2 E1: paused while an interactive screen is open, then going on
+    j = run(EMPTY, ['brilliant_progress', { done: 4, total: 9, paused: 'Review' }])
+    expect(jobLines(j)[0].text).toBe('Brilliant checks paused while Review is open')
+    j = run(j, ['brilliant_progress', { done: 4, total: 9 }])
+    expect(jobLines(j)[0].text).toBe('Checking brilliant moves: 4 of 9 games')
+    expect(fromSnapshot(EMPTY, snap({ brilliant: { done: 5, total: 9, paused: 'Play' } })).brilliant).toEqual({ done: 5, total: 9, paused: 'Play' })
   })
   it('the coach reading, and a puzzle download', () => {
     let j = run(EMPTY, ['coach_progress', { done: 10, total: 412 }])

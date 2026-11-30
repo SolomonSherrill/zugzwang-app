@@ -121,10 +121,12 @@ export interface ExplainDescription {
   text: DescriptionText
 }
 
-/** EXPLAIN-1: a mark the board draws for the card, with the finding's field it comes from (core/card.py). */
+/** EXPLAIN-1: a mark the board draws for the card, with the finding's field it comes from (core/card.py); BOARD-2: the
+ *  board it is true on (`position`, `step`: the card line's moves played from that root). */
+type MarkWhere = { position?: 'before' | 'after'; step?: number }
 export type CardMark =
-  | { kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'grey' | 'yellow' | 'purple'; dashed: boolean; field: string }
-  | { kind: 'square'; sq: string; color: 'red'; field: string }
+  | ({ kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'yellow'; dashed: boolean; field: string } & MarkWhere)
+  | ({ kind: 'square'; sq: string; color: 'red'; field: string; piece?: string; pieceColor?: 'white' | 'black' } & MarkWhere)
 
 export interface ExplainCard {
   source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate'
@@ -132,9 +134,10 @@ export interface ExplainCard {
   /** what the played move got, from its own stored line; null where nothing is proven */
   grey: string | null
   marks: CardMark[]
-  /** the proof's line for the stepper, from `startFen`; null where the proof is one move */
-  line: { startFen: string; ucis: string[]; sans: string[]; depth: number | null; label: 'Show the tactic' | 'Show the line' } | null
-  /** the position before the move, the one the card is drawn on */
+  /** BOARD-2: the line its button plays into the move list as a variation, from `startFen`: rooted `before` the move (a
+   *  better move's line, or a one-move "Show <SAN>") or `after` it (the opponent's); null where there is none */
+  line: { root: 'before' | 'after'; startFen: string; ucis: string[]; sans: string[]; depth: number | null; label: string } | null
+  /** the position before the move */
   fen: string
 }
 

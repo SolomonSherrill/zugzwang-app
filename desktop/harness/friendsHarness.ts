@@ -23,6 +23,8 @@
  *   ?screen=play&state=fgame-over         … over: you won, maxk resigned
  *   ?screen=play&state=fgame-premove      … maxk answers 7. Nb3 / 7. Nf5 after 700 ms (premoves, BOARD-1 B4)
  *   ?screen=play&state=fgame-collapsed    … a chat line from maxk arrives 2.5 s after the game opens
+ *   ?screen=play&state=fgame-grow         … BOARD-2 D3: the 60-move game arriving a ply every 250 ms from its 2nd (Play's list
+ *                                        growing to 60 moves); each arrival's main-thread time in window.__zzGrowWork
  *   window.__zzFriendsCalls records the game messages and challenges sent
  */
 import { Chess } from 'chess.js'
@@ -125,7 +127,7 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     }
   }
   if (fgame) {
-    game = baseGame(GID, scenario === 'fgame-long' ? longLine() : NAJDORF)
+    game = baseGame(GID, scenario === 'fgame-long' ? longLine() : scenario === 'fgame-grow' ? longLine().slice(0, 2) : NAJDORF)
     if (scenario === 'fgame-draw') game.draw_offer = 'black'
     // BOARD-1 D: your clock at 15 s and running (the low-time warning)
     if (scenario === 'fgame-lowtime') Object.assign(game, { clock: { white: 15_000, black: 552_000 }, running: 'white' })
@@ -158,11 +160,41 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     savedGameId: game && game.status === 'over' ? 1 : null, connected: true,
   })
   let collapsedSent = false
+  let growing = false
+  /** BOARD-2 D3: one more ply of the long line every 250 ms; the time from its arrival to after the next paint, per ply */
+  function grow(emit: (e: string, d: Record<string, unknown>) => void) {
+    if (growing || !game) return
+    growing = true
+    const line = longLine()
+    const w = window as unknown as { __zzGrowWork?: number[]; __zzGrowDone?: boolean }
+    w.__zzGrowWork = []
+    let n = (game.sans as string[]).length
+    const iv = setInterval(() => {
+      if (!game || n >= line.length) {
+        clearInterval(iv)
+        w.__zzGrowDone = true
+        return
+      }
+      n++
+      Object.assign(game, position(line.slice(0, n)), { server_time: Date.now(), running: n % 2 ? 'black' : 'white' })
+      const t = performance.now()
+      emit('friend_game', { id: game.id, kind: 'state', state: { ...game } })
+      requestAnimationFrame(() => {
+        const mc = new MessageChannel()
+        mc.port1.onmessage = () => w.__zzGrowWork!.push(performance.now() - t)
+        mc.port2.postMessage(0)
+      })
+    }, 250)
+  }
   const RATINGS: Record<string, { rating: number; estimated: boolean }> = { maxk: { rating: 1446, estimated: false }, benji: { rating: 1390, estimated: true } }
 
   return {
-    friends_live: () => snapshot(),
+    friends_live: (_p, emit) => {
+      if (scenario === 'fgame-grow') setTimeout(() => grow(emit), 1500)
+      return snapshot()
+    },
     friends_live_game: (p, emit) => {
+      if (scenario === 'fgame-grow') setTimeout(() => grow(emit), 1500)
       if (scenario === 'fgame-collapsed' && !collapsedSent) {
         collapsedSent = true
         setTimeout(() => emit('friend_game', { id: GID, kind: 'chat', line: { from: 'black', handle: 'maxk', text: 'nice move', at: Date.now() } }), 2500)

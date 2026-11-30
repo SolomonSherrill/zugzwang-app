@@ -91,6 +91,7 @@ from zugzwang.core.insights import build_insights
 from zugzwang.core.insights_cache import InsightsCache
 from zugzwang.core.patterns import FACTS_VERSION, facts_row, write_facts_for_run
 from zugzwang.core import coach as coach_core
+from zugzwang.core import timeline as timeline_core
 from zugzwang.core import practice as practice_core
 from zugzwang.core.themes import THEMES_VERSION
 from zugzwang.core.platform_sync import (
@@ -273,6 +274,12 @@ class EngineBudget:
 
     def _interactive(self) -> bool:
         return self._screen in self.PLAY_SCREENS or self._screen in self.FEN_SCREENS
+
+    def screen_name(self) -> str | None:
+        """The interactive screen open, as the activity line names it (BOARD-2 E1), or None."""
+        with self._lock:
+            s = self._screen
+        return {"play": "Play", "review": "Review", "puzzles": "Puzzles"}.get(s or "") if self._interactive() else None
 
     def reserved(self) -> int:
         with self._lock:
@@ -517,13 +524,15 @@ class AnalysisRunner:
     BRILLIANT_YIELD_S = 5.0
 
     def refill_brilliant(self, db_path: Path, run_ids: list[int], on_result, on_done,
-                         interactive=lambda: False) -> None:
+                         interactive=lambda: False, on_pause=lambda paused: None) -> None:
         """BRIL-3 C: BR-F's verification search and M1's proof for complete runs that lack them
         (core/brilliant_backfill.py), on this thread and engine, a batch at a time behind any game analysis, waiting
         while *interactive()* says a screen needs the engines. *on_result(result)* (one per run) and *on_done(stats)*
         are posted to the app thread, which writes."""
         stats = {"runs": len(run_ids), "done": 0, "candidates": 0, "searches": 0, "searchSeconds": 0.0,
                  "proofs": 0, "proven": 0, "failed": 0, "t0": time.monotonic()}
+        # BOARD-2 E1: *on_pause(True)* on each wait for a screen, *on_pause(False)* when it goes on (app thread)
+        self._brilliant_on_pause = on_pause
         self._jobs.put(("brilliant", (db_path, list(run_ids), on_result, on_done, stats, None, interactive)))
 
     def _do_brilliant(self, db_path, todo, on_result, on_done, stats, ro, interactive) -> None:
@@ -533,12 +542,19 @@ class AnalysisRunner:
                 ro.close()
             return
         payload = (db_path, todo, on_result, on_done, stats, ro, interactive)
+        on_pause = getattr(self, "_brilliant_on_pause", None) or (lambda paused: None)
         if interactive():
-            # yield: look again later, behind whatever is queued then (a timer, never a sleep on this thread)
+            # yield: look again later, behind whatever is queued then (a timer, never a sleep on this thread); the
+            # activity line says it is paused (BOARD-2 E1): each wait reports, and the server sends it on only when the
+            # screen named changes (Review, then Play)
+            stats["paused"] = True
+            self._post(lambda: on_pause(True))
             t = threading.Timer(self.BRILLIANT_YIELD_S, lambda: self._jobs.put(("brilliant", payload)))
             t.daemon = True
             t.start()
             return
+        if stats.pop("paused", False):
+            self._post(lambda: on_pause(False))
         if ro is None:
             ro = Database(db_path, read_only=True)
         batch, rest = todo[:self.BRILLIANT_BATCH], todo[self.BRILLIANT_BATCH:]
@@ -592,6 +608,7 @@ class AnalysisRunner:
         plies = ro.load_move_analyses(run_id)
         final = json.loads(final_json) if final_json else []
         null_lines: dict[int, list[str]] = {}
+        kept: dict[int, dict] = {}         # TIMELINE-1 (owner decision 1): every null-search result, kept
         for i in coach_core.user_plies(plies, colour):
             fen = coach_core.needs_null_search(plies, i)
             if fen is None:
@@ -599,9 +616,11 @@ class AnalysisRunner:
             res = self._engine.analyse(chess.Board(fen),
                                        chess.engine.Limit(depth=C.ANALYSIS_STANDARD_DEPTH))
             null_lines[i] = [m.uci() for m in res.get("pv", [])]
+            kept[plies[i].ply] = timeline_core.null_result(res, null_lines[i])
         moments = coach_core.moments_for_run(plies, final, colour, null_lines)
         return (run_id, coach_core.COACH_VERSION, THEMES_VERSION,
-                json.dumps([m.to_dict() for m in moments]))
+                json.dumps([m.to_dict() for m in moments]),
+                timeline_core.null_payload(C.ANALYSIS_STANDARD_DEPTH, kept))
 
     def _do_coach(self, db_path, todo, on_rows, on_done, stats, ro) -> None:
         if self._stopping:
@@ -1468,7 +1487,11 @@ class SyncRunner:
                         ratings=labelling.game_ratings(rec.source, rec.pgn),   # BRIL-2 B
                     ):
                         if event[0] == "ply":
-                            analyses.append(event[3])
+                            # a brilliant ply comes again with M1's proof (BOARD-2 E1): replace it
+                            if event[3].ply < len(analyses):
+                                analyses[event[3].ply] = event[3]
+                            else:
+                                analyses.append(event[3])
                         elif event[0] == "done":
                             summary, final_lines = event[1], event[2]
                         elif event[0] == "error":
@@ -1499,6 +1522,7 @@ class SyncRunner:
             db.discard_analysis_run(run_id)
             raise
         _write_pattern_facts(db, run_id)
+        _stamp_brilliant(db, run_id)
 
     def _ensure_engine(self, index: int = 0) -> SupervisedEngine:
         with self._engines_lock:
@@ -1521,6 +1545,16 @@ class SyncRunner:
                 engine.quit()
             except Exception:
                 pass
+
+
+def _stamp_brilliant(db: Database, run_id: int) -> None:
+    """BOARD-2 E1: a run analysed with BR-F's searches and M1's proofs inside its loop is stamped done for the brilliant
+    catch-up (`brilliant_backfill.stamp_if_complete`), so no brilliant job follows it. Never fails the run."""
+    try:
+        from zugzwang.core import brilliant_backfill as BB
+        BB.stamp_if_complete(db, run_id)
+    except Exception:
+        logger.exception("brilliant stamp for run %s not written", run_id)
 
 
 def _write_pattern_facts(db: Database, run_id: int) -> None:
@@ -2284,8 +2318,20 @@ class Server:
                 changed["runs"] += 1
                 self._facts_dirty.add(res.run_id)       # its labels changed: its pattern facts are stale
             self._brilliant_reading = {"done": min(done, len(todo)), "total": len(todo)}
-            if done == len(todo) or done % 25 == 0 or n:
-                _emit("brilliant_progress", dict(self._brilliant_reading))
+            # BOARD-2 E1: progress after every run (it was every 25, so a slow stretch read as a hang)
+            _emit("brilliant_progress", dict(self._brilliant_reading))
+
+        def on_pause(paused: bool) -> None:
+            # BOARD-2 E1: "Brilliant checks paused while Review is open": the screen holding the engines
+            if self._brilliant_reading is None:
+                return
+            r = {k: v for k, v in self._brilliant_reading.items() if k != "paused"}
+            if paused:
+                r["paused"] = self._budget.screen_name()
+            if r == self._brilliant_reading:
+                return
+            self._brilliant_reading = r
+            _emit("brilliant_progress", dict(r))
 
         def on_done(stats: dict) -> None:
             self._brilliant_running = False
@@ -2301,7 +2347,7 @@ class Server:
                 self._start_brilliant_backfill()
 
         self._analysis.refill_brilliant(self._db_path, todo, on_result, on_done,
-                                        interactive=self._budget._interactive)
+                                        interactive=self._budget._interactive, on_pause=on_pause)
 
     def _start_coach_refill(self) -> None:
         """COACH-1 C: compute the coach's moments for every standard run of the user's that has none at
@@ -2316,6 +2362,7 @@ class Server:
         if self._coach is not None:
             self._coach.rebuild(pending=len(todo))
         if not todo:
+            self._start_timeline_refill()             # TIMELINE-1 B: the record follows the moments
             return
         self._coach_refill_running = True
         logger.info("coach refill: %d runs", len(todo))
@@ -2345,8 +2392,48 @@ class Server:
                 self._start_coach_refill()
             elif self._coach is not None:
                 self._coach.rebuild(pending=0)
+            if not self._coach_refill_running:
+                self._start_timeline_refill()         # TIMELINE-1 B: the record follows the moments
 
         self._analysis.refill_coach(self._db_path, todo, on_rows, on_done)
+
+    # ── TIMELINE-1 B: the tactical event record (core/timeline.py, core/timeline_refill.py; TIMELINE.md) ──
+    # No engine and no screen: computed after the coach's moments, for every run whose record is missing or stale, on
+    # its own thread with a read-only connection; each batch is written here, on the app thread.
+    _timeline = None
+    _timeline_busy = False
+    _timeline_again = False
+
+    def _start_timeline_refill(self) -> None:
+        from zugzwang.core.timeline_refill import TimelineRefill
+        if self._db is None or self._db_path is None:
+            return
+        if self._timeline_busy:
+            self._timeline_again = True
+            return
+        todo = self._db.runs_without_timeline(timeline_core.TIMELINE_VERSION, coach_core.COACH_VERSION,
+                                              THEMES_VERSION)
+        if not todo:
+            return
+        if self._timeline is None:
+            self._timeline = TimelineRefill(self._db_path, self.post_call, self._save_timeline_rows,
+                                            self._timeline_done)
+        self._timeline_busy = True
+        logger.info("timeline refill: %d runs", len(todo))
+        self._timeline.request(todo)
+
+    def _save_timeline_rows(self, rows: list) -> None:
+        try:
+            self._db.save_timeline(rows)
+        except Exception:
+            logger.exception("timeline refill: write failed")
+
+    def _timeline_done(self, stats: dict) -> None:
+        self._timeline_busy = False
+        logger.info("timeline refill done: %s", stats)
+        if self._timeline_again:
+            self._timeline_again = False
+            self._start_timeline_refill()
 
     def rpc_coach_overview(self) -> dict:
         """The Coach page (COACH-1 C): Focus and "Behind your focus". Built off this thread; while none
@@ -3331,7 +3418,8 @@ class Server:
             _, ply, total, ma = event
             self._db.save_move_analysis(run_id, ma)
             if job is not None:
-                job.update(done=ply + 1, total=total)
+                # a brilliant ply comes again with M1's proof (BOARD-2 E1): the count never goes back
+                job.update(done=max(job.get("done", 0), ply + 1), total=total)
             _emit("analysis_ply", {
                 "gameId": game_id, "ply": ply, "total": total,
                 "analysis": _ma_dict(ma), **tag,
@@ -3350,6 +3438,7 @@ class Server:
                 _emit("analysis_error", {"gameId": game_id, "message": str(exc), **tag})
                 return
             _write_pattern_facts(self._db, run_id)
+            _stamp_brilliant(self._db, run_id)
             _emit("analysis_done", {
                 "gameId": game_id, "summary": summary,
                 "whiteAccuracy": white_acc, "blackAccuracy": black_acc, **tag,
@@ -3358,10 +3447,7 @@ class Server:
                 self._start_coach_refill()        # COACH-1 C: this game's moments, then the overview
             except Exception:
                 logger.exception("coach refill not started")
-            try:
-                self._start_brilliant_backfill()  # BRIL-3 C: M1's proof for this run's brilliants
-            except Exception:
-                logger.exception("brilliant backfill not started")
+            # BOARD-2 E1: no brilliant job after a new analysis (M1's proofs ran inside it, the run is stamped)
         elif kind == "cancelled":
             _emit("analysis_cancelled", {"gameId": game_id, **tag})
         elif kind == "error":

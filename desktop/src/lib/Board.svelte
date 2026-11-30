@@ -315,7 +315,16 @@
         color: movableColor ?? undefined,
         dests: premoving && movableColor ? premoveDests(shownFen, movableColor) : dests,
         showDests: prefs.legalMoves,
-        events: { after: (orig, dest) => boardMove(orig, dest, premoving) },
+        events: {
+          after: (orig, dest) => {
+            // already taken in the input's own task (BOARD-2 C1, below)
+            if (takenNow === orig + dest) {
+              takenNow = null
+              return
+            }
+            boardMove(orig, dest, premoving)
+          },
+        },
       },
       draggable: { enabled: prefs.moveInput !== 'click', showGhost: true },
       selectable: { enabled: prefs.moveInput !== 'drag' },
@@ -371,6 +380,8 @@
   }
 
   let wrapEl: HTMLElement | undefined = $state()
+  /** a move taken in its input's own task, whose deferred `after` is then skipped */
+  let takenNow: string | null = null
   onMount(() => {
     api = Chessground(el, config())
     sentFen = shownFen
@@ -379,7 +390,35 @@
     ro.observe(el)
     const c = el.querySelector('cg-container')
     if (c) ro.observe(c)
-    return () => ro.disconnect()
+    // BOARD-2 C1 (owner, 2026-11-29: "move sounds should be played as soon as the move is played"): chessground calls
+    // movable.events.after a task later (its callUserFunction: setTimeout 1 ms). The move is taken here instead, in the
+    // drop's or the click's own task: a capture listener notes chessground's last move before the event, a bubbling one
+    // on the document (added after chessground's own) sees the move it has just made, and commits it at once, so the
+    // screen's sound and state follow in the same task.
+    let before: unknown = null
+    const note = () => {
+      before = api?.state.lastMove
+    }
+    const take = () => {
+      const lm = api?.state.lastMove
+      if (!lm || lm === before || lm.length !== 2) return
+      before = lm
+      const [o, d] = lm as Key[]
+      takenNow = o + d
+      boardMove(o, d, premoving)
+    }
+    const evs = ['mousedown', 'mouseup', 'touchstart', 'touchend'] as const
+    for (const ev of evs) {
+      document.addEventListener(ev, note, true)
+      document.addEventListener(ev, take)
+    }
+    return () => {
+      ro.disconnect()
+      for (const ev of evs) {
+        document.removeEventListener(ev, note, true)
+        document.removeEventListener(ev, take)
+      }
+    }
   })
 
   $effect(() => {

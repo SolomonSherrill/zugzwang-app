@@ -63,7 +63,8 @@ describe.skipIf(!ready)(`BOARD-1 D, Settings and sound [${harnessBrowserName}]`,
     expect(await checked('Piece animation')).toBe('Normal')
     expect(await checked('Game end')).toBe('Badges and king tips over')
     expect(await checked('Low-time warning')).toBe('20 s')
-    expect(await checked('Sound set')).toBe('Piano')
+    // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default
+    expect(await checked('Sound set')).toBe('None')
     const sw = async (name: string) => page.getByRole('switch', { name: new RegExp('^' + name) }).getAttribute('aria-checked')
     for (const on of ['Premoves', 'Show legal moves', 'Confirm resigning', 'Draw arrows and highlight squares', 'Tenths of a second', 'Follow the system', 'Eval bar', 'Colour the last move'])
       expect(await sw(on), on).toBe('true')

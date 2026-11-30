@@ -427,7 +427,8 @@ PV_DECIDED_MIN = 0.95
 # line is trustworthy at any length, an unforced one is not).
 PV_PRINT_MAX_PLIES = 6
 # EXPLAIN-1 ruling 6 (owner, 2026-11-29): no shown sentence writes out three moves or more; a claim prints its line only
-# up to this many half-moves (else the line lives in the card's stepper), and a description of a longer line is not shown
+# up to this many half-moves (else the line lives in the card's line, played as a variation: BOARD-2), and a description of
+# a longer line is not shown
 TEXT_MAX_MOVES = 2
 
 # ── Move explanations ─────────────────────────────────────────────────────────

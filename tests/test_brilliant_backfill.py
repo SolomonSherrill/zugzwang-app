@@ -229,3 +229,94 @@ def test_the_server_writes_reports_and_refills_the_facts(db, tmp_path, monkeypat
     on_done({"runs": 1})
     assert srv._brilliant_reading is None and sent[-1][0] == "brilliant_progress" and sent[-1][1]["finished"]
     assert srv._brilliant_running is False
+
+
+# ── BOARD-2 E1: M1 inside the analysis; the catch-up paused while a screen is open ───────────────────────────────
+
+def test_board2_a_run_with_its_searches_and_proofs_is_stamped_and_never_listed(db, monkeypatch):
+    monkeypatch.setattr(labelling, "brilliant_path", _stand_in)
+    _, run = _store(db)
+    # BR-F's search was not run for its candidate: not stamped, left for the catch-up
+    assert BB.stamp_if_complete(db, run) is False and BB.runs_to_backfill(db._conn) == [run]
+    db._conn.execute("UPDATE move_analyses SET verify_cp=50, verify_mate=NULL, verify_depth=? WHERE run_id=? AND ply=0",
+                     (C.BRILLIANT_VERIFY_DEPTH, run))
+    # the ply is brilliant now, and its M1 proof is missing: still not stamped
+    assert BB.stamp_if_complete(db, run) is False
+    db._conn.execute("UPDATE move_analyses SET avoids_mate_depth=14, avoids_mate_json=? WHERE run_id=? AND ply=0",
+                     (json.dumps({"proven": False}), run))
+    assert BB.stamp_if_complete(db, run) is True and BB.runs_to_backfill(db._conn) == []
+
+
+def test_board2_the_row_keeps_its_proof_when_saved(db):
+    _, run = _store(db)
+    ma = db.load_move_analyses(run)[0]
+    from dataclasses import replace
+    db.save_move_analysis(run, replace(ma, avoids_mate_depth=14, avoids_mate_json=json.dumps({"proven": True})))
+    got = db.load_move_analyses(run)[0]
+    assert got.avoids_mate_depth == 14 and json.loads(got.avoids_mate_json) == {"proven": True}
+
+
+def test_board2_no_brilliant_job_after_a_new_analysis(db, monkeypatch):
+    sent = []
+    monkeypatch.setattr(sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
+    gid, run = _store(db)
+    db._conn.execute("UPDATE analysis_runs SET completed_at=NULL WHERE id=?", (run,))
+    srv = object.__new__(sidecar.Server)
+    srv._db = db
+    srv._analysis_jobs_by_run = {run: {"gameId": gid, "runId": run, "depth": 14, "done": 3, "total": 3}}
+    started = []
+    srv._start_brilliant_backfill = lambda: started.append("brilliant")
+    srv._start_coach_refill = lambda: started.append("coach")
+    plies = db.load_move_analyses(run)
+    for ma in plies:
+        srv._on_analysis_event(gid, run, ("ply", ma.ply, 3, ma))
+    srv._on_analysis_event(gid, run, ("done", {}, []))
+    assert [e for e, _ in sent if e == "analysis_done"] and started == ["coach"]
+    # nothing missing for it: stamped, so the catch-up never lists it either
+    assert BB.runs_to_backfill(db._conn) == []
+
+
+def test_board2_the_catch_up_says_paused_while_review_is_open_and_resumes(db, tmp_path, monkeypatch):
+    monkeypatch.setattr(labelling, "brilliant_path", _stand_in)
+    monkeypatch.setattr(sidecar.AnalysisRunner, "BRILLIANT_YIELD_S", 0.01)
+    sent = []
+    monkeypatch.setattr(sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
+    _, run = _store(db)
+    srv = object.__new__(sidecar.Server)
+    srv._db, srv._db_path = db, tmp_path / "b.db"
+    srv._brilliant_running = srv._brilliant_again = False
+    srv._brilliant_reading = None
+    srv._facts_dirty = set()
+    srv._facts_refill_running = True
+    srv._budget = sidecar.EngineBudget()
+    srv._budget.set_screen("review")
+    r = _runner(Engine(lambda b: chess.engine.Cp(-50)))
+    srv._analysis = r
+    srv._start_brilliant_backfill()
+    kind, payload = r._jobs.get_nowait()
+    r._do_brilliant(*payload)                               # Review is open: it waits, and says so
+    assert srv._brilliant_reading == {"done": 0, "total": 1, "paused": "Review"}
+    assert sent[-1] == ("brilliant_progress", {"done": 0, "total": 1, "paused": "Review"})
+    n = len(sent)
+    kind, payload = r._jobs.get(timeout=2)
+    r._do_brilliant(*payload)                               # still Review: nothing new said
+    assert len(sent) == n
+    srv._budget.set_screen("play")                          # straight to Play: the line names Play
+    kind, payload = r._jobs.get(timeout=2)
+    r._do_brilliant(*payload)
+    assert sent[-1] == ("brilliant_progress", {"done": 0, "total": 1, "paused": "Play"})
+    srv._budget.set_screen("games")                         # Review closed: it goes on, and reports the run
+    kind, payload = r._jobs.get(timeout=2)
+    r._do_brilliant(*payload)
+    progress = [d for e, d in sent if e == "brilliant_progress"]
+    assert {"done": 0, "total": 1} in progress[3:]          # the pause lifted
+    assert {"done": 1, "total": 1} in progress or progress[-1].get("finished")
+    assert all("paused" not in d for d in progress[3:])
+    assert srv._budget.screen_name() is None
+
+
+def test_board2_the_screen_names():
+    b = sidecar.EngineBudget()
+    for screen, name in [("play", "Play"), ("review", "Review"), ("puzzles", "Puzzles"), ("games", None), (None, None)]:
+        b.set_screen(screen)
+        assert b.screen_name() == name

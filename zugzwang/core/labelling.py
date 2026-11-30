@@ -974,6 +974,7 @@ def label_ply(
     hard = hard_only_move(plies, i)
     forfeited = forfeited_mate_in_one(board, move)
     event = missed_win(ma, refutation(plies, i, final_lines), a_cp, a_mate)
+    ties = ties_best(ma)
     label = classify(
         played_uci=ma.played_uci,
         best_uci=ma.best_uci,
@@ -993,6 +994,7 @@ def label_ply(
         missed_win=event is not None,
         critical_missed=critical_missed(plies, i, final_lines, a_cp, a_mate),
         great_eligible=great_eligible(plies, i),
+        ties_best=ties,
     )
     # J1 (owner, 2026-11-13, fifth round): not missed, only delayed — the label by cost.
     # K1 (2026-11-14, sixth round): never for a missed mate, only a material event.
@@ -1006,11 +1008,25 @@ def label_ply(
             second_best_mate=ma.second_best_mate, is_book=book,
             only_legal_move=board.legal_moves.count() == 1,
             forfeited_mate_in_one=False, brilliant=False, missed_win=False,
-            critical_missed=False, great_eligible=great_eligible(plies, i),
+            critical_missed=False, great_eligible=great_eligible(plies, i), ties_best=ties,
         )
     return replace(ma, score_after_cp=a_cp, score_after_mate=a_mate,
                    after_search_cp=s_cp, after_search_mate=s_mate, classification=label,
                    hard_only_move=hard)
+
+
+def ties_best(ma: MoveAnalysis) -> bool:
+    """BOARD-2 E2 (version 13): the played move is one of the position's stored lines other than the first, scored
+    exactly as line 1 in the same search: the same centipawns, or line 1 mates and the played move mates in the same
+    number (the owner's report, 2026-11-29: "one mate in 2 move is given best while another is excellent"). Read from
+    the stored lines only; never a tolerance, never the after-search (a different root)."""
+    lines = [ln for ln in (ma.lines or ()) if ln.get("uci")]
+    if len(lines) < 2 or ma.played_uci == ma.best_uci:
+        return False
+    top = (lines[0].get("cp"), lines[0].get("mate"))
+    if top == (None, None):
+        return False
+    return any(ln["uci"][0] == ma.played_uci and (ln.get("cp"), ln.get("mate")) == top for ln in lines[1:])
 
 
 def label_game(

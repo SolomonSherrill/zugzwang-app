@@ -294,9 +294,9 @@ describe.skipIf(!ready)(`BOARD-1 B, the board [${harnessBrowserName}]`, () => {
     const page = await stockfishGame()
     await leftDrag(page, 'e2', 'e4')
     await leftDrag(page, 'e4', 'd5') // exd5, but the reply is c5: nothing on d5
-    await page.waitForTimeout(1200)
+    // the reply's arrival, polled (a fixed 1.2 s wait failed under the gate's load: BOARD-2 B, gate fe869bd79449)
+    await expect.poll(() => sounds(page), { timeout: 8000 }).toContain('illegal')
     expect((await sent(page, 'user_move')).map((p) => p.uci)).toEqual(['e2e4'])
-    expect(await sounds(page)).toContain('illegal')
     await page.close()
   }, 30_000)
   it('B4: the premoves setting off: a move made during the reply is not queued', async () => {

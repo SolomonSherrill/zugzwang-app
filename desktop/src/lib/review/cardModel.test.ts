@@ -1,30 +1,43 @@
 import { describe, expect, it } from 'vitest'
-import { cardMarks, legend, stepView } from './cardModel'
+import type { CardMark } from '../api'
+import { cardMarks, legend, marksAt, samePlace } from './cardModel'
 
-describe('the card on the board (EXPLAIN-1)', () => {
-  // the Round 8 case 5...Qxe4+ (EXPLAIN-1's first case, keyed in EXPLANATIONS.md): the card core/card.py builds for it
-  const marks = cardMarks([
-    { kind: 'arrow', from: 'h4', to: 'e4', color: 'grey', dashed: false, field: 'played' },
-    { kind: 'arrow', from: 'g3', to: 'g2', color: 'green', dashed: false, field: 'about (best)' },
-    { kind: 'square', sq: 'h1', color: 'red', field: 'pieces[0]' },
-    { kind: 'square', sq: 'f1', color: 'red', field: 'pieces[1]' },
-    { kind: 'arrow', from: 'h4', to: 'e1', color: 'yellow', dashed: true, field: 'check' },
-  ])
-  it('the legend names only the marks drawn, in Round 8\'s order', () => {
-    expect(legend(marks).map((l) => l.label)).toEqual(['the move that works', 'check', 'attacked squares', 'the move played'])
-    expect(legend([marks[0]]).map((l) => l.label)).toEqual(['the move played'])
+describe('the card on the board (EXPLAIN-1, BOARD-2)', () => {
+  // the Round 8 case 5...Qxe4+ (S4, S5: EXPLAIN-1's first case, keyed in EXPLANATIONS.md): the card core/card.py builds
+  const raw: CardMark[] = [
+    { kind: 'arrow', from: 'g3', to: 'g2', color: 'green', dashed: false, field: 'about (best)', position: 'before', step: 0 },
+    { kind: 'square', sq: 'h1', color: 'red', field: 'pieces[0]', position: 'before', step: 1, piece: 'R', pieceColor: 'white' },
+    { kind: 'square', sq: 'f1', color: 'red', field: 'pieces[1]', position: 'before', step: 1, piece: 'B', pieceColor: 'white' },
+    { kind: 'arrow', from: 'h4', to: 'e1', color: 'yellow', dashed: true, field: 'check', position: 'before', step: 1 },
+  ]
+  it('S4: the move\'s own board (after, step 0) draws none of the better move\'s marks, and no legend', () => {
+    expect(marksAt(raw, 'after', 0)).toEqual([])
+    expect(legend(cardMarks(marksAt(raw, 'after', 0)))).toEqual([])
   })
-  it('the stepper: the board after the current move, that move purple, its check dashed yellow', () => {
-    const line = { startFen: 'rnb1kbnr/pppp1ppp/8/8/3PP2q/5Np1/PPP4P/RNBQKB1R b KQkq - 1 5', ucis: ['g3g2', 'f3h4', 'g2h1q'], sans: ['g2+', 'Nxh4', 'gxh1=Q'], depth: 14, label: 'Show the tactic' as const }
-    const s1 = stepView(line, 1)
-    expect(s1.lastMove).toEqual(['g3', 'g2'])
-    expect(s1.check).toBe(true)
-    expect(s1.marks).toEqual([
-      { kind: 'arrow', from: 'g3', to: 'g2', color: 'purple' },
+  it('S5: on the line\'s first move the uncovered check and the forked rook and bishop', () => {
+    const m = cardMarks(marksAt(raw, 'before', 1))
+    expect(m).toEqual([
+      { kind: 'square', sq: 'h1', color: 'red' },
+      { kind: 'square', sq: 'f1', color: 'red' },
       { kind: 'arrow', from: 'h4', to: 'e1', color: 'yellow', dashed: true },
     ])
-    const s3 = stepView(line, 3)
-    expect(s3.lastMove).toEqual(['g2', 'h1'])
-    expect(s3.fen.startsWith('rnb1kbnr/pppp1ppp/8/8/3PP2N/8/PPP4P/RNBQKB1q')).toBe(true)
+    expect(legend(m).map((l) => l.label)).toEqual(['check', 'attacked squares'])
+  })
+  it('S6: the line\'s end draws nothing', () => {
+    expect(marksAt(raw, 'before', 3)).toEqual([])
+  })
+  it('the legend names only the marks drawn, in Round 8\'s order; no "move played" exists', () => {
+    const all = cardMarks(raw)
+    expect(legend(all).map((l) => l.label)).toEqual(['the move that works', 'check', 'attacked squares'])
+    expect(legend(cardMarks([{ kind: 'arrow', from: 'd8', to: 'g5', color: 'red', dashed: false, field: 'about (reply)', position: 'after', step: 0 }])).map((l) => l.label)).toEqual(['the threat'])
+  })
+  it('a mark without a position (an older sidecar) is the move\'s own board\'s', () => {
+    expect(marksAt([{ kind: 'square', sq: 'g5', color: 'red', field: 'pieces[0]' }], 'after', 0).length).toBe(1)
+  })
+  it('samePlace: the same main-line position, or the same variation node whatever the displayed line', () => {
+    expect(samePlace({ cur: 9, path: [], at: 0 }, { cur: 9, path: [], at: 0 })).toBe(true)
+    expect(samePlace({ cur: 9, path: ['v1'], at: 1 }, { cur: 9, path: ['v1', 'v2', 'v3'], at: 1 })).toBe(true)
+    expect(samePlace({ cur: 9, path: ['v1', 'v2'], at: 2 }, { cur: 9, path: ['v1', 'v2', 'v3'], at: 1 })).toBe(false)
+    expect(samePlace({ cur: 9, path: [], at: 0 }, { cur: 9, path: ['v1'], at: 1 })).toBe(false)
   })
 })

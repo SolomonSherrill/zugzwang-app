@@ -296,7 +296,7 @@ class GameRecord:
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -646,6 +646,7 @@ class Database:
         self._migrate_v24()
         self._migrate_v25()
         self._migrate_v26()
+        self._migrate_v27()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -974,6 +975,61 @@ class Database:
         if "brilliant_backfill" not in rcols:
             self._conn.execute("ALTER TABLE analysis_runs ADD COLUMN brilliant_backfill TEXT")
 
+    def _migrate_v27(self) -> None:
+        # TIMELINE-1 B (owner, 2026-11-29; TIMELINE.md): the tactical event record per complete run (core/timeline.py),
+        # recomputed when TIMELINE_VERSION, the coach's or the themes' version changes, or the run's coach moments are
+        # recomputed; written by the sidecar's background refill, never read by a screen. And the coach's null-move
+        # search results (owner decision 1): `coach_moments.null_json`, NULL on a row computed before it ("not kept").
+        # Additive: one nullable column, three new tables, each dying with its run.
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(coach_moments)").fetchall()}
+        if "null_json" not in cols:
+            self._conn.execute("ALTER TABLE coach_moments ADD COLUMN null_json TEXT")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS timeline_runs (
+                run_id            INTEGER PRIMARY KEY REFERENCES analysis_runs(id) ON DELETE CASCADE,
+                timeline_version  INTEGER NOT NULL,
+                coach_version     INTEGER NOT NULL,
+                themes_version    INTEGER NOT NULL,
+                coach_computed_at TEXT    NOT NULL,   -- the coach row's computed_at it was read from
+                ideas             INTEGER NOT NULL,
+                events            INTEGER NOT NULL,
+                computed_at       TEXT    NOT NULL
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS timeline_ideas (
+                run_id       INTEGER NOT NULL REFERENCES analysis_runs(id) ON DELETE CASCADE,
+                idea_key     TEXT    NOT NULL,         -- stable within the run (TIMELINE.md "Idea identity")
+                side         TEXT    NOT NULL,         -- 'white' | 'black': the beneficiary
+                themes_json  TEXT    NOT NULL,
+                targets_json TEXT    NOT NULL,
+                exec_square  TEXT,
+                exec_piece   TEXT,
+                value        REAL    NOT NULL,         -- pawns at stake (0 for a mate)
+                mate         INTEGER NOT NULL,
+                line         TEXT    NOT NULL,         -- the execution line, UCI, space-separated
+                follow_up    TEXT    NOT NULL,
+                fen          TEXT    NOT NULL,
+                source_json  TEXT    NOT NULL,         -- {run, ply, rank, source}
+                PRIMARY KEY (run_id, idea_key)
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS timeline_events (
+                run_id             INTEGER NOT NULL REFERENCES analysis_runs(id) ON DELETE CASCADE,
+                seq                INTEGER NOT NULL,
+                idea_key           TEXT    NOT NULL,
+                kind               TEXT    NOT NULL,   -- SET_UP AVAILABLE UNADDRESSED PARRIED EXPLOITED MISSED LAPSED
+                ply                INTEGER NOT NULL,
+                side               TEXT    NOT NULL,   -- the side moving at that ply
+                actor              TEXT,               -- SET_UP: 'set_up_by' | 'allowed_by'
+                completes          INTEGER NOT NULL DEFAULT 0,
+                certainty          TEXT    NOT NULL,
+                detector_version   INTEGER NOT NULL,
+                preconditions_json TEXT    NOT NULL,
+                evidence_json      TEXT    NOT NULL,
+                PRIMARY KEY (run_id, seq)
+            )""")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_timeline_events_kind ON timeline_events(kind, ply)")
+
     def _migrate_v25(self) -> None:
         # BRIL-2 B (owner, 2026-11-26): BR-F's depth-22 verification result per candidate ply
         # (`MoveAnalysis.verify_*`), so a label stays a function of stored data. Nullable, no
@@ -1123,18 +1179,20 @@ class Database:
                                   AND c.coach_version = ? AND c.themes_version = ?)
                 ORDER BY g.played_at DESC, r.id DESC""", (coach_version, themes_version))]
 
-    def save_coach_moments(self, rows: list[tuple[int, int, int, str]]) -> int:
-        """(run_id, coach_version, themes_version, moments_json) rows computed on another thread; a run
-        no longer complete is skipped."""
+    def save_coach_moments(self, rows: list[tuple]) -> int:
+        """(run_id, coach_version, themes_version, moments_json[, null_json]) rows computed on another thread; a run
+        no longer complete is skipped. null_json: the null-move searches' results (TIMELINE-1, owner decision 1)."""
         n = 0
         now = datetime.now(timezone.utc).isoformat()
-        for run_id, cv, tv, js in rows:
+        for row in rows:
+            run_id, cv, tv, js = row[:4]
+            nj = row[4] if len(row) > 4 else None
             if self._conn.execute("SELECT 1 FROM analysis_runs WHERE id = ? AND completed_at IS NOT NULL",
                                   (run_id,)).fetchone() is None:
                 continue
             self._conn.execute(
                 "INSERT OR REPLACE INTO coach_moments (run_id, coach_version, themes_version, moments_json,"
-                " computed_at) VALUES (?, ?, ?, ?, ?)", (run_id, cv, tv, js, now))
+                " computed_at, null_json) VALUES (?, ?, ?, ?, ?, ?)", (run_id, cv, tv, js, now, nj))
             n += 1
         self._conn.commit()
         return n
@@ -1164,6 +1222,72 @@ class Database:
             "SELECT moments_json FROM coach_moments WHERE run_id = ? AND coach_version = ? AND themes_version = ?",
             (run_id, coach_version, themes_version)).fetchone()
         return r[0] if r else None
+
+    # ── the tactical event record (TIMELINE-1 B; core/timeline.py) ────────────
+
+    def runs_without_timeline(self, timeline_version: int, coach_version: int, themes_version: int) -> list[int]:
+        """Complete standard runs with current coach moments whose record is missing, of another version, or older
+        than the coach row it would read; newest first."""
+        return [r[0] for r in self._conn.execute(
+            f"""SELECT r.id FROM analysis_runs r JOIN games g ON g.id = r.game_id
+                JOIN coach_moments c ON c.run_id = r.id
+                WHERE r.completed_at IS NOT NULL AND {standard_run_sql('r')}
+                  AND c.coach_version = ? AND c.themes_version = ?
+                  AND NOT EXISTS (SELECT 1 FROM timeline_runs t WHERE t.run_id = r.id
+                                  AND t.timeline_version = ? AND t.coach_version = c.coach_version
+                                  AND t.themes_version = c.themes_version
+                                  AND t.coach_computed_at = c.computed_at)
+                ORDER BY g.played_at DESC, r.id DESC""",
+            (coach_version, themes_version, timeline_version))]
+
+    def timeline_inputs(self, run_id: int) -> tuple | None:
+        """(depth, final lines JSON, moments JSON, null JSON, coach version, themes version, coach computed_at) for
+        a complete run with coach moments, or None."""
+        r = self._conn.execute(
+            "SELECT r.depth, r.final_lines_json, c.moments_json, c.null_json, c.coach_version, c.themes_version,"
+            " c.computed_at FROM analysis_runs r JOIN coach_moments c ON c.run_id = r.id"
+            " WHERE r.id = ? AND r.completed_at IS NOT NULL", (run_id,)).fetchone()
+        return tuple(r) if r else None
+
+    def save_timeline(self, rows: list[tuple]) -> int:
+        """(run_id, timeline_version, coach_version, themes_version, coach_computed_at, ideas, events) rows computed
+        on another thread, ideas and events as core/timeline.py's row tuples; each run's old record is replaced. A
+        run no longer complete is skipped."""
+        n = 0
+        now = datetime.now(timezone.utc).isoformat()
+        for run_id, tv, cv, thv, cat, ideas, events in rows:
+            if self._conn.execute("SELECT 1 FROM analysis_runs WHERE id = ? AND completed_at IS NOT NULL",
+                                  (run_id,)).fetchone() is None:
+                continue
+            for t in ("timeline_events", "timeline_ideas", "timeline_runs"):
+                self._conn.execute(f"DELETE FROM {t} WHERE run_id = ?", (run_id,))
+            self._conn.executemany(
+                "INSERT INTO timeline_ideas (run_id, idea_key, side, themes_json, targets_json, exec_square,"
+                " exec_piece, value, mate, line, follow_up, fen, source_json) VALUES"
+                " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [(run_id, *i) for i in ideas])
+            self._conn.executemany(
+                "INSERT INTO timeline_events (run_id, seq, idea_key, kind, ply, side, actor, completes, certainty,"
+                " detector_version, preconditions_json, evidence_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [(run_id, k, *e) for k, e in enumerate(events)])
+            self._conn.execute(
+                "INSERT INTO timeline_runs (run_id, timeline_version, coach_version, themes_version,"
+                " coach_computed_at, ideas, events, computed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (run_id, tv, cv, thv, cat, len(ideas), len(events), now))
+            n += 1
+        self._conn.commit()
+        return n
+
+    def timeline_for_run(self, run_id: int) -> tuple[list[tuple], list[tuple]] | None:
+        """The stored record of a run: (idea rows, event rows) in core/timeline.py's row order, or None."""
+        if self._conn.execute("SELECT 1 FROM timeline_runs WHERE run_id = ?", (run_id,)).fetchone() is None:
+            return None
+        ideas = [tuple(r) for r in self._conn.execute(
+            "SELECT idea_key, side, themes_json, targets_json, exec_square, exec_piece, value, mate, line, follow_up,"
+            " fen, source_json FROM timeline_ideas WHERE run_id = ? ORDER BY rowid", (run_id,))]
+        events = [tuple(r) for r in self._conn.execute(
+            "SELECT idea_key, kind, ply, side, actor, completes, certainty, detector_version, preconditions_json,"
+            " evidence_json FROM timeline_events WHERE run_id = ? ORDER BY seq", (run_id,))]
+        return ideas, events
 
     def run_fens(self, run_id: int) -> dict[int, str]:
         return {r[0]: r[1] for r in self._conn.execute(
@@ -2192,8 +2316,9 @@ class Database:
                  score_before_cp, score_before_mate, score_after_cp, score_after_mate,
                  second_best_uci, second_best_cp, second_best_mate,
                  classification, is_book, lines_json, after_search_cp, after_search_mate,
-                 hard_only_move, verify_cp, verify_mate, verify_depth)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 hard_only_move, verify_cp, verify_mate, verify_depth,
+                 avoids_mate_depth, avoids_mate_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci, ma.pv_uci,
@@ -2205,6 +2330,8 @@ class Database:
                 ma.after_search_cp, ma.after_search_mate,
                 None if ma.hard_only_move is None else int(ma.hard_only_move),
                 ma.verify_cp, ma.verify_mate, ma.verify_depth,
+                # BOARD-2 E1: M1's proof, computed inside the analysis (it was the backfill's alone, written by UPDATE)
+                getattr(ma, "avoids_mate_depth", None), getattr(ma, "avoids_mate_json", None),
             ),
         )
 

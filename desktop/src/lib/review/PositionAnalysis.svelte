@@ -14,6 +14,8 @@
   import { whichShortcut } from '../shell/shortcuts'
   import { ThreatSearch } from '../board/threat.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
+  import { soundMove } from '../sound/boardMove'
+  import { capturedAt, capturedSeries, stripOf } from '../board/captured'
   import Button from '../ui/Button.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -24,7 +26,7 @@
   import { registerCommands, commandMenu, type Command } from '../shell/commands.svelte'
   import { emptyTree, type NodeId, type VarTree } from '../variations'
   import {
-    applyMoves, linesByRoot, nodeAt, nodePly, onMain, onVariation, placeFen, placeOn, placeUci, plyBaseOf, step,
+    applyMoves, linesByRoot, nodeAt, nodePly, onMain, onVariation, pathTo, placeFen, placeOn, placeUci, plyBaseOf, step,
     type MainMove, type Place, type Step,
   } from './explore'
   import { liveRows, liveWp, positionEnd, sideToMove, type LineRow, type LinesStatus } from './engineLines'
@@ -96,6 +98,14 @@
   }
 
   const boardFen = $derived(startError ? startFen : placeFen(tree, main, startFen, place))
+  // BOARD-2 C2: captured pieces from the moves played since the starting position, following the board
+  const capSeries = $derived(startError ? [] : capturedSeries(startFen, main.map((m) => m.uci)))
+  const caps = $derived.by(() => {
+    if (startError) return null
+    if (!varNode) return capSeries[cur] ?? null
+    const rootFen = place.cur === 0 ? startFen : main[place.cur - 1].fen
+    return capturedAt(capSeries, place.cur, rootFen, pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci))
+  })
   const lastMove = $derived.by((): [Key, Key] | null => {
     const u = placeUci(tree, main, place)
     return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : null
@@ -143,6 +153,7 @@
   let boardEl: Board | undefined = $state()
   // a promotion arrives with the piece chosen in the board's picker (UI-BUILD-4 D)
   function onBoardMove(orig: Key, dest: Key, promo?: PromotionPiece) {
+    soundMove(boardFen, orig, dest, promo) // BOARD-2 C1: as the move is made
     void playUcis([uciOf(orig, dest, promo)])
   }
 
@@ -363,7 +374,7 @@
       <section class="board-col" aria-label="Board" bind:this={section}>
         <div class="col" style:width="{boardPx + (prefs.evalBar ? 36 : 0)}px">
           <div class="strip" class:barpad={prefs.evalBar}>
-            <PlayerStrip name={top === 'white' ? 'White' : 'Black'} note={turnColor === top ? 'To move' : null} />
+            <PlayerStrip name={top === 'white' ? 'White' : 'Black'} note={turnColor === top ? 'To move' : null} captured={caps ? stripOf(caps, top) : null} />
           </div>
           <div class="row">
             {#if prefs.evalBar}
@@ -385,7 +396,7 @@
             </div>
           </div>
           <div class="strip" class:barpad={prefs.evalBar}>
-            <PlayerStrip name={bottom === 'white' ? 'White' : 'Black'} note={turnColor === bottom ? 'To move' : null} />
+            <PlayerStrip name={bottom === 'white' ? 'White' : 'Black'} note={turnColor === bottom ? 'To move' : null} captured={caps ? stripOf(caps, bottom) : null} />
           </div>
           <div class="nav" class:barpad={prefs.evalBar}>
             <div class="btns">

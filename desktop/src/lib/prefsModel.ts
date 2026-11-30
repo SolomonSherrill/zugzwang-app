@@ -54,7 +54,8 @@ export const DEFAULT_PREFS: Prefs = {
   evalBar: true,
   labelColour: true,
   guessFirst: false,
-  soundSet: 'piano',
+  // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default until the new set lands
+  soundSet: 'none',
   volume: 0.7,
   focusMode: false,
 }

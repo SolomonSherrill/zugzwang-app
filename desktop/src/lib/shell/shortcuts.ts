@@ -18,6 +18,7 @@ export interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { id: 'help', screen: 'Everywhere', keys: ['?'], does: 'Show these shortcuts' },
   { id: 'command', screen: 'Everywhere', keys: [], label: '⌘K', does: 'Search or jump to' },
+  { id: 'meter', screen: 'Everywhere', keys: ['`'], label: '`', does: 'Frame meter: frames per second and the worst frame (BOARD-2)' },
   { id: 'board.arrow', screen: 'Board', keys: [], label: 'Right-drag', does: 'Draw an arrow (yellow; Ctrl/⌘ red, Alt blue, Shift green)' },
   { id: 'board.square', screen: 'Board', keys: [], label: 'Right-click', does: 'Highlight a square (red; Ctrl/⌘ yellow, Alt blue, Shift green)' },
   { id: 'review.back', screen: 'Review', keys: ['ArrowLeft'], label: '←', does: 'Previous move (in a line: its previous move)' },

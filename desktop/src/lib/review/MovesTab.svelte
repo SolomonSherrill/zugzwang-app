@@ -15,7 +15,6 @@
   import { moveReadout } from '../ui/readoutModel'
   import EngineLinesPanel from './EngineLinesPanel.svelte'
   import MoveCard from './MoveCard.svelte'
-  import { numberedSans } from './cardModel'
   import MoveGrid from './MoveGrid.svelte'
   import type { LineRow, LinesStatus } from './engineLines'
   import type { VarLine } from './explore'
@@ -49,11 +48,13 @@
     onreveal?: () => void
     /** the card is drawn: the engine lines collapse to the top line (ruling 4) */
     cardOpen?: boolean
-    /** the stepper (ruling 3): the card's line and the move shown (1-based), or null */
-    stepper?: { line: NonNullable<ExplainCard['line']>; i: number } | null
+    /** BOARD-2: while the card's line is shown as a variation, the card's own move and explanation (null: the selected
+     *  move's); `showing` presses its button */
+    cardPly?: number | null
+    cardEx?: ExplainResult | null
+    showing?: boolean
+    /** the card's button: its line into the move list as a variation (BOARD-2 B3) */
     onstep?: () => void
-    onstepto?: (i: number) => void
-    onstepback?: () => void
     ontry?: (() => void) | null
     onnext?: (() => void) | null
     /** C5 (R9Clocks): the stored clock comments, for the Eval / Time switch */
@@ -61,8 +62,8 @@
   }
   let {
     game, series, names, you, current, engine, playedCls, lines, selectedNode, onjump, onnode, onpick,
-    runId = null, flagOpen = $bindable(false), ex = null, guessing = false, onreveal, cardOpen = false, stepper = null,
-    onstep, onstepto, onstepback, ontry = null, onnext = null, extras = null,
+    runId = null, flagOpen = $bindable(false), ex = null, guessing = false, onreveal, cardOpen = false, cardPly = null,
+    cardEx = null, showing = false, onstep, ontry = null, onnext = null, extras = null,
   }: Props = $props()
 
   const startsWhite = $derived(!game.startFen.includes(' b '))
@@ -101,12 +102,18 @@
     void ex
     const sel = selectedNode ? `[data-node="${selectedNode}"]` : current > 0 ? `[data-ply="${current - 1}"]` : null
     if (!list || !sel) return
-    const el = list.querySelector<HTMLElement>(sel)
-    if (!el) return
-    const box = list.getBoundingClientRect()
-    const r = el.getBoundingClientRect()
-    // Only when it has left the view; centred, so the moves after it show too.
-    if (r.top < box.top || r.bottom > box.bottom) el.scrollIntoView({ block: 'center' })
+    const box0 = list
+    // BOARD-2 D3: measured in the next frame, where the browser lays out once anyway (in the effect it forced a layout of
+    // the whole screen in the middle of the step's updates, and another followed)
+    const raf = requestAnimationFrame(() => {
+      const el = box0.querySelector<HTMLElement>(sel)
+      if (!el) return
+      const box = box0.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      // Only when it has left the view; centred, so the moves after it show too.
+      if (r.top < box.top || r.bottom > box.bottom) el.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(raf)
   })
 
   const counts = $derived(game.analysis?.summary ?? null)
@@ -123,7 +130,20 @@
     </div>
   {/if}
 
-  {#if game.analysis && current > 0 && !selectedNode}
+  {#if game.analysis && cardPly !== null}
+    <MoveCard
+      gameId={game.id}
+      ply={cardPly}
+      label={moveLabel(cardPly, game.plies[cardPly].san, startsWhite)}
+      cls={byPly.get(cardPly)?.classification ?? null}
+      ex={cardEx}
+      {showing}
+      {onstep}
+      {ontry}
+      {onnext}
+      bind:flagOpen
+    />
+  {:else if game.analysis && current > 0 && !selectedNode}
     <MoveCard
       gameId={game.id}
       ply={current - 1}
@@ -151,25 +171,6 @@
     {onpick}
   />
 
-  {#if stepper}
-    <section class="stepper" aria-label="The line" data-testid="stepper">
-      <div class="sh">
-        <span class="st">{stepper.line.label === 'Show the tactic' ? 'Showing the tactic' : 'Showing the line'}</span>
-        {#if stepper.line.depth}<span class="sd">Depth {stepper.line.depth}</span>{/if}
-        <span class="sbtns">
-          <button type="button" aria-label="Previous move in the line" disabled={stepper.i <= 1} onclick={() => onstepto?.(stepper!.i - 1)}>◀</button>
-          <button type="button" class="next" aria-label="Next move in the line" disabled={stepper.i >= stepper.line.ucis.length} onclick={() => onstepto?.(stepper!.i + 1)}>▶</button>
-        </span>
-        <span class="sc">{stepper.i} of {stepper.line.ucis.length}</span>
-      </div>
-      <div class="chips">
-        {#each numberedSans(stepper.line.startFen, stepper.line.sans) as s, i (i)}
-          <button type="button" class="chip" class:on={i + 1 === stepper.i} class:past={i + 1 < stepper.i} aria-current={i + 1 === stepper.i ? 'step' : undefined} onclick={() => onstepto?.(i + 1)}>{s}</button>
-        {/each}
-      </div>
-      <button type="button" class="sback" title="Esc" onclick={() => onstepback?.()}>Back to the game</button>
-    </section>
-  {:else}
   {#if hasTime}
     <div class="lmode" data-testid="list-mode">
       <span class="lmt">Moves</span>
@@ -209,94 +210,9 @@
       </section>
     {/if}
   </div>
-  {/if}
 </div>
 
 <style>
-  .stepper {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 10px 20px;
-    border-top: 1px solid var(--border);
-  }
-  .sh {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .st {
-    font-weight: 600;
-  }
-  .sd {
-    color: var(--text-3);
-    font: var(--secondary);
-  }
-  .sbtns {
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
-  }
-  .sbtns button {
-    background: transparent;
-    color: var(--text);
-    border: 1px solid var(--border-strong, #2a2b30);
-    border-radius: 7px;
-    padding: 9px 14px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  /* R8StepThrough: the next step in the purple accent */
-  .sbtns button.next {
-    background: #8b8ff8;
-    color: #0c0d0f;
-    border-color: transparent;
-  }
-  .sbtns button:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .sc {
-    color: var(--text-2);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chip {
-    background: transparent;
-    color: var(--text-3);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 4px 8px;
-    font-size: 12.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .chip.past {
-    background: var(--raised, #1c1d21);
-    color: var(--text);
-    border-color: transparent;
-  }
-  .chip.on {
-    background: #8b8ff8;
-    color: #0c0d0f;
-    font-weight: 600;
-    border-color: transparent;
-  }
-  .sback {
-    margin-top: 14px;
-    background: none;
-    border: 0;
-    color: var(--text-2);
-    cursor: pointer;
-    padding: 0;
-  }
-  .sback:hover {
-    color: var(--text);
-  }
   .moves {
     display: flex;
     flex-direction: column;

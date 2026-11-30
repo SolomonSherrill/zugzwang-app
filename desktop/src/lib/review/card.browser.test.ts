@@ -1,10 +1,11 @@
 /**
  * EXPLAIN-1 (EXPLANATIONS.md "EXPLAIN-1"): the card in Review's Moves tab, drawn on the board, in the browser harness
  * (?state=cards: the main game's moves with a shown claim get a card shaped as core/card.py builds it). The card sits
- * between the graph and the engine lines; the board shows the position before the move with the card's marks and a
- * legend naming only them; the navigator reads "Before …"; the engine lines collapse to the top line; "Show the tactic"
- * turns the move list into the stepper (←/→ within the line, Esc back); Guess first hides the card until a move; a
- * Report moment opens its move in the Moves tab. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
+ * between the graph and the engine lines; BOARD-2: the board shows the position after the move (the navigator "<move>, N of
+ * M"), with only the marks true there and a legend naming only them, no mark of the move played; the engine lines collapse
+ * to the top line; "Show the tactic" plays the line into the move list as a variation (←/→ step it, Esc back to the
+ * card's move, the card stays open); Guess first hides the card until a move; a Report moment opens its move in the
+ * Moves tab. The six mockup cases on their real cards: board2.browser.test.ts. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
  */
 import { existsSync } from 'node:fs'
 import { createServer as netServer } from 'node:net'
@@ -84,22 +85,28 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     await server?.close()
   })
 
-  it('the card sits between the graph and the engine lines; the board draws it on the position before the move', async () => {
+  it('the card sits between the graph and the engine lines; the board is the position after the move, no played-move mark', async () => {
     const page = await openCard()
     const card = (await page.locator('[data-testid="move-card"]').boundingBox())!
     const lines = (await page.locator('.lines[aria-label="Engine lines"]').first().boundingBox())!
     expect(card.y + card.height).toBeLessThanOrEqual(lines.y + 1)
     expect(await page.locator('[data-testid="card-sentence"]').textContent()).toBeTruthy()
-    expect(await page.locator('[data-testid="nav-where"]').textContent()).toMatch(/^Before .+ \d+ of \d+$/)
+    expect(await page.locator('[data-testid="nav-where"]').textContent()).toMatch(/^\d+ of \d+$/)
+    expect(await page.locator('.where .cm').count()).toBe(1)
     const tips = await arrowTips(page)
-    expect(tips.map((t) => t.color)).toContain('grey')
+    expect(tips.map((t) => t.color)).not.toContain('grey')
+    // the harness's card: the reply after the move (red) on the move's own board; the better move (before it) is not drawn
+    expect(tips.map((t) => t.color)).not.toContain('green')
     for (const t of tips) expect(t.off).toBeLessThanOrEqual(1)
     // the legend names only what is drawn
     const legend = await page.locator('[data-testid="card-legend"] .lg').allTextContents()
-    expect(legend).toContain('the move played')
-    if (!tips.some((t) => t.color === 'green')) expect(legend).not.toContain('the move that works')
-    // neutral last move while an explanation is drawn
-    expect(await page.locator('cg-board:visible square.lq').count()).toBe(0)
+    expect(legend).not.toContain('the move played')
+    expect(legend).not.toContain('the move that works')
+    if (tips.length) {
+      expect(legend).toContain('the threat')
+      // neutral last move while an explanation is drawn
+      expect(await page.locator('cg-board:visible square.lq').count()).toBe(0)
+    } else expect(legend.length).toBe(0)
     await page.close()
   }, 60_000)
 
@@ -115,28 +122,29 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     await page.close()
   }, 60_000)
 
-  it('"Show the tactic" turns the move list into the stepper: purple arrow, ←/→ within the line, Esc back', async () => {
+  it('"Show the tactic" plays the line into the move list as a variation: ←/→ step it, Esc back to the card\'s move', async () => {
     const page = await openCard()
-    // find a card with a line
-    for (let i = 0; i < 80 && !(await page.getByRole('button', { name: /Show the (tactic|line)/ }).count()); i++) {
+    for (let i = 0; i < 80 && !(await page.locator('[data-testid="card-show"]').count()); i++) {
       await page.keyboard.press('ArrowRight')
       await page.waitForTimeout(80)
     }
-    const btn = page.getByRole('button', { name: /Show the (tactic|line)/ }).first()
-    await btn.click()
-    await page.locator('[data-testid="stepper"]').waitFor()
-    expect(await page.locator('.scroll .grid, [data-testid="move-grid"]').count()).toBe(0)
-    expect(await page.locator('[data-testid="nav-where"]').textContent()).toMatch(/, 1 of \d+$/)
-    let tips = await arrowTips(page)
-    expect(tips.some((t) => t.color === 'purple')).toBe(true)
-    for (const t of tips) expect(t.off).toBeLessThanOrEqual(1)
-    await page.keyboard.press('ArrowRight')
-    expect(await page.locator('[data-testid="nav-where"]').textContent()).toMatch(/, 2 of \d+$/)
-    tips = await arrowTips(page)
-    expect(tips.filter((t) => t.color === 'purple').length).toBe(1)
-    await page.keyboard.press('Escape')
+    const where = page.locator('[data-testid="nav-where"]')
+    const before = (await where.textContent())!
+    const sentence = await page.locator('[data-testid="card-sentence"]').textContent()
+    await page.locator('[data-testid="card-show"]').click()
+    await expect.poll(() => where.textContent()).toMatch(/^Variation, 1 of \d+$/)
+    // the move list stays, with the variation in it; the card stays open, its button pressed
+    expect(await page.locator('.scroll').count()).toBeGreaterThan(0)
     expect(await page.locator('[data-testid="stepper"]').count()).toBe(0)
-    expect(await page.locator('[data-testid="nav-where"]').textContent()).toMatch(/^Before /)
+    expect(await page.locator('[data-testid="card-sentence"]').textContent()).toBe(sentence)
+    expect(await page.locator('[data-testid="card-show"]').getAttribute('aria-pressed')).toBe('true')
+    for (const t of await arrowTips(page)) expect(t.off).toBeLessThanOrEqual(1)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => where.textContent()).toMatch(/^Variation, 2 of \d+$/)
+    expect(await page.locator('[data-testid="card-sentence"]').textContent()).toBe(sentence)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => where.textContent()).toBe(before)
+    expect(await page.locator('[data-testid="card-sentence"]').textContent()).toBe(sentence)
     await page.close()
   }, 60_000)
 

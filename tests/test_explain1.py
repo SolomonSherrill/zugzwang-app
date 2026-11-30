@@ -38,11 +38,16 @@ def test_the_cards_marks_come_from_the_findings_fields():
     f = next(f for f in explain_stored_ply(QXE4_ROW) if f.kind == "discovered_attack")
     s = ET.render(f, QXE4, "mistake", win_prob(365, None))
     marks = CARD._rule_marks(f, s, "h4e4")
+    # BOARD-2: each on the board it is true on: the better move before the move, its fork and check once it is played
     assert marks == [
-        {"kind": "arrow", "from": "g3", "to": "g2", "color": "green", "dashed": False, "field": "about (best)"},
-        {"kind": "square", "sq": "h1", "color": "red", "field": "pieces[0]"},
-        {"kind": "square", "sq": "f1", "color": "red", "field": "pieces[1]"},
-        {"kind": "arrow", "from": "h4", "to": "e1", "color": "yellow", "dashed": True, "field": "check"},
+        {"kind": "arrow", "from": "g3", "to": "g2", "color": "green", "dashed": False, "field": "about (best)",
+         "position": "before", "step": 0},
+        {"kind": "square", "sq": "h1", "color": "red", "field": "pieces[0]", "position": "before", "step": 1,
+         "piece": "R", "pieceColor": "white"},
+        {"kind": "square", "sq": "f1", "color": "red", "field": "pieces[1]", "position": "before", "step": 1,
+         "piece": "B", "pieceColor": "white"},
+        {"kind": "arrow", "from": "h4", "to": "e1", "color": "yellow", "dashed": True, "field": "check",
+         "position": "before", "step": 1},
     ]
     # no field, no mark: a sentence that names nothing draws nothing but the move played (build_card's own)
     assert CARD._rule_marks(f, "Something else.", "h4e4") == []

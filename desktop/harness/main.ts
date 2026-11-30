@@ -46,6 +46,12 @@ const keysFx = (await fetch('/keys_fixtures.json')
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null)) as { responses: Record<string, unknown> } | null
 if (keysFx) Object.assign(fx.responses, keysFx.responses)
+// BOARD-2: the six cards' games (S1–S6) and the no-line "Show <SAN>" case, with their real cards
+// (review/ui_fixtures/record_board2_fixtures.py; optional, private)
+const board2Fx = (await fetch('/board2_fixtures.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null)) as { responses: Record<string, unknown> } | null
+if (board2Fx) Object.assign(fx.responses, board2Fx.responses)
 const gameParam = q.get('game')
 const gameId =
   gameParam === 'main'

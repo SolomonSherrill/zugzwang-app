@@ -26,7 +26,9 @@ from typing import NamedTuple, Sequence
 # label written today. Bump it with any change that can alter a label, and say in the
 # commit which rows it affects. NULL in the column means "written before the write path
 # stamped one" — every run from I3 until 2026-11-07 (W9, W22).
-CLASSIFIER_VERSION = 12  # 12: FIX-B9, brilliant T1 on: BR-F's "already lost" also catches a piece lost on the
+CLASSIFIER_VERSION = 13  # 13: BOARD-2 E2, equal moves are "best": the played move is one of the position's stored
+                         # lines with line 1's exact score (or the same mate), not "excellent"; a tie gives no "great"
+                         # (owner's report 2026-11-29 20:28; CLASSIFICATION.md "BOARD-2 E2"). 12: FIX-B9, brilliant T1 on: BR-F's "already lost" also catches a piece lost on the
                          # opponent's next move after its best retreat or where it stands (12. Nxb6 is not
                          # brilliant; 18. Nxb5 stays), 2026-11-27. 11: BRIL-3, brilliant BR-F on: a sacrifice B4 and B4b do not prove, sound by the engine's
                          # evaluation (a piece down 5 plies into its own line, the depth-22 search stored per ply
@@ -259,12 +261,20 @@ def classify(
     missed_win: bool = False,
     great_eligible: bool = False,
     critical_missed: bool = False,
+    ties_best: bool = False,
 ) -> str:
     """
     Classify a move. Returns one of:
       'book' | 'brilliant' | 'great' | 'best' | 'excellent' |
       'good' | 'inaccuracy' | 'mistake' | 'miss' | 'blunder'
+
+    *ties_best* (version 13, BOARD-2 E2; `labelling.ties_best`): the played move is another of the position's stored
+    lines, scored exactly as line 1 in the same search (or mating in the same number). It is "best", as the engine's
+    own move is, wherever the ladder would read the engine's move as best; never "great" (a tie is no gap). No tolerance
+    across the before and after searches: they are different roots, and a tolerance would turn noise into "best".
     """
+    # an exact tie with the engine's first line is the engine's move for every gate below (BOARD-2 E2)
+    engines = played_uci == best_uci or ties_best
     # Brilliant first (owner ruling 9, 2026-11-11, CLS-V3-9): BRILLIANT.md B1–B5, decided
     # from the stored row and the board by `labelling.brilliant` and passed in. It
     # precedes `book` — "even if it's a book move it's still brilliant" — and cannot meet
@@ -331,7 +341,7 @@ def classify(
         and _has_score(score_after_cp, score_after_mate)
         and not _still_mating_after_move(score_after_mate)
         and win_prob(score_after_cp, score_after_mate) >= MISS_MIN_WP_AFTER
-        and played_uci != best_uci
+        and not engines
     ):
         return "miss"
 
@@ -354,7 +364,7 @@ def classify(
     # mate is not a forced mate". So a move into mate in one is excused only by a mate the
     # engine had already announced, and not by the clamp guard F2 applies to longer mates
     # (49 plies on the audit corpus moved from −10.00 or worse into mate in one).
-    if _walked_into_mate(score_after_mate) and played_uci != best_uci and (
+    if _walked_into_mate(score_after_mate) and not engines and (
         (_allows_mate_in_one(score_after_mate)
          and not _announced_mate_against(score_before_mate))
         or (not _already_lost_before_move(score_before_cp, score_before_mate)
@@ -378,7 +388,7 @@ def classify(
     # `critical_missed` itself, in `labelling`.)
     if (
         (missed_win or (critical_missed and loss > CRITICAL_MISS_MIN_WPL))
-        and played_uci != best_uci
+        and not engines
         and _has_score(score_after_cp, score_after_mate)
         and not _still_mating_after_move(score_after_mate)
         and win_prob(score_after_cp, score_after_mate) >= MISS_MIN_WP_AFTER
@@ -403,6 +413,9 @@ def classify(
             wp_second = win_prob(second_best_cp, second_best_mate)
             if wp_best - wp_second >= WPL_GREAT_GAP:
                 return "great"
+        return "best"
+    if ties_best:
+        # BOARD-2 E2: as good as the engine's move in the same search; never "great"
         return "best"
 
     # Threshold ladder

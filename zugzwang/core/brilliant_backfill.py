@@ -225,6 +225,39 @@ def apply(con: sqlite3.Connection, res: RunResult) -> int:
     return changed
 
 
+def stamp_if_complete(db, run_id: int) -> bool:
+    """BOARD-2 E1: a run analysed by today's loop has BR-F's searches (run in the loop) and M1's proofs (run before it
+    finished); stamp it with `backfill_key()` when nothing is missing (a labelling pass from the stored rows asks no
+    search, every brilliant ply has its proof at ONLY_MOVE_DEPTH), so the catch-up never reads it and no brilliant job
+    follows a new analysis. A run something is missing from (a failed search) is left for the catch-up. No engine."""
+    row = db._conn.execute("SELECT classifier_version, completed_at FROM analysis_runs WHERE id=?", (run_id,)).fetchone()
+    if row is None or row[1] is None or row[0] != CLASSIFIER_VERSION:
+        return False
+    loaded = load_run(db, run_id)
+    if loaded is None:
+        return False
+    plies, final, ratings = loaded
+    asked: list[int] = []
+
+    def record(m: MoveAnalysis):
+        stored = labelling.stored_verify(m)
+        if stored is None:
+            asked.append(m.ply)
+        return stored
+
+    labelled = labelling.label_game(plies, final, ratings=ratings, verify=record)
+    if asked:
+        return False
+    by_ply = {m.ply: m for m in plies}
+    for m in labelled:
+        if m.classification == "brilliant" and not (
+                stored_proof(by_ply[m.ply]) is not None and by_ply[m.ply].avoids_mate_depth == ONLY_MOVE_DEPTH):
+            return False
+    db._conn.execute("UPDATE analysis_runs SET brilliant_backfill=? WHERE id=?", (backfill_key(), run_id))
+    db._conn.commit()
+    return True
+
+
 def load_run(db, run_id: int):
     """(plies, final lines, ratings) for *run_id* through a `Database` (read only is enough); None if gone."""
     info = db._conn.execute(

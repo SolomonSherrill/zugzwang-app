@@ -29,6 +29,11 @@ tauri-plugin-opener = "~2.7"
 tauri-plugin-updater = "~2.14"
 tauri-plugin-process = "~2.4"
 
+# BOARD-2 D1: WKPreferences' private features (macos_fps.rs); the versions tauri's own wry already uses
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSString"] }
+
 [dev-dependencies]
 # `test`: Tauri's mock runtime, for the headless dev-spawn check (src/dev_spawn_test.rs).
 # `macos-private-api` only so the mock compiles on macOS: tauri 2.12.0's MockWindowBuilder

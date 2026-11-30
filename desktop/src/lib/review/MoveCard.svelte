@@ -2,8 +2,9 @@
   /**
    * The explanation card (EXPLAIN-1, ruling 1; R8InReview): in Review's Moves tab between the eval graph and the engine
    * lines. Header: the label's badge, the move, the label's name in its colour; one sentence (15 px, weight 500); one
-   * grey line; "Show the tactic" (or "Show the line"), "Try it yourself" (today's Try it), "Next moment". The board draws
-   * the card on the position before the move (GameReview, cardModel.ts). A move with no claim keeps the descriptions
+   * grey line; "Show the tactic" (or "Show the line", or "Show <SAN>" for a better move with no line: BOARD-2), "Try it
+   * yourself" (today's Try it), "Next moment". The board shows the position after the move with the marks true there;
+   * the button plays the card's line into the move list as a variation (GameReview, cardModel.ts; BOARD-2). A move with no claim keeps the descriptions
    * the old explanation box showed ("Compared with …"). Guess first hides the card until the guess. "Flag this" at the
    * right (beta builds only).
    */
@@ -22,11 +23,13 @@
     guessing?: boolean
     onreveal?: () => void
     onstep?: () => void
+    /** BOARD-2: the card's line is on the board as a variation (the button pressed) */
+    showing?: boolean
     ontry?: (() => void) | null
     onnext?: (() => void) | null
     flagOpen?: boolean
   }
-  let { gameId, ply, label, cls, ex, guessing = false, onreveal, onstep, ontry = null, onnext = null, flagOpen = $bindable(false) }: Props = $props()
+  let { gameId, ply, label, cls, ex, guessing = false, onreveal, onstep, showing = false, ontry = null, onnext = null, flagOpen = $bindable(false) }: Props = $props()
 
   const name = $derived(cls && isQualityClass(cls) ? QUALITY[cls].name : null)
   const mine = $derived(ex && ex.ply === ply ? ex : null)
@@ -62,7 +65,7 @@
     {#if card.grey}<p class="grey" data-testid="card-grey">{card.grey}</p>{/if}
     {#if card.line || ontry || onnext}
       <div class="acts">
-        {#if card.line}<button type="button" class="pri" onclick={() => onstep?.()}>{card.line.label}</button>{/if}
+        {#if card.line}<button type="button" class="pri" class:on={showing} aria-pressed={showing} data-testid="card-show" onclick={() => onstep?.()}>{card.line.label}</button>{/if}
         {#if ontry}<button type="button" class="sec" onclick={() => ontry?.()}>Try it yourself</button>{/if}
         {#if onnext}<button type="button" class="sec" onclick={() => onnext?.()}>Next moment</button>{/if}
       </div>
@@ -147,6 +150,10 @@
     background: #8b8ff8;
     color: #0c0d0f;
     border: 0;
+  }
+  /* pressed while its line is on the board (S5, S6) */
+  .pri.on {
+    background: #7b7bf0;
   }
   .sec {
     background: transparent;

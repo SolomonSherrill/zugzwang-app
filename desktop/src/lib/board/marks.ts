@@ -10,7 +10,8 @@ import type { Key } from 'chessground/types'
 
 export type MarkColor = 'yellow' | 'red' | 'blue' | 'green' | 'grey' | 'purple'
 
-/** B1's four drawing colours, and Round 8's grey (the move played) and purple (the move in a line). */
+/** B1's four drawing colours, and Round 8's grey and purple (no card draws them since BOARD-2: no mark of the move played,
+ *  the line played as a variation). */
 export const MARK_HEX: Record<MarkColor, string> = {
   yellow: '#FACC15',
   red: '#F87171',

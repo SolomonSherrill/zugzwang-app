@@ -27,6 +27,7 @@ and the game still reported done, with accuracy computed from whatever survived.
 from __future__ import annotations
 
 import io
+import json
 import logging
 import re
 from dataclasses import replace
@@ -361,6 +362,27 @@ def analyze_game_plies(
     if total >= 2:
         yield ("ply", total - 2, total, _labelled(total - 2, final_lines))
     yield ("ply", total - 1, total, _labelled(total - 1, final_lines))
+    # BOARD-2 E1 (owner, 2026-11-29: "checking brilliant moves should happen at the same time as analysis"): M1's proof
+    # ("The only move that avoids mate.") for each brilliant ply, before the run is done, so a finished analysis has its
+    # final labels and note and no brilliant job follows it. Each proven ply is sent again with its proof (the row is
+    # replaced). A failed search stores nothing: the run is then left for the catch-up (`brilliant_backfill`).
+    for i, ma in enumerate(labelled):
+        if ma.classification != "brilliant":
+            continue
+        if is_cancelled():
+            yield ("cancelled",)
+            return
+        from .brilliant_backfill import ONLY_MOVE_DEPTH, only_move_proof
+        try:
+            proof = only_move_proof(engine, ma)
+        except DEATH as exc:
+            yield ("engine_died", total, board.fen(), exc)
+            return
+        except Exception as exc:
+            logger.warning("M1's proof failed at ply %d: %s", ma.ply, exc)
+            continue
+        labelled[i] = replace(ma, avoids_mate_depth=ONLY_MOVE_DEPTH, avoids_mate_json=json.dumps(proof))
+        yield ("ply", ma.ply, total, labelled[i])
     yield ("done", labelled_summary(labelled), final_lines)
 
 

@@ -28,6 +28,7 @@
   import Button from '../ui/Button.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
+  import { CapturedLine, stripOf } from '../board/captured'
   import EmptyState from '../ui/EmptyState.svelte'
   import { api, sidecar, type Color, type GameEndInfo, type EngineMoveEvent, type ReadyEvent } from '../api'
   import { accounts } from '../settings.svelte'
@@ -574,6 +575,11 @@
         : { name: zen ? 'You' : me.name, rating: null, you: me.you, engine: false, note: phase === 'playing' ? 'Your move' : null }
     return { top: strip(top), bottom: strip(bottom) }
   })
+  // BOARD-2 C2: captured pieces and the lead from the moves played, following the board shown (arrow keys); hidden with
+  // the names in Zen mode
+  const capLine = new CapturedLine()
+  const capSeries = $derived(capLine.update(startFen, sans))
+  const caps = $derived(prefs.zen && inGame ? null : (capSeries[currentPly] ?? capSeries[capSeries.length - 1] ?? null))
   const openingTitle = $derived(opening?.name ?? (fromFen ? 'From a set position' : 'Starting position'))
 </script>
 
@@ -614,6 +620,7 @@
           note={strips.top.note}
           clock={clockFor(top)}
           active={running === top}
+          captured={caps ? stripOf(caps, top) : null}
         />
         <div class="board" style:width="{boardPx}px" style:height="{boardPx}px">
           <Board
@@ -641,6 +648,7 @@
           note={strips.bottom.note}
           clock={clockFor(bottom)}
           active={running === bottom}
+          captured={caps ? stripOf(caps, bottom) : null}
         />
       </div>
     </section>

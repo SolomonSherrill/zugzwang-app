@@ -55,9 +55,11 @@ export function storedEvalAt(byPly: ReadonlyMap<number, MoveAnalysisInfo>, pos: 
  *  depth-24 run read "Analysing at depth 14". */
 export function runFromPly(
   e: { ply: number; total: number; depth?: number | null },
-  prev: { depth: number } | null,
+  prev: { depth: number; done?: number; total?: number } | null,
 ): { state: 'running'; done: number; total: number; depth: number } {
-  return { state: 'running', done: e.ply + 1, total: e.total, depth: e.depth ?? prev?.depth ?? 14 }
+  // BOARD-2 E1: a brilliant ply comes again with M1's proof after the last ply; the count never goes back
+  const before = prev && prev.total === e.total ? (prev.done ?? 0) : 0
+  return { state: 'running', done: Math.max(before, e.ply + 1), total: e.total, depth: e.depth ?? prev?.depth ?? 14 }
 }
 
 /** An engine line's score (mover-POV at the position before ply `ply`) from White's side. */

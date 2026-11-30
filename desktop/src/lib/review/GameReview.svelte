@@ -16,11 +16,13 @@
   import { prefs } from '../prefs.svelte'
   import { asResult } from '../board/gameEnd'
   import { moveSound, playSound } from '../sound/events'
+  import { soundMove } from '../sound/boardMove'
+  import { capturedAt, capturedSeries, stripOf } from '../board/captured'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
   import { ThreatSearch } from '../board/threat.svelte'
-  import { cardMarks, legend, stepView } from './cardModel'
-  import type { ExplainResult } from '../api'
+  import { cardMarks, legend, marksAt, samePlace } from './cardModel'
+  import type { ExplainCard, ExplainResult } from '../api'
   import { MARK_HEX } from '../board/marks'
   import { storedEvalAt, toWhite } from './reviewModel'
   import Board from '../Board.svelte'
@@ -54,7 +56,7 @@
   } from './reviewModel'
   import { emptyTree, type NodeId, type VarTree } from '../variations'
   import {
-    applyMoves, linesByRoot, nodeAt, nodePly, onMain, onVariation, placeFen, placeOn, placeUci, step,
+    applyMoves, linesByRoot, nodeAt, nodePly, onMain, onVariation, pathTo, placeFen, placeOn, placeUci, step,
     type MainMove, type Place, type Step,
   } from './explore'
   import { liveRows, liveWp, positionEnd, storedRows, type LinesStatus } from './engineLines'
@@ -169,6 +171,16 @@
   function go(how: Step) {
     if (trying) stopTry(false)
     const before = cur
+    // on a card's line where it follows the game's own moves (an opponent's line the game played), → follows the line
+    const nextOnLine = how === 'forward' && lineActive && lineK > 0 && !onVar ? cardLine!.places[lineK] : undefined
+    if (nextOnLine) {
+      const ps = cardLine!.places
+      const last = ps[ps.length - 1]
+      setPlace(onVariation(nextOnLine) && onVariation(last) ? { ...last, at: nextOnLine.at } : nextOnLine)
+      // the game's own move on the line sounds as any step along the game does (check-B round 2)
+      if (!onVariation(nextOnLine) && game && game.plies[nextOnLine.cur - 1]) playSound(moveSound(game.plies[nextOnLine.cur - 1].san))
+      return
+    }
     setPlace(step(place, how, n))
     // D2: Review plays the move sounds when stepping, at the same volume
     if ((how === 'forward' || how === 'back') && game && cur !== before && !onVariation(place)) {
@@ -177,7 +189,9 @@
     }
   }
   function leaveVariation() {
-    if (onVar) setPlace(onMain(cur))
+    // from a card's line, back to the card's own move (BOARD-2 B3); from any other variation, where it left
+    if (lineActive) setPlace(onMain(cardLine!.ply + 1))
+    else if (onVar) setPlace(onMain(cur))
   }
   function clearVariations() {
     tree = emptyTree()
@@ -220,6 +234,15 @@
   }
 
   const fenAt = (p: number) => (p === 0 ? game!.startFen : game!.plies[p - 1].fen)
+  // BOARD-2 C2: the captured pieces and the lead, following the board (a variation's too); the game's series once
+  const capSeries = $derived(game ? capturedSeries(game.startFen, game.plies.map((p) => p.uci)) : [])
+  const caps = $derived.by(() => {
+    if (!game) return null
+    if (guessing) return capSeries[cur - 1] ?? null
+    const node = varNode
+    if (!node) return capSeries[cur] ?? null
+    return capturedAt(capSeries, place.cur, fenAt(place.cur), pathTo(tree, node.id).map((id) => tree.nodes.get(id)!.uci))
+  })
   const positionFen = $derived(game ? fenAt(cur) : '8/8/8/8/8/8/8/8 w - - 0 1')
 
 
@@ -230,7 +253,7 @@
   let tryLast = $state<[Key, Key] | null>(null)
   let tryToken = -1
 
-  // ── EXPLAIN-1: the card of the move that reached the position, drawn on the position before it ─────────────
+  // ── EXPLAIN-1 / BOARD-2: the card of the move that reached the position, drawn on the position after it ──────
   let ex = $state<ExplainResult | null>(null)
   $effect(() => {
     const id = game?.id
@@ -255,15 +278,32 @@
   })
   /** Guess first (Settings → Review): the moves whose card a guess has revealed */
   let guessed = $state<Record<number, true>>({})
-  let stepIdx = $state<number | null>(null)
-  const card = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? (ex.card ?? null) : null)
-  const guessing = $derived(!!card && tab === 'moves' && prefs.guessFirst && !guessed[cur - 1])
+  /** BOARD-2 (EXPLANATIONS.md "BOARD-2: the cards", rule 3): the card's line played into the variation tree by "Show the
+   *  tactic" / "Show the line" / "Show <SAN>": the card it belongs to and the place of each of its moves. While the board is
+   *  on one of them (or a move explored past its first), the card stays open and draws the marks true there. */
+  let cardLine = $state<{ ply: number; ex: ExplainResult; card: ExplainCard; root: 'before' | 'after'; places: Place[] } | null>(null)
+  const lineK = $derived(cardLine ? cardLine.places.findIndex((p) => samePlace(p, place)) + 1 : 0)
+  const onLineBranch = $derived.by(() => {
+    if (!cardLine || !onVar || lineK > 0) return false
+    const first = cardLine.places.find((p) => onVariation(p))
+    return !!first && place.cur === first.cur && place.path[0] === first.path[0]
+  })
+  const lineActive = $derived(!!cardLine && !trying && (lineK > 0 || onLineBranch))
+  const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? (ex.card ?? null) : null)
+  const card = $derived(lineActive ? cardLine!.card : ownCard)
+  /** the ply whose card is open (the card's own move, also while its line is shown) */
+  const cardPly = $derived(lineActive ? cardLine!.ply : cur - 1)
+  const guessing = $derived(!lineActive && !!ownCard && tab === 'moves' && prefs.guessFirst && !guessed[cur - 1])
   const cardDrawn = $derived(!!card && tab === 'moves' && !guessing)
-  const stepping = $derived(cardDrawn && card?.line && stepIdx !== null ? stepView(card.line, stepIdx) : null)
   $effect(() => {
-    void cur
-    void tab
-    stepIdx = null
+    void game?.id
+    void runId
+    cardLine = null
+  })
+  // the board left the line (or a move explored past it): the line is forgotten, so a later visit to a main-line position
+  // it passed through shows that position's own card (check-B round 1)
+  $effect(() => {
+    if (cardLine && lineK === 0 && !onLineBranch) cardLine = null
   })
   const beforeFen = $derived(game && cur > 0 ? fenAt(cur - 1) : null)
   const beforeLast = $derived.by((): [Key, Key] | null => {
@@ -277,11 +317,55 @@
     for (const mv of new Chess(beforeFen).moves({ verbose: true })) m.set(mv.from as Key, [...(m.get(mv.from as Key) ?? []), mv.to as Key])
     return m
   })
-  const shownMarks = $derived(stepping ? stepping.marks : cardDrawn && card ? cardMarks(card.marks) : [])
+  // the move's own board draws the "after" marks of step 0; the line's k-th move the marks of its root and step k
+  const shownMarks = $derived(
+    !cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0)),
+  )
   const shownLegend = $derived(legend(shownMarks))
   function onGuess() {
     guessed = { ...guessed, [cur - 1]: true }
     boardEl?.sync()
+  }
+  /** "Show the tactic" / "Show the line" / "Show <SAN>" (BOARD-2 B3): the card's line into the move list as moves dragged on
+   *  the board go (each checked and named by the sidecar, probe_move), rooted before the move (a better move's line, a
+   *  sibling of the played move) or after it (the opponent's), and its first move selected. */
+  async function showLine() {
+    if (!game || !card?.line) return
+    const c = card
+    const line = c.line!
+    const ply = cardPly
+    const theEx = lineActive ? cardLine!.ex : ex
+    if (!theEx) return
+    if (lineActive) {
+      const ps = cardLine!.places
+      const last = ps[ps.length - 1]
+      setPlace(onVariation(ps[0]) && onVariation(last) ? { ...last, at: ps[0].at } : ps[0])
+      return
+    }
+    const root = line.root === 'before' ? ply : ply + 1
+    const seq = navSeq
+    let s = { tree, main: mainMoves, place: onMain(root) }
+    let from = fenAt(root)
+    const places: Place[] = []
+    for (const uci of line.ucis) {
+      let probed
+      try {
+        probed = await api.probeMove(from, uci)
+      } catch {
+        break
+      }
+      if (!probed.legal) break
+      s = applyMoves(s, [{ uci, san: probed.san, fen: probed.fen }], false)
+      places.push(s.place)
+      from = probed.fen
+    }
+    if (!places.length || navSeq !== seq) return
+    tree = s.tree
+    cardLine = { ply, ex: theEx, card: c, root: line.root, places }
+    // its first move selected, with the whole line displayed after it (the last place's path)
+    const last = places[places.length - 1]
+    setPlace(onVariation(places[0]) && onVariation(last) ? { ...last, at: places[0].at } : places[0])
+    tab = 'moves'
   }
   /** "Next moment": the next report moment after this move, opened in the Moves tab with its card */
   const nextMoment = $derived.by(() => {
@@ -343,6 +427,7 @@
       return
     }
     const uci = mv.from + mv.to + (mv.promotion ?? '')
+    playSound(moveSound(mv.san)) // BOARD-2 C1: as the move is made
     tryFen = c.fen()
     tryLast = [orig, dest]
     if (!engineOk) {
@@ -396,25 +481,42 @@
   const check = $derived(
     tryFen || onVar ? new Chess(boardFen).inCheck() : !!(game && cur > 0 && game.plies[cur - 1].check),
   )
-  /** Exploring: any legal move on the board, except while a moment is being tried. */
-  const exploreDests = $derived.by(() => {
+  /** Exploring: any legal move on the board, except while a moment is being tried. BOARD-2 D3: computed after the step's
+   *  frame (chess.js's move generation was a millisecond of each ←/→ step) and kept per position; until then the board
+   *  takes no move (empty, never the previous position's). */
+  const destsCache = new Map<string, Map<Key, Key[]>>()
+  let destsFor = $state<{ fen: string; dests: Map<Key, Key[]> } | null>(null)
+  function legalDests(fen: string): Map<Key, Key[]> {
+    const hit = destsCache.get(fen)
+    if (hit) return hit
     const dests = new Map<Key, Key[]>()
-    if (trying || !game) return dests
-    let c: Chess
     try {
-      c = new Chess(boardFen)
+      for (const mv of new Chess(fen).moves({ verbose: true })) {
+        const list = dests.get(mv.from as Key) ?? []
+        list.push(mv.to as Key)
+        dests.set(mv.from as Key, list)
+      }
     } catch {
-      return dests
+      /* no legal position: no moves */
     }
-    for (const mv of c.moves({ verbose: true })) {
-      const list = dests.get(mv.from as Key) ?? []
-      list.push(mv.to as Key)
-      dests.set(mv.from as Key, list)
-    }
+    if (destsCache.size > 400) destsCache.clear()
+    destsCache.set(fen, dests)
     return dests
+  }
+  $effect(() => {
+    const fen = boardFen
+    if (destsCache.has(fen)) {
+      destsFor = { fen, dests: destsCache.get(fen)! }
+      return
+    }
+    const t = setTimeout(() => (destsFor = { fen, dests: legalDests(fen) }), 0)
+    return () => clearTimeout(t)
   })
+  const NO_DESTS = new Map<Key, Key[]>()
+  const exploreDests = $derived(trying || !game || !destsFor || destsFor.fen !== boardFen ? NO_DESTS : destsFor.dests)
   let boardEl: Board | undefined = $state()
   function onExploreMove(orig: Key, dest: Key, promo?: PromotionPiece) {
+    soundMove(boardFen, orig, dest, promo) // BOARD-2 C1: as the move is made
     void playUcis([uciOf(orig, dest, promo)])
   }
   const turnColor = $derived<'white' | 'black'>(boardFen.split(' ')[1] === 'b' ? 'black' : 'white')
@@ -486,10 +588,6 @@
   })
 
   const engine = $derived.by((): { rows: ReturnType<typeof liveRows>; status: LinesStatus; depth: number | null; live: boolean; ply: number } => {
-    // EXPLAIN-1: with a card drawn the board is on the position before the move, and the lines are that position's
-    // (the played row shows the move's one value, ruling 5)
-    if (cardDrawn && game && cur > 0 && (byPly.get(cur - 1)?.lines.length ?? 0) > 0)
-      return { rows: storedRows(game, byPly, cur - 1), status: { kind: 'lines' }, depth: analysed?.basis.depth ?? null, live: false, ply: cur - 1 }
     const ply = onVar && varNode ? nodePly(tree, varNode.id) + 1 : cur
     const base = { rows: [], depth: null, live: false, ply }
     if (trying && (verdict === null || verdict.kind === 'judging'))
@@ -658,7 +756,7 @@
     }
     if (game.analysis?.moves.some((m) => m.classification === 'blunder'))
       out.push({ id: 'blunder', group: 'Actions', label: 'Next blunder', kbd: 'B', run: nextBlunder })
-    if (onVar) out.push({ id: 'leave', group: 'Actions', label: 'Back to the game', kbd: 'Esc', run: leaveVariation })
+    if (onVar || lineActive) out.push({ id: 'leave', group: 'Actions', label: 'Back to the game', kbd: 'Esc', run: leaveVariation })
     if (tree.nodes.size) out.push({ id: 'clear-vars', group: 'Actions', label: 'Clear variations', run: clearVariations })
     // FLAG-RESTORE (DESIGN.md "Owner rulings, 2026-11-21", 2): beta builds, a main-line move selected
     if (BETA && game.analysis && cur > 0 && !onVar) {
@@ -694,18 +792,6 @@
       return
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (stepping && card?.line && stepIdx !== null) {
-      // the stepper (EXPLAIN-1 ruling 3): ←/→ within the line, Esc back to the game
-      const len = card.line.ucis.length
-      if (e.key === 'ArrowLeft') stepIdx = Math.max(1, stepIdx - 1)
-      else if (e.key === 'ArrowRight') stepIdx = Math.min(len, stepIdx + 1)
-      else if (e.key === 'Home') stepIdx = 1
-      else if (e.key === 'End') stepIdx = len
-      else if (e.key === 'Escape') stepIdx = null
-      else return
-      e.preventDefault()
-      return
-    }
     // C8: which shortcut this press is, from the one registry the sheet ("?") is generated from
     switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.blunder', 'review.escape'] as const, e)) {
       case 'review.back':
@@ -735,7 +821,7 @@
       case 'review.escape':
         if (trying) stopTry(false)
         else if (overflow) overflow = false
-        else if (onVar) leaveVariation()
+        else if (onVar || lineActive) leaveVariation()
         else return
         break
       default:
@@ -851,6 +937,7 @@
               you={ppl![top].you}
               clock={clocks?.[top] != null ? clockText(clocks[top]!) : null}
               active={!!clocks && toMove === top}
+              captured={caps ? stripOf(caps, top) : null}
             />
           </div>
           <div class="row">
@@ -860,17 +947,17 @@
             <div class="board" style:width="{boardPx}px">
               <Board
                 bind:this={boardEl}
-                fen={stepping ? stepping.fen : (cardDrawn || guessing) && beforeFen ? beforeFen : boardFen}
-                lastMove={stepping ? stepping.lastMove : cardDrawn || guessing ? beforeLast : lastMove}
-                turnColor={stepping ? (stepping.fen.split(' ')[1] === 'b' ? 'black' : 'white') : (cardDrawn || guessing) && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : turnColor}
-                movableColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : stepping || cardDrawn ? null : trying ? (tryFen ? null : turnColor) : turnColor}
-                dests={guessing ? guessDests : stepping || cardDrawn ? new Map() : trying ? tryDests : exploreDests}
-                check={stepping ? stepping.check : cardDrawn || guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
+                fen={guessing && beforeFen ? beforeFen : boardFen}
+                lastMove={guessing ? beforeLast : lastMove}
+                turnColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : turnColor}
+                movableColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : trying ? (tryFen ? null : turnColor) : turnColor}
+                dests={guessing ? guessDests : trying ? tryDests : exploreDests}
+                check={guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
                 {orientation}
-                badge={stepping || cardDrawn || guessing ? null : badge}
-                lastMoveTint={prefs.labelColour && badge && !stepping && !cardDrawn && !guessing ? badge.cls : null}
+                badge={guessing ? null : badge}
+                lastMoveTint={prefs.labelColour && badge && !guessing && !shownMarks.length ? badge.cls : null}
                 gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
-                marks={stepping || cardDrawn ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen))]}
+                marks={shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen))]}
                 onmove={guessing ? onGuess : onBoardMove}
               />
             </div>
@@ -882,6 +969,7 @@
               you={ppl![bottom].you}
               clock={clocks?.[bottom] != null ? clockText(clocks[bottom]!) : null}
               active={!!clocks && toMove === bottom}
+              captured={caps ? stripOf(caps, bottom) : null}
             />
           </div>
           <div class="nav" class:barpad={hasBar}>
@@ -891,20 +979,20 @@
               <button type="button" aria-label="Next move" onclick={() => go('forward')}>›</button>
               <button type="button" aria-label={onVar ? 'End of the variation' : 'End'} onclick={() => go('end')}>›|</button>
             </div>
-            {#if onVar}
+            {#if onVar || lineActive}
               <button type="button" class="leave" title="Esc" onclick={leaveVariation}>Back to the game</button>
             {/if}
             <div class="where">
-              {#if curMove && !(cardDrawn || guessing) && !stepping}
+              {#if curMove && !guessing}
                 <span class="cm" class:var={onVar}>{curMove.label}{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if}</span>
               {/if}
-              {#if stepping && card?.line}<span data-testid="nav-where">{card.line.sans[stepIdx! - 1]}, {stepIdx} of {card.line.ucis.length}</span>{:else if (cardDrawn || guessing) && curMove}<span class="before" data-testid="nav-where">Before <b>{curMove.label}</b>{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if} <span class="of">{cur} of {n}</span></span>{:else if onVar}<span>Variation, {vat} of {vpath.length}</span>{:else}<span>{cur} of {n}</span>{/if}
+              {#if guessing && curMove}<span class="before" data-testid="nav-where">Before <b>{curMove.label}</b>{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if} <span class="of">{cur} of {n}</span></span>{:else if onVar}<span data-testid="nav-where">Variation, {vat} of {vpath.length}</span>{:else}<span data-testid="nav-where">{cur} of {n}</span>{/if}
             </div>
           </div>
           {#if shownLegend.length}
             <div class="legend" class:barpad={hasBar} data-testid="card-legend">
               {#each shownLegend as l (l.label)}
-                <span class="lg"><span class="sw {l.swatch}" style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.55)' : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
+                <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.72)' : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
               {/each}
             </div>
           {/if}
@@ -963,7 +1051,7 @@
           {you}
           current={cur}
           {engine}
-          playedCls={!onVar ? (byPly.get(cardDrawn ? cur - 1 : cur)?.classification ?? null) : null}
+          playedCls={!onVar ? (byPly.get(cur)?.classification ?? null) : null}
           lines={varLines}
           selectedNode={varNode?.id ?? null}
           onjump={jump}
@@ -976,10 +1064,10 @@
           {guessing}
           onreveal={onGuess}
           cardOpen={cardDrawn}
-          stepper={stepping && card?.line && stepIdx !== null ? { line: card.line, i: stepIdx } : null}
-          onstep={() => (stepIdx = 1)}
-          onstepto={(i) => (stepIdx = i)}
-          onstepback={() => (stepIdx = null)}
+          cardPly={lineActive ? cardPly : null}
+          cardEx={lineActive ? cardLine!.ex : null}
+          showing={lineActive}
+          onstep={() => void showLine()}
           ontry={cardTry ? () => startTry(cardTry!) : null}
           onnext={nextMoment !== null ? () => jump(nextMoment! + 1) : null}
         />
@@ -1232,15 +1320,19 @@
     align-items: center;
     gap: 8px;
   }
+  /* F11's legend: a 16 px line (a check's dashed, as its arrow), a 10 px square in the attacked squares' red */
   .sw.line {
-    width: 22px;
+    width: 16px;
     height: 4px;
     border-radius: 2px;
   }
+  .sw.line.dashed {
+    border-radius: 0;
+  }
   .sw.square {
-    width: 14px;
-    height: 14px;
-    border-radius: 3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
   }
   .nav {
     display: flex;

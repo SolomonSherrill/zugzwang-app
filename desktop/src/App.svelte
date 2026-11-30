@@ -17,6 +17,7 @@
   import CommandMenu from './lib/shell/CommandMenu.svelte'
   import { startSound } from './lib/sound/sound.svelte'
   import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte'
+  import FrameMeter from './lib/shell/FrameMeter.svelte'
   import { isShortcut } from './lib/shell/shortcuts'
   import { commandMenu, registerCommands } from './lib/shell/commands.svelte'
   import GameReview from './lib/review/GameReview.svelte'
@@ -211,8 +212,13 @@
     if (isShortcut('help', e) && !commandMenu.open) {
       e.preventDefault()
       sheetOpen = !sheetOpen
+    } else if (isShortcut('meter', e) && !commandMenu.open) {
+      // BOARD-2 D2: off by default, never stored
+      e.preventDefault()
+      meterOn = !meterOn
     }
   }
+  let meterOn = $state(false)
 
   // Tell the sidecar which screen is on view: its engine budget reserves live play
   // while Play is open and the FEN path while Review or Puzzles is, and gives bulk
@@ -416,6 +422,7 @@
 <UpdateCheck />
 <CommandMenu />
 {#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
+{#if meterOn}<FrameMeter />{/if}
 <svelte:window onkeydown={onGlobalKey} />
 
 <!-- Relabel on update (BETA item 5): at the bottom, so a backend notice stays on top. -->

@@ -27,6 +27,8 @@ export interface CoachJob {
 export interface BrilliantJob {
   done: number
   total: number
+  /** BOARD-2 E1: the screen it waits for (Review, Play, Puzzles), or none */
+  paused?: string | null
 }
 export interface PuzzleJob {
   run: number
@@ -116,7 +118,10 @@ export function applyEvent(j: Jobs, event: string, d: Record<string, unknown>): 
       if (runId !== undefined && j.endedAnalysis.includes(runId)) return j
       if (runId !== undefined && j.analysis && j.analysis.runId > runId) return j
       const depth = num(d.depth) ?? (j.analysis?.gameId === gameId ? j.analysis.depth : 14)
-      return { ...j, analysis: { gameId, runId: runId ?? j.analysis?.runId ?? 0, depth, done: (num(d.ply) ?? 0) + 1, total: num(d.total) ?? 0 } }
+      // BOARD-2 E1: a brilliant ply comes again with M1's proof after the last ply; the count never goes back
+      const same = j.analysis && j.analysis.gameId === gameId && (runId === undefined || j.analysis.runId === runId)
+      const done = Math.max(same ? j.analysis!.done : 0, (num(d.ply) ?? 0) + 1)
+      return { ...j, analysis: { gameId, runId: runId ?? j.analysis?.runId ?? 0, depth, done, total: num(d.total) ?? 0 } }
     }
     case 'analysis_done':
     case 'analysis_cancelled':
@@ -141,7 +146,8 @@ export function applyEvent(j: Jobs, event: string, d: Record<string, unknown>): 
     case 'brilliant_progress': {
       const done = num(d.done) ?? 0
       const total = num(d.total) ?? 0
-      return { ...j, brilliant: d.finished || total <= done ? null : { done, total } }
+      const paused = typeof d.paused === 'string' ? d.paused : null
+      return { ...j, brilliant: d.finished || total <= done ? null : { done, total, paused } }
     }
     case 'puzzle_import_progress': {
       if (run !== undefined && j.endedPuzzles.includes(run)) return j
@@ -223,8 +229,9 @@ export function bookText(b: BookJob): string {
   return b.total ? `Downloading the opening book: ${mb(b.done)} of ${mb(b.total)} MB` : 'Downloading the opening book…'
 }
 
-/** BRIL-3 C: "Checking brilliant moves: 120 of 3,722 games" */
+/** BRIL-3 C: "Checking brilliant moves: 120 of 3,722 games"; BOARD-2 E1: "Brilliant checks paused while Review is open" */
 export function brilliantText(b: BrilliantJob): string {
+  if (b.paused) return `Brilliant checks paused while ${b.paused} is open`
   return `Checking brilliant moves: ${fmt(b.done)} of ${fmt(b.total)} games`
 }
 

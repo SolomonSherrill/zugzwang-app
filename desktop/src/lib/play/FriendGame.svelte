@@ -15,6 +15,7 @@
   import type { PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
+  import { CapturedLine, stripOf } from '../board/captured'
   import { commandMenu } from '../shell/commands.svelte'
   import { friendsApi, type Colour } from '../friends/friendsApi'
   import { answerChallenge, clockNow, closeGame, incomingChallenges, live, rematch, send, setChatOpen } from '../friends/live.svelte'
@@ -94,8 +95,19 @@
 
   function onmove(orig: Key, dest: Key, promo?: PromotionPiece) {
     if (!s) return
+    // BOARD-2 C1: your move sounds as you make it (drop, click, a premove played), not when the server echoes it
+    try {
+      chess.load(fen)
+      const mv = chess.move({ from: orig, to: dest, promotion: promo as 'q' | 'n' | 'r' | 'b' | undefined })
+      playSound(moveSound(mv.san))
+      sounded = s.moves.length + 1
+    } catch {
+      /* an illegal move: the server says so */
+    }
     void send({ t: 'move', uci: orig + dest + (promo ?? ''), ply: s.moves.length })
   }
+  /** the move count whose sound was already played as it was made (your own move) */
+  let sounded = -1
   // a premove waits for the opponent's move: when one arrives and it is your turn, it is played if still legal
   let seenPly = -1
   $effect(() => {
@@ -115,7 +127,7 @@
       heard = n
       return
     }
-    if (n > heard && n > 0) playSound(moveSound(s.sans[n - 1]))
+    if (n > heard && n > 0 && n !== sounded) playSound(moveSound(s.sans[n - 1]))
     heard = n
   })
   let lastStatus: string | null = null
@@ -266,6 +278,10 @@
       active: !!s && s.status === 'playing' && s.running === side,
     }
   }
+  // BOARD-2 C2: captured pieces and the lead, following the board shown; hidden with the names in Zen mode
+  const capLine = new CapturedLine()
+  const capSeries = $derived(capLine.update(START, s?.sans ?? []))
+  const caps = $derived(prefs.zen && !!s && s.status !== 'over' ? null : (capSeries[shownPly] ?? null))
   const tStrip = $derived(strip(top))
   const bStrip = $derived(strip(bottom))
 </script>
@@ -294,7 +310,7 @@
     <div class="body">
       <section class="board-col" aria-label="Board" bind:this={section}>
         <div class="col" style:width="{boardPx}px">
-          <PlayerStrip size="lg" name={tStrip.name} rating={tStrip.rating} you={tStrip.you} note={tStrip.note} clock={tStrip.clock} active={tStrip.active} />
+          <PlayerStrip size="lg" name={tStrip.name} rating={tStrip.rating} you={tStrip.you} note={tStrip.note} clock={tStrip.clock} active={tStrip.active} captured={caps ? stripOf(caps, top) : null} />
           <div class="board" style:width="{boardPx}px" style:height="{boardPx}px">
             <Board
               bind:this={board}
@@ -311,7 +327,7 @@
               {onmove}
             />
           </div>
-          <PlayerStrip size="lg" name={bStrip.name} rating={bStrip.rating} you={bStrip.you} note={bStrip.note} clock={bStrip.clock} active={bStrip.active} />
+          <PlayerStrip size="lg" name={bStrip.name} rating={bStrip.rating} you={bStrip.you} note={bStrip.note} clock={bStrip.clock} active={bStrip.active} captured={caps ? stripOf(caps, bottom) : null} />
         </div>
       </section>
 

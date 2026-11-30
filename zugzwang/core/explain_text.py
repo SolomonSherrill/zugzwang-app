@@ -1841,7 +1841,8 @@ class ClaimText(str):
     __slots__ = ()
 
 
-#: EXPLAIN-1 (ruling 6): a claim prints its line only up to two moves; three or more live in the card's stepper.
+#: EXPLAIN-1 (ruling 6): a claim prints its line only up to two moves; three or more live in the card's line (played as a
+#: variation, BOARD-2).
 from zugzwang import config as _C  # noqa: E402
 PRINT_MOVES_MAX = _C.TEXT_MAX_MOVES
 
@@ -1913,7 +1914,7 @@ def render_pv_claim(claim, *, fen_before: str, best_san: str,
     short = len(p.line) <= C.PV_PRINT_MAX_PLIES
     # Long lines: "by move 40" (was "by move 40, by force", owner 2026-11-08; S5 dropped "by force", 2026-11-27).
     by = "" if short else f" by move {_last_move_number(p.start_fen, p.line)}"
-    # EXPLAIN-1 (ruling 6): no shown sentence writes out three moves or more; the line is the card's stepper.
+    # EXPLAIN-1 (ruling 6): no shown sentence writes out three moves or more; the line is the card's (BOARD-2: a variation).
     printed = short and len(p.line) <= PRINT_MOVES_MAX
     tail = f": {_numbered_line(p.start_fen, p.line)}." if printed else f"{by}."
     what = material_phrase(claim.took, claim.gave)

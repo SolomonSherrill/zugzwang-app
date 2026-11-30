@@ -67,7 +67,7 @@ class PlyExplanation:
     descriptions: tuple[tuple[str, D.DescriptionText], ...] = ()   # (descriptor, text)
     best_san: str | None = None
     notes: dict = field(default_factory=dict)        # e.g. why the PV reading was silent
-    # EXPLAIN-1: the ProvenClaim behind the shown engine-line claim, for the card's marks and stepper (card.py)
+    # EXPLAIN-1: the ProvenClaim behind the shown engine-line claim, for the card's marks and line (card.py)
     proven: object | None = None
 
 
