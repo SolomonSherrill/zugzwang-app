@@ -23,8 +23,36 @@
     onnode: (id: NodeId) => void
     /** C5 (R9Clocks): in Time, a thin bar under each move, its share of the game's longest think */
     bars?: Map<number, number> | null
+    /** ANALYSIS-1 ruling 7: per move (`m<ply>` / `n<node id>`), the user's glyph and comment (plain text after the move) */
+    annot?: ((key: string) => MoveAnnot | null) | null
+    /** ANALYSIS-1 ruling 7: right-click a move to annotate it */
+    oncontext?: ((key: string, e: MouseEvent) => void) | null
+    /** ANALYSIS-2 C: a variation move's label (Review's dragged moves, Analysis's), drawn with Review's icon left of it */
+    nodeCls?: ((id: NodeId) => string | null) | null
+    /** ANALYSIS-1 gap 3: a variation move's eval, once its position is searched (Analysis) */
+    nodeEval?: ((id: NodeId) => string) | null
   }
-  let { rows, selectedPly, lines, selectedNode, base, onjump, onnode, bars = null }: Props = $props()
+  interface MoveAnnot {
+    glyph?: string | null
+    glyphCls?: string | null
+    comment?: string
+  }
+  let { rows, selectedPly, lines, selectedNode, base, onjump, onnode, bars = null, annot = null, oncontext = null, nodeCls = null, nodeEval = null }: Props = $props()
+  function ctx(key: string, e: MouseEvent) {
+    if (!oncontext) return
+    e.preventDefault()
+    oncontext(key, e)
+  }
+  /** comments on a row's two moves, shown under it */
+  function rowComments(r: MoveRow): { san: string; text: string }[] {
+    if (!annot) return []
+    const out: { san: string; text: string }[] = []
+    for (const c of [r.white, r.black]) {
+      const a = c ? annot(`m${c.ply}`) : null
+      if (c && a?.comment) out.push({ san: c.san, text: a.comment })
+    }
+    return out
+  }
 
   /** Which variation blocks follow which row: a block leaving position r sits under the row
    *  holding ply r − 1 (before the first row for r = 0, after the last past the end). */
@@ -60,13 +88,16 @@
         <div class="vline" style:padding-left="{l.depth * 14}px">
           {#each tokens(l) as t, i (i)}
             {#if 'node' in t && t.node}
+              {@const a = annot ? annot(`n${t.node.id}`) : null}
+              {@const vc = nodeCls ? nodeCls(t.node.id) : null}
               <button
                 type="button"
                 class="vmove"
                 data-node={t.node.id}
                 aria-current={t.node.id === selectedNode ? 'true' : undefined}
-                onclick={() => onnode(t.node!.id)}>{t.san}</button
-              >
+                oncontextmenu={(e) => ctx(`n${t.node!.id}`, e)}
+                onclick={() => onnode(t.node!.id)}>{#if vc}<span class="vicon" data-cls={vc}><MoveQualityIcon cls={vc} /></span>{/if}<span class="vsan">{t.san}</span>{#if a?.glyph}<span class="glyph" style:color="var(--q-{a.glyphCls})" title="Your annotation">{a.glyph}</span>{/if}</button
+              >{#if nodeEval && nodeEval(t.node.id)}<span class="vev" data-node-eval={t.node.id}>{nodeEval(t.node.id)}</span>{/if}{#if a?.comment}<span class="vcomment">{a.comment}</span>{/if}
             {:else}
               <span class="vnum">{t.num}</span>
             {/if}
@@ -90,10 +121,15 @@
             class="cell"
             data-ply={c.ply}
             aria-selected={c.ply === selectedPly}
+            oncontextmenu={(e) => ctx(`m${c.ply}`, e)}
             onclick={() => onjump(c.ply + 1)}
           >
             {#if c.cls}<MoveQualityIcon cls={c.cls} />{/if}
             <span class="san">{c.san}</span>
+            {#if annot}
+              {@const a = annot(`m${c.ply}`)}
+              {#if a?.glyph}<span class="glyph" style:color="var(--q-{a.glyphCls})" title="Your annotation">{a.glyph}</span>{/if}
+            {/if}
             {#if c.eval}<span class="cev">{c.eval}</span>{/if}
             {#if bars}<span class="tbar" class:icon={!!c.cls} aria-hidden="true"><span style:width="{Math.round((bars.get(c.ply) ?? 0) * 100)}%"></span></span>{/if}
           </button>
@@ -102,11 +138,43 @@
         {/if}
       {/each}
     </div>
+    {#each rowComments(r) as cm, ci (ci)}
+      <div role="row" class="crow"><div role="gridcell" class="comment"><span class="csan">{cm.san}</span> {cm.text}</div></div>
+    {/each}
     {#if blocks.after.has(ri)}{@render variation(blocks.after.get(ri)!)}{/if}
   {/each}
 </div>
 
 <style>
+  .glyph {
+    font-weight: 700;
+    margin-left: 4px;
+  }
+  .cell .glyph {
+    margin-left: -6px;
+  }
+  .crow {
+    margin: 0 0 4px 34px;
+  }
+  .comment {
+    padding: 2px 10px;
+    border-left: 2px solid var(--border-control);
+    color: var(--text-2);
+    font-style: italic;
+    overflow-wrap: anywhere;
+  }
+  .csan {
+    font-style: normal;
+    color: var(--text-3);
+  }
+  /* a variation move's comment on its own line under it (A1Explore) */
+  .vcomment {
+    flex-basis: 100%;
+    font-style: italic;
+    color: var(--text-2);
+    line-height: 19px;
+    margin: 0 0 2px;
+  }
   .mrow {
     display: grid;
     grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
@@ -206,6 +274,17 @@
     font: var(--body);
     line-height: 24px;
     cursor: pointer;
+  }
+  .vev {
+    color: var(--text-3);
+    font: var(--secondary);
+    font-variant-numeric: tabular-nums;
+    margin-right: 4px;
+  }
+  .vicon {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin-right: 4px;
   }
   .vmove:hover {
     background: var(--surface);

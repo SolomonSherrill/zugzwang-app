@@ -14,6 +14,9 @@
   import MovesGraph from './MovesGraph.svelte'
   import { moveReadout } from '../ui/readoutModel'
   import EngineLinesPanel from './EngineLinesPanel.svelte'
+  import ExplorerPanel from '../analysis/ExplorerPanel.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
+  import type { ReviewPanel } from '../prefsModel'
   import MoveCard from './MoveCard.svelte'
   import MoveGrid from './MoveGrid.svelte'
   import type { LineRow, LinesStatus } from './engineLines'
@@ -59,12 +62,27 @@
     onnext?: (() => void) | null
     /** C5 (R9Clocks): the stored clock comments, for the Eval / Time switch */
     extras?: ReviewExtras | null
+    /** ANALYSIS-1 ruling 8: the board's position, for the explorer in the engine lines' place */
+    boardFen?: string | null
+    /** the move this game played next from the board's position (null on a variation or at the end): "this game" */
+    nextUci?: string | null
+    /** an explorer row: its move played on the board (a variation, as a dragged move) */
+    onexplore?: ((uci: string) => void) | null
+    /** ANALYSIS-2 C: a variation move's label */
+    nodeCls?: ((id: NodeId) => string | null) | null
   }
   let {
     game, series, names, you, current, engine, playedCls, lines, selectedNode, onjump, onnode, onpick,
     runId = null, flagOpen = $bindable(false), ex = null, guessing = false, onreveal, cardOpen = false, cardPly = null,
-    cardEx = null, showing = false, onstep, ontry = null, onnext = null, extras = null,
+    cardEx = null, showing = false, onstep, ontry = null, onnext = null, extras = null, boardFen = null, nextUci = null,
+    onexplore = null, nodeCls = null
   }: Props = $props()
+  const PANES: { value: ReviewPanel; label: string }[] = [
+    { value: 'engine', label: 'Engine lines' },
+    { value: 'explorer', label: 'Explorer' },
+  ]
+  /** the switch is offered when there is a position to explore; the last choice is kept (prefs.reviewPanel) */
+  const explorerOn = $derived(!!boardFen && !!onexplore && prefs.reviewPanel === 'explorer')
 
   const startsWhite = $derived(!game.startFen.includes(' b '))
   const rows = $derived(moveRows(game))
@@ -159,17 +177,30 @@
     />
   {/if}
 
-  <EngineLinesPanel
-    collapsed={cardOpen}
-    rows={engine.rows}
-    status={engine.status}
-    ply={engine.ply}
-    {startsWhite}
-    depth={engine.depth}
-    live={engine.live}
-    {playedCls}
-    {onpick}
-  />
+  {#snippet paneSwitch()}
+    <span class="pane" data-testid="review-pane-switch"
+      ><SegmentedControl label="Engine lines or explorer" value={prefs.reviewPanel} onchange={(v: ReviewPanel) => setPref('reviewPanel', v)} options={PANES} /></span
+    >
+  {/snippet}
+  {#if explorerOn}
+    <div class="xpl" data-testid="review-explorer">
+      <div class="xph">{@render paneSwitch()}</div>
+      <ExplorerPanel fen={boardFen!} mark={nextUci} onplay={(uci) => onexplore!(uci)} title={false} engineRows={engine.rows} />
+    </div>
+  {:else}
+    <EngineLinesPanel
+      collapsed={cardOpen}
+      rows={engine.rows}
+      status={engine.status}
+      ply={engine.ply}
+      {startsWhite}
+      depth={engine.depth}
+      live={engine.live}
+      {playedCls}
+      {onpick}
+      heading={boardFen && onexplore ? paneSwitch : null}
+    />
+  {/if}
 
   {#if hasTime}
     <div class="lmode" data-testid="list-mode">
@@ -187,6 +218,7 @@
       base={startsWhite ? 0 : 1}
       {onjump}
       {onnode}
+      {nodeCls}
     />
     <p class="result">{resultText}</p>
 
@@ -213,6 +245,19 @@
 </div>
 
 <style>
+  .xpl {
+    flex: none;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .xph {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .pane {
+    display: inline-flex;
+  }
   .moves {
     display: flex;
     flex-direction: column;

@@ -13,7 +13,7 @@
   import { uciArrow, type Mark } from '../board/marks'
   import EvalBar from '../board/EvalBar.svelte'
   import { holdDeeper, type EvalValue } from '../board/evalBar'
-  import { prefs } from '../prefs.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
   import { asResult } from '../board/gameEnd'
   import { moveSound, playSound } from '../sound/events'
   import { soundMove } from '../sound/boardMove'
@@ -54,13 +54,14 @@
   import {
     clocksAt, gameMeta, materialSeries, moveLabel, players, runFromPly, sideOfPly, toMoveAt, type Side,
   } from './reviewModel'
-  import { emptyTree, type NodeId, type VarTree } from '../variations'
+  import { childrenOf, emptyTree, type NodeId, type VarTree } from '../variations'
   import {
     applyMoves, linesByRoot, nodeAt, nodePly, onMain, onVariation, pathTo, placeFen, placeOn, placeUci, step,
     type MainMove, type Place, type Step,
   } from './explore'
   import { liveRows, liveWp, positionEnd, storedRows, type LinesStatus } from './engineLines'
   import { LiveLines } from './liveLines.svelte'
+  import { MoveLabels } from '../moveLabels.svelte'
 
   interface Props {
     gameId: number
@@ -72,8 +73,19 @@
     onsettings: () => void
     /** C6 Play from here, C7 Rematch: a game against Stockfish from a position, the side, level and time control */
     onplayfrom?: (fen: string, side: 'white' | 'black', level: number, tc?: string | null) => void
+    /** ANALYSIS-1 ruling 1: "Open in Analysis", the game's moves on the analysis board at the move on view */
+    onanalysis?: (startFen: string, moves: string[], ply: number) => void
   }
-  let { gameId, ply = null, action = null, onback, onsettings, onplayfrom }: Props = $props()
+  let { gameId, ply = null, action = null, onback, onsettings, onplayfrom, onanalysis }: Props = $props()
+  /** ANALYSIS-1: the moves to the position on view (on a variation, the main line to its root and the variation's moves) */
+  function openInAnalysis() {
+    if (!onanalysis || !game) return
+    const mainUcis = game.plies.map((p) => p.uci)
+    if (onVar && varNode) {
+      const moves = [...mainUcis.slice(0, varNode.rootPly), ...pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci)]
+      onanalysis(game.startFen, moves, moves.length)
+    } else onanalysis(game.startFen, mainUcis, cur)
+  }
   let actionDone = false
 
   // ── data ────────────────────────────────────────────────────────────────
@@ -195,6 +207,7 @@
   }
   function clearVariations() {
     tree = emptyTree()
+    moveLabels.clear()          // ANALYSIS-2 C: the node ids start again; no old line's label may show on a new one
     leaveVariation()
   }
   function showNode(id: NodeId) {
@@ -322,6 +335,18 @@
     !cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0)),
   )
   const shownLegend = $derived(legend(shownMarks))
+  // ── ANALYSIS-2 D1: the best-move arrow (key A; off by default in Review), for the side to move in the position shown ──
+  // The run's stored best move on a game position (the move its engine lines show first), the live search's on a
+  // variation or a position no stored line covers. Hidden while a card's marks are drawn and until the guess is made.
+  const bestArrowUci = $derived.by((): string | null => {
+    if (!prefs.bestArrowReview || trying || guessing || shownMarks.length || !game) return null
+    if (!onVar && storedHere) return byPly.get(cur)?.bestUci ?? null
+    const s = live.state(boardFen)
+    return s.kind === 'done' ? s.ev.bestUci : null
+  })
+  const bestArrow = $derived<Mark[]>(
+    bestArrowUci ? [{ kind: 'arrow', from: bestArrowUci.slice(0, 2) as Key, to: bestArrowUci.slice(2, 4) as Key, color: 'green' }] : [],
+  )
   function onGuess() {
     guessed = { ...guessed, [cur - 1]: true }
     boardEl?.sync()
@@ -474,6 +499,11 @@
     return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : null
   })
   const badge = $derived.by(() => {
+    // ANALYSIS-2 C: a dragged move's label, as the game's moves have theirs
+    if (onVar && varNode && lastMove && !trying) {
+      const l = nodeLabels.get(varNode.id)
+      return l && isQualityClass(l.label) ? { square: lastMove[1], cls: l.label } : null
+    }
     if (trying || onVar || !lastMove || cur === 0) return null
     const a = byPly.get(cur - 1)
     return a && isQualityClass(a.classification) ? { square: lastMove[1], cls: a.classification } : null
@@ -546,6 +576,36 @@
     return () => ro.disconnect()
   })
 
+  // ── labels on dragged moves (ANALYSIS-2 C) ──────────────────────────────────
+  // Each line of the variation tree (a leaf and the moves to it) is labelled by the game's classifier at depth 14, from
+  // the game's stored analysis up to the move it leaves from (BRILLIANT.md "ANALYSIS-2: labels on dragged moves").
+  const moveLabels = new MoveLabels()
+  const leaves = $derived([...tree.nodes.values()].filter((nd) => childrenOf(tree, nd.id, nd.rootPly).length === 0))
+  $effect(() => {
+    if (!game || !engineOk) return
+    const mainUcis = game.plies.map((p) => p.uci)
+    for (const leaf of leaves) {
+      const path = pathTo(tree, leaf.id).map((id) => tree.nodes.get(id)!.uci)
+      moveLabels.request({
+        key: `r${gameId}:${leaf.id}`, startFen: game.startFen, moves: [...mainUcis.slice(0, leaf.rootPly), ...path],
+        fromIndex: leaf.rootPly, screen: 'review', gameId,
+      })
+    }
+  })
+  /** every variation move's label: the newest label of the moves that reach it (check-B round 1: a line asked again
+   *  keeps its labels until the new answer) */
+  const nodeLabels = $derived.by(() => {
+    const out = new Map<NodeId, { label: string; checking: boolean }>()
+    if (!game) return out
+    const mainUcis = game.plies.map((p) => p.uci)
+    for (const nd of tree.nodes.values()) {
+      const l = moveLabels.labelAt(game.startFen, [...mainUcis.slice(0, nd.rootPly), ...pathTo(tree, nd.id).map((id) => tree.nodes.get(id)!.uci)])
+      if (l) out.set(nd.id, l)
+    }
+    return out
+  })
+  const nodeCls = (id: NodeId) => nodeLabels.get(id)?.label ?? null
+
   // ── live engine lines (a variation, or a position no stored line covers) ─────────
   const live = new LiveLines()
   const storedHere = $derived(!onVar && (byPly.get(cur)?.lines.length ?? 0) > 0)
@@ -553,7 +613,8 @@
   /** the position wants a live search: not stored, not over, an engine to ask, no Try */
   const wantLive = $derived(!!game && engineOk && !trying && !storedHere && !endHere)
   $effect(() => {
-    if (wantLive && (onVar || tab === 'moves')) live.request(boardFen)
+    // the best-move arrow, when on, needs the live search on any tab (check-D round 1)
+    if (wantLive && (onVar || tab === 'moves' || prefs.bestArrowReview)) live.request(boardFen)
   })
   const liveNow = $derived(wantLive ? live.state(boardFen) : null)
   /** The eval bar on a variation: the live score, held at the last one known while the
@@ -793,7 +854,7 @@
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
     // C8: which shortcut this press is, from the one registry the sheet ("?") is generated from
-    switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.blunder', 'review.escape'] as const, e)) {
+    switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.arrow', 'review.blunder', 'review.escape'] as const, e)) {
       case 'review.back':
         go('back')
         break
@@ -815,6 +876,9 @@
       case 'review.threat':
         if (engineOk && !trying) threat.toggle()
         break
+      case 'review.arrow':
+        setPref('bestArrowReview', !prefs.bestArrowReview)
+        break
       case 'review.blunder':
         nextBlunder()
         break
@@ -833,6 +897,7 @@
   let unregister: (() => void) | null = null
   let detachLive: (() => void) | null = null
   let detachThreat: (() => void) | null = null
+  let detachLabels: (() => void) | null = null
   const threat = new ThreatSearch()
   onMount(() => {
     sidecar.on('analysis_ply', onPly)
@@ -843,6 +908,7 @@
     unregister = registerCommands('review', provide)
     detachLive = live.attach()
     detachThreat = threat.attach()
+    detachLabels = moveLabels.attach()
     api
       .engineStatus()
       .then((s) => (engineOk = s.ok))
@@ -858,6 +924,7 @@
     unregister?.()
     detachLive?.()
     detachThreat?.()
+    detachLabels?.()
   })
 
   const meta = $derived.by(() => {
@@ -913,6 +980,9 @@
     {/if}
     {#if overflow}
       <div class="over" role="menu">
+        {#if onanalysis && game}
+          <button type="button" role="menuitem" onclick={() => { overflow = false; openInAnalysis() }}>Open in Analysis</button>
+        {/if}
         <button type="button" role="menuitem" onclick={() => { overflow = false; copyFen() }}>Copy the position as FEN</button>
         {#if onplayfrom && game && game.source === 'local' && game.playerColor}
           <!-- C7: a rematch against Stockfish, colours swapped, the same level and time control -->
@@ -957,7 +1027,7 @@
                 badge={guessing ? null : badge}
                 lastMoveTint={prefs.labelColour && badge && !guessing && !shownMarks.length ? badge.cls : null}
                 gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
-                marks={shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen))]}
+                marks={shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow]}
                 onmove={guessing ? onGuess : onBoardMove}
               />
             </div>
@@ -1056,6 +1126,7 @@
           selectedNode={varNode?.id ?? null}
           onjump={jump}
           onnode={showNode}
+          {nodeCls}
           onpick={(ucis) => void playUcis(ucis)}
           {runId}
           bind:flagOpen
@@ -1070,6 +1141,9 @@
           onstep={() => void showLine()}
           ontry={cardTry ? () => startTry(cardTry!) : null}
           onnext={nextMoment !== null ? () => jump(nextMoment! + 1) : null}
+          boardFen={trying || tryFen ? null : boardFen}
+          nextUci={!onVar && game.plies[cur] ? game.plies[cur].uci : null}
+          onexplore={(uci) => void playUcis([uci])}
         />
       {:else}
         <div class="scroll pad">

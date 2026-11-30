@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
    * The left sidebar (DESIGN.md "Shell"): app mark (the ℤ tile, LOGO-1) and name, "Search or jump to" with ⌘K,
-   * then Home, Play, Puzzles, Openings, Coach, Games, Insights (Coach after Openings: COACH.md ruling 6); on Review
+   * then Home, Play, Puzzles, Openings, Coach, Games, Analysis, Insights (Coach after Openings: COACH.md ruling 6; Analysis
+   * after Games: ANALYSIS-1 ruling 1); on Review
    * a "Recent games" list; Settings at the foot. A dot on Play while a game runs, on every
    * screen (UI-BUILD-2, Play).
    *
@@ -20,7 +21,7 @@
   // the app mark (LOGO-1): the TeX \mathbb{Z} on the light tile, design/logo/
   import logoMark from '../../assets/logo/zugzwang-mark.png'
 
-  export type NavRoute = 'home' | 'play' | 'puzzles' | 'trainer' | 'coach' | 'games' | 'insights' | 'friends' | 'settings'
+  export type NavRoute = 'home' | 'play' | 'puzzles' | 'trainer' | 'coach' | 'games' | 'analysis' | 'insights' | 'friends' | 'settings'
   interface Props {
     active: NavRoute | null
     /** the Openings item (the trainer until OPEN-1); hidden in beta builds */
@@ -49,6 +50,9 @@
     trainer: '<path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/>',
     coach: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12h.01"/>',
     games: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    // ANALYSIS-1: a board quartered, two squares shaded (A1Explore)
+    analysis:
+      '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M3.5 12h17M12 3.5v17"/><path d="M3.5 3.5h8.5v8.5H3.5zM12 12h8.5v8.5H12z" fill="currentColor" fill-opacity=".25" stroke="none"/>',
     insights: '<path d="M4 20V11M10 20V5M16 20v-8M22 20H2"/>',
     friends: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.8"/><path d="M16.5 14.6c2.6.2 4.4 1.9 5 5.4"/>',
     settings:
@@ -61,6 +65,8 @@
     ...(showOpenings ? [{ route: 'trainer' as NavRoute, label: 'Openings' }] : []),
     { route: 'coach', label: 'Coach' },
     { route: 'games', label: 'Games' },
+    // ANALYSIS-1 ruling 1: its own section, after Games
+    { route: 'analysis', label: 'Analysis' },
     { route: 'insights', label: 'Insights' },
   ])
 

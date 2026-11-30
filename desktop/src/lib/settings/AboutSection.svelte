@@ -85,6 +85,14 @@
   <p class="quiet">
     Opening book built from the Lichess Elite Database by nikonoel (database.nikonoel.fr), from Lichess's CC0 game database.
   </p>
+  <p class="quiet">
+    The analysis board's explorer: Elite from the Lichess Elite Database by nikonoel (public domain), players rated 2400+
+    against 2200+, since December 2021 2500+ against 2300+; Your level from the Lichess open database (database.lichess.org),
+    rated games of August and September 2026, released by Lichess under CC0, moves played at least 3 times in positions
+    reached at least 10 times, the first 24 plies; Your games from your games in Zugzwang, either colour, the first 60 plies;
+    a Chess.com rating placed on Lichess's scale with the ChessGoals rating comparison (chessgoals.com/rating-comparison),
+    a copy taken on 21 November 2026.
+  </p>
   {#if SHOW_FRIENDS}
     <p class="quiet">
       Friends' "≈" ratings convert Lichess ratings to Chess.com's scale with the ChessGoals rating comparison

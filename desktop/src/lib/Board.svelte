@@ -424,14 +424,20 @@
   $effect(() => {
     const cfg = config()
     if (!api) return
+    let moved = false
     if (shownFen === sentFen) {
       // position unchanged → update interaction state only; never touch the
       // pieces, or a piece the user just dragged would snap back and re-slide
       delete cfg.fen
     } else {
       sentFen = shownFen
+      moved = true
     }
     api.set(cfg)
+    // ANALYSIS-2 D2 (owner, 2026-11-30): a new position from navigating (arrows, Home/End, the move list, a variation, a
+    // card's line) clears the selected piece and its legal-move dots, which chessground would otherwise carry over. In a
+    // live game (premovable) a piece picked while waiting stays picked when the opponent's move arrives.
+    if (moved && !premovable && api.state.selected) api.selectSquare(null)
   })
 
   onDestroy(() => api?.destroy())

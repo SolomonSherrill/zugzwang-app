@@ -10,7 +10,8 @@
  */
 import type { SidecarProcess, SidecarTransport } from '../src/lib/sidecar'
 import { playHandlers } from './fakePlay'
-import { analyzeFen, probeMove, threatFor } from './fakeAnalysis'
+import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fakeAnalysis'
+import { explorerHandlers } from './fakeExplorer'
 
 export interface Fixtures {
   meta: Record<string, unknown> & { mainGameId: number; unanalysedGameId: number }
@@ -55,7 +56,12 @@ export const requestLog: { method: string; params: Record<string, unknown>; miss
 
 export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTransport {
   let judgeToken = 0
+  const live = analysisLive()
   const builtin: Record<string, Handler> = {
+    // ANALYSIS-1: the analysis board's live lines and the explorer
+    analysis_live: live.live,
+    analysis_live_stop: live.stop,
+    ...explorerHandlers(opts.scenario),
     // Pure functions of their params that the fixtures cannot enumerate.
     list_games: (p) => {
       const all = fx.responses[fixtureKey('list_games', {})] as { games: unknown[] }
@@ -65,6 +71,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     // exploring and Analyse a position (UI-BUILD-3 C/D): chess.js and canned lines
     analyze_fen: analyzeFen(),
     probe_move: probeMove,
+    // ANALYSIS-2 C: labels on dragged moves and Analysis's moves
+    label_line: labelLine(),
     threat: threatFor(),
     cancel_analysis: () => ({ ok: true }),
     // BOOK1 (FIX-B10): the app asks at every start; the fixtures' install is already on its book

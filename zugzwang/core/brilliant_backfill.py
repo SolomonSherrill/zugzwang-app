@@ -7,6 +7,10 @@ a relabel never runs. A run analysed before version 11 has no such search, so it
 1. **BR-F**: every ply where `labelling.brilliant_path` asks for the verification search (a candidate) and none is
    stored gets the search (`verification_search`: the position after the move, depth `BRILLIANT_VERIFY_DEPTH`, one
    search in a new game, as the analysis loop runs it). A failed search is not stored ("not searched").
+1b. **BR-H** (ANALYSIS-2 E, version 14, `BRILLIANT_DECLINED` on): every ply where `brilliant_path` asks for BR-H's capture
+   searches (a candidate: a piece offered that the line declines) and none are stored gets them (`declined_search`: each
+   capture of the offered piece at depth 22, a new game each), stored as `declined_json`; then BR-F's verification of
+   that ply if taking loses and none is stored. The passes repeat until nothing new is asked.
 2. **M1**, "The only move that avoids mate." (behind `ONLY_MOVE_AVOIDS_MATE`, on since FIX-B9): every brilliant ply of the run, as
    labelled with those searches, gets its proof (`only_move_proof`): each other legal move searched at depth 14
    (`ONLY_MOVE_DEPTH`); proven only when every one gives the opponent a forced mate. It stops at the first that does not.
@@ -76,6 +80,23 @@ def verification_search(engine, fen: str, uci: str) -> tuple[int | None, int | N
     return _extract_mover(info[0] if isinstance(info, list) else info, mover)
 
 
+def declined_search(engine, fen: str, uci: str, captures: list[str]) -> dict:
+    """BR-H's capture searches (ANALYSIS-2 E), as the analysis loop runs them (`analysis.analyze_game_plies`'s
+    `_declined`): each capture of the offered piece at BRILLIANT_VERIFY_DEPTH, a new game each, {capture: [cp, mate,
+    pv]} from the mover's side (the mover to move after the capture). Raises on an engine failure (nothing stored)."""
+    pos = chess.Board(fen)
+    pos.push(chess.Move.from_uci(uci))
+    out: dict[str, list] = {}
+    for u in captures:
+        b = pos.copy(stack=False)
+        b.push(chess.Move.from_uci(u))
+        info = engine.analyse(b, chess.engine.Limit(depth=C.BRILLIANT_VERIFY_DEPTH), multipv=1, game=object())
+        top = info[0] if isinstance(info, list) else info
+        cp, mate = _extract_mover(top, b.turn)
+        out[u] = [cp, mate, [m.uci() for m in (top or {}).get("pv", [])][:16]]
+    return out
+
+
 def only_move_proof(engine, ma: MoveAnalysis, depth: int = ONLY_MOVE_DEPTH) -> dict:
     """M1's proof for a ply: every legal move other than the one played, searched at *depth* (each in a new game),
     gives the opponent a forced mate. The stored lines' first moves are searched first (the likeliest to hold), then
@@ -134,11 +155,13 @@ class RunResult:
     run_id: int
     candidates: list[int] = field(default_factory=list)     # plies BR-F asked a search for, none stored
     verify: dict[int, tuple[int | None, int | None]] = field(default_factory=dict)
+    #: ANALYSIS-2 E: BR-H's capture searches, by ply ({capture uci: [cp, mate, pv]} from the mover's side)
+    declined: dict[int, dict] = field(default_factory=dict)
     proofs: dict[int, dict] = field(default_factory=dict)
     brilliants: list[int] = field(default_factory=list)      # brilliant plies after the searches
     searches: int = 0                                        # engine searches run
     seconds: float = 0.0                                     # time in engine searches
-    seconds_by_kind: dict[str, float] = field(default_factory=lambda: {"brf": 0.0, "m1": 0.0})
+    seconds_by_kind: dict[str, float] = field(default_factory=lambda: {"brf": 0.0, "brh": 0.0, "m1": 0.0})
     failed: bool = False                                     # a search failed: not stamped, read again later
 
 
@@ -147,36 +170,69 @@ def compute_run(plies: list[MoveAnalysis], final_lines: list[dict] | None,
                 *, interrupted: Callable[[], bool] = lambda: False) -> RunResult:
     """The searches one run needs (no database access). *plies* ordered by ply, as stored."""
     res = RunResult(run_id)
-    asked: list[int] = []
-
-    def record(m: MoveAnalysis):
-        stored = labelling.stored_verify(m)
-        if stored is None:
-            asked.append(m.ply)
-        return stored
-
-    first = labelling.label_game(plies, final_lines, ratings=ratings, verify=record)
-    res.candidates = sorted(set(asked))
     by_ply = {m.ply: m for m in plies}
-    for ply in res.candidates:
-        if interrupted():
-            res.failed = True
-            return res
-        t = time.monotonic()
-        try:
-            res.verify[ply] = verification_search(engine, by_ply[ply].fen_before, by_ply[ply].played_uci)
-        except Exception:
-            res.failed = True
-        dt = time.monotonic() - t
-        res.searches += 1
-        res.seconds += dt
-        res.seconds_by_kind["brf"] += dt
+    asked: list[int] = []
+    asked_declined: dict[int, tuple[list[str], dict]] = {}
 
     def verify(m: MoveAnalysis):
-        return res.verify.get(m.ply) or labelling.stored_verify(m)
+        got = res.verify.get(m.ply) or labelling.stored_verify(m)
+        if got is None:
+            asked.append(m.ply)
+        return got
 
-    # a second pass only when a search was stored: otherwise it reads exactly what the first read
-    labelled = labelling.label_game(plies, final_lines, ratings=ratings, verify=verify) if res.verify else first
+    def declined(m: MoveAnalysis, caps: list[str]):
+        # ANALYSIS-2 E: BR-H's capture searches, stored or run here; never inferred (a relabel reads the stored ones). A
+        # stored result missing a capture (a search that failed in the analysis loop) asks for that capture (check-E)
+        got = res.declined.get(m.ply)
+        if got is not None:
+            return got
+        stored = labelling.stored_declined(m)
+        missing = [c for c in caps if stored is None or c not in stored]
+        if missing:
+            asked_declined[m.ply] = (missing, dict(stored or {}))
+        return stored
+
+    # BR-H asks its capture searches first and BR-F's verification only once taking loses, so the passes repeat until
+    # nothing new is asked (at most three: BR-F's and BR-H's searches, then BR-H's verification)
+    labelled = labelling.label_game(plies, final_lines, ratings=ratings, verify=verify, declined=declined)
+    for _ in range(3):
+        todo_v = sorted({p for p in asked if p not in res.verify})
+        todo_d = {p: v for p, v in asked_declined.items() if p not in res.declined}
+        if not todo_v and not todo_d:
+            break
+        res.candidates = sorted(set(res.candidates) | set(todo_v) | set(todo_d))
+        for ply in todo_v:
+            if interrupted():
+                res.failed = True
+                return res
+            t = time.monotonic()
+            try:
+                res.verify[ply] = verification_search(engine, by_ply[ply].fen_before, by_ply[ply].played_uci)
+            except Exception:
+                res.failed = True
+            dt = time.monotonic() - t
+            res.searches += 1
+            res.seconds += dt
+            res.seconds_by_kind["brf"] += dt
+        for ply, (caps, prior) in todo_d.items():
+            if interrupted():
+                res.failed = True
+                return res
+            t = time.monotonic()
+            try:
+                res.declined[ply] = {**prior, **declined_search(engine, by_ply[ply].fen_before, by_ply[ply].played_uci,
+                                                                caps)}
+            except Exception:
+                res.failed = True
+            dt = time.monotonic() - t
+            res.searches += len(caps)
+            res.seconds += dt
+            res.seconds_by_kind["brh"] += dt
+        if res.failed:
+            break
+        asked.clear()
+        asked_declined.clear()
+        labelled = labelling.label_game(plies, final_lines, ratings=ratings, verify=verify, declined=declined)
     res.brilliants = [m.ply for m in labelled if m.classification == "brilliant"]
     for ply in res.brilliants:
         if stored_proof(by_ply[ply]) is not None and getattr(by_ply[ply], "avoids_mate_depth", None) == ONLY_MOVE_DEPTH:
@@ -212,7 +268,10 @@ def apply(con: sqlite3.Connection, res: RunResult) -> int:
         con.executemany(
             "UPDATE move_analyses SET verify_cp=?, verify_mate=?, verify_depth=? WHERE run_id=? AND ply=?",
             [(cp, mate, C.BRILLIANT_VERIFY_DEPTH, res.run_id, ply) for ply, (cp, mate) in res.verify.items()])
-        changed = relabel.relabel_rows(con, res.run_id) if res.verify else 0
+        con.executemany(
+            "UPDATE move_analyses SET declined_json=? WHERE run_id=? AND ply=?",
+            [(json.dumps(d), res.run_id, ply) for ply, d in res.declined.items()])
+        changed = relabel.relabel_rows(con, res.run_id) if (res.verify or res.declined) else 0
         con.executemany(
             "UPDATE move_analyses SET avoids_mate_depth=?, avoids_mate_json=? WHERE run_id=? AND ply=?",
             [(p["depth"], json.dumps(p), res.run_id, ply) for ply, p in res.proofs.items()])
@@ -245,7 +304,14 @@ def stamp_if_complete(db, run_id: int) -> bool:
             asked.append(m.ply)
         return stored
 
-    labelled = labelling.label_game(plies, final, ratings=ratings, verify=record)
+    def record_declined(m: MoveAnalysis, caps: list[str]):
+        # a stored result missing a capture is not complete (check-E)
+        stored = labelling.stored_declined(m)
+        if stored is None or any(c not in stored for c in caps):
+            asked.append(m.ply)
+        return stored
+
+    labelled = labelling.label_game(plies, final, ratings=ratings, verify=record, declined=record_declined)
     if asked:
         return False
     by_ply = {m.ply: m for m in plies}

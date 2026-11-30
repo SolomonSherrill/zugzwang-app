@@ -22,7 +22,7 @@
   import { commandMenu, registerCommands } from './lib/shell/commands.svelte'
   import GameReview from './lib/review/GameReview.svelte'
   import ScreenBoundary from './lib/shell/ScreenBoundary.svelte'
-  import PositionAnalysis from './lib/review/PositionAnalysis.svelte'
+  import AnalysisScreen from './lib/analysis/AnalysisScreen.svelte'
   import HomeView from './lib/home/HomeView.svelte'
   import SettingsView from './lib/settings/SettingsView.svelte'
   import PuzzlesView from './lib/puzzles/PuzzlesView.svelte'
@@ -40,7 +40,7 @@
   import type { JobTarget } from './lib/background/jobsModel'
   import { dueCount, refreshPractice, startPractice } from './lib/coach/practiceState.svelte'
 
-  type Route = 'home' | 'play' | 'games' | 'review' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
+  type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
 
 
   /** Where the app opens: always Home in the app; the browser harness passes a screen. */
@@ -50,7 +50,24 @@
   let { initial }: Props = $props()
 
   // svelte-ignore state_referenced_locally
-  let route = $state<Route>(initial?.route ?? 'home')
+  let route = $state<Route>(initial?.route === 'review' && initial.gameId == null && initial.fen ? 'analysis' : (initial?.route ?? 'home'))
+  // ── Analysis (ANALYSIS-1 ruling 1): its own section; Analyse a position, Home's "Analyse a game", Review's "Open in
+  // Analysis" and a friend's game open it with a board of their own; the sidebar opens the last board (fen null) ──
+  interface AnalysisTarget {
+    fen: string | null
+    moves?: string[]
+    ply?: number
+    title?: string
+    origin?: Route | null
+    key: number
+  }
+  let analysisKey = 0
+  // svelte-ignore state_referenced_locally
+  let analysisTarget = $state<AnalysisTarget>({ fen: initial?.route === 'review' && initial.gameId == null ? (initial?.fen ?? null) : (initial?.route === 'analysis' ? (initial?.fen ?? null) : null), key: 0 })
+  function openAnalysis(t: Omit<AnalysisTarget, 'key'>) {
+    analysisTarget = { ...t, key: ++analysisKey }
+    route = 'analysis'
+  }
   // svelte-ignore state_referenced_locally
   let reviewTarget = $state<{
     gameId?: number
@@ -61,7 +78,7 @@
     moves?: string[]
     title?: string
   } | null>(
-    initial?.gameId != null ? { gameId: initial.gameId, ply: initial.ply } : initial?.fen ? { fen: initial.fen } : null,
+    initial?.gameId != null ? { gameId: initial.gameId, ply: initial.ply } : null,
   )
   // Friends (FRIENDS-1): the profile on view
   // svelte-ignore state_referenced_locally
@@ -72,7 +89,7 @@
   let backend = $state<SidecarStatus>('starting')
   let play: PlayView | undefined = $state()
   // deep-link: an opening picked from Insights to train directly
-  let trainerOpening = $state<{ eco: string; name: string } | null>(null)
+  let trainerOpening = $state<{ eco: string; name: string; line?: { uci: string[]; fen: string } | null } | null>(null)
 
   // ── Analyse a position, as a dialog (Home's "Analyse a game"; UI-BUILD-3 E) ──────
   let positionDialog = $state(false)
@@ -123,12 +140,11 @@
   /** The breadcrumb's first word on Analyse a position: where Back returns. */
   const ORIGIN_LABEL: Partial<Record<Route, string>> = {
     home: 'Home', games: 'Games', play: 'Play', puzzles: 'Puzzles', trainer: 'Openings', coach: 'Coach', insights: 'Insights', settings: 'Settings',
+    review: 'Review',
     friends: 'Friends', friend: 'Friends',
   }
   function openFenReview(fen: string, origin: Route = 'games') {
-    reviewOrigin = origin
-    reviewTarget = { fen }
-    route = 'review'
+    openAnalysis({ fen, origin })
   }
   function openFriend(handle: string) {
     friendHandle = handle
@@ -136,9 +152,7 @@
   }
   async function analyseFriendGame(id: number, label: string) {
     const g = await friendsApi.game(id)
-    reviewOrigin = 'friend'
-    reviewTarget = { fen: g.startFen, moves: g.moves, title: label }
-    route = 'review'
+    openAnalysis({ fen: g.startFen, moves: g.moves, title: label, origin: 'friend' })
   }
   function playFromFen(fen: string) {
     route = 'play'
@@ -150,15 +164,22 @@
     play?.startFrom(fen, side, level, tc)
   }
   function navTo(r: Route) {
+    if (r === 'analysis' && route !== 'analysis') analysisTarget = { fen: null, key: ++analysisKey }
     route = r
     if (r !== 'review') reviewTarget = null
+  }
+  /** Back from Analysis: to where it was opened from (Review keeps its game) */
+  function analysisBack() {
+    const o = analysisTarget.origin
+    if (o === 'review') route = 'review'
+    else if (o) navTo(o)
   }
 
 
 
   // ── shell (UI-BUILD B1): the sidebar's active item, recent games on Review, ⌘K ──
   const sidebarActive = $derived<NavRoute | null>(
-    route === 'review' ? (reviewOrigin === 'friend' ? 'friends' : 'games') : route === 'friend' ? 'friends' : (route as NavRoute),
+    route === 'review' ? (reviewOrigin === 'friend' ? 'friends' : 'games') : route === 'friend' ? 'friends' : route === 'analysis' ? 'analysis' : (route as NavRoute),
   )
   onMount(() => {
     startSound()
@@ -184,6 +205,7 @@
     ...(SHOW_TRAINER ? [{ route: 'trainer' as Route, label: 'Openings' }] : []),
     { route: 'coach', label: 'Coach' },
     { route: 'games', label: 'Games' },
+    { route: 'analysis', label: 'Analysis' },
     { route: 'insights', label: 'Insights' },
     ...(SHOW_FRIENDS ? [{ route: 'friends' as Route, label: 'Friends' }] : []),
     { route: 'settings', label: 'Settings' },
@@ -225,6 +247,7 @@
   // analysis the rest. Re-sent whenever the backend comes (back) up, since a
   // respawned sidecar starts with no screen.
   $effect(() => {
+    // Analysis searches on an engine of its own; the budget reserves for it as for Review's FEN path (FEN_SCREENS)
     if (backend === 'up') api.setActiveScreen(route).catch(() => {})
   })
 
@@ -347,22 +370,30 @@
               onplayfrom={playFrom}
               onback={() => navTo(reviewOrigin)}
               onsettings={() => navTo('settings')}
+              onanalysis={(fen, moves, ply) => openAnalysis({ fen, moves, ply, origin: 'review' })}
             />
           </ScreenBoundary>
         {/key}
-      {:else if route === 'review' && reviewTarget?.fen != null}
-        <!-- Analyse a position (ruling 8 of 2026-11-20, fourth): Review's Moves layout, no game -->
-        {#key reviewTarget.fen}
-          <ScreenBoundary screen="review-position">
-            <PositionAnalysis
-              fen={reviewTarget.fen}
-              initialMoves={reviewTarget.moves ?? null}
-              title={reviewTarget.title ?? 'Analyse a position'}
-              backLabel={ORIGIN_LABEL[reviewOrigin] ?? 'Games'}
-              onback={() => navTo(reviewOrigin)}
+      {:else if route === 'analysis'}
+        <!-- Analysis (ANALYSIS-1): its own section; a board of its own per entry, the last board from the sidebar -->
+        {#key analysisTarget.key}
+          <ScreenBoundary screen="analysis">
+            <AnalysisScreen
+              fen={analysisTarget.fen}
+              initialMoves={analysisTarget.moves ?? null}
+              initialPly={analysisTarget.ply ?? null}
+              title={analysisTarget.title ?? null}
+              backLabel={analysisTarget.origin ? (ORIGIN_LABEL[analysisTarget.origin] ?? null) : null}
+              onback={analysisTarget.origin ? analysisBack : null}
               onplayfen={playFromFen}
               onplayfrom={playFrom}
               onsettings={() => navTo('settings')}
+              ontrain={SHOW_TRAINER
+                ? (o) => {
+                    trainerOpening = o
+                    navTo('trainer')
+                  }
+                : null}
             />
           </ScreenBoundary>
         {/key}

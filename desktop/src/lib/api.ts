@@ -601,6 +601,89 @@ export interface FenAnalyzedEvent {
   depth?: number
 }
 
+/** ANALYSIS-1: one explorer row (a move from the position with its results). */
+export interface ExplorerRow {
+  uci: string
+  san: string
+  games: number
+  white: number
+  draws: number
+  black: number
+}
+export type ExplorerSource = 'elite' | 'level' | 'games'
+/** ANALYSIS-1 ruling 5: where "Your level" draws from. */
+export interface ExplorerPlacement {
+  speed: GameSpeed
+  mostPlayed: GameSpeed
+  speeds: GameSpeed[]
+  band: number
+  bands: number[]
+  lichessRating: number | null
+  belowFloor: boolean
+  origin: 'lichess' | 'chesscom' | 'chosen' | 'none'
+  source: string
+  label: string
+  files: string[]
+}
+export interface ExplorerResult {
+  source: ExplorerSource
+  rows: ExplorerRow[]
+  total: number
+  white: number
+  draws: number
+  black: number
+  /** files not downloaded yet: no rows until they are */
+  missing?: string[]
+  /** Your games while they are being indexed */
+  pending?: boolean
+  error?: string | null
+  /** Your games: how many of them you had White in */
+  asWhite?: number
+  placement?: ExplorerPlacement
+}
+export interface ExplorerFileInfo {
+  id: string
+  kind: 'elite' | 'level'
+  band: number | null
+  speed: GameSpeed | null
+  bytes: number
+  installed: boolean
+}
+export interface ExplorerStatus {
+  files: ExplorerFileInfo[]
+  release: string | null
+  sources: Record<string, string>
+  placement: ExplorerPlacement
+  job: { ids: string[]; done: number; total: number } | null
+  last: { ok: boolean; message?: string; ids?: string[] } | null
+  gamesReady: boolean
+}
+/** ANALYSIS-1 C (ruling 3): the analysis board's live lines, one event per completed depth */
+/** ANALYSIS-2 C: a line's labels (dragged moves in Review, moves in Analysis), by the game's classifier at depth 14; a
+ *  move whose brilliant check is still running is `checking` (its ladder label until then) */
+export interface MoveLabel {
+  index: number
+  label: string
+  checking: boolean
+}
+export interface MoveLabelsEvent {
+  key: string
+  labels: MoveLabel[]
+  done: boolean
+  error?: string
+}
+
+export interface AnalysisLiveEvent {
+  fen: string
+  depth: number
+  final: boolean
+  lines: EngineLine[]
+  bestUci: string | null
+  cp: number | null
+  mate: number | null
+  error?: string
+}
+
 export type ProbedMove =
   | { legal: false }
   | { legal: true; fen: string; san: string; check: boolean; gameOver: boolean }
@@ -1399,6 +1482,21 @@ export const api = {
   importPgnFile: (path: string, usernames: string[] = []) =>
     sidecar.request<ImportResult>('import_pgn', { path, usernames }),
   analyzeFen: (fen: string) => sidecar.request<{ ok: boolean }>('analyze_fen', { fen }),
+  /** ANALYSIS-1 C: the analysis board's live lines, deepening to `maxDepth`, as `analysis_live` events */
+  analysisLive: (fen: string, maxDepth: number) => sidecar.request<{ generation: number }>('analysis_live', { fen, maxDepth }),
+  analysisLiveStop: () => sidecar.request<{ ok: boolean }>('analysis_live_stop'),
+  /** ANALYSIS-2 C: label a line's moves from `fromIndex` on (Review: the game's stored analysis up to it), as
+   *  `move_labels` events for `key` */
+  labelLine: (key: string, startFen: string, moves: string[], fromIndex: number, screen: 'review' | 'analysis', gameId?: number) =>
+    sidecar.request<{ ok: boolean }>('label_line', { key, startFen, moves, fromIndex, screen, ...(gameId !== undefined ? { gameId } : {}) }),
+  /** ANALYSIS-1 B: the explorer's files, where Your level draws from, any download in flight */
+  explorerStatus: (speed?: string | null, band?: number | null) =>
+    sidecar.request<ExplorerStatus>('explorer_status', { speed: speed || null, band: band ?? null }),
+  explorerLookup: (fen: string, source: ExplorerSource, speed?: string | null, band?: number | null) =>
+    sidecar.request<ExplorerResult>('explorer_lookup', { fen, source, speed: speed || null, band: band ?? null }),
+  /** only on the user's click: progress as `explorer_progress`, then `explorer_done` / `explorer_error` */
+  explorerDownload: (ids: string[]) => sidecar.request<{ started: boolean; total?: number }>('explorer_download', { ids }),
+  explorerCancel: () => sidecar.request<{ ok: boolean }>('explorer_cancel'),
   /** Show threat (BOARD-1 B8): a null-move search; the answer arrives as `threat_found` with this token. */
   threat: (fen: string) => sidecar.request<{ token: number }>('threat', { fen }),
   /** Where one move lands, decided in Python. An illegal move answers `legal: false`

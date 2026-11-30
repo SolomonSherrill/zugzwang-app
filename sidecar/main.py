@@ -254,7 +254,8 @@ class EngineBudget:
     """
 
     PLAY_SCREENS = frozenset({"play"})
-    FEN_SCREENS = frozenset({"review", "puzzles"})
+    # ANALYSIS-1: the analysis board searches live too (its own engine, core/live_stream.py)
+    FEN_SCREENS = frozenset({"review", "puzzles", "analysis"})
 
     def __init__(self, cores: int = C.ENGINE_BUDGET_CORES,
                  idle_ceiling: int = C.ENGINE_BUDGET_IDLE_CEILING) -> None:
@@ -262,7 +263,13 @@ class EngineBudget:
         self._ceiling = max(self._cores, idle_ceiling)
         self._screen: str | None = None
         self._reanalysing = 0
+        self._labelling = 0
         self._lock = threading.Lock()
+
+    def labelling(self, busy: bool) -> None:
+        """ANALYSIS-2 C: the label engine (dragged moves, Analysis's moves) takes a slot while it searches."""
+        with self._lock:
+            self._labelling = max(0, self._labelling + (1 if busy else -1))
 
     def set_screen(self, screen: str | None) -> None:
         with self._lock:
@@ -279,7 +286,8 @@ class EngineBudget:
         """The interactive screen open, as the activity line names it (BOARD-2 E1), or None."""
         with self._lock:
             s = self._screen
-        return {"play": "Play", "review": "Review", "puzzles": "Puzzles"}.get(s or "") if self._interactive() else None
+        return ({"play": "Play", "review": "Review", "puzzles": "Puzzles", "analysis": "Analysis"}.get(s or "")
+                if self._interactive() else None)
 
     def reserved(self) -> int:
         with self._lock:
@@ -287,6 +295,7 @@ class EngineBudget:
                 (self._screen in self.PLAY_SCREENS)
                 + (self._screen in self.FEN_SCREENS)
                 + self._reanalysing
+                + self._labelling
             )
 
     def bulk_slots(self) -> int:
@@ -525,7 +534,7 @@ class AnalysisRunner:
 
     def refill_brilliant(self, db_path: Path, run_ids: list[int], on_result, on_done,
                          interactive=lambda: False, on_pause=lambda paused: None) -> None:
-        """BRIL-3 C: BR-F's verification search and M1's proof for complete runs that lack them
+        """BRIL-3 C: BR-F's verification search, BR-H's capture searches (ANALYSIS-2 E) and M1's proof for complete runs that lack them
         (core/brilliant_backfill.py), on this thread and engine, a batch at a time behind any game analysis, waiting
         while *interactive()* says a screen needs the engines. *on_result(result)* (one per run) and *on_done(stats)*
         are posted to the app thread, which writes."""
@@ -772,6 +781,9 @@ class FenAnalysisRunner:
         self._threat_generation = 0
         self._quit = False
         self._wake = threading.Event()
+        # ANALYSIS-2 C: brilliant's depth-22 checks of dragged moves, run only while no live search waits
+        from zugzwang.core.label_runner import Background
+        self.bg = Background()
         threading.Thread(target=self._run, name="fen-analysis", daemon=True).start()
 
     def analyze(self, fen: str) -> int:
@@ -821,9 +833,20 @@ class FenAnalysisRunner:
 
     # ── worker thread ─────────────────────────────────────────────────────────
 
+    def _bg_busy(self) -> bool:
+        return self._wake.is_set() or self._quit
+
     def _run(self) -> None:
         while True:
-            self._wake.wait()
+            if not self._wake.is_set() and not self._quit and self.bg.pending():
+                try:
+                    self.bg.run_one(self._ensure_engine(), self._bg_busy)
+                except Exception as exc:
+                    self._failed(exc)
+                continue
+            self._wake.wait(0.2)
+            if not self._wake.is_set() and not self._quit:
+                continue
             with self._lock:
                 self._wake.clear()
                 if self._quit:
@@ -2157,6 +2180,11 @@ class Server:
         self._budget = EngineBudget()
         self._analysis = AnalysisRunner(self.post_call, self._budget)
         self._live = FenAnalysisRunner()
+        # ANALYSIS-2 C: labels on dragged moves and Analysis's moves (core/label_runner.py), an engine of its own
+        from zugzwang.core.label_runner import LabelRunner
+        self._labels = LabelRunner(_analysis_engine_starter("Label engine"), _emit, lambda: self._openings,
+                                   self._label_background, on_busy=self._budget.labelling)
+        self._user_rating: tuple[float, int | None] | None = None
         self._importer = PuzzleImportRunner(self.post_call, install=self._install_puzzles_file)
         self._coverage = CoverageRunner(self.post_call)
         self._sync = SyncRunner(self.post_call, self._budget)
@@ -2214,6 +2242,9 @@ class Server:
         self._engine.shutdown()
         self._analysis.shutdown()
         self._live.shutdown()
+        self._labels.shutdown()
+        if getattr(self, "_analysis_live", None) is not None:
+            self._analysis_live.shutdown()
         self._sync.shutdown()
         self._relabel.shutdown()
         self._books.shutdown()
@@ -2290,6 +2321,7 @@ class Server:
 
     def _after_sync(self) -> None:
         """A sync finished: the coach's moments, then the brilliant backfill of what it analysed. App thread."""
+        self._explorer_games_refresh()
         self._start_coach_refill()
         try:
             self._start_brilliant_backfill()
@@ -2298,7 +2330,7 @@ class Server:
 
     def _start_brilliant_backfill(self) -> None:
         """BRIL-3 C (owner, 2026-11-27; BRILLIANT.md "BRIL-3"): BR-F's depth-22 search for every candidate of a complete
-        run at this classifier version that has none stored, the run relabelled, and M1's proof for its brilliant
+        run at this classifier version that has none stored (and BR-H's capture searches, ANALYSIS-2 E), the run relabelled, and M1's proof for its brilliant
         plies (core/brilliant_backfill.py), on the analysis thread in small batches, waiting while Play, Review or
         Puzzles is open (EngineBudget's interactive screens). Dev and beta alike. A run at an older classifier version
         waits for its relabel. Asked again while running: once more when it ends. App thread."""
@@ -2732,6 +2764,11 @@ class Server:
         self._openings = OpeningsBook()
         self._load_trainer_book()
         self._start_engine(find_stockfish())
+        # ANALYSIS-2 B7: Your games read back (or built) in the background a few seconds after the start, so the explorer's
+        # first open does not build it
+        t = threading.Timer(5.0, lambda: self.post_call(self._explorer_games_refresh))
+        t.daemon = True
+        t.start()
 
     def _resume_book_switch(self) -> None:
         """BOOK-DL: resume a book switch the app closed during (`active.json` `relabelled: false`), unless the
@@ -2926,6 +2963,239 @@ class Server:
             "source": C.source_url(b["version"]),
             "licence": "GPL-3.0-or-later",
         }
+
+    # ── the explorer (ANALYSIS-1 B; OPENING_DATA.md "Explorer slices"): one block of its own ─────────────────────
+
+    def _explorer(self) -> dict:
+        """The explorer's state, made on first use: the opened files, the user's games by position, a download job."""
+        st = getattr(self, "_explorer_st", None)
+        if st is None:
+            from zugzwang.core import explorer
+            cache = (self._db_path.parent / "cache" / "explorer_games.bin") if self._db_path else None
+            st = {"lib": explorer.Library(), "games": explorer.GamesIndex(cache), "games_thread": None,
+                  "games_error": None, "job": None, "job_thread": None, "cancel": False, "last": None}
+            self._explorer_st = st
+        return st
+
+    def _explorer_place(self, speed: str | None, band: int | None) -> dict:
+        from zugzwang.core import explorer
+        ratings = explorer.user_ratings(self._db_path) if self._db_path else []
+        return explorer.place_user(ratings, speed=speed, band=band)
+
+    def rpc_explorer_status(self, speed: str | None = None, band: int | None = None) -> dict:
+        """The explorer's files (installed or not), where "Your level" draws from, and any download in flight."""
+        from zugzwang.core import explorer
+        st = self._explorer()
+        info = explorer.manifest_info()
+        files = [{"id": s.id, "kind": s.kind, "band": s.band, "speed": s.speed, "bytes": s.bytes,
+                  "installed": explorer.installed(s)} for s in explorer.manifest()]
+        g = st["games"]
+        return {"files": files, "release": info.get("release"), "sources": info.get("sources", {}),
+                "placement": self._explorer_place(speed, band), "job": dict(st["job"]) if st["job"] else None,
+                "last": st["last"], "gamesReady": bool(self._db_path) and g.ready(self._db_path)}
+
+    def _explorer_games_refresh(self) -> None:
+        """ANALYSIS-1 gap 5 (ANALYSIS-2 B7): "Your games" indexed in the background after a sync, an analysis or an
+        import, and once after the start, so the explorer's panel opens at once (it says so while one is built)."""
+        try:
+            if self._db_path is not None:
+                self._explorer_games_start()
+        except Exception:
+            logger.exception("explorer: indexing your games not started")
+
+    def _explorer_games_start(self) -> None:
+        st = self._explorer()
+        t = st["games_thread"]
+        if t is not None and t.is_alive():
+            return
+
+        def run(db=self._db_path) -> None:
+            try:
+                st["games"].ensure(db)
+                st["games_error"] = None
+                logger.info("explorer: your games indexed in %s s (%s games walked)", st["games"].build_seconds,
+                            st["games"].walked)
+                _emit("explorer_games_ready", {"seconds": st["games"].build_seconds})
+            except Exception as exc:                # a broken database must not kill the sidecar
+                logger.exception("explorer: indexing your games failed")
+                st["games_error"] = str(exc)
+                _emit("explorer_games_ready", {"error": str(exc)})
+
+        st["games_thread"] = threading.Thread(target=run, name="explorer-games", daemon=True)
+        st["games_thread"].start()
+
+    def rpc_explorer_lookup(self, fen: str, source: str, speed: str | None = None, band: int | None = None) -> dict:
+        """The explorer's rows at *fen* from one source: "elite", "level" (the bands around the user, or *band*'s, at
+        *speed*) or "games". A file not downloaded: `missing` names it. Your games while being indexed: `pending`."""
+        import chess
+
+        from zugzwang.core import explorer
+        st = self._explorer()
+        board = chess.Board(fen)
+        if source == "games":
+            if not self._db_path:
+                return {"source": source, "rows": [], "total": 0, "white": 0, "draws": 0, "black": 0, "asWhite": 0}
+            if not st["games"].ready(self._db_path):
+                self._explorer_games_start()
+                return {"source": source, "rows": [], "total": 0, "white": 0, "draws": 0, "black": 0,
+                        "pending": True, "error": st["games_error"]}
+            return {"source": source, **explorer.lookup(board, "games", library=st["lib"], games=st["games"])}
+        placement = self._explorer_place(speed, band) if source == "level" else None
+        out = explorer.lookup(board, source, library=st["lib"],
+                              level_files=placement["files"] if placement else ())
+        out["source"] = source
+        if placement:
+            out["placement"] = placement
+        return out
+
+    def rpc_explorer_download(self, ids: list[str]) -> dict:
+        """Download explorer files, verified against the manifest; only on the user's click (never in the background
+        without the user). Progress as `explorer_progress`, then `explorer_done` or `explorer_error`."""
+        from zugzwang.core import explorer
+        st = self._explorer()
+        if st["job_thread"] is not None and st["job_thread"].is_alive():
+            raise RuntimeError("Explorer files are already being downloaded.")
+        specs = [explorer.spec(i) for i in ids]
+        todo = [s for s in specs if not explorer.installed(s)]
+        if not todo:
+            return {"started": False}
+        total = sum(s.bytes for s in todo)
+        st["cancel"] = False
+        st["job"] = {"ids": [s.id for s in todo], "done": 0, "total": total}
+
+        def run() -> None:
+            base = 0
+            last = {"pct": -1}
+
+            def prog(got: int, _n: int) -> None:
+                done = base + got
+                pct = done * 100 // max(1, total)
+                if pct != last["pct"]:
+                    last["pct"] = pct
+                    st["job"].update(done=done)
+                    _emit("explorer_progress", dict(st["job"]))
+
+            try:
+                for s in todo:
+                    explorer.download(s, progress=prog, cancelled=lambda: st["cancel"])
+                    base += s.bytes
+            except Exception as exc:
+                logger.warning("explorer download failed: %s", exc)
+                st["job"], st["last"] = None, {"ok": False, "message": str(exc)}
+                _emit("explorer_error", {"message": str(exc)})
+                return
+            st["job"], st["last"] = None, {"ok": True, "ids": [s.id for s in todo]}
+            logger.info("explorer: downloaded %s (%s bytes)", [s.id for s in todo], total)
+            _emit("explorer_done", {"ids": [s.id for s in todo]})
+
+        st["job_thread"] = threading.Thread(target=run, name="explorer-download", daemon=True)
+        st["job_thread"].start()
+        return {"started": True, "total": total}
+
+    def rpc_explorer_cancel(self) -> dict:
+        self._explorer()["cancel"] = True
+        return {"ok": True}
+
+    # the analysis board's live lines (ANALYSIS-1 C, ruling 3): `core/live_stream.py`, an engine of its own
+    def rpc_analysis_live(self, fen: str, maxDepth: int = 24) -> dict:
+        """Search *fen* on the analysis board's engine, reporting each depth as `analysis_live` until *maxDepth*
+        (Settings' maximum depth) or `analysis_live_stop`. Supersedes the position in flight."""
+        legal_board(fen)
+        return {"generation": self._analysis_stream().request(fen, max(8, min(60, int(maxDepth))))}
+
+    def _analysis_stream(self):
+        live = getattr(self, "_analysis_live", None)
+        if live is None:
+            from zugzwang.core.live_stream import LiveStream
+            live = self._analysis_live = LiveStream(_analysis_engine_starter("Analysis-board engine"), _emit,
+                                                    live14=self._labels.live14)
+        return live
+
+    # ── labels on dragged moves and Analysis's moves (ANALYSIS-2 C) ──────────────
+
+    def _label_background(self, screen: str, fn) -> None:
+        """Brilliant's depth-22 checks go to the screen's live engine, behind its live lines."""
+        if screen == "analysis":
+            self._analysis_stream().background(fn)
+        else:
+            self._live.bg.submit(fn)
+
+    def _analysis_rating(self) -> int | None:
+        """The user's rating for Analysis's moves (`label_runner.user_rating`), read at most every ten minutes."""
+        import time as _t
+        now = _t.monotonic()
+        if self._user_rating is None or now - self._user_rating[0] > 600:
+            r = None
+            if self._db_path is not None:
+                try:
+                    from zugzwang.core.explorer import user_ratings
+                    from zugzwang.core.label_runner import user_rating
+                    r = user_rating(user_ratings(self._db_path))
+                except Exception:
+                    logger.exception("the user's rating for Analysis's labels")
+            self._user_rating = (now, r)
+        return self._user_rating[1]
+
+    def rpc_label_line(self, key: str, startFen: str, moves: list[str], fromIndex: int = 0,
+                       screen: str = "analysis", gameId: int | None = None) -> dict:
+        """Label the moves of a line from *startFen*, from *fromIndex* on, by the game's classifier at depth 14
+        (BRILLIANT.md / CLASSIFICATION.md "ANALYSIS-2: labels on dragged moves and in Analysis"). Review (*gameId*):
+        the positions up to *fromIndex* from the game's stored depth-14 analysis, the side's game rating; Analysis:
+        every position searched (the live depth-14 answer when there is one), the user's rating. The labels arrive as
+        `move_labels` events for *key*."""
+        from zugzwang.core import labelling
+        from zugzwang.core import move_labels as ML
+        from zugzwang.core.label_runner import Job
+        legal_board(startFen)
+        moves = [str(u) for u in moves]
+        fens = ML.positions(startFen, moves)              # an illegal move raises here
+        frm = max(0, min(int(fromIndex), len(moves)))
+        rows: list = []
+        book_open = True
+        ratings = None
+        final_lines = None
+        if screen == "review" and gameId is not None and self._db is not None:
+            con = self._db._conn
+            g = con.execute("SELECT source, pgn FROM games WHERE id=?", (int(gameId),)).fetchone()
+            if g is not None:
+                ratings = labelling.game_ratings(g[0], g[1])
+            run = con.execute(
+                "SELECT id FROM analysis_runs WHERE game_id=? AND completed_at IS NOT NULL AND engine_name='Stockfish' "
+                "AND depth=? ORDER BY id DESC LIMIT 1", (int(gameId), C.ANALYSIS_STANDARD_DEPTH)).fetchone()
+            stored = self._db.load_move_analyses(run[0]) if run else []
+            prefix = len(stored) >= frm and all(stored[j].played_uci == moves[j] for j in range(frm))
+            if prefix and len(stored) > frm and stored[frm].fen_before.split(" ")[:4] == fens[frm].split(" ")[:4]:
+                rows = stored[:frm + 1]
+                book_open = ML.book_open_after(stored, frm)
+            elif prefix and stored and len(stored) == frm:
+                # from the game's final position: its stored search is the run's final lines
+                fl = con.execute("SELECT final_lines_json FROM analysis_runs WHERE id=?", (run[0],)).fetchone()
+                final_lines = json.loads(fl[0]) if fl and fl[0] else None
+                rows = list(stored)
+                book_open = ML.book_open_after(stored, frm)
+            else:
+                # no stored analysis of these positions: book open while every earlier move is a book move
+                book = self._openings
+                b = chess.Board(startFen)
+                for u in moves[:frm]:
+                    mv = chess.Move.from_uci(u)
+                    if book is None or not book.is_book_move(b, mv):
+                        book_open = False
+                        break
+                    b.push(mv)
+        else:
+            r = self._analysis_rating()
+            ratings = (r, r)
+            screen = "analysis"
+        self._labels.request(Job(key=str(key), screen=screen, start_fen=startFen, moves=moves, from_index=frm,
+                                 rows=rows, book_open=book_open, ratings=ratings, final_lines=final_lines))
+        return {"ok": True}
+
+    def rpc_analysis_live_stop(self) -> dict:
+        live = getattr(self, "_analysis_live", None)
+        if live is not None:
+            live.stop()
+        return {"ok": True}
 
     # ── opening books (BOOK-DL) ──────────────────────────────────────────────
 
@@ -3494,6 +3764,7 @@ class Server:
                 self._start_coach_refill()        # COACH-1 C: this game's moments, then the overview
             except Exception:
                 logger.exception("coach refill not started")
+            self._explorer_games_refresh()        # ANALYSIS-2 B7: Your games, in the background
             # BOARD-2 E1: no brilliant job after a new analysis (M1's proofs ran inside it, the run is stamped)
         elif kind == "cancelled":
             _emit("analysis_cancelled", {"gameId": game_id, **tag})
@@ -3600,6 +3871,7 @@ class Server:
                                 "reason": str(exc), "imported": False})
         if not game_ids:
             raise RuntimeError(refused[0]["reason"] if refused else "Nothing imported.")
+        self._explorer_games_refresh()          # ANALYSIS-2 B7: the imported games in Your games, in the background
         # gameId kept for back-compat (first game); gameIds is the full list.
         return {
             "gameId": game_ids[0],

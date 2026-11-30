@@ -87,8 +87,12 @@ def main() -> int:
         ",".join(str(r.run_id) for r in results))} if results and not a.dry else {}
     cands = sorted(((r.run_id, p) for r in results for p in r.candidates))
     brf_s = sum(r.seconds_by_kind["brf"] for r in results)
+    brh_s = sum(r.seconds_by_kind.get("brh", 0.0) for r in results)
     m1_s = sum(r.seconds_by_kind["m1"] for r in results)
-    label_s = sum(wall_per_run) - brf_s - m1_s
+    label_s = sum(wall_per_run) - brf_s - brh_s - m1_s
+    n_verify = sum(len(r.verify) for r in results)
+    n_declined = sum(len(r.declined) for r in results)
+    n_captures = sum(len(d) for r in results for d in r.declined.values())
     proofs = sorted(((r.run_id, p, pr) for r in results for p, pr in r.proofs.items()), key=lambda x: (x[0], x[1]))
     changed = sorted(k for k, v in after.items() if before.get(k) != v)
     lines = []
@@ -96,11 +100,14 @@ def main() -> int:
     p(f"BRIL-3 C brilliant backfill; {time.strftime('%Y-%m-%d %H:%M')} local; classifier version {CLASSIFIER_VERSION}, "
       f"key {BB.backfill_key()}; {'dry run' if a.dry else 'written'}; {a.workers} one-thread engines")
     p(f"runs read: {len(results)} (listed {len(todo)}); failed: {sum(r.failed for r in results)}")
-    p(f"BR-F: candidates without a stored search {len(cands)}, depth-22 searches {len(cands)}, search time {brf_s:.1f} s")
+    p(f"candidates without a stored search {len(cands)}")
+    p(f"BR-F verifications: depth-22 searches {n_verify}, search time {brf_s:.1f} s")
+    p(f"BR-H (ANALYSIS-2 E): candidates searched {n_declined}, capture searches at depth 22 {n_captures}, search time "
+      f"{brh_s:.1f} s")
     p(f"M1: brilliant plies proved {len(proofs)}, proven {sum(1 for *_, pr in proofs if pr['proven'])}, depth-14 "
       f"searches {sum(pr['searched'] for *_, pr in proofs)}, search time {m1_s:.1f} s")
     p(f"labelling passes (no engine): {label_s:.1f} s summed over runs")
-    p(f"single-engine cost (search time + labelling passes): {brf_s + m1_s + label_s:.1f} s; wall here {wall:.1f} s")
+    p(f"single-engine cost (search time + labelling passes): {brf_s + brh_s + m1_s + label_s:.1f} s; wall here {wall:.1f} s")
     p(f"labels changed by the backfill: {len(changed)}" + (" (dry run: not written)" if a.dry else ""))
     Path(a.out + ".out").write_text("\n".join(lines) + "\n")
     by = {r.run_id: r for r in results}

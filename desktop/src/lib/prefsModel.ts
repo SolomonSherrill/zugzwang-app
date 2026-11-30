@@ -36,7 +36,24 @@ export interface Prefs {
   volume: number
   // Play's focus mode (C4): not a setting, a toggle remembered until turned off
   focusMode: boolean
+  // Analysis (ANALYSIS-1): the engine's maximum depth on the analysis board (ruling 3), Review's switch between the engine
+  // lines and the explorer (ruling 8, the last choice kept), the explorer's source, and Your level's speed and band as
+  // the user chose them ('' and -1: placed from the user's ratings, ruling 5)
+  analysisDepth: number
+  reviewPanel: ReviewPanel
+  explorerSource: ExplorerSourcePref
+  explorerSpeed: string
+  explorerBand: number
+  // ANALYSIS-2 D1 (owner, 2026-11-30, "i agree with both decisions"): the best-move arrow (key A), on by default in
+  // Analysis, off in Review
+  bestArrowAnalysis: boolean
+  bestArrowReview: boolean
 }
+
+export type ReviewPanel = 'engine' | 'explorer'
+export type ExplorerSourcePref = 'elite' | 'level' | 'games'
+/** ANALYSIS-1 ruling 3: the default maximum depth of the analysis board's live lines, and the choices Settings offers */
+export const ANALYSIS_DEPTHS = [18, 20, 24, 30, 40] as const
 
 export const DEFAULT_PREFS: Prefs = {
   promotion: 'premove',
@@ -62,6 +79,13 @@ export const DEFAULT_PREFS: Prefs = {
   soundChosen: false,
   volume: 0.7,
   focusMode: false,
+  analysisDepth: 24,
+  bestArrowAnalysis: true,
+  bestArrowReview: false,
+  reviewPanel: 'engine',
+  explorerSource: 'elite',
+  explorerSpeed: '',
+  explorerBand: -1,
 }
 
 const ENUMS: Partial<Record<keyof Prefs, readonly string[]>> = {
@@ -70,6 +94,9 @@ const ENUMS: Partial<Record<keyof Prefs, readonly string[]>> = {
   coordinates: ['inside', 'outside', 'off'],
   animation: ['off', 'fast', 'normal'],
   gameEnd: ['tip', 'badges', 'off'],
+  reviewPanel: ['engine', 'explorer'],
+  explorerSource: ['elite', 'level', 'games'],
+  explorerSpeed: ['', 'bullet', 'blitz', 'rapid', 'classical'],
 }
 
 /** A stored value read back: unknown keys dropped, a wrong type or an unknown choice falls back to its default. */
@@ -95,6 +122,8 @@ export function readPrefs(raw: string | null): Prefs {
   if (!out.soundChosen && out.soundSet === 'none') out.soundSet = DEFAULT_PREFS.soundSet
   out.volume = Math.min(1, Math.max(0, out.volume))
   out.lowTimeSeconds = Math.min(120, Math.max(5, Math.round(out.lowTimeSeconds)))
+  out.analysisDepth = Math.min(60, Math.max(12, Math.round(out.analysisDepth)))
+  out.explorerBand = Number.isInteger(out.explorerBand) && out.explorerBand >= -1 && out.explorerBand <= 11 ? out.explorerBand : -1
   return out
 }
 

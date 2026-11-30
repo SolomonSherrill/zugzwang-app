@@ -42,7 +42,8 @@ let base = ''
 async function open(url: string, prefs?: Record<string, unknown>, reduced = false, waitBoard = true): Promise<Page> {
   const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
   if (reduced) await page.emulateMedia({ reducedMotion: 'reduce' })
-  if (prefs) await page.addInitScript((p) => localStorage.setItem('zugzwang.prefs', JSON.stringify(p)), prefs)
+  // ANALYSIS-2 D1: the best-move arrow is on by default on the analysis board; these tests count the arrows they draw
+  await page.addInitScript((p) => localStorage.setItem('zugzwang.prefs', JSON.stringify(p)), { bestArrowAnalysis: false, ...(prefs ?? {}) })
   await page.goto(base + url)
   if (waitBoard) await page.locator('cg-board:visible').first().waitFor()
   await page.waitForTimeout(200)

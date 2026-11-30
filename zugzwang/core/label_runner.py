@@ -1,0 +1,370 @@
+"""The label worker for dragged moves and Analysis's moves (ANALYSIS-2 C; BRILLIANT.md / CLASSIFICATION.md "ANALYSIS-2:
+labels on dragged moves and in Analysis").
+
+One thread and one engine of its own ("Label engine", opened on first use with the analysis engines' configuration), so
+a label's depth-14 searches never wait behind the screen's live lines. Requests are lines (`request`): the newest is
+served first, a request with the same key replaces the older, and work in flight yields to a newer request between two
+searches (the searches already made are kept, per position, for every later line).
+
+- **Positions** come from the request's stored rows (Review: the game's own depth-14 analysis, up to the branch), the
+  live search's depth-14 answer (Analysis: `Live14`, filled by `core/live_stream.py`; a position the live engine is
+  searching now is waited for, briefly, rather than searched twice), or a depth-14 search here (`move_labels.search_position`).
+- **Brilliant's depth-22 searches** (BR-F's verification, BR-H's captures) go to the screen's live engine through
+  *background(screen, fn)*: run there only while it has no live search to do, and stopped when one arrives (then asked
+  again). The move shows its ladder label, `checking`, until they finish; then the line is labelled again.
+- Each change is sent as a `move_labels` event: {key, labels: [{index, label, checking}], done}.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from collections import OrderedDict
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+import chess
+import chess.engine
+
+from zugzwang import config as C
+from zugzwang.core import move_labels as ML
+from zugzwang.core.database import MoveAnalysis
+
+logger = logging.getLogger(__name__)
+
+#: how many positions' searches are kept (a game's worth many times over)
+CACHE = 4000
+#: how long a position the live engine is searching is waited for before this engine searches it (seconds)
+LIVE_WAIT_S = 4.0
+
+
+class Live14:
+    """The live search's depth-14 answers by FEN (Analysis), and the position it is searching now."""
+
+    def __init__(self) -> None:
+        self._cond = threading.Condition()
+        self._lines: OrderedDict[str, list[dict]] = OrderedDict()
+        self._searching: str | None = None
+
+    def searching(self, fen: str | None) -> None:
+        with self._cond:
+            self._searching = fen
+            self._cond.notify_all()
+
+    def put(self, fen: str, lines: list[dict]) -> None:
+        with self._cond:
+            self._lines[fen] = lines
+            self._lines.move_to_end(fen)
+            while len(self._lines) > CACHE:
+                self._lines.popitem(last=False)
+            self._cond.notify_all()
+
+    def get(self, fen: str, wait_s: float = 0.0) -> list[dict] | None:
+        """The depth-14 lines of *fen*; while the live engine is searching it, wait up to *wait_s* for them."""
+        with self._cond:
+            if fen in self._lines or wait_s <= 0:
+                return self._lines.get(fen)
+            self._cond.wait_for(lambda: fen in self._lines or self._searching != fen, timeout=wait_s)
+            return self._lines.get(fen)
+
+
+@dataclass
+class Job:
+    key: str
+    screen: str                       # "review" | "analysis"
+    start_fen: str
+    moves: list[str]
+    from_index: int
+    rows: list[MoveAnalysis]          # Review: the stored rows 0..from_index (position before included); else []
+    book_open: bool
+    ratings: tuple[int | None, int | None] | None
+    #: Review, a variation from the game's final position: the run's stored final lines (that position's search)
+    final_lines: list[dict] | None = None
+    labels: dict[int, ML.Labelled] = field(default_factory=dict)
+    sent: list | None = None
+
+
+class LabelRunner:
+    def __init__(self, engine_starter: Callable[[], chess.engine.SimpleEngine], emit: Callable[[str, dict], None],
+                 book: Callable[[], object | None], background: Callable[[str, Callable], None],
+                 live14: Live14 | None = None,
+                 on_busy: Callable[[bool], None] = lambda _b: None) -> None:
+        self._start_engine = engine_starter
+        self._emit = emit
+        self._book = book
+        self._background = background
+        self.live14 = live14 or Live14()
+        self._on_busy = on_busy
+        self._engine: chess.engine.SimpleEngine | None = None
+        self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._jobs: OrderedDict[str, Job] = OrderedDict()      # waiting, newest last
+        self._done: OrderedDict[str, Job] = OrderedDict()      # finished, kept for the brilliant checks' relabel
+        self._searched: OrderedDict[str, list[dict]] = OrderedDict()
+        self._checks: dict = {}
+        self._asked: set = set()
+        self._serving: Job | None = None
+        self._recheck = False
+        self._quit = False
+        self._thread: threading.Thread | None = None
+
+    # ── requests ────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def base(key: str) -> str:
+        """A request's line key without its `@n` (the frontend's one per line asked)."""
+        return key.split("@", 1)[0]
+
+    def request(self, job: Job) -> None:
+        with self._lock:
+            self._jobs.pop(job.key, None)
+            # an older line asked under the same key is not wanted any more
+            for k in [k for k in self._jobs if self.base(k) == self.base(job.key)]:
+                del self._jobs[k]
+            old = self._done.pop(job.key, None)
+            if old is not None and old.moves == job.moves and old.start_fen == job.start_fen:
+                job.labels = old.labels
+            self._jobs[job.key] = job
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="move-labels", daemon=True)
+                self._thread.start()
+        self._wake.set()
+
+    def forget(self, prefix: str = "") -> None:
+        """Drop waiting lines whose key starts with *prefix* (a screen closed)."""
+        with self._lock:
+            for k in [k for k in self._jobs if k.startswith(prefix)]:
+                del self._jobs[k]
+
+    def shutdown(self) -> None:
+        with self._lock:
+            self._quit = True
+        self._wake.set()
+
+    def _newer_waiting(self, key: str) -> bool:
+        with self._lock:
+            return bool(self._jobs) and next(reversed(self._jobs)) != key
+
+    # ── the worker ──────────────────────────────────────────────────────────
+
+    def _run(self) -> None:
+        while True:
+            self._wake.wait()
+            with self._lock:
+                self._wake.clear()
+                if self._quit:
+                    break
+                job = self._jobs.popitem(last=True)[1] if self._jobs else None
+                if job is not None:
+                    self._wake.set()          # more may wait behind it
+            if job is None:
+                continue
+            with self._lock:
+                self._serving, self._recheck = job, False
+            self._on_busy(True)
+            try:
+                finished = self._serve(job)
+            except Exception as exc:
+                logger.exception("labelling a line failed")
+                self._bury()
+                self._emit("move_labels", {"key": job.key, "error": str(exc), "labels": [], "done": True})
+                finished = True
+            finally:
+                self._on_busy(False)
+            with self._lock:
+                self._serving = None
+                checking = any(la.checking for la in job.labels.values())
+                if finished and self._recheck and checking:
+                    # a check finished while this line was being served: label it again
+                    self._jobs[job.key] = job
+                    self._jobs.move_to_end(job.key, last=False)
+                    self._wake.set()
+                elif finished:
+                    self._done[job.key] = job
+                    # never forget a line whose check is still running
+                    for k in [k for k, j in self._done.items()
+                              if not any(la.checking for la in j.labels.values())][:max(0, len(self._done) - 64)]:
+                        del self._done[k]
+                elif job.key not in self._jobs:
+                    # yielded to a newer line: back in the queue, behind it
+                    self._jobs[job.key] = job
+                    self._jobs.move_to_end(job.key, last=False)
+        self._bury()
+
+    def _bury(self) -> None:
+        if self._engine is not None:
+            try:
+                self._engine.quit()
+            except Exception:
+                pass
+            self._engine = None
+
+    def _cached(self, fen: str) -> list[dict] | None:
+        with self._lock:
+            if fen in self._searched:
+                self._searched.move_to_end(fen)
+                return self._searched[fen]
+        return None
+
+    def _store(self, fen: str, lines: list[dict]) -> None:
+        with self._lock:
+            self._searched[fen] = lines
+            while len(self._searched) > CACHE:
+                self._searched.popitem(last=False)
+
+    def _before_fn(self, job: Job, missing: list[tuple[int, str]]):
+        def before(j: int, fen: str) -> dict | None:
+            if j <= job.from_index and j < len(job.rows):
+                return ML.before_from_row(job.rows[j])
+            if j == job.from_index and job.final_lines is not None:
+                return ({"lines": job.final_lines} if j == len(job.moves)
+                        else ML.before_from_lines(job.final_lines))
+            lines = self._cached(fen)
+            if lines is None and job.screen == "analysis":
+                lines = self.live14.get(fen)
+            if lines is None:
+                missing.append((j, fen))
+                return None
+            return {"lines": lines} if j == len(job.moves) else ML.before_from_lines(lines)
+        return before
+
+    def _label(self, job: Job) -> tuple[list[tuple[int, str]], ML.Needs]:
+        """Label what can be labelled now; returns the positions still missing (in order) and the checks asked for."""
+        missing: list[tuple[int, str]] = []
+        needs = ML.Needs()
+        book = self._book()
+        probe = getattr(book, "is_book_move", None) if book is not None else None
+        # labels already final (no check pending) are kept; the first not yet labelled, or still checking, onwards
+        start, open_ = job.from_index, job.book_open
+        for i in range(job.from_index, len(job.moves)):
+            lab = job.labels.get(i)
+            if lab is None or lab.checking:
+                break
+            start, open_ = i + 1, lab.book_open_after
+        with self._lock:
+            checks = dict(self._checks)
+        out = ML.label_line(job.start_fen, job.moves, job.from_index, self._before_fn(job, missing),
+                            book_probe=probe, book_open=open_, ratings=job.ratings, checks=checks, needs=needs,
+                            rows_before=job.rows[:job.from_index], label_from=start)
+        for lab in out:
+            job.labels[lab.index] = lab
+        # only the positions at or after the first unlabelled index matter
+        first = start + len(out)
+        missing = sorted({(j, f) for j, f in missing if j >= first})
+        return missing, needs
+
+    def _send(self, job: Job, done: bool) -> None:
+        labels = [{"index": i, "label": la.label, "checking": la.checking} for i, la in sorted(job.labels.items())]
+        payload = [labels, done]
+        if payload == job.sent:
+            return
+        job.sent = payload
+        self._emit("move_labels", {"key": job.key, "labels": labels, "done": done})
+
+    def _serve(self, job: Job) -> bool:
+        """Work on *job* until it is labelled (True) or a newer line waits (False)."""
+        while True:
+            missing, needs = self._label(job)
+            self._ask(job, needs)
+            self._send(job, done=not missing)
+            if not missing:
+                return True
+            if self._newer_waiting(job.key):
+                return False
+            j, fen = missing[0]
+            lines = None
+            if job.screen == "analysis":
+                lines = self.live14.get(fen, wait_s=LIVE_WAIT_S)
+            if lines is None:
+                if self._engine is None:
+                    self._engine = self._start_engine()
+                lines = ML.search_position(self._engine, fen)
+            self._store(fen, lines)
+
+    # ── brilliant's depth-22 searches, on the live engine ──────────────────────
+
+    def _ask(self, job: Job, needs: ML.Needs) -> None:
+        for item in needs.items:
+            key = item[:3]
+            with self._lock:
+                if key in self._asked or key in self._checks:
+                    continue
+                self._asked.add(key)
+
+            def fn(engine, is_cancelled, _item=item, _key=key):
+                if _item[0] == "verify":
+                    r = ML.verification_search(engine, _item[1], _item[2], is_cancelled)
+                else:
+                    r = ML.declined_search(engine, _item[1], _item[2], _item[3], is_cancelled)
+                if r is None:
+                    return False          # stopped for the live lines: asked again later
+                self._checked(_key, r)
+                return True
+
+            def failed(_key=key):
+                self._checked(_key, ML.FAILED)
+
+            fn.failed = failed  # type: ignore[attr-defined]
+            self._background(job.screen, fn)
+
+    def _checked(self, key: tuple, result) -> None:
+        """A depth-22 search finished: every line with that move is labelled again."""
+        with self._lock:
+            self._checks[key] = result
+            if self._serving is not None:
+                self._recheck = True
+            again = [j for j in list(self._done.values()) + list(self._jobs.values())
+                     if any(la.checking for la in j.labels.values())]
+            for j in again:
+                if j.key in self._done:
+                    del self._done[j.key]
+                    self._jobs[j.key] = j
+                    self._jobs.move_to_end(j.key, last=False)
+        self._wake.set()
+
+
+class Background:
+    """A live engine's background slot (brilliant's depth-22 searches): `run_one(engine, busy)` takes the oldest job
+    and runs it while *busy()* is False; a job stopped because the live lines want the engine stays first in line."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._jobs: list[Callable] = []
+
+    def submit(self, fn: Callable) -> None:
+        with self._lock:
+            self._jobs.append(fn)
+
+    def pending(self) -> bool:
+        with self._lock:
+            return bool(self._jobs)
+
+    def run_one(self, engine: chess.engine.SimpleEngine, busy: Callable[[], bool]) -> None:
+        with self._lock:
+            if not self._jobs:
+                return
+            fn = self._jobs[0]
+        try:
+            ok = fn(engine, busy)
+        except Exception as exc:
+            logger.warning("a brilliant check failed: %s", exc)
+            with self._lock:
+                if self._jobs and self._jobs[0] is fn:
+                    self._jobs.pop(0)
+            getattr(fn, "failed", lambda: None)()
+            raise
+        if ok:
+            with self._lock:
+                if self._jobs and self._jobs[0] is fn:
+                    self._jobs.pop(0)
+
+
+def user_rating(ratings: list[dict]) -> int | None:
+    """The user's rating for Analysis's moves (BR-A/C's bounds): the latest own rating of the (platform, speed) the
+    user has the most rated games in (`explorer.user_ratings`), as a game's own rating is that platform's."""
+    best = max(ratings, key=lambda r: r.get("games", 0) or 0, default=None)
+    r = best.get("rating") if best else None
+    return int(r) if r else None
+
+
+def depth() -> int:
+    return C.ANALYSIS_STANDARD_DEPTH

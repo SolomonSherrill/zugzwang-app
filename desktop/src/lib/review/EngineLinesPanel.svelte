@@ -5,6 +5,7 @@
    * move of an open line is a button: clicking it plays the line onto the board up to that
    * move (exploring, UI-BUILD-3 C). Shared by the Moves tab and Analyse a position.
    */
+  import type { Snippet } from 'svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import type { QualityClass } from '../ui/moveQuality'
   import { lineTokens, numberedLine } from './reviewModel'
@@ -24,8 +25,15 @@
     onpick?: (ucis: string[]) => void
     /** EXPLAIN-1 (ruling 4): while a card is open only the top line shows, the rest behind "More lines" */
     collapsed?: boolean
+    /** ANALYSIS-1 ruling 3: the analysis board's pause / resume, and whether it is paused */
+    onpause?: (() => void) | null
+    paused?: boolean
+    /** the depth line's own words ("Depth 18 · live", "Depth 24", "Depth 16 · paused") in place of the default */
+    depthText?: string | null
+    /** ANALYSIS-1 ruling 8: Review's switch (Engine lines / Explorer) in the title's place */
+    heading?: Snippet | null
   }
-  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick, collapsed = false }: Props = $props()
+  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick, collapsed = false, onpause = null, paused = false, depthText = null, heading = null }: Props = $props()
   let more = $state(false)
   $effect(() => {
     void collapsed
@@ -50,9 +58,17 @@
 
 <div class="lines" aria-label="Engine lines">
   <div class="lh">
-    <span class="t">Engine lines</span>
-    {#if depth}<span class="d">Depth {depth}{live ? ' · live' : ''}</span>{/if}
+    {#if heading}{@render heading()}{:else}<span class="t">Engine lines</span>{/if}
+    {#if depthText}<span class="d dt">{depthText}{#if onpause}{@render pauseBtn()}{/if}</span>
+    {:else if depth}<span class="d">Depth {depth}{live ? ' · live' : ''}</span>{/if}
   </div>
+  {#snippet pauseBtn()}
+    <button type="button" class="pause" aria-label={paused ? 'Resume the engine' : 'Pause the engine'} title={paused ? 'Resume' : 'Pause'} onclick={onpause}
+      >{#if paused}<svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l14 8-14 8z" fill="currentColor" /></svg>{:else}<svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"
+          ><path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" /></svg
+        >{/if}</button
+    >
+  {/snippet}
   {#if status.kind === 'note'}
     <p class="none">{status.text}</p>
   {:else if status.kind === 'pending'}
@@ -113,6 +129,31 @@
 </div>
 
 <style>
+  .dt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pause {
+    width: 22px;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid var(--border-control);
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .pause:hover {
+    color: var(--text);
+  }
+  .pause:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .more {
     margin: 2px 8px 10px;
     padding: 2px 6px;

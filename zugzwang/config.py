@@ -558,9 +558,10 @@ ONLY_MOVE_AVOIDS_MATE = True
 BRILLIANT_LINE_DOWN_PLIES = 5
 # BR-H (FIX-B11, owner 2026-11-29 23:48: "i think a move is still brilliant if the opponent should decline it"; BRILLIANT.md
 # "FIX-B11 — BR-H"): a piece offered that the best line declines is brilliant when every capture of it, searched at
-# BRILLIANT_VERIFY_DEPTH, leaves the mover at least the stored after-score and BR-F's check (2) holds. OFF: a new kind of
-# brilliant ships only after the owner's read passes BR-G (12 of 20); turning it on is classifier version 14.
-BRILLIANT_DECLINED = False
+# BRILLIANT_VERIFY_DEPTH, leaves the mover at least the stored after-score and BR-F's check (2) holds. ON since ANALYSIS-2 E
+# (owner, 2026-11-30): his read passed BR-G, 12 of 20 brilliant (.work/design/brh-verdicts-2026-11-30.md); classifier
+# version 14. Existing runs get BR-H's capture searches from the brilliant backfill (core/brilliant_backfill.py).
+BRILLIANT_DECLINED = True
 BRILLIANT_VERIFY_DEPTH = 22
 
 # ── Move classification colours ───────────────────────────────────────────────

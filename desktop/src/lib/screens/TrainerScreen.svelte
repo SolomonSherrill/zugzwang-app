@@ -6,7 +6,7 @@
   interface Props {
     onplayfen: (fen: string) => void
     /** deep-link from Insights: jump straight into this opening's family */
-    openingRequest?: { eco: string; name: string } | null
+    openingRequest?: { eco: string; name: string; line?: { uci: string[]; fen: string } | null } | null
     /** fired once the request has been consumed, so the parent can clear it */
     onrequesthandled?: () => void
     /** the no-book state's action: the books are downloaded in Settings */
@@ -15,6 +15,8 @@
   let { onplayfen, openingRequest = null, onrequesthandled, onsettings = () => {} }: Props = $props()
 
   let family = $state<TrainerFamilySummary | null>(null)
+  /** ANALYSIS-2 B7: the exact line from Analysis, for the family it belongs to */
+  let focusLine = $state<{ uci: string[]; eco: string; name: string; fen: string } | null>(null)
 
   /** Best family for a played opening: the one whose ECO range contains the
    *  opening's code, tie-broken by name overlap then popularity; falls back to
@@ -40,10 +42,12 @@
     return null
   }
 
-  async function resolve(req: { eco: string; name: string }) {
+  async function resolve(req: { eco: string; name: string; line?: { uci: string[]; fen: string } | null }) {
     try {
       const { families } = await api.trainerLobby()
       const match = matchFamily(families, req)
+      // the line only with the family it belongs to (none matched: the lobby, and no line carried into another family)
+      focusLine = match && req.line ? { ...req.line, eco: req.eco, name: req.name } : null
       if (match) family = match
     } catch {
       // fall through to the lobby on any error
@@ -64,7 +68,10 @@
 
 {#if family}
   {#key family.name}
-    <TrainerLine {family} onback={() => (family = null)} {onplayfen} />
+    <TrainerLine {family} {focusLine} onback={() => {
+      family = null
+      focusLine = null
+    }} {onplayfen} />
   {/key}
 {:else}
   <TrainerFamilies onselect={(f) => (family = f)} {onsettings} />

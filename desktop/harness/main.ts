@@ -109,7 +109,7 @@ sidecar.useTransport(q.get('names') === 'long' ? withLongNames(transport) : tran
 const cold = q.get('cold') === '1'
 if (!cold) await sidecar.start()
 
-type Route = 'home' | 'play' | 'games' | 'review' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
+type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
 mount(App, {
   target: document.getElementById('app')!,
   props: {

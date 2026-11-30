@@ -1,5 +1,6 @@
 <!-- The tester-facing lines of the next release, one "- " bullet each; packaging/release_notes.py puts them under
 "What's new" in the release's notes. Replaced at each release (BETA.md: the release's entry). -->
-- Coach: your moments, Focus and pattern lines stay in step with label and book changes, and come out the same every time.
-- Puzzles and the trainer: the 'right' sound plays when you finish, not on every move.
-- A new default sound set, Wood: real pieces on a wooden board.
+- Analysis: a board of your own with an opening explorer (elite games, games at your level, your games), live engine lines, move labels and your own annotations; open any Review position in it.
+- Review: moves you try on the board get labels too, brilliant, great and miss included.
+- A best-move arrow (A): on in Analysis, off in Review until you turn it on.
+- More sacrifices count as brilliant: one the opponent should decline.

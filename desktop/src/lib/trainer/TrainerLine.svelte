@@ -32,8 +32,14 @@
     family: TrainerFamilySummary
     onback: () => void
     onplayfen: (fen: string) => void
+    /** ANALYSIS-2 B7: the exact line sent from Analysis ("Train this opening"): selected when the family has it, else
+     *  added first as its own line; trained from move 1, "This line only" */
+    focusLine?: { uci: string[]; eco: string; name: string; fen: string } | null
   }
-  let { family, onback, onplayfen }: Props = $props()
+  let { family, onback, onplayfen, focusLine = null }: Props = $props()
+  /** the line from Analysis, when the family does not have it */
+  let ownLine: TrainerLine | null = null
+  let focused = false
 
   const OPP_ANIM = 400
   const SETUP_DELAY = 500
@@ -352,7 +358,22 @@
   }
   async function refreshFamily() {
     try {
-      fam = await api.trainerFamily(family.name)
+      const f = await api.trainerFamily(family.name)
+      if (focusLine && !focused) {
+        focused = true
+        const want = focusLine.uci.join(' ')
+        const at = f.lines.findIndex((l) => l.uci.join(' ') === want)
+        if (at < 0)
+          ownLine = {
+            // its own name (the list is keyed by name, and the family has lines under the opening's own: check-B round 1)
+            eco: focusLine.eco, name: `${focusLine.name} (from Analysis)`, fen: focusLine.fen, pgn: '', uci: focusLine.uci.slice(),
+            coverage: { white: true, black: true }, progress: { distinctLines: 0, bestAccuracy: null, mastered: false },
+          }
+        selectedIdx = at < 0 ? 0 : at
+        accept = 'line'
+        fromMove1 = true
+      }
+      fam = ownLine ? { ...f, lines: [ownLine, ...f.lines] } : f
     } catch (e) {
       loadError = e instanceof Error ? e.message : String(e)
     }

@@ -26,7 +26,11 @@ from typing import NamedTuple, Sequence
 # label written today. Bump it with any change that can alter a label, and say in the
 # commit which rows it affects. NULL in the column means "written before the write path
 # stamped one" — every run from I3 until 2026-11-07 (W9, W22).
-CLASSIFIER_VERSION = 13  # 13: BOARD-2 E2, equal moves are "best": the played move is one of the position's stored
+CLASSIFIER_VERSION = 14  # 14: ANALYSIS-2 E, brilliant BR-H on (BRILLIANT_DECLINED): a piece offered that the best line
+                         # declines is brilliant when every capture of it, searched at depth 22, leaves the mover at
+                         # least the depth-14 after-score and BR-F's check (2) holds (owner's read 12 of 20, 2026-11-30;
+                         # BRILLIANT.md "ANALYSIS-2 E"); a ply without its stored capture searches keeps version 13's
+                         # label until the brilliant backfill searches it. 13: BOARD-2 E2, equal moves are "best": the played move is one of the position's stored
                          # lines with line 1's exact score (or the same mate), not "excellent"; a tie gives no "great"
                          # (owner's report 2026-11-29 20:28; CLASSIFICATION.md "BOARD-2 E2"). 12: FIX-B9, brilliant T1 on: BR-F's "already lost" also catches a piece lost on the
                          # opponent's next move after its best retreat or where it stands (12. Nxb6 is not

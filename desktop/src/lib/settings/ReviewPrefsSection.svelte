@@ -1,7 +1,12 @@
 <script lang="ts">
-  /** Settings → Review (BOARD-1 D1, R9SettingsPlay): what Review shows as you step through a game. */
+  /** Settings → Review (BOARD-1 D1, R9SettingsPlay): what Review shows as you step through a game; and the analysis board's
+   *  maximum depth (ANALYSIS-1 ruling 3: its engine lines run live until paused or until they reach it; default 24). */
   import Switch from '../friends/Switch.svelte'
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
   import { prefs, setPref } from '../prefs.svelte'
+  import { ANALYSIS_DEPTHS } from '../prefsModel'
+
+  const depthOptions = ANALYSIS_DEPTHS.map((d) => ({ value: String(d), label: String(d) }))
 </script>
 
 <div class="rows" data-testid="settings-review">
@@ -11,6 +16,16 @@
   </div>
   <div class="sw">
     <Switch label="Guess first" sub="At each key moment, the explanation stays hidden until you’ve chosen a move." checked={prefs.guessFirst} onchange={(v) => setPref('guessFirst', v)} />
+  </div>
+  <div class="sw" data-testid="settings-best-arrow">
+    <Switch label="Best-move arrow in Review" sub="A green arrow of the engine’s best move for the side to move (A turns it on and off)." checked={prefs.bestArrowReview} onchange={(v) => setPref('bestArrowReview', v)} />
+  </div>
+  <div class="sw">
+    <Switch label="Best-move arrow in Analysis" sub="On by default; shown once the live lines reach depth 14 (A turns it on and off)." checked={prefs.bestArrowAnalysis} onchange={(v) => setPref('bestArrowAnalysis', v)} />
+  </div>
+  <div class="line" data-testid="settings-analysis-depth">
+    <span class="cap">Analysis: maximum depth<span class="sub">The analysis board’s engine lines search until they reach it, or until you pause them.</span></span>
+    <SegmentedControl label="Analysis: maximum depth" value={String(prefs.analysisDepth)} onchange={(v: string) => setPref('analysisDepth', Number(v))} options={depthOptions} />
   </div>
 </div>
 
@@ -27,5 +42,23 @@
   .sw :global(.label) {
     font-weight: 600;
     color: var(--text);
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    max-width: 640px;
+  }
+  .cap {
+    display: flex;
+    flex-direction: column;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .sub {
+    font: var(--secondary);
+    font-weight: 400;
+    color: var(--text-3);
   }
 </style>

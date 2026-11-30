@@ -1,0 +1,520 @@
+<script lang="ts">
+  /**
+   * The explorer (ANALYSIS-1; DESIGN.md "Owner rulings, 2026-11-29 (ANALYSIS-1 ...)", rulings 4, 5 and 8; mockups A1Explore
+   * and A1ReviewExplorer): three sources, Elite / Your level / Your games; each row a move with its games, how often and
+   * White · Draw · Black; a row plays its move. Your level says which band and where it came from, and the user can change
+   * the speed and the band. A source whose file is not downloaded offers the download (only on a click, never in the
+   * background), with progress. In Review the move this game played next is marked "this game".
+   */
+  import { onDestroy, onMount } from 'svelte'
+  import { api, sidecar, type ExplorerResult, type ExplorerSource, type ExplorerStatus } from '../api'
+  import { prefs, setPref } from '../prefs.svelte'
+  import { bandOptions, mb, needed, shape } from './explorerModel'
+  import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
+  import type { LineRow } from '../review/engineLines'
+
+  interface Props {
+    fen: string
+    /** the move this game played next (Review): marked "this game" */
+    mark?: string | null
+    onplay: (uci: string) => void
+    /** Analysis: the opening at the board's position in the trainer; false when no opening is named on the way to it,
+     *  null when the lookup failed */
+    ontrain?: (() => Promise<boolean | null> | void) | null
+    /** the panel's own heading row ("Explorer"); Review puts its switch there instead */
+    title?: boolean
+    /** ANALYSIS-2 B6: the engine's top lines for this position (no extra search): their evals on the rows they start
+     *  with, Review's "best" icon on the first */
+    engineRows?: LineRow[] | null
+  }
+  let { fen, mark = null, onplay, ontrain = null, title = true, engineRows = null }: Props = $props()
+  // the engine's top three lines only (Review adds the played move's own row when it is not among them: check-B round 1)
+  const engineBy = $derived(
+    new Map((engineRows ?? []).filter((r) => r.key !== 'played' && r.ucis.length).slice(0, 3).map((r) => [r.ucis[0], r])),
+  )
+
+  const SOURCES: { value: ExplorerSource; label: string }[] = [
+    { value: 'elite', label: 'Elite' },
+    { value: 'level', label: 'Your level' },
+    { value: 'games', label: 'Your games' },
+  ]
+  const source = $derived(prefs.explorerSource as ExplorerSource)
+  const speed = $derived(prefs.explorerSpeed || null)
+  const band = $derived(prefs.explorerBand >= 0 ? prefs.explorerBand : null)
+
+  let status = $state<ExplorerStatus | null>(null)
+  let res = $state<ExplorerResult | null>(null)
+  let failed = $state<string | null>(null)
+  let expanded = $state(false)
+  let version = $state(0)
+  let downloadError = $state<string | null>(null)
+  let trainNote = $state<string | null>(null)
+  async function train() {
+    if (!ontrain) return
+    const ok = await ontrain()
+    if (ok === false || ok === null) {
+      trainNote = ok === false ? 'No named opening leads to this position.' : 'The opening could not be looked up; try again.'
+      setTimeout(() => (trainNote = null), 4000)
+    }
+  }
+
+  /** answers by source, speed, band and position, shared by every panel while the app runs */
+  const cache: Map<string, ExplorerResult> = ((globalThis as unknown as { __zzExplorerCache?: Map<string, ExplorerResult> })
+    .__zzExplorerCache ??= new Map())
+
+  async function refreshStatus() {
+    try {
+      status = await api.explorerStatus(speed, band)
+    } catch (e) {
+      failed = e instanceof Error ? e.message : String(e)
+    }
+  }
+  $effect(() => {
+    void speed
+    void band
+    void refreshStatus()
+  })
+
+  let seq = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  $effect(() => {
+    const key = `${source}|${speed ?? ''}|${band ?? ''}|${fen}`
+    void version
+    expanded = false
+    const hit = cache.get(key)
+    if (hit) {
+      res = hit
+      return
+    }
+    const my = ++seq
+    if (timer) clearTimeout(timer)
+    // stepping fast through a game asks once it settles
+    timer = setTimeout(() => {
+      api
+        .explorerLookup(fen, source, speed, band)
+        .then((r) => {
+          if (!r.missing?.length && !r.pending) cache.set(key, r)
+          if (my === seq) {
+            res = r
+            failed = null
+          }
+        })
+        .catch((e: unknown) => {
+          if (my === seq) failed = e instanceof Error ? e.message : String(e)
+        })
+    }, 40)
+  })
+
+  const placement = $derived(res?.placement ?? status?.placement ?? null)
+  const need = $derived(needed(source, status, source === 'level' ? placement : null))
+  const shown = $derived(res && !res.missing?.length && !res.pending ? shape(res, mark, 6, expanded) : null)
+  const job = $derived(status?.job ?? null)
+
+  function download() {
+    downloadError = null
+    api
+      .explorerDownload(need.ids)
+      .then(() => refreshStatus())
+      .catch((e: unknown) => (downloadError = e instanceof Error ? e.message : String(e)))
+  }
+  const onProgress = (d: Record<string, unknown>) => {
+    if (status) status = { ...status, job: d as unknown as ExplorerStatus['job'] }
+  }
+  const onDone = () => {
+    for (const k of [...cache.keys()]) if (!k.startsWith('games|')) cache.delete(k)
+    void refreshStatus().then(() => version++)
+  }
+  const onError = (d: Record<string, unknown>) => {
+    downloadError = String(d.message ?? 'The download failed.')
+    void refreshStatus()
+  }
+  const onGames = () => {
+    for (const k of [...cache.keys()]) if (k.startsWith('games|')) cache.delete(k)
+    version++
+  }
+  onMount(() => {
+    sidecar.on('explorer_progress', onProgress)
+    sidecar.on('explorer_done', onDone)
+    sidecar.on('explorer_error', onError)
+    sidecar.on('explorer_games_ready', onGames)
+  })
+  onDestroy(() => {
+    if (timer) clearTimeout(timer)
+    sidecar.off('explorer_progress', onProgress)
+    sidecar.off('explorer_done', onDone)
+    sidecar.off('explorer_error', onError)
+    sidecar.off('explorer_games_ready', onGames)
+  })
+  const SPEED_LABEL: Record<string, string> = { bullet: 'Bullet', blitz: 'Blitz', rapid: 'Rapid', classical: 'Classical' }
+</script>
+
+<div class="explorer" aria-label="Explorer">
+  {#if title}<div class="sh"><span class="t">Explorer</span></div>{/if}
+  <div class="bar">
+    <div class="tabs" role="tablist" aria-label="Explorer source">
+      {#each SOURCES as s (s.value)}
+        <button type="button" role="tab" aria-selected={s.value === source} onclick={() => setPref('explorerSource', s.value)}>{s.label}</button>
+      {/each}
+    </div>
+    {#if ontrain}
+      <button type="button" class="quiet" onclick={train} title="The opening named at this position (or the last one named on the way to it), in the trainer">Train this opening</button>
+    {/if}
+  </div>
+
+  {#if trainNote}<p class="note" role="status">{trainNote}</p>{/if}
+  {#if source === 'level' && placement}
+    <!-- ANALYSIS-2 B1 (17:28): a small band picker showing the band; where it came from in its tooltip -->
+    <div class="place">
+      <select
+        class="band"
+        aria-label="Level"
+        title={placement.source}
+        value={String(prefs.explorerBand)}
+        onchange={(e) => setPref('explorerBand', Number((e.currentTarget as HTMLSelectElement).value))}
+      >
+        {#each bandOptions() as o (o.band)}<option value={String(o.band)}>{o.band === -1 ? placement.label : o.label}</option>{/each}
+      </select>
+      <select
+        class="band"
+        aria-label="Speed"
+        title="The speed of the games counted"
+        value={prefs.explorerSpeed}
+        onchange={(e) => setPref('explorerSpeed', (e.currentTarget as HTMLSelectElement).value)}
+      >
+        <option value="">{SPEED_LABEL[placement.mostPlayed]} (your most played)</option>
+        {#each placement.speeds as s (s)}<option value={s}>{SPEED_LABEL[s]}</option>{/each}
+      </select>
+    </div>
+  {/if}
+
+  {#if failed && !res}
+    <p class="note">The explorer could not answer: {failed}</p>
+  {:else if need.ids.length}
+    <div class="dl">
+      {#if job}
+        <p>Downloading {mb(job.total)}… {Math.floor((100 * job.done) / Math.max(1, job.total))}%</p>
+        <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.floor((100 * job.done) / Math.max(1, job.total))}>
+          <span style:width="{(100 * job.done) / Math.max(1, job.total)}%"></span>
+        </div>
+        <button type="button" class="quiet" onclick={() => api.explorerCancel()}>Cancel</button>
+      {:else}
+        <p>
+          {source === 'elite' ? 'The elite explorer' : `Your level (${need.ids.length} file${need.ids.length === 1 ? '' : 's'})`} is a {mb(need.bytes)} download,
+          once.
+        </p>
+        <button type="button" class="primary" onclick={download}>Download</button>
+        {#if downloadError}<p class="err">{downloadError}</p>{/if}
+      {/if}
+    </div>
+  {:else if res?.pending}
+    <p class="note"><span class="pulse" aria-hidden="true"></span>Your games are being indexed; they show here when that is done.</p>
+  {:else if shown}
+    {#if !shown.rows.length}
+      <p class="note">{source === 'games' ? 'None of your games reached this position.' : 'No games from this position in this data.'}</p>
+    {:else}
+      <div class="grid" role="table" aria-label="Moves from this position">
+        <div class="hrow" role="row">
+          <span role="columnheader">Move</span><span role="columnheader" class="r">Games</span><span role="columnheader" class="r">How often</span><span
+            role="columnheader">White · Draw · Black</span
+          >
+        </div>
+        {#each shown.rows as r (r.uci)}
+          {@const eng = engineBy.get(r.uci)}
+          <button type="button" class="row" class:here={r.mark} role="row" title="Play {r.san}" data-uci={r.uci} onclick={() => onplay(r.uci)}>
+            <span class="san"
+              >{#if eng?.best}<span class="best" data-best="1"><MoveQualityIcon cls="best" /></span>{/if}<span class="mv">{r.san}</span>{#if eng}<span class="ev" data-eval={eng.eval}>{eng.eval}</span>{/if}{#if r.mark}<span class="tag"
+                  >this game</span
+                >{/if}</span
+            >
+            <span class="r">{r.games}</span>
+            <span class="r">{r.share}</span>
+            {@render wdb(r.wdb)}
+          </button>
+        {/each}
+        {#if shown.more}
+          <button type="button" class="more" onclick={() => (expanded = true)}>{shown.more}</button>
+        {/if}
+        {#if shown.all}
+          <div class="row all" role="row">
+            <span class="dim">All</span><span class="r">{shown.all.games}</span><span class="r">100%</span>{@render wdb(shown.all.wdb)}
+          </div>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</div>
+
+{#snippet wdb(p: [number, number, number])}
+  <span class="wdb" role="img" aria-label="White {p[0]} %, draw {p[1]} %, Black {p[2]} %" title="White {p[0]} % · Draw {p[1]} % · Black {p[2]} %">
+    {#if p[0]}<span class="w" style:width="{p[0]}%">{p[0] >= 18 ? p[0] + '%' : ''}</span>{/if}
+    {#if p[1]}<span class="d" style:width="{p[1]}%">{p[1] >= 18 ? p[1] + '%' : ''}</span>{/if}
+    {#if p[2]}<span class="b" style:width="{p[2]}%">{p[2] >= 18 ? p[2] + '%' : ''}</span>{/if}
+  </span>
+{/snippet}
+
+<style>
+  .explorer {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .sh {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .t {
+    font: var(--body-strong);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-control);
+    border-radius: 7px;
+  }
+  .tabs button {
+    border: 0;
+    border-radius: 5px;
+    padding: 3px 9px;
+    font: var(--secondary);
+    background: transparent;
+    color: var(--text-2);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--selected);
+    color: var(--text);
+    font-weight: 500;
+  }
+  .tabs button:focus-visible,
+  .row:focus-visible,
+  .quiet:focus-visible,
+  .more:focus-visible,
+  .primary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .quiet {
+    background: transparent;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    color: var(--text-2);
+    font: var(--secondary);
+    padding: 3px 9px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .quiet:hover {
+    color: var(--text);
+  }
+  .primary {
+    background: var(--primary);
+    color: var(--primary-ink);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-control);
+    font: var(--body-strong);
+    padding: 4px 12px;
+    cursor: pointer;
+  }
+  .band {
+    appearance: none;
+    background: transparent
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239a9ba1' stroke-width='1.4'/%3E%3C/svg%3E")
+      no-repeat right 6px center;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    color: var(--text-2);
+    font: var(--secondary);
+    padding: 2px 20px 2px 6px;
+    max-width: 60%;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .band:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .best {
+    display: inline-flex;
+    vertical-align: -3px;
+    margin-right: 5px;
+  }
+  .ev {
+    margin-left: 4px;
+    color: var(--text-3);
+    font: var(--secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .place {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font: var(--secondary);
+    color: var(--text-3);
+    margin: 0 0 6px 2px;
+    min-width: 0;
+  }
+  .hrow,
+  .row {
+    display: grid;
+    /* ANALYSIS-2 B6: the move cell holds the "best" icon, the eval and "this game" too (visual-check, review-explorer 1) */
+    grid-template-columns: minmax(0, 1.45fr) 48px 62px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    padding: 0 8px;
+  }
+  .hrow {
+    padding-bottom: 4px;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
+  .row {
+    width: 100%;
+    min-height: 30px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-2);
+    font: var(--body);
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+  }
+  button.row:hover {
+    background: var(--raised);
+  }
+  .row.here {
+    background: var(--raised);
+    box-shadow: inset 2px 0 0 var(--focus);
+  }
+  .row.all {
+    cursor: default;
+    margin-top: 4px;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+  }
+  .r {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .san {
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .tag {
+    font-size: 10.5px;
+    font-weight: 400;
+    color: var(--focus);
+    border: 1px solid #3d3f7a;
+    border-radius: 4px;
+    padding: 0 4px;
+    margin-left: 6px;
+  }
+  .dim {
+    color: var(--text-3);
+  }
+  .more {
+    background: none;
+    border: 0;
+    text-align: left;
+    padding: 4px 8px 2px;
+    font: var(--secondary);
+    color: var(--text-3);
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--text);
+  }
+  .wdb {
+    display: flex;
+    height: 18px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: inset 0 0 0 1px #3a3b42;
+    min-width: 0;
+  }
+  .wdb span {
+    font-size: 10.5px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .wdb .w {
+    background: #e4e4e7;
+    color: #18181b;
+  }
+  .wdb .d {
+    background: #71717a;
+    color: #f4f4f5;
+  }
+  .wdb .b {
+    background: #1c1d21;
+    color: #d4d4d8;
+  }
+  .note {
+    font: var(--secondary);
+    color: var(--text-3);
+    margin: 6px 2px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .dl {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: var(--secondary);
+    color: var(--text-2);
+  }
+  .dl p {
+    margin: 0;
+  }
+  .err {
+    color: var(--loss);
+  }
+  .prog {
+    width: 100%;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .prog span {
+    display: block;
+    height: 100%;
+    background: var(--text-2);
+  }
+  .pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--text-3);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.3;
+    }
+  }
+</style>

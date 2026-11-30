@@ -290,6 +290,30 @@ def main() -> None:
     assert jobs["analysis"] is None and jobs["sync"]["running"] is False and jobs["puzzles"]["running"] is False, jobs
     print("✓ background_jobs: nothing running once the analysis's end was announced")
 
+    # ANALYSIS-2 C: labels on a dragged move (Review, from the game's stored rows) and on Analysis's moves, by the game's
+    # classifier at depth 14, as move_labels events
+    def labelled(key: str, n: int) -> list:
+        while True:
+            ev = c.wait_event("move_labels", timeout=60)
+            if ev["key"] == key and ev["done"]:
+                assert not ev.get("error"), ev
+                assert len(ev["labels"]) == n, ev
+                return ev["labels"]
+    g = c.request("get_game", {"game_id": imported_id})
+    main_ucis = [p["uci"] for p in g["plies"]]
+    t3 = time.monotonic()
+    c.request("label_line", {"key": "smoke-a", "startFen": chess_start_fen(), "moves": ["e2e4", "c7c5", "g1f3"],
+                             "fromIndex": 0, "screen": "analysis"})
+    labs_a = labs = labelled("smoke-a", 3)
+    assert all(la["label"] in ("book", "best", "excellent", "good", "great", "inaccuracy") for la in labs), labs
+    c.request("label_line", {"key": "smoke-r", "startFen": chess_start_fen(), "moves": main_ucis[:2] + ["d2d4"],
+                             "fromIndex": 2, "screen": "review", "gameId": imported_id})
+    labs = labelled("smoke-r", 1)
+    assert labs[0]["index"] == 2, labs
+    print(f"✓ label_line: Analysis's 3 moves {[la['label'] for la in labs_a]} and a dragged move "
+          f"({labs[0]['label']}) labelled "
+          f"in {time.monotonic() - t3:.1f}s")
+
     # COACH-2 C: Practice answers its status (the sidebar's count, the Coach page's panel)
     pst = c.request("practice_status")
     assert {"due", "find", "threat", "learned", "rightWeek", "probes", "newPerDay"} <= set(pst), pst
