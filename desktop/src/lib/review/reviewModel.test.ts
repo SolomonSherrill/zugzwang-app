@@ -7,7 +7,7 @@ import {
 import type { GameDetail, MoveAnalysisInfo, ReportPattern } from '../api'
 
 const ma = (ply: number, cls: string, after: number | null, mate: number | null = null): MoveAnalysisInfo => ({
-  ply, playedUci: '', bestUci: null, pvUci: '', scoreBeforeCp: 0, scoreBeforeMate: null,
+  ply, playedUci: '', bestUci: null, pvUci: '', scoreBeforeCp: null, scoreBeforeMate: null,
   scoreAfterCp: after, scoreAfterMate: mate, classification: cls, isBook: false, lines: [],
 })
 
@@ -156,5 +156,18 @@ describe("Review's running state from analysis_ply (FIX-B8 B, ruling CB1)", () =
   it('falls back to the depth Review knew, then 14', () => {
     expect(runFromPly({ ply: 0, total: 80, depth: null }, { depth: 18 }).depth).toBe(18)
     expect(runFromPly({ ply: 0, total: 80 }, null).depth).toBe(14)
+  })
+})
+
+import { storedEvalAt as _storedEvalAt } from './reviewModel'
+describe('the eval bar reads the depth-14 after-score of the move that reached the position (BOARD-1 B7)', () => {
+  const ma = (ply: number, after: number | null, before: number | null = null) =>
+    ({ ply, playedUci: '', bestUci: null, pvUci: '', scoreBeforeCp: before, scoreBeforeMate: null, scoreAfterCp: after, scoreAfterMate: null, classification: 'good', isBook: false, lines: [] }) as never
+  it("from White's side, after Black's move too", () => {
+    const by = new Map([[0, ma(0, 30, 20)], [1, ma(1, -50)]])
+    expect(_storedEvalAt(by, 0)).toEqual({ cp: 20, mate: null })
+    expect(_storedEvalAt(by, 1)).toEqual({ cp: 30, mate: null })
+    expect(_storedEvalAt(by, 2)).toEqual({ cp: 50, mate: null })
+    expect(_storedEvalAt(by, 3)).toBeNull()
   })
 })

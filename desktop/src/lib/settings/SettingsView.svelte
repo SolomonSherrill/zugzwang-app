@@ -6,6 +6,7 @@
    * foot in the same language. Every figure is read from sync_status, engine_status,
    * books_status or the last-sync stamps; a part with no data is not drawn.
    */
+  import Skeleton from '../ui/Skeleton.svelte'
   import { onDestroy, onMount } from 'svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -46,6 +47,9 @@
   } from './settingsModel'
   import BookSection from './BookSection.svelte'
   import AppearanceSection from './AppearanceSection.svelte'
+  import BoardPlaySection from './BoardPlaySection.svelte'
+  import ReviewPrefsSection from './ReviewPrefsSection.svelte'
+  import SoundSection from './SoundSection.svelte'
   import AboutSection from './AboutSection.svelte'
   import FriendsSection from './FriendsSection.svelte'
   import { SHOW_FRIENDS } from '../build'
@@ -289,6 +293,30 @@
       </div>
     </section>
 
+    <section aria-labelledby="s-board-play">
+      <div class="lead">
+        <h2 id="s-board-play">Board and play</h2>
+        <p>How you move pieces and what the board shows, in Play, Review, Puzzles and the trainer.</p>
+      </div>
+      <div class="body"><BoardPlaySection /></div>
+    </section>
+
+    <section aria-labelledby="s-review">
+      <div class="lead">
+        <h2 id="s-review">Review</h2>
+        <p>What Review shows as you step through a game.</p>
+      </div>
+      <div class="body"><ReviewPrefsSection /></div>
+    </section>
+
+    <section aria-labelledby="s-sound">
+      <div class="lead">
+        <h2 id="s-sound">Sound</h2>
+        <p>Move sounds in Play, Review, Puzzles and the trainer.</p>
+      </div>
+      <div class="body"><SoundSection /></div>
+    </section>
+
     {#if SHOW_FRIENDS}
       <section aria-labelledby="s-friends">
         <div class="lead">
@@ -319,7 +347,7 @@
             action={{ label: 'Try again', run: refreshSync }}
           />
         {:else if !status}
-          <p class="quiet">Reading your games…</p>
+          <Skeleton rows={2} words="Still reading your games…" />
         {:else}
           <div class="sync-row">
             <div>
@@ -371,7 +399,7 @@
             action={{ label: 'Try again', run: refreshEngine }}
           />
         {:else if !engine}
-          <p class="quiet">Looking for Stockfish…</p>
+          <Skeleton rows={2} words="Still looking for Stockfish…" />
         {:else if !engine.ok}
           <EmptyState
             tone="error"

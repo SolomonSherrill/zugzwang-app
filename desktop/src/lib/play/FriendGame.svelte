@@ -4,7 +4,9 @@
    * -chat-collapsed states; rulings P1-P4, H1-H4, R1-R3). The server decides everything: the clocks, the
    * moves' legality, the endings; this screen draws its last state (live.svelte.ts) and runs the clocks on
    * between states. The chat sits below the moves, collapsible, expanded by default, with a mute button
-   * for this game; it lives in memory only. No engine help, no premoves, no takebacks.
+   * for this game; it lives in memory only. No engine help, no takebacks. Premoves (BOARD-1 B4, P5; replacing
+   * FRIENDS-2 decided item 5): one queued at a time on the client, played when the opponent's move arrives if it is
+   * still legal, otherwise cancelled with the cancel sound; the server sees an ordinary move.
    */
   import { onDestroy, onMount, tick } from 'svelte'
   import { Chess } from 'chess.js'
@@ -18,6 +20,11 @@
   import { answerChallenge, clockNow, closeGame, incomingChallenges, live, rematch, send, setChatOpen } from '../friends/live.svelte'
   import { claimIn, clockText, footerState, mmss, other, overLines, ratingText } from '../friends/liveModel'
   import { moveRows } from './playModel'
+  import { asResult } from '../board/gameEnd'
+  import PlayMoveList from './PlayMoveList.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
+  import { whichShortcut } from '../shell/shortcuts'
+  import { endSound, moveSound, playSound } from '../sound/events'
 
   interface Props {
     /** Review the game: the saved game's id in the library, at its last move */
@@ -44,7 +51,29 @@
 
   // the board: the server's position; moves are legal only on your turn
   const chess = new Chess()
-  const fen = $derived(s?.fen ?? START)
+  const liveFen = $derived(s?.fen ?? START)
+  // C3: ←/→, Home/End through the game; off the live position the board is view-only; a new move snaps back to live
+  let viewPly = $state<number | null>(null)
+  const positions = $derived.by(() => {
+    const c = new Chess(START)
+    const out = [c.fen()]
+    for (const u of s?.moves ?? []) {
+      try {
+        c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })
+      } catch {
+        break
+      }
+      out.push(c.fen())
+    }
+    return out
+  })
+  const isLive = $derived(viewPly === null || viewPly >= (s?.moves.length ?? 0))
+  const fen = $derived(isLive ? liveFen : (positions[viewPly!] ?? liveFen))
+  const shownPly = $derived(isLive ? (s?.moves.length ?? 0) : viewPly!)
+  $effect(() => {
+    void s?.moves.length
+    viewPly = null
+  })
   const myTurn = $derived(!!s && s.status !== 'over' && s.turn === s.you)
   const dests = $derived.by(() => {
     if (!myTurn) return NO_DESTS
@@ -57,16 +86,61 @@
     chess.load(fen)
     return chess.inCheck()
   })
-  const lastMove = $derived<[Key, Key] | null>(s && s.moves.length ? [s.moves.at(-1)!.slice(0, 2) as Key, s.moves.at(-1)!.slice(2, 4) as Key] : null)
+  const lastMove = $derived.by<[Key, Key] | null>(() => {
+    const u = s && shownPly > 0 ? s.moves[shownPly - 1] : null
+    return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : null
+  })
   const rows = $derived(moveRows(s?.sans ?? [], START))
 
   function onmove(orig: Key, dest: Key, promo?: PromotionPiece) {
     if (!s) return
     void send({ t: 'move', uci: orig + dest + (promo ?? ''), ply: s.moves.length })
   }
+  // a premove waits for the opponent's move: when one arrives and it is your turn, it is played if still legal
+  let seenPly = -1
+  $effect(() => {
+    const n = s?.moves.length ?? -1
+    const mine = myTurn
+    if (n === seenPly) return
+    seenPly = n
+    if (mine) tick().then(() => board?.playPremove())
+  })
+  // D2: sounds: each move as it arrives (yours and theirs), the start, the end; the low-time warning once a game
+  let heard = -1
+  let lowSaid = false
+  $effect(() => {
+    if (!s) return
+    const n = s.sans.length
+    if (heard === -1) {
+      heard = n
+      return
+    }
+    if (n > heard && n > 0) playSound(moveSound(s.sans[n - 1]))
+    heard = n
+  })
+  let lastStatus: string | null = null
+  $effect(() => {
+    const st = s?.status ?? null
+    if (st === lastStatus) return
+    if (lastStatus !== null && st === 'playing' && lastStatus === 'waiting') playSound('start')
+    if (lastStatus !== null && st === 'over' && s?.result) playSound(endSound(s.result, you))
+    if (st === 'playing' && lastStatus !== 'playing') lowSaid = false
+    lastStatus = st
+  })
+  $effect(() => {
+    if (!g || !s || s.status !== 'playing' || !prefs.lowTime || lowSaid) return
+    const left = clockNow(g, you, now)
+    if (left > 0 && left <= prefs.lowTimeSeconds * 1000) {
+      lowSaid = true
+      playSound('lowtime')
+    }
+  })
   // a refused move: the board goes back to the server's position
   $effect(() => {
-    if (g?.error && ['illegal', 'not_your_turn', 'stale_ply', 'game_over'].includes(g.error.code)) board?.sync()
+    if (g?.error && ['illegal', 'not_your_turn', 'stale_ply', 'game_over'].includes(g.error.code)) {
+      board?.sync()
+      if (g.error.code === 'illegal') playSound('illegal')
+    }
   })
 
   // ── the footer ───────────────────────────────────────────────────────────
@@ -75,7 +149,8 @@
   let confirm = $state<'resign' | 'draw' | null>(null)
   let confirmTimer: ReturnType<typeof setTimeout> | undefined
   function ask(action: 'resign' | 'draw') {
-    if (confirm === action) {
+    // D1: "Confirm resigning and draw offers" off: one click acts
+    if (confirm === action || !prefs.confirmResign) {
       confirm = null
       clearTimeout(confirmTimer)
       void send({ t: action === 'resign' ? 'resign' : 'draw_offer' })
@@ -133,10 +208,18 @@
     const t = e.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.key === 'f' || e.key === 'F') {
-      flipped = !flipped
-      e.preventDefault()
-    }
+    const sc = whichShortcut(['play.flip', 'play.focus', 'play.back', 'play.forward', 'play.start', 'play.end'] as const, e)
+    const total = s?.moves.length ?? 0
+    const cur = viewPly === null ? total : viewPly
+    if (e.key === 'Escape' && prefs.focusMode) setPref('focusMode', false)
+    else if (sc === 'play.flip') flipped = !flipped
+    else if (sc === 'play.focus') setPref('focusMode', !prefs.focusMode)
+    else if (sc === 'play.back') viewPly = Math.max(0, cur - 1)
+    else if (sc === 'play.forward') viewPly = cur + 1 >= total ? null : cur + 1
+    else if (sc === 'play.start') viewPly = total ? 0 : null
+    else if (sc === 'play.end') viewPly = null
+    else return
+    e.preventDefault()
   }
 
   // the board fills its column (as Play's: the smaller of the width and the height left, a multiple of 8)
@@ -144,14 +227,26 @@
   let boardPx = $state(560)
   onMount(() => {
     ticker = setInterval(() => (now = Date.now()), 100)
+  })
+  // the board fills its column (C2: up to 900 px): observed once the game's column exists (it renders with the game,
+  // after the screen mounts), and again when focus mode hides the side panel (C4)
+  $effect(() => {
+    const el = section
+    if (!el) return
     const ro = new ResizeObserver(() => {
-      if (!section) return
-      const r = section.getBoundingClientRect()
-      boardPx = Math.max(240, Math.floor(Math.min(r.width - 56, r.height - 44 - 88) / 8) * 8)
+      const r = el.getBoundingClientRect()
+      boardPx = Math.min(900, Math.max(240, Math.floor(Math.min(r.width - 56, r.height - 44 - 88) / 8) * 8))
     })
-    if (section) ro.observe(section)
+    ro.observe(el)
     return () => ro.disconnect()
   })
+  // C4: a dot on the Focus button for chat that arrived while the side panel is hidden
+  let chatSeen = $state(0)
+  $effect(() => {
+    const n = g?.chat.length ?? 0
+    if (!prefs.focusMode) chatSeen = n
+  })
+  const focusUnread = $derived(prefs.focusMode && !!g && g.chat.slice(chatSeen).some((l) => l.from !== you))
   onDestroy(() => {
     clearInterval(ticker)
     clearTimeout(confirmTimer)
@@ -160,12 +255,14 @@
   function strip(side: Colour) {
     const r = g?.ratings?.[side] ?? null
     const gone = side !== you && s && !s.opponent.connected && s.status !== 'over' && s.opponent.gone_since != null
+    // D1 Zen mode: no ratings or names while you play
+    const zen = prefs.zen && !!s && s.status !== 'over'
     return {
-      name: s ? s[side].handle : '',
-      rating: ratingText(r),
+      name: zen ? (side === you ? 'You' : 'Opponent') : s ? s[side].handle : '',
+      rating: zen ? null : ratingText(r),
       you: side === you,
       note: side === you ? (myTurn && s?.status !== 'waiting' ? 'Your move' : myTurn ? 'Your move' : null) : gone ? 'Disconnected' : null,
-      clock: g && s ? clockText(clockNow(g, side, now)) : '0:00',
+      clock: g && s ? clockText(clockNow(g, side, now), prefs.tenths) : '0:00',
       active: !!s && s.status === 'playing' && s.running === side,
     }
   }
@@ -185,7 +282,13 @@
         <span class="ctc">{s.tc}</span>
         <span class="ctc">Unrated</span>
       </div>
+      <span class="hbtns">
+      <span class="focusbtn">
+        <Button kbd="Z" pressed={prefs.focusMode} onclick={() => setPref('focusMode', !prefs.focusMode)}>Focus</Button>
+        {#if focusUnread}<span class="dot" role="status" aria-label="Unread chat" data-testid="focus-unread"></span>{/if}
+      </span>
       <Button kbd="F" onclick={() => (flipped = !flipped)}>Flip</Button>
+      </span>
     </header>
 
     <div class="body">
@@ -198,11 +301,13 @@
               {fen}
               {lastMove}
               turnColor={s.turn}
-              movableColor={myTurn ? you : null}
-              dests={myTurn ? dests : NO_DESTS}
+              movableColor={isLive && (s.status === 'playing' || myTurn) ? you : null}
+              dests={isLive && myTurn ? dests : NO_DESTS}
               {check}
               {orientation}
-              premovable={false}
+              premovable={isLive && s.status === 'playing'}
+              onpremovecancel={() => playSound('illegal')}
+              gameOver={s.status === 'over' && asResult(s.result) ? { result: asResult(s.result)!, termination: s.termination } : null}
               {onmove}
             />
           </div>
@@ -210,26 +315,13 @@
         </div>
       </section>
 
+      {#if !prefs.focusMode}
       <aside aria-label="Game">
         <div class="opening">
           <div class="oname">{opening.name ?? (s.moves.length ? 'Opening' : 'Starting position')}</div>
           <div class="osub">{opening.eco ? opening.eco + ', unrated' : 'Unrated'}</div>
         </div>
-        <div class="moves" role="grid" aria-label="Moves">
-          {#each rows as r (r.number)}
-            <div class="mrow" role="row">
-              <span class="num" role="rowheader">{r.number}.</span>
-              {#each [r.white, r.black] as c, k (k)}
-                {#if c}
-                  {@const sel = c.ply === s.sans.length - 1}
-                  <span role="gridcell" class="cell" class:sel aria-selected={sel}>{c.san}</span>
-                {:else}
-                  <span class="cell empty" role="gridcell">{k === 0 ? '…' : ''}</span>
-                {/if}
-              {/each}
-            </div>
-          {/each}
-        </div>
+        <PlayMoveList {rows} shown={shownPly} onselect={(p) => (viewPly = p >= s.moves.length ? null : p)} />
 
         <section class="chat" aria-label="Chat">
           <div class="chead">
@@ -351,6 +443,7 @@
           {/if}
         </div>
       </aside>
+      {/if}
     </div>
   </div>
 {:else}
@@ -422,6 +515,30 @@
     display: flex;
     flex-direction: column;
   }
+  .hbtns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .focusbtn {
+    position: relative;
+    display: inline-flex;
+  }
+  .dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  @media (min-width: 1800px) {
+    aside {
+      flex-basis: 460px !important;
+    }
+  }
   aside {
     flex: 0 1 var(--panel-width);
     min-width: 320px;
@@ -443,37 +560,6 @@
     color: var(--text-3);
     font: var(--secondary);
     margin-top: 2px;
-  }
-  .moves {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 8px 12px;
-  }
-  .mrow {
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 4px;
-    min-height: 30px;
-  }
-  .num {
-    color: var(--text-3);
-    padding-left: 8px;
-    font-variant-numeric: tabular-nums;
-  }
-  .cell {
-    padding: 4px 8px;
-    border-radius: var(--radius-control);
-    color: var(--text);
-  }
-  .cell.sel {
-    background: var(--selected);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
-    font-weight: 600;
-  }
-  .cell.empty {
-    color: var(--text-3);
   }
   .chat {
     flex: none;

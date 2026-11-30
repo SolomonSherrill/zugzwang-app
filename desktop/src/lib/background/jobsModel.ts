@@ -36,7 +36,15 @@ export interface PuzzleJob {
   imported: number
   finishing: boolean
 }
+/** BOARD-1 C11: a book being installed or switched (the sidecar's book_progress) */
+export interface BookJob {
+  id: string
+  phase: 'download' | 'backup' | 'relabel' | string
+  done: number
+  total: number
+}
 export interface Jobs {
+  book?: BookJob | null
   analysis: AnalysisJob | null
   sync: SyncJob | null
   coach: CoachJob | null
@@ -57,6 +65,8 @@ export interface JobsSnapshot {
   coach: CoachJob | null
   /** absent from a sidecar older than BRIL-3 */
   brilliant?: BrilliantJob | null
+  /** absent from a sidecar older than BOARD-1 */
+  book?: BookJob | null
   puzzles: { running: boolean; run: number; kind: 'lichess' | 'file' | null; progress: { bytes: number; totalBytes: number | null; imported: number } | null }
 }
 
@@ -75,6 +85,7 @@ export function fromSnapshot(j: Jobs, s: JobsSnapshot): Jobs {
   else if (!a && j.analysis && j.analysis.done === 0) out.analysis = null
   out.coach = s.coach && s.coach.total > s.coach.done ? { ...s.coach } : null
   out.brilliant = s.brilliant && s.brilliant.total > s.brilliant.done ? { ...s.brilliant } : null
+  if ('book' in s) out.book = s.book ? { ...s.book } : null
   const p = s.puzzles
   if (p.running && !j.endedPuzzles.includes(p.run) && (!j.puzzles || j.puzzles.run <= p.run))
     out.puzzles = { run: p.run, kind: p.kind, bytes: p.progress?.bytes ?? 0, totalBytes: p.progress?.totalBytes ?? null, imported: p.progress?.imported ?? 0, finishing: false }
@@ -122,6 +133,11 @@ export function applyEvent(j: Jobs, event: string, d: Record<string, unknown>): 
       const total = num(d.total) ?? 0
       return { ...j, coach: d.finished || total <= done ? null : { done, total } }
     }
+    case 'book_progress':
+      return { ...j, book: { id: String(d.id ?? ''), phase: String(d.phase ?? 'download'), done: num(d.done) ?? 0, total: num(d.total) ?? 0 } }
+    case 'book_done':
+    case 'book_error':
+      return { ...j, book: null }
     case 'brilliant_progress': {
       const done = num(d.done) ?? 0
       const total = num(d.total) ?? 0
@@ -159,12 +175,13 @@ export const EVENTS = [
   'analysis_ply', 'analysis_done', 'analysis_cancelled', 'analysis_error',
   'coach_progress',
   'brilliant_progress',
+  'book_progress', 'book_done', 'book_error',
   'puzzle_import_progress', 'puzzle_import_finishing', 'puzzle_import_done', 'puzzle_import_cancelled', 'puzzle_import_error',
 ] as const
 
-export type JobTarget = { route: 'review'; gameId: number } | { route: 'games' } | { route: 'coach' } | { route: 'puzzles' }
+export type JobTarget = { route: 'review'; gameId: number } | { route: 'games' } | { route: 'coach' } | { route: 'puzzles' } | { route: 'settings' }
 export interface JobLine {
-  key: 'analysis' | 'sync' | 'puzzles' | 'coach' | 'brilliant'
+  key: 'analysis' | 'sync' | 'puzzles' | 'coach' | 'brilliant' | 'book'
   text: string
   /** 0..1, or null for no bar */
   fraction: number | null
@@ -199,6 +216,13 @@ export function coachText(c: CoachJob): string {
   return `The coach is reading your games: ${fmt(c.done)} of ${fmt(c.total)}`
 }
 
+/** BOARD-1 C11 (owner, 2026-11-29 13:28): a book switch's relabel reads "Updating move labels" */
+export function bookText(b: BookJob): string {
+  if (b.phase === 'relabel') return b.total ? `Updating move labels: ${fmt(b.done)} of ${fmt(b.total)} games` : 'Updating move labels…'
+  if (b.phase === 'backup') return 'Updating move labels: backing up first…'
+  return b.total ? `Downloading the opening book: ${mb(b.done)} of ${mb(b.total)} MB` : 'Downloading the opening book…'
+}
+
 /** BRIL-3 C: "Checking brilliant moves: 120 of 3,722 games" */
 export function brilliantText(b: BrilliantJob): string {
   return `Checking brilliant moves: ${fmt(b.done)} of ${fmt(b.total)} games`
@@ -221,6 +245,7 @@ export function jobLines(j: Jobs): JobLine[] {
     out.push({ key: 'puzzles', text: puzzleText(p), fraction: p.totalBytes && !p.finishing ? p.bytes / p.totalBytes : null, target: { route: 'puzzles' } })
   }
   if (j.coach) out.push({ key: 'coach', text: coachText(j.coach), fraction: j.coach.total ? j.coach.done / j.coach.total : null, target: { route: 'coach' } })
+  if (j.book) out.push({ key: 'book', text: bookText(j.book), fraction: j.book.total && j.book.phase !== 'backup' ? j.book.done / j.book.total : null, target: { route: 'settings' } })
   if (j.brilliant)
     out.push({ key: 'brilliant', text: brilliantText(j.brilliant), fraction: j.brilliant.total ? j.brilliant.done / j.brilliant.total : null, target: { route: 'games' } })
   return out

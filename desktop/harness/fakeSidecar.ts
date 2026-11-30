@@ -10,7 +10,7 @@
  */
 import type { SidecarProcess, SidecarTransport } from '../src/lib/sidecar'
 import { playHandlers } from './fakePlay'
-import { analyzeFen, probeMove } from './fakeAnalysis'
+import { analyzeFen, probeMove, threatFor } from './fakeAnalysis'
 
 export interface Fixtures {
   meta: Record<string, unknown> & { mainGameId: number; unanalysedGameId: number }
@@ -65,6 +65,7 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     // exploring and Analyse a position (UI-BUILD-3 C/D): chess.js and canned lines
     analyze_fen: analyzeFen(),
     probe_move: probeMove,
+    threat: threatFor(),
     cancel_analysis: () => ({ ok: true }),
     // BOOK1 (FIX-B10): the app asks at every start; the fixtures' install is already on its book
     book_default: () => ({ started: false, done: true, id: 'elite-10' }),

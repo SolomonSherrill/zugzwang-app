@@ -22,8 +22,16 @@
     live?: boolean
     playedCls?: QualityClass | string | null
     onpick?: (ucis: string[]) => void
+    /** EXPLAIN-1 (ruling 4): while a card is open only the top line shows, the rest behind "More lines" */
+    collapsed?: boolean
   }
-  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick }: Props = $props()
+  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick, collapsed = false }: Props = $props()
+  let more = $state(false)
+  $effect(() => {
+    void collapsed
+    more = false
+  })
+  const shownRows = $derived(collapsed && !more ? rows.slice(0, 1) : rows)
 
   let expanded = $state<Set<string>>(new Set(['l0', 'v0']))
   function toggle(k: string) {
@@ -62,7 +70,7 @@
       />
     </div>
   {:else}
-    {#each rows as l (l.key)}
+    {#each shownRows as l (l.key)}
       {@const open = expanded.has(l.key)}
       <div class="lw" class:bestw={l.best && open}>
         <button type="button" class="line" aria-expanded={open} onclick={() => toggle(l.key)}>
@@ -98,10 +106,25 @@
         {/if}
       </div>
     {/each}
+    {#if collapsed && rows.length > 1}
+      <button type="button" class="more" data-testid="more-lines" aria-expanded={more} onclick={() => (more = !more)}>{more ? 'Fewer lines' : `More lines (${rows.length - 1})`}</button>
+    {/if}
   {/if}
 </div>
 
 <style>
+  .more {
+    margin: 2px 8px 10px;
+    padding: 2px 6px;
+    background: none;
+    border: 0;
+    color: var(--text-3);
+    font: var(--secondary);
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--text);
+  }
   .lines {
     flex: none;
     padding: 10px 12px;

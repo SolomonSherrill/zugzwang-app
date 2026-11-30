@@ -10,6 +10,9 @@
   import { Chess, type Square } from 'chess.js'
   import type { Key } from 'chessground/types'
   import Board from '../Board.svelte'
+  import PlayFromHere from '../play/PlayFromHere.svelte'
+  import { whichShortcut } from '../shell/shortcuts'
+  import { ThreatSearch } from '../board/threat.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
@@ -26,7 +29,10 @@
   } from './explore'
   import { liveRows, liveWp, positionEnd, sideToMove, type LineRow, type LinesStatus } from './engineLines'
   import { LiveLines } from './liveLines.svelte'
-  import { cellRows, lineTokens, type MoveCell } from './reviewModel'
+  import { cellRows, lineTokens, toWhite, type MoveCell } from './reviewModel'
+  import EvalBar from '../board/EvalBar.svelte'
+  import { holdDeeper, type EvalValue } from '../board/evalBar'
+  import { prefs } from '../prefs.svelte'
 
   interface Props {
     /** the position to analyse */
@@ -36,6 +42,8 @@
     onback: () => void
     /** "Play it vs Stockfish": a new game from the position on the board */
     onplayfen: (fen: string) => void
+    /** C6: play from here with the side and level chosen */
+    onplayfrom?: (fen: string, side: 'white' | 'black', level: number) => void
     onsettings: () => void
     /** a game's moves (UCI) from the FEN, laid out as the line: a friend's game analysed on
      *  request (FRIENDS.md G1), never stored */
@@ -43,7 +51,7 @@
     /** the screen's title, "Analyse a position" by default (a friend's game names itself) */
     title?: string
   }
-  let { fen, backLabel = 'Games', onback, onplayfen, onsettings, initialMoves = null, title = 'Analyse a position' }: Props =
+  let { fen, backLabel = 'Games', onback, onplayfen, onplayfrom, onsettings, initialMoves = null, title = 'Analyse a position' }: Props =
     $props()
 
   // ── the position ─────────────────────────────────────────────────────────────
@@ -142,6 +150,7 @@
   // ── live lines ───────────────────────────────────────────────────────────────
   let engineOk = $state<boolean | null>(null)
   const live = new LiveLines()
+  const threat = new ThreatSearch()
   const endHere = $derived(positionEnd(boardFen))
   $effect(() => {
     if (!startError && engineOk && !endHere) live.request(boardFen)
@@ -158,6 +167,18 @@
     const v = liveNow.kind === 'done' ? liveWp(liveNow.ev) : null
     if (v !== null) heldWp = v
     return v ?? heldWp
+  })
+  /** the eval bar (B7): the live score, never back to a shallower depth for the same position */
+  let heldBar: { key: string; value: EvalValue } | null = null
+  const barValue = $derived.by((): EvalValue | null => {
+    if (endHere === 'Checkmate.') return { mate: turnColor === 'white' ? -1 : 1, wp }
+    const ev = liveNow.kind === 'done' ? liveNow.ev : null
+    if (ev && (ev.cp !== null || ev.mate !== null)) {
+      const w = toWhite(ev.fen.split(' ')[1] === 'b' ? 1 : 0, ev.cp, ev.mate)
+      heldBar = holdDeeper(heldBar, { key: boardFen, value: { cp: w.cp, mate: w.mate, wp, depth: ev.depth ?? null } })
+      return heldBar.value
+    }
+    return heldBar ? { ...heldBar.value } : null
   })
   const plyHere = $derived(onVar && varNode ? nodePly(tree, varNode.id) + 1 : cur)
   const engine = $derived.by((): { rows: LineRow[]; status: LinesStatus; depth: number | null } => {
@@ -199,7 +220,7 @@
       const r = section.getBoundingClientRect()
       // a multiple of 8: chessground draws whole-pixel squares, so the strips, bar and
       // navigator line up with the board drawn (UI-BUILD-4 C)
-      boardPx = Math.max(240, Math.floor((Math.min(r.width - 56 - 20, r.height - 44 - 72 - 53)) / 8) * 8)
+      boardPx = Math.max(240, Math.floor((Math.min(r.width - 56 - 36, r.height - 44 - 72 - 53)) / 8) * 8)
     })
     if (section) ro.observe(section)
     return () => ro.disconnect()
@@ -251,24 +272,27 @@
       return
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    switch (e.key) {
-      case 'ArrowLeft':
+    // C8: which shortcut this press is, from the one registry the sheet ("?") is generated from
+    switch (whichShortcut(['analyse.back', 'analyse.forward', 'analyse.start', 'analyse.end', 'analyse.flip', 'analyse.threat', 'analyse.escape'] as const, e)) {
+      case 'analyse.back':
         go('back')
         break
-      case 'ArrowRight':
+      case 'analyse.forward':
         go('forward')
         break
-      case 'Home':
+      case 'analyse.start':
         go('start')
         break
-      case 'End':
+      case 'analyse.end':
         go('end')
         break
-      case 'f':
-      case 'F':
+      case 'analyse.flip':
         flip()
         break
-      case 'Escape':
+      case 'analyse.threat':
+        if (engineOk !== false) threat.toggle()
+        break
+      case 'analyse.escape':
         if (onVar) leaveVariation()
         else return
         break
@@ -290,7 +314,7 @@
 
   let cleanups: (() => void)[] = []
   onMount(() => {
-    cleanups.push(live.attach(), registerCommands('analyse', provide))
+    cleanups.push(live.attach(), threat.attach(), registerCommands('analyse', provide))
     if (initialMoves?.length) void playUcis(initialMoves).then(() => setPlace(onMain(0)))
     api
       .engineStatus()
@@ -313,8 +337,13 @@
       <div class="actions">
         <span class="tomove"><span class="dot {turnColor}" aria-hidden="true"></span>{sideToMove(boardFen)} to move</span>
         <Button variant="quiet" onclick={copyFen}>{copied ? 'Copied' : 'Copy FEN'}</Button>
-        <Button onclick={playIt} disabled={!!endHere}>Play it vs Stockfish</Button>
+        {#if onplayfrom}
+          <PlayFromHere fen={boardFen} disabled={!!endHere} onplay={onplayfrom} />
+        {:else}
+          <Button onclick={playIt} disabled={!!endHere}>Play it vs Stockfish</Button>
+        {/if}
         <Button kbd="F" onclick={flip}>Flip</Button>
+        <Button kbd="X" pressed={threat.on} disabled={engineOk === false} onclick={() => threat.toggle()}>Show threat</Button>
       </div>
     {/if}
   </header>
@@ -332,14 +361,14 @@
   {:else}
     <div class="body">
       <section class="board-col" aria-label="Board" bind:this={section}>
-        <div class="col" style:width="{boardPx + 20}px">
-          <div class="strip barpad">
+        <div class="col" style:width="{boardPx + (prefs.evalBar ? 36 : 0)}px">
+          <div class="strip" class:barpad={prefs.evalBar}>
             <PlayerStrip name={top === 'white' ? 'White' : 'Black'} note={turnColor === top ? 'To move' : null} />
           </div>
           <div class="row">
-            <div class="bar" class:flip={orientation === 'black'} role="img" aria-label={wp === null ? 'No evaluation yet' : `White's chances ${Math.round(wp * 100)} percent`}>
-              <span class="dark" style:height="{wp === null ? 50 : (1 - wp) * 100}%"></span>
-            </div>
+            {#if prefs.evalBar}
+              <EvalBar value={barValue} {orientation} />
+            {/if}
             <div class="board" style:width="{boardPx}px">
               <Board
                 bind:this={boardEl}
@@ -350,14 +379,15 @@
                 {dests}
                 {check}
                 {orientation}
+                marks={threat.marks(boardFen)}
                 onmove={onBoardMove}
               />
             </div>
           </div>
-          <div class="strip barpad">
+          <div class="strip" class:barpad={prefs.evalBar}>
             <PlayerStrip name={bottom === 'white' ? 'White' : 'Black'} note={turnColor === bottom ? 'To move' : null} />
           </div>
-          <div class="nav barpad">
+          <div class="nav" class:barpad={prefs.evalBar}>
             <div class="btns">
               <button type="button" aria-label={onVar ? 'Back to the main line' : 'Start'} onclick={() => go('start')}>|‹</button>
               <button type="button" aria-label="Previous move" onclick={() => go('back')}>‹</button>
@@ -498,7 +528,7 @@
   }
 
   .barpad {
-    padding-left: 20px;
+    padding-left: 36px;
   }
 
   .row {
@@ -506,23 +536,6 @@
     gap: 10px;
   }
 
-  .bar {
-    width: 10px;
-    border-radius: 2px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    background: var(--text);
-  }
-
-  .bar.flip {
-    flex-direction: column-reverse;
-  }
-
-  .bar .dark {
-    background: #3a3b42;
-    transition: height 160ms ease;
-  }
 
   .nav {
     display: flex;
@@ -535,7 +548,7 @@
   }
 
   .nav.barpad {
-    margin-left: 20px;
+    margin-left: 36px;
     padding-left: 0;
   }
 

@@ -27,7 +27,8 @@
 # with no complete node_modules to link it runs npm ci in the worktree's desktop/ (BETA-4 D).
 # Environment: GATE_ALLOW_DIRTY=1 runs on a dirty tree (the summary says so); GATE_SCAN_DB=<db>
 # picks the database copy the scan draws names and ids from (default: the newest local backup);
-# GATE_ONLY="python smoke" runs a subset (the summary says so).
+# GATE_ONLY="python smoke" runs a subset (the summary says so); GATE_LOCK_POLL=<s> sets the lock's poll (30).
+# One gate at a time: a second gate waits for the first (GATE-LOCK, below).
 set -u
 ROOT=$(git rev-parse --show-toplevel) || exit 2
 cd "$ROOT" || exit 2
@@ -41,6 +42,37 @@ PY="$MAIN/.venv/bin/python"
 ALL="python smoke vitest check cargo scan rpcmap server e2e play"
 ONLY=${GATE_ONLY:-$ALL}
 mkdir -p "$LOGS"
+# GATE-LOCK (TIMELINE-1 A, 2026-11-29): one gate at a time across every checkout and worktree, so that
+# runs in parallel never gate at once (the gates share the venv, the cargo target and the local servers'
+# ports, and load each other's timings). The lock is a directory holding the holder's pid; mkdir is atomic.
+# While another gate holds it, wait, polling every GATE_LOCK_POLL seconds (30); a lock whose pid is dead
+# is cleared (a lock with no pid file is cleared after 2 minutes: its holder died between mkdir and write).
+# Released on exit, on failure and on Ctrl-C (the EXIT trap; INT, TERM and HUP exit through it).
+LOCK="$GATES/.lock"
+POLL=${GATE_LOCK_POLL:-30}
+WAITED=0
+STALE=""
+T_LOCK=$(date +%s)
+while ! mkdir "$LOCK" 2>/dev/null; do
+  HOLDER=$(cat "$LOCK/pid" 2>/dev/null)
+  if [ -n "$HOLDER" ] && ! kill -0 "$HOLDER" 2>/dev/null; then
+    rm -rf "$LOCK"; STALE="$STALE $HOLDER"; continue
+  fi
+  if [ -z "$HOLDER" ] && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +2 2>/dev/null)" ]; then
+    rm -rf "$LOCK"; STALE="$STALE (no pid)"; continue
+  fi
+  printf 'gate: waiting for another gate (pid %s, %s); polling every %ss\n' "${HOLDER:-?}" \
+    "$(cat "$LOCK/what" 2>/dev/null)" "$POLL" >&2
+  sleep "$POLL"; WAITED=1
+done
+[ "$WAITED" -gt 0 ] && WAITED=$(( $(date +%s) - T_LOCK ))
+echo $$ > "$LOCK/pid"
+printf '%s %s\n' "$ROOT" "$SHA" > "$LOCK/what"
+release_lock() { [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK"; }
+trap release_lock EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 : > "$SUMMARY"
 FAILED=0
 
@@ -57,6 +89,8 @@ line() { printf '%-4s  %-6s  %-66s %5ss\n' "$1" "$2" "$3" "$4" | tee -a "$SUMMAR
 say "gate $SHA ($(git log -1 --format=%s HEAD | cut -c1-70))"
 say "  $ROOT, branch $(git rev-parse --abbrev-ref HEAD), $(date -u +%Y-%m-%dT%H:%M:%SZ), base ${BASE:-none}"
 [ "$ONLY" != "$ALL" ] && say "  SUBSET: $ONLY"
+[ -n "$STALE" ] && say "  lock: cleared a stale gate lock (dead pid$STALE)"
+[ "$WAITED" -gt 0 ] && say "  waited ${WAITED}s for another gate"
 DIRTY=$(git status --porcelain | wc -l | tr -d ' ')
 if [ "$DIRTY" != "0" ]; then
   if [ "${GATE_ALLOW_DIRTY:-}" = "1" ]; then

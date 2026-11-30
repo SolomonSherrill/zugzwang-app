@@ -3,6 +3,7 @@
    *  books with their floors and sizes, In use or Download. The flow is BOOK-DL's, unchanged:
    *  nothing downloads without a click; a failed download leaves the book in use; a switch
    *  backs the database up, then marks the book moves in every analysed game. */
+  import Skeleton from '../ui/Skeleton.svelte'
   import { onDestroy, onMount } from 'svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -66,7 +67,7 @@
 {#if readError && !status}
   <EmptyState tone="error" sentence="The opening books could not be read." sub={readError} action={{ label: 'Try again', run: refresh }} />
 {:else if !status}
-  <p class="quiet">Reading the opening books…</p>
+  <Skeleton rows={2} words="Still reading the opening books…" />
 {:else}
   {#if !status.active && !job}
     <p class="none">No book is installed, so no move in your games is marked as book and the opening trainer has no lines.</p>

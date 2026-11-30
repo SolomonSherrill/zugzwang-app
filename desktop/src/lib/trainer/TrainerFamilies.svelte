@@ -8,6 +8,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { api, sidecar, type TrainerFamilySummary } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Skeleton from '../ui/Skeleton.svelte'
   import { familyMovesText } from './trainerModel'
   import { formatBytes } from '../books'
 
@@ -135,7 +136,7 @@
     {#if error}
       <EmptyState tone="error" sentence="The opening book could not be read." sub={error} action={{ label: 'Try again', run: refresh }} />
     {:else if !loaded}
-      <EmptyState sentence="Loading the opening book…" />
+      <Skeleton words="Still loading the opening book…" />
     {:else if !bookAvailable && download}
       <EmptyState
         sentence={`Downloading the ${trainerBook?.label ?? 'Standard'} book for the opening trainer. This happens once.`}

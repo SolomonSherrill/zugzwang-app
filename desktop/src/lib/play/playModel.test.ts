@@ -190,3 +190,14 @@ describe('user_move against a sidecar older than the clocks (UI-BUILD-3 F)', () 
     expect(calls).toBe(1)
   })
 })
+
+import { clockText as _clock } from './playModel'
+import { clockText as _fclock } from '../friends/liveModel'
+describe('tenths under 10 seconds (BOARD-1 D1)', () => {
+  it('on: 0:07.4; off: 0:07', () => {
+    expect(_clock(7400)).toBe('0:07.4')
+    expect(_clock(7400, false)).toBe('0:07')
+    expect(_fclock(7400)).toBe('0:07.4')
+    expect(_fclock(7400, false)).toBe('0:08') // the friends clock rounds whole seconds up, as it always has
+  })
+})

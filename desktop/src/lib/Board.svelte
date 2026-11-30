@@ -3,7 +3,6 @@
   import { Chessground } from 'chessground'
   import type { Api } from 'chessground/api'
   import type { Config } from 'chessground/config'
-  import type { DrawShape } from 'chessground/draw'
   import type { Key } from 'chessground/types'
   import MoveQualityIcon from './ui/MoveQualityIcon.svelte'
   import { boardTheme, boardThemeVars, lastMoveClasses, type BoardThemeId } from './board/boardThemes'
@@ -11,6 +10,29 @@
   import type { PieceSetId } from './board/pieceSets'
   import { pieceVars } from './board/pieceAssets'
   import { choose, openPicker, pickerKey, pickerSquares, staleAfter, type PickerState, type PromotionPiece } from './board/promotion'
+  import {
+    MARK_HEX,
+    SQUARE_OPACITY,
+    STROKE,
+    DASH,
+    GAP,
+    arrowGeometry,
+    arrowOpacity,
+    headPoints,
+    isDrawPress,
+    isMac,
+    shaftPath,
+    squareAt,
+    squareClasses,
+    toggleMark,
+    userMarkColor,
+    type Mark,
+    type MarkColor,
+  } from './board/marks'
+  import { gameEndView, type GameOver } from './board/gameEnd'
+  import { applyQueued, premoveDests, premoveLegal, type Queued } from './board/premove'
+  import { prefs, reducedMotion } from './prefs.svelte'
+  import { animationMs as animMs } from './prefsModel'
 
   interface Props {
     fen: string
@@ -21,10 +43,19 @@
     check: boolean
     orientation: 'white' | 'black'
     premovable?: boolean
-    /** engine arrows etc. (replay/analysis modes) */
-    shapes?: DrawShape[]
+    /** the app's own marks: arrows and highlighted squares (BOARD-1 B2; board/marks.ts) */
+    marks?: Mark[]
+    /** Review (B5): the last move's squares in its label's colour; null keeps the neutral tint */
+    lastMoveTint?: string | null
+    /** a finished game (B6): badges on both kings' squares, the losing king tipped over at mate and resignation */
+    gameOver?: GameOver | null
+    /** the user's own arrows and squares (B1); off where the screen has no use for them (a preview) */
+    drawable?: boolean
+    /** a queued premove could not be played on the opponent's move and was cancelled (B4) */
+    onpremovecancel?: () => void
     /** classification badge anchored to a square's top-right corner */
     badge?: { square: Key; cls: string } | null
+    /** a fixed animation; otherwise the user's setting (B3) */
     animationMs?: number
     /** a fixed theme (the Appearance preview); otherwise the user's choice */
     theme?: BoardThemeId
@@ -46,14 +77,115 @@
     check,
     orientation,
     premovable = false,
-    shapes = [],
+    marks = [],
+    lastMoveTint = null,
+    gameOver = null,
+    drawable = true,
+    onpremovecancel,
     badge = null,
-    animationMs = 220,
+    animationMs,
     theme,
     pieces,
     coordinates = true,
     onmove,
   }: Props = $props()
+
+  // ── the marks layer (B1, B2): the app's marks and the user's, one geometry ───────────────────────────────
+  let userMarks = $state<Mark[]>([])
+  let drawing = $state<{ from: Key; to: Key; color: MarkColor; square: MarkColor } | null>(null)
+  const mac = isMac()
+  const allMarks = $derived.by<Mark[]>(() => {
+    const out: Mark[] = [...marks, ...userMarks]
+    if (drawing && drawing.to !== drawing.from) out.push({ kind: 'arrow', from: drawing.from, to: drawing.to, color: drawing.color })
+    return out
+  })
+  const arrows = $derived(
+    allMarks.flatMap((m) => (m.kind === 'arrow' && m.from !== m.to ? [{ m, g: arrowGeometry(m.from, m.to, orientation) }] : [])),
+  )
+  // a move clears the user's marks (B1)
+  let marksFen: string | null = null
+  $effect(() => {
+    const f = fen
+    if (marksFen !== null && f !== marksFen) {
+      userMarks = []
+      drawing = null
+    }
+    marksFen = f
+  })
+  const canDraw = $derived(drawable && prefs.drawing)
+
+  function boardBox(): DOMRect | null {
+    return el?.querySelector('cg-board')?.getBoundingClientRect() ?? null
+  }
+  function onPress(e: MouseEvent) {
+    // a right-click clears the premove queue (as on Chess.com), and draws nothing
+    if (isDrawPress(e, mac) && queue.length) {
+      e.preventDefault()
+      e.stopPropagation()
+      queue = []
+      sync()
+      return
+    }
+    if (!isDrawPress(e, mac)) {
+      // a left-click anywhere on the board clears the user's marks, then goes on to chessground
+      if (e.button === 0 && userMarks.length) userMarks = []
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    if (!canDraw) return
+    const box = boardBox()
+    if (!box) return
+    const sq = squareAt(e.clientX, e.clientY, box, orientation)
+    if (!sq) return
+    drawing = { from: sq, to: sq, color: userMarkColor('arrow', e, mac), square: userMarkColor('square', e, mac) }
+    const move = (ev: MouseEvent) => {
+      const b = boardBox()
+      const to = b ? squareAt(ev.clientX, ev.clientY, b, orientation) : null
+      if (drawing && to) drawing = { ...drawing, to }
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move, true)
+      window.removeEventListener('mouseup', up, true)
+      const d = drawing
+      drawing = null
+      if (!d) return
+      userMarks = toggleMark(userMarks, d.to === d.from ? { kind: 'square', sq: d.from, color: d.square } : { kind: 'arrow', from: d.from, to: d.to, color: d.color })
+    }
+    window.addEventListener('mousemove', move, true)
+    window.addEventListener('mouseup', up, true)
+  }
+  /** For tests and the harness: the user's marks now. */
+  export function userMarksNow(): Mark[] {
+    return userMarks
+  }
+
+  // the layer's box follows chessground's container, which rounds its size to whole pixels per square
+  let ovl = $state<{ left: number; top: number; size: number } | null>(null)
+  function measure() {
+    const c = el?.querySelector('cg-container') as HTMLElement | null
+    const w = wrapEl
+    if (!c || !w) return
+    const a = c.getBoundingClientRect()
+    const b = w.getBoundingClientRect()
+    ovl = { left: a.left - b.left, top: a.top - b.top, size: a.width }
+  }
+
+  // game end (B6)
+  const end = $derived(gameEndView(gameOver, fen, prefs.gameEnd, reducedMotion()))
+  const pct = (sq: Key) => {
+    const f = sq.charCodeAt(0) - 97
+    const r = sq.charCodeAt(1) - 49
+    const col = orientation === 'white' ? f : 7 - f
+    const row = orientation === 'white' ? 7 - r : r
+    return { left: col * 12.5, top: row * 12.5 }
+  }
+  const tintClasses = $derived.by(() => {
+    if (!lastMoveTint || !lastMove) return lastMoveClasses(lastMove)
+    return new Map(lastMove.map((k) => [k, 'lq lq-' + lastMoveTint] as [Key, string]))
+  })
+  const coordsMode = $derived(!coordinates || prefs.coordinates === 'off' ? 'off' : prefs.coordinates)
+  const duration = $derived(animationMs ?? animMs(prefs.animation, reducedMotion()))
 
   const badgePos = $derived.by(() => {
     if (!badge) return null
@@ -73,21 +205,55 @@
   const choices = $derived(picker ? pickerSquares(picker.dest, orientation) : [])
   let pickerEl: HTMLElement | undefined = $state()
 
-  function boardMove(orig: Key, dest: Key) {
-    const open = openPicker(fen, orig, dest)
+  // ── premoves (B4; several queued, as on Chess.com: owner 2026-11-29, FIXPLAN BOARD-1-PREMOVES) ──────────────
+  // While it is the opponent's turn the user's moves join a queue; the board shows them played ahead (their squares
+  // marked); on the opponent's move the screen calls playPremove(), which plays the first if it is still legal and
+  // otherwise cancels them all. A right-click on the board clears the queue.
+  let queue = $state<Queued[]>([])
+  /** the move playPremove() just sent, shown until the position the screen gives includes it */
+  let inflight = $state<{ q: Queued; fen: string } | null>(null)
+  const premoving = $derived(premovable && prefs.premoves && !!movableColor && turnColor !== movableColor)
+  $effect(() => {
+    if (!premovable || !prefs.premoves || !movableColor) {
+      queue = []
+      inflight = null
+    }
+  })
+  $effect(() => {
+    if (inflight && fen !== inflight.fen) inflight = null
+  })
+  const ahead = $derived(inflight && fen === inflight.fen ? [inflight.q, ...queue] : queue)
+  const shownFen = $derived(ahead.length && movableColor ? applyQueued(fen, ahead, movableColor) : fen)
+  const premoveSquares = $derived(new Map(ahead.flatMap((q) => [[q.orig, 'current-premove'], [q.dest, 'current-premove']] as [Key, string][])))
+
+  function boardMove(orig: Key, dest: Key, premove = false) {
+    const open = openPicker(premove ? shownFen : fen, orig, dest)
+    const send = (o: Key, d: Key, p?: PromotionPiece) => {
+      if (premove) queue = [...queue, { orig: o, dest: d, promo: p }]
+      else onmove?.(o, d, p)
+    }
     if (!open) {
-      onmove?.(orig, dest)
+      send(orig, dest)
       return
     }
+    // B3: always a queen, a queen when premoving, or ask (the picker)
+    if (prefs.promotion === 'queen' || (premove && prefs.promotion === 'premove')) {
+      send(orig, dest, 'q')
+      return
+    }
+    pickerPremove = premove
     picker = open
   }
+  let pickerPremove = false
   function finish(piece: PromotionPiece | 'cancel') {
     const p = picker
     if (!p) return
     picker = null
     const out = choose(p, piece)
-    if (out.kind === 'move') onmove?.(out.orig, out.dest, out.piece)
-    else sync() // the pawn goes back; nothing is sent
+    if (out.kind === 'move') {
+      if (pickerPremove) queue = [...queue, { orig: out.orig, dest: out.dest, promo: out.piece }]
+      else onmove?.(out.orig, out.dest, out.piece)
+    } else sync() // the pawn goes back; nothing is sent
   }
   // While open, Q / R / B / N / Esc are the picker's alone: taken in the capture phase at the
   // window, before any screen's own key handler (svelte:window onkeydown) can act on them.
@@ -134,61 +300,97 @@
 
   function config(): Config {
     return {
-      fen,
+      fen: shownFen,
       orientation,
-      turnColor,
+      turnColor: premoving && movableColor ? movableColor : turnColor,
       lastMove: lastMove ?? undefined,
       check,
       // The last move is tinted per square colour (boardThemes.lastMoveClasses), so
       // chessground's own single-colour highlight is off.
-      highlight: { lastMove: false, check: true, custom: lastMoveClasses(lastMove) },
-      coordinates,
-      animation: { enabled: true, duration: animationMs },
+      highlight: { lastMove: false, check: true, custom: squareClasses(mergeClasses(tintClasses, premoveSquares), allMarks) },
+      coordinates: coordsMode !== 'off',
+      animation: { enabled: duration > 0, duration },
       movable: {
         free: false,
         color: movableColor ?? undefined,
-        dests,
-        showDests: true,
-        events: { after: (orig, dest) => boardMove(orig, dest) },
+        dests: premoving && movableColor ? premoveDests(shownFen, movableColor) : dests,
+        showDests: prefs.legalMoves,
+        events: { after: (orig, dest) => boardMove(orig, dest, premoving) },
       },
-      draggable: { enabled: true, showGhost: true },
-      premovable: { enabled: premovable },
-      drawable: { autoShapes: shapes },
+      draggable: { enabled: prefs.moveInput !== 'click', showGhost: true },
+      selectable: { enabled: prefs.moveInput !== 'drag' },
+      // the queue is the board's own (several premoves), so chessground's single premove is off
+      premovable: { enabled: false },
+      // the user's drawing is the board's own (B1), so chessground's is off
+      drawable: { enabled: false, visible: false },
+      disableContextMenu: true,
     }
   }
 
-  /** Replay a stored premove if one is set and now legal (call after the
-   *  opponent's move has been applied). */
-  export function playPremove(): void {
-    api?.playPremove()
+  /** The opponent's move has been applied (it is the user's turn): play the first queued premove if it is still legal,
+   *  else cancel the whole queue with the cancel sound (B4). True when a move was played. */
+  export function playPremove(): boolean {
+    if (!queue.length) return false
+    const [q, ...rest] = queue
+    if (!premoveLegal(fen, q.orig, q.dest)) {
+      queue = []
+      onpremovecancel?.()
+      sync()
+      return false
+    }
+    queue = rest
+    inflight = { q, fen }
+    onmove?.(q.orig, q.dest, q.promo)
+    return true
+  }
+  /** True while a premove is queued. */
+  export function hasPremove(): boolean {
+    return queue.length > 0
+  }
+  /** The queue, for tests and the harness. */
+  export function premoveQueue(): Queued[] {
+    return [...queue]
   }
 
   export function cancelPremove(): void {
-    api?.cancelPremove()
+    queue = []
+    inflight = null
+  }
+  function mergeClasses(a: Map<Key, string>, b: Map<Key, string>): Map<Key, string> {
+    const out = new Map(a)
+    for (const [k, v] of b) out.set(k, out.has(k) ? out.get(k) + ' ' + v : v)
+    return out
   }
 
   /** Force chessground back to the current props (e.g. snap a pawn back after
    *  a cancelled promotion, or recover from a rejected/wrong move). Unlike the
    *  reactive effect, this always reasserts the position. */
   export function sync(): void {
-    sentFen = fen
+    sentFen = shownFen
     api?.set(config())
   }
 
+  let wrapEl: HTMLElement | undefined = $state()
   onMount(() => {
     api = Chessground(el, config())
-    sentFen = fen
+    sentFen = shownFen
+    measure()
+    const ro = new ResizeObserver(() => measure())
+    ro.observe(el)
+    const c = el.querySelector('cg-container')
+    if (c) ro.observe(c)
+    return () => ro.disconnect()
   })
 
   $effect(() => {
     const cfg = config()
     if (!api) return
-    if (fen === sentFen) {
+    if (shownFen === sentFen) {
       // position unchanged → update interaction state only; never touch the
       // pieces, or a piece the user just dragged would snap back and re-slide
       delete cfg.fen
     } else {
-      sentFen = fen
+      sentFen = shownFen
     }
     api.set(cfg)
   })
@@ -196,40 +398,90 @@
   onDestroy(() => api?.destroy())
 </script>
 
+<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="board-wrap"
+  class:coords-out={coordsMode === 'outside'}
+  bind:this={wrapEl}
   data-pieces={pieces ?? appearance.pieceSet}
+  data-tip={end.tip}
+  data-user-marks={userMarks.length}
+  data-premoves={ahead.length}
+  onmousedowncapture={onPress}
+  oncontextmenu={(e) => e.preventDefault()}
   style={boardThemeVars(boardTheme(theme ?? appearance.boardTheme)) + ' ' + pieceVars(pieces ?? appearance.pieceSet)}
 >
   <div class="board" bind:this={el}></div>
-  {#if badge && badgePos}
-    <span class="cls-badge" style="left: {badgePos.left}; top: {badgePos.top}">
-      <MoveQualityIcon cls={badge.cls} size={20} />
-    </span>
-  {/if}
-  {#if picker}
-    <!-- the promotion picker: the four pieces over the promotion square, running toward the
-         centre, each on its own square's colour from the theme; the rest of the board dimmed.
-         Carries cg-wrap so chessground's piece sheet is the fallback under the chosen set. -->
-    <div class="promo-scrim cg-wrap" role="dialog" aria-modal="true" aria-label="Promote to" bind:this={pickerEl} data-promo-square={picker.dest}>
-      {#each choices as c (c.role)}
-        <button
-          type="button"
-          class="promo-choice"
-          class:light={c.light}
-          style="left: {c.col * 12.5}%; top: {c.row * 12.5}%"
-          data-square={c.square}
-          data-piece={c.piece}
-          onclick={(e) => {
-            e.stopPropagation()
-            finish(c.piece)
-          }}
-          aria-label="Promote to {c.role} ({c.piece.toUpperCase()})"
-          title="{c.role[0].toUpperCase() + c.role.slice(1)} ({c.piece.toUpperCase()})"
-        >
-          <piece class="{picker.side} {c.role}"></piece>
-        </button>
+  {#if ovl}
+    <div class="ovl" style="left: {ovl.left}px; top: {ovl.top}px; width: {ovl.size}px; height: {ovl.size}px">
+      {#if arrows.length}
+        <svg class="marks" viewBox="0 0 800 800" aria-hidden="true" data-testid="board-marks">
+          {#each arrows as a, i (i + a.m.from + a.m.to + a.m.color)}
+            {@const hex = MARK_HEX[a.m.color]}
+            {@const op = arrowOpacity(a.m.color)}
+            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={op}>
+              <path
+                d={shaftPath(a.g)}
+                fill="none"
+                stroke={hex}
+                stroke-width={STROKE * 100}
+                stroke-linecap={a.m.dashed ? 'butt' : 'round'}
+                stroke-linejoin="round"
+                stroke-dasharray={a.m.dashed ? `${DASH * 100} ${GAP * 100}` : null}
+              />
+              <polygon points={headPoints(a.g)} fill={hex} />
+            </g>
+          {/each}
+        </svg>
+      {/if}
+      {#each end.badges.filter((b) => b.color === end.tip) as b (b.sq)}
+        {@const p = pct(b.sq)}
+        <piece class="tipped {b.color} king" data-testid="tipped-king" data-square={b.sq} style="left: {p.left}%; top: {p.top}%"></piece>
       {/each}
+      {#each end.badges as b (b.sq)}
+        {@const p = pct(b.sq)}
+        <span class="end-badge end-{b.badge}" style="left: calc({p.left + 12.5}% - 21px); top: calc({p.top}% + 3px)" data-square={b.sq} data-badge={b.badge} role="img" aria-label={b.badge === 'crown' ? 'Winner' : b.badge === 'mate' ? 'Checkmated' : b.badge === 'resign' ? 'Resigned' : b.badge === 'time' ? 'Lost on time' : b.badge === 'draw' ? 'Draw' : 'Lost'}>
+          {#if b.badge === 'crown'}
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-5 4.2L12 5l-2.4 7.2-5-4.2z" fill="#0C0D0F" /></svg>
+          {:else if b.badge === 'mate'}#
+          {:else if b.badge === 'resign'}
+            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H7v9z" fill="#0C0D0F" /></svg>
+          {:else if b.badge === 'time'}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0C0D0F" stroke-width="2.6" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2" /></svg>
+          {:else if b.badge === 'draw'}½
+          {:else}–{/if}
+        </span>
+      {/each}
+      {#if picker}
+        <!-- the promotion picker: the four pieces over the promotion square, running toward the
+             centre, each on its own square's colour from the theme; the rest of the board dimmed.
+             Carries cg-wrap so chessground's piece sheet is the fallback under the chosen set. -->
+        <div class="promo-scrim cg-wrap" role="dialog" aria-modal="true" aria-label="Promote to" bind:this={pickerEl} data-promo-square={picker.dest}>
+          {#each choices as c (c.role)}
+            <button
+              type="button"
+              class="promo-choice"
+              class:light={c.light}
+              style="left: {c.col * 12.5}%; top: {c.row * 12.5}%"
+              data-square={c.square}
+              data-piece={c.piece}
+              onclick={(e) => {
+                e.stopPropagation()
+                finish(c.piece)
+              }}
+              aria-label="Promote to {c.role} ({c.piece.toUpperCase()})"
+              title="{c.role[0].toUpperCase() + c.role.slice(1)} ({c.piece.toUpperCase()})"
+            >
+              <piece class="{picker.side} {c.role}"></piece>
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if badge && badgePos}
+        <span class="cls-badge" style="left: {badgePos.left}; top: {badgePos.top}">
+          <MoveQualityIcon cls={badge.cls} size={20} />
+        </span>
+      {/if}
     </div>
   {/if}
 </div>
@@ -264,6 +516,80 @@
   .board-wrap[data-pieces] :global(piece.queen.black) { background-image: var(--pc-black-queen); }
   .board-wrap[data-pieces] :global(piece.king.black) { background-image: var(--pc-black-king); }
 
+  .board-wrap.coords-out {
+    overflow: visible;
+  }
+  .board-wrap.coords-out .board {
+    position: absolute;
+    left: 16px;
+    top: 0;
+    width: calc(100% - 16px);
+    height: calc(100% - 16px);
+  }
+  .board-wrap.coords-out :global(coords.ranks) {
+    left: -14px !important;
+  }
+  .board-wrap.coords-out :global(coords.files) {
+    bottom: -16px !important;
+  }
+  .board-wrap.coords-out :global(coords coord) {
+    color: var(--text-tertiary, #85858f) !important;
+  }
+  .ovl {
+    position: absolute;
+    pointer-events: none;
+    z-index: 4;
+  }
+  .marks {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .end-badge {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f87171;
+    color: #0c0d0f;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    z-index: 6;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+  .end-badge.end-crown {
+    background: #ededef;
+  }
+  .end-badge.end-draw,
+  .end-badge.end-lost {
+    background: #a1a1aa;
+  }
+  /* the king that tips over: chessground's own is hidden and the overlay draws it on its square, turned 90°
+     (rotating chessground's piece pivoted it round the board's corner: visual-check, 2026-11-29) */
+  .board-wrap[data-tip='white'] :global(cg-board piece.king.white),
+  .board-wrap[data-tip='black'] :global(cg-board piece.king.black) {
+    opacity: 0;
+  }
+  .tipped {
+    position: absolute;
+    width: 12.5%;
+    height: 12.5%;
+    background-size: cover;
+    transform: rotate(90deg);
+    animation: tip 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 3;
+  }
+  @keyframes tip {
+    from {
+      transform: rotate(0deg);
+    }
+  }
   .cls-badge {
     position: absolute;
     display: flex;
@@ -273,6 +599,7 @@
   }
 
   .promo-scrim {
+    pointer-events: auto;
     position: absolute;
     inset: 0;
     background: rgba(10, 8, 5, 0.55);

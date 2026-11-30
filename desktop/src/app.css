@@ -182,6 +182,25 @@ cg-board square.lm-light {
 cg-board square.lm-dark {
   background-color: var(--lm-dark);
 }
+/* BOARD-1 B2: a highlighted square is its colour at 42 % over the square (layered over any last-move tint);
+   B5: Review's last move in its label's colour (the --q-* tokens) at the same strength. */
+cg-board square.mk-yellow { background-image: linear-gradient(rgba(250, 204, 21, 0.42), rgba(250, 204, 21, 0.42)); }
+cg-board square.mk-red { background-image: linear-gradient(rgba(248, 113, 113, 0.42), rgba(248, 113, 113, 0.42)); }
+cg-board square.mk-blue { background-image: linear-gradient(rgba(96, 165, 250, 0.42), rgba(96, 165, 250, 0.42)); }
+cg-board square.mk-green { background-image: linear-gradient(rgba(74, 222, 128, 0.42), rgba(74, 222, 128, 0.42)); }
+cg-board square.mk-grey { background-image: linear-gradient(rgba(161, 161, 170, 0.42), rgba(161, 161, 170, 0.42)); }
+cg-board square.mk-purple { background-image: linear-gradient(rgba(139, 143, 248, 0.42), rgba(139, 143, 248, 0.42)); }
+cg-board square.lq { background-color: color-mix(in srgb, var(--lq) 45%, transparent); }
+cg-board square.lq-brilliant { --lq: var(--q-brilliant); }
+cg-board square.lq-great { --lq: var(--q-great); }
+cg-board square.lq-book { --lq: var(--q-book); }
+cg-board square.lq-best { --lq: var(--q-best); }
+cg-board square.lq-excellent { --lq: var(--q-excellent); }
+cg-board square.lq-good { --lq: var(--q-good); }
+cg-board square.lq-inaccuracy { --lq: var(--q-inaccuracy); }
+cg-board square.lq-mistake { --lq: var(--q-mistake); }
+cg-board square.lq-miss { --lq: var(--q-miss); }
+cg-board square.lq-blunder { --lq: var(--q-blunder); }
 cg-board square.selected {
   background-color: rgba(20, 22, 26, 0.22);
 }

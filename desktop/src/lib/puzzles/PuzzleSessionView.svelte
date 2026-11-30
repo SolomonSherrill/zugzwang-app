@@ -14,8 +14,9 @@
   import { onDestroy, onMount } from 'svelte'
   import { Chess, type Square } from 'chess.js'
   import type { Key } from 'chessground/types'
-  import type { DrawShape } from 'chessground/draw'
+  import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
+  import { playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -82,7 +83,7 @@
   let view = $state<View>(null)
   let userColor = $state<Color>('white')
   let flipped = $state(false)
-  let hintArrow = $state<DrawShape[]>([])
+  let hintArrow = $state<Mark[]>([])
   let setupPlayed = $state(false)
 
   let solutionMoves: string[] = []
@@ -138,10 +139,10 @@
     }
   })
   /** the solution's arrow is the move after the one on the board; the hint shows only at play */
-  const shapes = $derived.by<DrawShape[]>(() => {
+  const shapes = $derived.by<Mark[]>(() => {
     if (sstate === 'solution') {
       const u = nextUci(line, view)
-      return u ? [{ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'green' }] : []
+      return u ? [uciArrow(u, 'green')] : []
     }
     return back ? [] : hintArrow
   })
@@ -340,6 +341,7 @@
   }
 
   function onCorrect(uci: string) {
+    playSound('right')
     sstate = 'animating'
     hintArrow = []
     applyMove(uci, 'played')
@@ -351,6 +353,7 @@
   }
 
   function onWrong(played: string) {
+    playSound('wrong')
     // J: the try is listed, struck, beside the move it was tried for
     line = withTry(line, played)
     if (!failed) markFailed()
@@ -463,7 +466,7 @@
       return
     }
     const expected = solutionMoves[solutionIdx]
-    hintArrow = [{ orig: expected.slice(0, 2) as Key, dest: expected.slice(2, 4) as Key, brush: 'green' }]
+    hintArrow = [uciArrow(expected, 'green')]
     note = 'hint'
   }
 
@@ -643,7 +646,7 @@
             dests={movable ? dests : new Map()}
             {check}
             {orientation}
-            {shapes}
+            marks={shapes}
             animationMs={ANIM}
             onmove={onUserMove}
           />

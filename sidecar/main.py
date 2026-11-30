@@ -73,6 +73,7 @@ from zugzwang.core.engine_supervisor import (
 from zugzwang.core.explain import RULE_VERSION, stored_ply_row
 from zugzwang.core.brilliant_backfill import only_move_sentence
 from zugzwang.core.compose import explain_ply_full
+from zugzwang.core.card import build_card  # noqa: E402
 from zugzwang.core.explain_text import UNKNOWN_SIDE
 from zugzwang.core import provenance
 from zugzwang.core import labelling
@@ -742,6 +743,8 @@ class FenAnalysisRunner:
         self._generation = 0
         self._judge_pending: tuple[int, str, str] | None = None
         self._judge_generation = 0
+        self._threat_pending: tuple[int, str] | None = None
+        self._threat_generation = 0
         self._quit = False
         self._wake = threading.Event()
         threading.Thread(target=self._run, name="fen-analysis", daemon=True).start()
@@ -772,6 +775,19 @@ class FenAnalysisRunner:
         with self._lock:
             return self._quit or token != self._judge_generation
 
+    def threat(self, fen: str) -> int:
+        """Queue a Show-threat search (BOARD-1 B8); supersedes only an earlier one. Returns its token."""
+        with self._lock:
+            self._threat_generation += 1
+            token = self._threat_generation
+            self._threat_pending = (token, fen)
+        self._wake.set()
+        return token
+
+    def _threat_superseded(self, token: int) -> bool:
+        with self._lock:
+            return self._quit or token != self._threat_generation
+
     def shutdown(self) -> None:
         with self._lock:
             self._quit = True
@@ -789,9 +805,21 @@ class FenAnalysisRunner:
                     break
                 judge = self._judge_pending
                 self._judge_pending = None
-                job = None if judge is not None else self._pending
+                threat = None if judge is not None else self._threat_pending
                 if judge is None:
+                    self._threat_pending = None
+                job = None if judge is not None or threat is not None else self._pending
+                if judge is None and threat is None:
                     self._pending = None
+            if threat is not None:
+                # a position request that arrived meanwhile waits for the next pass
+                self._wake.set()
+                try:
+                    self._do_threat(*threat)
+                except Exception as exc:
+                    logger.exception("the threat search failed")
+                    _emit("threat_found", {"token": threat[0], "fen": threat[1], "error": self._failed(exc)})
+                continue
             if judge is not None:
                 # A position request that arrived meanwhile waits for the next pass.
                 self._wake.set()
@@ -844,6 +872,36 @@ class FenAnalysisRunner:
         if verdict is None or self._judge_superseded(token):
             return
         _emit("move_judged", {"token": token, "fen": fen, **verdict})
+
+    def _do_threat(self, token: int, fen: str) -> None:
+        """Show threat (BOARD-1 B8): the move the opponent would play if it were their turn, by a null-move search
+        on the analysis engine. Nothing in check (the null move is illegal there)."""
+        board = legal_board(fen)
+        if board.is_check():
+            _emit("threat_found", {"token": token, "fen": fen, "uci": None, "reason": "check"})
+            return
+        board.push(chess.Move.null())
+        passed = chess.Board(board.fen())
+        if not passed.is_valid() or passed.is_game_over():
+            _emit("threat_found", {"token": token, "fen": fen, "uci": None, "reason": "none"})
+            return
+        engine = self._ensure_engine()
+        info = engine.analyse(passed, chess.engine.Limit(depth=C.THREAT_DEPTH))
+        if self._threat_superseded(token):
+            return
+        pv = info.get("pv") or []
+        if not pv:
+            _emit("threat_found", {"token": token, "fen": fen, "uci": None, "reason": "none"})
+            return
+        move = pv[0]
+        score = info.get("score")
+        pov = score.pov(passed.turn) if score is not None else None
+        _emit("threat_found", {
+            "token": token, "fen": fen, "uci": move.uci(), "san": passed.san(move),
+            "cp": pov.score() if pov is not None and not pov.is_mate() else None,
+            "mate": pov.mate() if pov is not None and pov.is_mate() else None,
+            "depth": C.THREAT_DEPTH,
+        })
 
     def _do_fen(self, gen: int, fen: str) -> None:
         self._ensure_engine()
@@ -3113,6 +3171,10 @@ class Server:
             "bestSan": full.best_san,
             "analysed": True,
             "ruleVersion": RULE_VERSION,
+            # EXPLAIN-1: the card Review's Moves tab shows and the board draws (core/card.py); null with no claim
+            "card": build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
+                               depth=run.depth, final_lines=run.final_lines,
+                               extra=only_move_sentence(match)),
         }
 
     def rpc_game_report(self, game_id: int, run_id: int | None = None) -> dict:
@@ -3426,6 +3488,12 @@ class Server:
         self._live.analyze(fen)
         return {"ok": True}
 
+    def rpc_threat(self, fen: str) -> dict:
+        """Show threat (BOARD-1 B8): queue a null-move search of `fen` on the live engine; the opponent's best move
+        arrives as a `threat_found` event with this token (uci null in check or with no move)."""
+        legal_board(fen)
+        return {"token": self._live.threat(fen)}
+
     def rpc_judge_move(self, fen: str, uci: str) -> dict:
         """Judge a move played from a game-report moment ("Try it"), on the live
         engine; the verdict arrives as a `move_judged` event carrying this token.
@@ -3521,6 +3589,9 @@ class Server:
             "brilliant": dict(self._brilliant_reading) if getattr(self, "_brilliant_reading", None) else None,
             "puzzles": {"running": imp.running(), "run": imp.run_id, "kind": imp.kind if imp.running() else None,
                         "progress": imp.last_progress if imp.running() else None},
+            # BOARD-1 C11: a book being installed or switched (download, backup, relabel), for the activity line
+            "book": dict(self._books.job) if getattr(self, "_books", None) and self._books.running() and self._books.job
+            else None,
         }
 
     def rpc_check_usernames(self, req_id, chesscom: str = "", lichess: str = "") -> None:

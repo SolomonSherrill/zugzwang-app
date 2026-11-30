@@ -11,6 +11,7 @@
    */
   import { api, type InsightsRated, type InsightsSpeedV2, type InsightsV2 } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Skeleton from '../ui/Skeleton.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY } from '../ui/moveQuality'
   import PatternsPanel from './PatternsPanel.svelte'
@@ -192,7 +193,7 @@
     {#if error}
       <EmptyState tone="error" sentence="Insights could not be built." sub={error} action={{ label: 'Try again', run: load }} />
     {:else if !data}
-      <EmptyState sentence="Reading your games…" />
+      <Skeleton shape="chart" words="Still reading your games…" />
     {:else if data.overview.total === 0 && !everHad && !filtered}
       <EmptyState
         sentence="No games yet."

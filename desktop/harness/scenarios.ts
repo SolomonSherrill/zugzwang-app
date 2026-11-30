@@ -1,3 +1,4 @@
+import { Chess } from 'chess.js'
 /**
  * Scenarios for the fake sidecar: how the answers change for an empty, loading or error
  * state. Each is a set of handlers that override the fixtures for some methods.
@@ -17,6 +18,49 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
   }
   const insightsAll = () => fx.responses[fixtureKey('insights', { view: 'v2', color: 'all' })] as Record<string, unknown>
   switch (scenario) {
+    case 'noclocks':
+      // BOARD-1 C5: a game with no clock data: Review's Eval / Time switch is hidden
+      return {
+        review_extras: (p) => {
+          const r = fx.responses[fixtureKey('review_extras', p)] as { clock: Record<string, unknown> } & Record<string, unknown>
+          return { ...r, clock: { ...r.clock, clocks: [], spent: [], base: null, increment: null } }
+        },
+      }
+    case 'cards': {
+      // EXPLAIN-1: the recorded explanations carry no card (recorded before it); here every main-game move with a shown
+      // claim gets one as core/card.py shapes it: the claim's sentence, the played move grey, the stored best move green,
+      // a stepper over the stored best line (sample data for the layout; core/card.py's marks are tested in Python)
+      const plies = game.plies as { uci: string; fen: string }[]
+      const moves = (game.analysis?.moves ?? []) as { ply: number; bestUci: string | null; pvUci: string }[]
+      const fenBefore = (p: number) => (p === 0 ? 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1' : plies[p - 1].fen)
+      return {
+        explain_move: (p) => {
+          const r = fx.responses[fixtureKey('explain_move', p)] as Record<string, unknown> | undefined
+          const ply = Number(p.ply)
+          const base = r ?? { ply, findings: [], sentences: [], claims: [], descriptions: [], analysed: true }
+          const claims = (base.claims ?? []) as { text: string }[]
+          if (p.game_id !== main || !claims.length) return { ...base, card: null }
+          const m = moves.find((x) => x.ply === ply)
+          const played = plies[ply].uci
+          const best = m?.bestUci && m.bestUci !== played ? m.bestUci : null
+          const pv = (m?.pvUci ?? '').split(' ').filter(Boolean).slice(0, 4)
+          const marks = [
+            { kind: 'arrow', from: played.slice(0, 2), to: played.slice(2, 4), color: 'grey', dashed: false, field: 'played' },
+            ...(best ? [{ kind: 'arrow', from: best.slice(0, 2), to: best.slice(2, 4), color: 'green', dashed: false, field: 'about (best)' }] : []),
+            ...(best ? [{ kind: 'square', sq: best.slice(2, 4), color: 'red', field: 'pieces[0]' }] : []),
+          ]
+          const fen = fenBefore(ply)
+          let line = null
+          if (best && pv.length >= 2 && pv[0] === best) {
+            const c = new Chess(fen)
+            const sans: string[] = []
+            for (const u of pv) sans.push(c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san)
+            line = { startFen: fen, ucis: pv, sans, depth: 14, label: 'Show the tactic' }
+          }
+          return { ...base, card: { source: 'rules', sentence: claims[0].text, grey: best ? 'The move played only won a pawn.' : null, marks, line, fen } }
+        },
+      }
+    }
     case 'report-throws':
       // FIX-B7 (ruling HF2): the main game's report built to throw while drawing (no moments: ReportTab reads
       // report.moments.shown), so Review shows its error instead of "Opening the game…"

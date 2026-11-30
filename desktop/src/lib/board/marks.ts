@@ -1,0 +1,176 @@
+/**
+ * The board's marks: every arrow and highlighted square, the app's and the user's, in one geometry (BOARD-1 B1, B2;
+ * DESIGN.md "Owner rulings, 2026-11-29 (BOARD-1)"). Values from the Round 8 mockups (R8*.html, a 78 px square):
+ * every arrow 13/78 of a square thick, the head 27.3/78 long and 39/78 wide, the shaft starting 14/78 from the origin
+ * square's centre and the head's tip on the target square's centre; a knight move bent as an L, the long leg first; a
+ * check dashed (butt caps, dash 24 / gap 12 at that stroke); a square its colour at 42 % over the square.
+ * Pure: tested in Node (marks.test.ts). Board units: one square is 1, a8's top-left corner (White's view) is 0,0.
+ */
+import type { Key } from 'chessground/types'
+
+export type MarkColor = 'yellow' | 'red' | 'blue' | 'green' | 'grey' | 'purple'
+
+/** B1's four drawing colours, and Round 8's grey (the move played) and purple (the move in a line). */
+export const MARK_HEX: Record<MarkColor, string> = {
+  yellow: '#FACC15',
+  red: '#F87171',
+  blue: '#60A5FA',
+  green: '#4ADE80',
+  grey: '#A1A1AA',
+  purple: '#8B8FF8',
+}
+
+export interface ArrowMark {
+  kind: 'arrow'
+  from: Key
+  to: Key
+  color: MarkColor
+  /** a check: dashed */
+  dashed?: boolean
+}
+export interface SquareMark {
+  kind: 'square'
+  sq: Key
+  color: MarkColor
+}
+export type Mark = ArrowMark | SquareMark
+
+export const STROKE = 13 / 78
+export const HEAD_LEN = 27.3 / 78
+export const HEAD_HALF = 19.5 / 78
+export const START_OFFSET = 14 / 78
+export const DASH = 24 / 78
+export const GAP = 12 / 78
+export const SQUARE_OPACITY = 0.42
+/** The mockups' opacities: grey 0.7, every other arrow 0.88. */
+export function arrowOpacity(c: MarkColor): number {
+  return c === 'grey' ? 0.7 : 0.88
+}
+
+type Pt = { x: number; y: number }
+
+/** A square's centre in board units, from the side at the bottom. */
+export function center(sq: Key, orientation: 'white' | 'black'): Pt {
+  const f = sq.charCodeAt(0) - 97
+  const r = sq.charCodeAt(1) - 49
+  return orientation === 'white' ? { x: f + 0.5, y: 7 - r + 0.5 } : { x: 7 - f + 0.5, y: r + 0.5 }
+}
+
+export function isKnightMove(from: Key, to: Key): boolean {
+  const df = Math.abs(from.charCodeAt(0) - to.charCodeAt(0))
+  const dr = Math.abs(from.charCodeAt(1) - to.charCodeAt(1))
+  return (df === 1 && dr === 2) || (df === 2 && dr === 1)
+}
+
+export interface ArrowGeometry {
+  /** the shaft: from its start to the head's base (two points, or three for a knight's L) */
+  shaft: Pt[]
+  /** the head's triangle: tip, then the two base corners */
+  head: [Pt, Pt, Pt]
+  tip: Pt
+  bent: boolean
+}
+
+function toward(a: Pt, b: Pt, d: number): Pt {
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  return { x: a.x + ((b.x - a.x) / len) * d, y: a.y + ((b.y - a.y) / len) * d }
+}
+
+function headAt(base: Pt, tip: Pt): [Pt, Pt, Pt] {
+  const len = Math.hypot(tip.x - base.x, tip.y - base.y) || 1
+  const nx = -(tip.y - base.y) / len
+  const ny = (tip.x - base.x) / len
+  return [tip, { x: base.x + nx * HEAD_HALF, y: base.y + ny * HEAD_HALF }, { x: base.x - nx * HEAD_HALF, y: base.y - ny * HEAD_HALF }]
+}
+
+/** An arrow from one square to another. A knight move is an L: along the leg that covers two squares first. */
+export function arrowGeometry(from: Key, to: Key, orientation: 'white' | 'black'): ArrowGeometry {
+  const a = center(from, orientation)
+  const tip = center(to, orientation)
+  if (isKnightMove(from, to)) {
+    const filesFirst = Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2
+    const elbow = filesFirst ? { x: tip.x, y: a.y } : { x: a.x, y: tip.y }
+    const start = toward(a, elbow, START_OFFSET)
+    const base = toward(tip, elbow, HEAD_LEN)
+    return { shaft: [start, elbow, base], head: headAt(base, tip), tip, bent: true }
+  }
+  const start = toward(a, tip, START_OFFSET)
+  const base = toward(tip, a, HEAD_LEN)
+  return { shaft: [start, base], head: headAt(base, tip), tip, bent: false }
+}
+
+export function sameSquares(a: Mark, b: Mark): boolean {
+  if (a.kind === 'arrow' && b.kind === 'arrow') return a.from === b.from && a.to === b.to
+  if (a.kind === 'square' && b.kind === 'square') return a.sq === b.sq
+  return false
+}
+
+/** Drawing a mark (B1): the same mark in the same colour again removes it; in another colour it takes that colour. */
+export function toggleMark(list: readonly Mark[], m: Mark): Mark[] {
+  const i = list.findIndex((x) => sameSquares(x, m))
+  if (i < 0) return [...list, m]
+  if (list[i].color === m.color) return list.filter((_, j) => j !== i)
+  return list.map((x, j) => (j === i ? m : x))
+}
+
+export interface Mods {
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  shiftKey: boolean
+}
+
+/** B1's colours, as on Chess.com: an arrow yellow and a square red; Ctrl (Cmd on macOS) swaps them; Alt blue;
+ *  Shift green. On macOS Ctrl+click is the system's right-click, so Ctrl is not a modifier there. */
+export function userMarkColor(kind: 'arrow' | 'square', m: Mods, mac: boolean): MarkColor {
+  if (m.altKey) return 'blue'
+  if (m.shiftKey) return 'green'
+  const swap = mac ? m.metaKey : m.ctrlKey
+  if (kind === 'arrow') return swap ? 'red' : 'yellow'
+  return swap ? 'yellow' : 'red'
+}
+
+/** A press that draws: the right button, or (macOS) Ctrl with the main button, a one-button trackpad's right-click. */
+export function isDrawPress(e: { button: number; ctrlKey: boolean }, mac: boolean): boolean {
+  return e.button === 2 || (mac && e.button === 0 && e.ctrlKey)
+}
+
+export function isMac(): boolean {
+  const nav = globalThis.navigator as (Navigator & { userAgentData?: { platform?: string } }) | undefined
+  const p = nav?.userAgentData?.platform ?? nav?.platform ?? ''
+  return /mac/i.test(p)
+}
+
+/** The square under a point of the board's box, or null outside it. */
+export function squareAt(x: number, y: number, box: { left: number; top: number; width: number; height: number }, orientation: 'white' | 'black'): Key | null {
+  const cx = Math.floor(((x - box.left) / box.width) * 8)
+  const cy = Math.floor(((y - box.top) / box.height) * 8)
+  if (cx < 0 || cx > 7 || cy < 0 || cy > 7) return null
+  const f = orientation === 'white' ? cx : 7 - cx
+  const r = orientation === 'white' ? 7 - cy : cy
+  return (String.fromCharCode(97 + f) + String(r + 1)) as Key
+}
+
+/** UCI to an arrow (an app mark). */
+export function uciArrow(uci: string, color: MarkColor, dashed = false): ArrowMark {
+  return { kind: 'arrow', from: uci.slice(0, 2) as Key, to: uci.slice(2, 4) as Key, color, dashed }
+}
+
+/** The square highlight classes chessground draws under the pieces (`highlight.custom`), merged with the last move's. */
+export function squareClasses(base: Map<Key, string>, marks: readonly Mark[]): Map<Key, string> {
+  const out = new Map(base)
+  for (const m of marks) {
+    if (m.kind !== 'square') continue
+    const prev = out.get(m.sq)
+    out.set(m.sq, (prev ? prev + ' ' : '') + 'mk-' + m.color)
+  }
+  return out
+}
+
+/** The SVG path of a shaft, in units of `scale` per square. */
+export function shaftPath(g: ArrowGeometry, scale = 100): string {
+  return g.shaft.map((p, i) => `${i ? 'L' : 'M'}${(p.x * scale).toFixed(2)} ${(p.y * scale).toFixed(2)}`).join(' ')
+}
+export function headPoints(g: ArrowGeometry, scale = 100): string {
+  return g.head.map((p) => `${(p.x * scale).toFixed(2)},${(p.y * scale).toFixed(2)}`).join(' ')
+}

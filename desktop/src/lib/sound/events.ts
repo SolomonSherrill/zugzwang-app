@@ -1,0 +1,55 @@
+/**
+ * The sound events (BOARD-1 D2): every screen names the event, the player (sound.svelte.ts) picks the file from the
+ * chosen set at the chosen volume, or plays nothing with "None". Until a player is registered, events are recorded
+ * only (the harness and tests read `soundLog`).
+ */
+export type SoundEvent =
+  | 'move'
+  | 'capture'
+  | 'check'
+  | 'castle'
+  | 'promote'
+  | 'start'
+  | 'end-win'
+  | 'end-loss'
+  | 'end-draw'
+  | 'lowtime'
+  | 'illegal'
+  | 'right'
+  | 'wrong'
+
+let player: ((e: SoundEvent) => void) | null = null
+export const soundLog: SoundEvent[] = []
+// the harness and the browser tests read what played
+;(globalThis as unknown as { __soundLog?: SoundEvent[] }).__soundLog = soundLog
+
+export function setSoundPlayer(p: ((e: SoundEvent) => void) | null): void {
+  player = p
+}
+
+export function playSound(e: SoundEvent): void {
+  soundLog.push(e)
+  if (soundLog.length > 200) soundLog.splice(0, soundLog.length - 200)
+  try {
+    player?.(e)
+  } catch {
+    /* a sound never breaks a move */
+  }
+}
+
+/** The sound of a move from its SAN: castle, promotion, check (and mate), capture, else a move. */
+export function moveSound(san: string): SoundEvent {
+  if (san.startsWith('O-O')) return 'castle'
+  if (san.includes('=')) return 'promote'
+  if (san.includes('+') || san.includes('#')) return 'check'
+  if (san.includes('x')) return 'capture'
+  return 'move'
+}
+
+/** The game-end sound, one per ending as the user saw it (D2): won, lost, drawn; a game the user did not play (no
+ *  side) reads as White's. The sets have no separate sounds for mate, resignation or time (lila maps them the same). */
+export function endSound(result: string, you: 'white' | 'black' | null): SoundEvent {
+  if (result === '1/2-1/2') return 'end-draw'
+  const won = (result === '1-0') === ((you ?? 'white') === 'white')
+  return won ? 'end-win' : 'end-loss'
+}

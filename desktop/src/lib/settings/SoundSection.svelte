@@ -1,0 +1,62 @@
+<script lang="ts">
+  /** Settings → Sound (BOARD-1 D2, R9SettingsPlay): the set (or None, the off switch), a sample, the volume. Each set's
+   *  source and licence are listed under About (public/licenses/sounds.txt). */
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
+  import Button from '../ui/Button.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
+  import { SOUND_SETS, soundFile } from '../sound/soundModel'
+  import { playFile } from '../sound/sound.svelte'
+
+  const options = [...SOUND_SETS.map((s) => ({ value: s.id as string, label: s.name })), { value: 'none', label: 'None' }]
+  function sample() {
+    const url = soundFile(prefs.soundSet, 'move')
+    if (url) playFile(url, prefs.volume)
+  }
+</script>
+
+<div class="rows" data-testid="settings-sound">
+  <div class="line">
+    <span class="cap">Sound set</span>
+    <SegmentedControl label="Sound set" value={prefs.soundSet} onchange={(v: string) => setPref('soundSet', v)} {options} />
+    <Button size="sm" disabled={prefs.soundSet === 'none'} onclick={sample}>Play a sample</Button>
+  </div>
+  <label class="line">
+    <span class="cap">Volume</span>
+    <input type="range" min="0" max="1" step="0.05" value={prefs.volume} disabled={prefs.soundSet === 'none'} aria-label="Volume"
+      oninput={(e) => setPref('volume', Number((e.currentTarget as HTMLInputElement).value))} />
+    <span class="val">{Math.round(prefs.volume * 100)}%</span>
+  </label>
+  <p class="note">Each set’s source and licence are listed under About.</p>
+</div>
+
+<style>
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .cap {
+    width: 140px;
+    flex: none;
+    color: var(--text-2);
+  }
+  input[type='range'] {
+    width: 220px;
+  }
+  .val {
+    width: 40px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .note {
+    margin: 0;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+</style>

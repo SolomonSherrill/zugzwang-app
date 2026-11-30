@@ -10,6 +10,7 @@
   import Board from '../Board.svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Skeleton from '../ui/Skeleton.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import ChartReadout from '../ui/ChartReadout.svelte'
   import { dayKey, dayText } from '../ui/readoutModel'
@@ -126,7 +127,7 @@
     {#if error}
       <EmptyState tone="error" sentence="Home could not load your games." sub={error} action={{ label: 'Try again', run: load }} />
     {:else if !summary}
-      <EmptyState sentence="Loading your games…" />
+      <Skeleton words="Still loading your games…" />
     {:else if summary.games === 0}
       <EmptyState
         sentence="No games yet."

@@ -1,0 +1,98 @@
+/**
+ * The preferences' shape and defaults (BOARD-1 B3–B8, D1). Pure: tested in Node (prefsModel.test.ts).
+ * Defaults are the options R9SettingsPlay draws selected (DESIGN.md "Owner rulings, 2026-11-29 (BOARD-1)", D1).
+ */
+
+export type MoveInput = 'drag' | 'click' | 'both'
+export type Coordinates = 'inside' | 'outside' | 'off'
+export type Animation = 'off' | 'fast' | 'normal'
+export type Promotion = 'queen' | 'premove' | 'ask'
+export type GameEnd = 'tip' | 'badges' | 'off'
+
+export interface Prefs {
+  // Board and play
+  promotion: Promotion
+  premoves: boolean
+  moveInput: MoveInput
+  legalMoves: boolean
+  confirmResign: boolean
+  coordinates: Coordinates
+  animation: Animation
+  drawing: boolean
+  gameEnd: GameEnd
+  tenths: boolean
+  lowTime: boolean
+  lowTimeSeconds: number
+  zen: boolean
+  followReducedMotion: boolean
+  // Review
+  evalBar: boolean
+  labelColour: boolean
+  guessFirst: boolean
+  // Sound
+  soundSet: string
+  volume: number
+  // Play's focus mode (C4): not a setting, a toggle remembered until turned off
+  focusMode: boolean
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  promotion: 'premove',
+  premoves: true,
+  moveInput: 'both',
+  legalMoves: true,
+  confirmResign: true,
+  coordinates: 'inside',
+  animation: 'normal',
+  drawing: true,
+  gameEnd: 'tip',
+  tenths: true,
+  lowTime: true,
+  lowTimeSeconds: 20,
+  zen: false,
+  followReducedMotion: true,
+  evalBar: true,
+  labelColour: true,
+  guessFirst: false,
+  soundSet: 'piano',
+  volume: 0.7,
+  focusMode: false,
+}
+
+const ENUMS: Partial<Record<keyof Prefs, readonly string[]>> = {
+  promotion: ['queen', 'premove', 'ask'],
+  moveInput: ['drag', 'click', 'both'],
+  coordinates: ['inside', 'outside', 'off'],
+  animation: ['off', 'fast', 'normal'],
+  gameEnd: ['tip', 'badges', 'off'],
+}
+
+/** A stored value read back: unknown keys dropped, a wrong type or an unknown choice falls back to its default. */
+export function readPrefs(raw: string | null): Prefs {
+  const out: Prefs = { ...DEFAULT_PREFS }
+  let saved: Record<string, unknown> = {}
+  try {
+    const v = raw ? JSON.parse(raw) : {}
+    if (v && typeof v === 'object' && !Array.isArray(v)) saved = v as Record<string, unknown>
+  } catch {
+    return out
+  }
+  for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) {
+    const v = saved[k]
+    const def = DEFAULT_PREFS[k]
+    if (typeof v !== typeof def) continue
+    const allowed = ENUMS[k]
+    if (allowed && !allowed.includes(v as string)) continue
+    if (typeof v === 'number' && !Number.isFinite(v)) continue
+    ;(out as unknown as Record<string, unknown>)[k] = v
+  }
+  out.volume = Math.min(1, Math.max(0, out.volume))
+  out.lowTimeSeconds = Math.min(120, Math.max(5, Math.round(out.lowTimeSeconds)))
+  return out
+}
+
+/** Chessground's animation duration for the setting (normal is today's 220 ms). */
+export function animationMs(a: Animation, reduced: boolean): number {
+  if (reduced || a === 'off') return 0
+  return a === 'fast' ? 120 : 220
+}

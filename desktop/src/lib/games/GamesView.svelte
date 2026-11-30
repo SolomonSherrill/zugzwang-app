@@ -24,6 +24,7 @@
     type SyncWarningEvent,
   } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Skeleton from '../ui/Skeleton.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
@@ -589,7 +590,7 @@
       {#if error && !page}
         <EmptyState tone="error" sentence="Your games could not be loaded." sub={error} action={{ label: 'Try again', run: () => void load('reset') }} />
       {:else if !page}
-        <EmptyState sentence="Loading your games…" />
+        <Skeleton words="Still loading your games…" rows={10} />
       {:else if page.all === 0}
         <EmptyState
           sentence="No games yet."

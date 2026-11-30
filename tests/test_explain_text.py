@@ -365,7 +365,7 @@ def test_an_ignored_threat_says_nothing_beside_a_mate_that_leads():
     mate = finding("walks_into_mate", pieces=(), material=None, mate_in=4,
                    moves={"played": ref("h5", "h7h5")})
     assert describe_ply(START, [mate, _threat()], "blunder", None) == [
-        "This allows a forced mate in 4."
+        "This allows mate in 4."
     ]
 
 
@@ -374,7 +374,7 @@ def test_beside_a_demoted_long_mate_the_hanging_sentence_leads():
                    moves={"played": ref("h5", "h7h5")})
     assert describe_ply(START, [mate, _threat()], "blunder", None) == [
         "You left the knight on c5 hanging — dxc5 wins it.",
-        "This allows a forced mate in 8.",
+        "This allows mate in 8.",
     ]
 
 
@@ -500,7 +500,7 @@ def test_a_mate_walked_into_without_a_refutation_still_says_so():
         "walks_into_mate", pieces=(), material=None, mate_in=3,
         basis="engine", moves={"played": ref("Kh1")},
     )
-    assert render(f, START, None, None) == "This allows a forced mate in 3."
+    assert render(f, START, None, None) == "This allows mate in 3."
 
 
 def test_the_back_rank_annotation_rides_on_a_mate_and_names_the_pawns():
@@ -555,7 +555,7 @@ def test_a_long_mate_you_walked_into_is_still_rendered():
         "walks_into_mate", pieces=(), material=None, mate_in=19,
         basis="engine", moves={"played": ref("Kc1")},
     )
-    assert render(f, START, None, None) == "This allows a forced mate in 19."
+    assert render(f, START, None, None) == "This allows mate in 19."
 
 
 def test_material_won_by_a_mating_move_is_not_reported():
@@ -733,7 +733,7 @@ def test_a_mate_in_a_lost_position_says_the_position_was_already_gone():
         basis="engine", moves={"played": ref("Kc1")},
     )
     assert render(f, START, "best", LOST) == (
-        "This allows a forced mate in 19, though the position was lost either way."
+        "This allows mate in 19, though the position was lost either way."
     )
 
 
@@ -1042,7 +1042,7 @@ def test_the_stored_entry_point_renders_a_real_ply():
         "score_after_mate": -19,
     }
     assert describe_stored_ply(row, "white") == [
-        "This allows a forced mate in 19, though the position was lost either way."
+        "This allows mate in 19, though the position was lost either way."
     ]
 
 
@@ -1063,7 +1063,7 @@ def test_the_stored_entry_point_names_the_side_on_the_opponents_move():
         "score_after_mate": -19,
     }
     assert describe_stored_ply(row, "black") == [
-        "White allows a forced mate in 19, though the position was lost either way."
+        "White allows mate in 19, though the position was lost either way."
     ]
 
 

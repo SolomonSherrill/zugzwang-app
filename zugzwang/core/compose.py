@@ -67,6 +67,8 @@ class PlyExplanation:
     descriptions: tuple[tuple[str, D.DescriptionText], ...] = ()   # (descriptor, text)
     best_san: str | None = None
     notes: dict = field(default_factory=dict)        # e.g. why the PV reading was silent
+    # EXPLAIN-1: the ProvenClaim behind the shown engine-line claim, for the card's marks and stepper (card.py)
+    proven: object | None = None
 
 
 def _san(fen: str, uci: str | None) -> str | None:
@@ -132,6 +134,10 @@ def claim_shared_loss(row: Mapping, claim: ProvenClaim) -> str | None:
 def _k3_silences(row: Mapping, claim: ProvenClaim) -> str | None:
     """Why an engine-line claim about the played move is silent: K3a (shipped), or K3b (b) behind its switch."""
     why = claim_shared_loss(row, claim)
+    if why is None and X.K3B_SPLIT and claim.subject == "played" and row["classification"] in X.GOOD_LABELS:
+        p = _p_before(row)
+        if p is not None and p >= X.K3B_DECIDED[1]:
+            why = "K3b (c): a loss on a good-or-better move where the mover was winning anyway"
     if why is None and X.K3B_SILENCE and claim.subject == "played" and \
             unframed_decided_loss(row["classification"], _p_before(row), ""):
         why = "K3b (b): an unframed loss on a good-or-better move in a decided position"
@@ -142,6 +148,11 @@ def _k3b_reframe(text: str, row: Mapping, claim: ProvenClaim, player_color: str 
     """K3b (a), behind its switch (FIX-B10): the reframe on an engine-line claim about the played move: "though the
     position was lost either way" at `LOST` on any label, and on a good-or-better label at the decided band
     (`explain.K3B_DECIDED`), "though you were winning anyway" at its top."""
+    if X.K3B_SPLIT and claim.subject == "played" and row["classification"] in X.GOOD_LABELS:
+        # K3b (c), EXPLAIN-1 ruling 7: "though the position was lost either way" at a win probability <= 0.10
+        p = _p_before(row)
+        if p is not None and p <= X.K3B_DECIDED[0] and QUAL_LOST not in text:
+            return text[:-1] + QUAL_LOST + "." if text.endswith(".") else text + QUAL_LOST
     if not X.K3B_REFRAME or claim.subject != "played":
         return text
     p = _p_before(row)
@@ -248,6 +259,7 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
 
     pv_claims: list[ClaimText] = []
     pv_line: tuple[str, ...] = ()
+    proven = None
     descs: list[tuple[str, D.DescriptionText]] = []
     notes: dict = {}
     if best and best != played and best_san:
@@ -268,6 +280,7 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
             text = ClaimText(_k3b_reframe(text, row, out, player_color))
             pv_claims.append(text)
             pv_line = out.proof.line
+            proven = out
             if sentences:
                 notes["precedence"] = "engine line over the rule sentences (provisional)"
         elif isinstance(out, Description):
@@ -334,4 +347,4 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
         findings=findings, sentences=sentences, pv_claims=tuple(pv_claims),
         shown_claims=shown,
         pv_claim_line=pv_line, descriptions=tuple(descs[:D.MAX_DESCRIPTIONS]),
-        best_san=best_san, notes=notes)
+        best_san=best_san, notes=notes, proven=proven if pv_claims else None)

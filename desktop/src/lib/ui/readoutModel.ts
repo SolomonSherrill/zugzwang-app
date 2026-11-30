@@ -8,7 +8,7 @@
  */
 import type { MoveAnalysisInfo } from '../api'
 import { spentText } from '../report'
-import { evalAfter, formatEval, moveLabel, toWhite } from '../review/reviewModel'
+import { afterValue, formatEval, moveLabel, toWhite } from '../review/reviewModel'
 import { GRAPH_DOT_QUALITIES, isQualityClass, QUALITY, type QualityClass } from './moveQuality'
 
 /** What a readout's label says: "24… Nxe4" [icon] "−1.4", or "Mar 2026" "76.4" (and a muted note). */
@@ -136,7 +136,7 @@ export function moveReadout(o: {
   const ply = position - 1
   const a = o.moves.get(ply)
   const cls = a && isQualityClass(a.classification) && GRAPH_DOT_QUALITIES.has(a.classification) ? a.classification : null
-  if (o.kind === 'eval') value = a ? formatEval(evalAfter(a, startsWhite)) : ''
+  if (o.kind === 'eval') value = a ? formatEval(afterValue(o.moves, ply, startsWhite)) : ''
   else if (o.kind === 'time') {
     const s = o.spent?.[ply]
     value = s === null || s === undefined ? '' : spentText(s)

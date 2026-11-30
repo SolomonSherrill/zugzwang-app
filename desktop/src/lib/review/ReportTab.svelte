@@ -15,7 +15,7 @@
   import EvalChart, { type ChartMode } from './EvalChart.svelte'
   import { moveReadout } from '../ui/readoutModel'
   import {
-    evalAfter, formatEval, lineEval, moveLabel, patternKey, patternsByPly, phaseBands, swingWords, type PhaseBand, type Side,
+    evalAfter, afterValue, formatEval, lineEval, moveLabel, patternKey, patternsByPly, phaseBands, swingWords, type PhaseBand, type Side,
   } from './reviewModel'
   import { isQualityClass } from '../ui/moveQuality'
   import FlagThis from '../FlagThis.svelte'
@@ -40,10 +40,12 @@
     onretry: () => void
     onshowbest: (m: ReportMoment) => void
     oncounts: () => void
+    /** EXPLAIN-1 ruling 1: the moment's move in the Moves tab, with its card drawn on the board */
+    onopenmoves?: (m: ReportMoment) => void
   }
   let {
     game, report, extras, names, you, meta, current, material, engineOk, trying, verdict, openPly,
-    onjump, ontoggle, ontry, onstoptry, onretry, onshowbest, oncounts,
+    onjump, ontoggle, ontry, onstoptry, onretry, onshowbest, oncounts, onopenmoves,
   }: Props = $props()
 
   let mode = $state<ChartMode>('eval')
@@ -95,7 +97,7 @@
     if (!a) return null
     const best = a.lines[0]
     return {
-      played: formatEval(evalAfter(a, startsWhite)),
+      played: formatEval(afterValue(byPly, m.ply, startsWhite)),
       best: best ? formatEval(lineEval(m.ply, best, startsWhite)) : '',
       line: best && m.bestSan !== m.san ? best.san.slice(0, 5).join(' ') : '',
     }
@@ -262,6 +264,7 @@
                   <div class="acts">
                     {#if canTry(m, engineOk)}<Button variant="primary" kbd="T" onclick={() => ontry(m)}>Try it</Button>{/if}
                     {#if m.bestUci && m.bestSan !== m.san}<Button onclick={() => onshowbest(m)}>Show the best move</Button>{/if}
+                    {#if onopenmoves}<Button onclick={() => onopenmoves(m)}>Open in Moves</Button>{/if}
                   </div>
                 {/if}
               </div>

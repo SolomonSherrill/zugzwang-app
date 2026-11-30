@@ -263,6 +263,8 @@ def skill_to_elo(skill: int) -> int | None:
 # ── Analysis ──────────────────────────────────────────────────────────────────
 
 ANALYSIS_DEPTH = 18
+# Show threat (BOARD-1 B8): the depth of the null-move search for the opponent's threat; short, it answers a toggle
+THREAT_DEPTH = 14
 ANALYSIS_MULTIPV = 3   # 3 lines needed for brilliant-detection difficulty check
 # Half-moves of each engine line stored per ply (STORE-PVCAP, owner ruling 2026-10-23:
 # the cap goes up, generous beats tuned). At 6, ARCH-0.3 found 10.2 % of material
@@ -424,6 +426,9 @@ PV_DECIDED_MIN = 0.95
 # engine-line description whose line would be longer does not exist (sixth round; a forced
 # line is trustworthy at any length, an unforced one is not).
 PV_PRINT_MAX_PLIES = 6
+# EXPLAIN-1 ruling 6 (owner, 2026-11-29): no shown sentence writes out three moves or more; a claim prints its line only
+# up to this many half-moves (else the line lives in the card's stepper), and a description of a longer line is not shown
+TEXT_MAX_MOVES = 2
 
 # ── Move explanations ─────────────────────────────────────────────────────────
 

@@ -237,7 +237,9 @@ describe.skipIf(!ready)(`the promotion picker (UI-BUILD-4 D) [${harnessBrowserNa
   // ── Play ─────────────────────────────────────────────────────────────────
   async function playFromPromo(): Promise<Page> {
     const page = await open(ANALYSE)
-    await page.getByRole('button', { name: 'Play it vs Stockfish' }).click()
+    // C6: Play from here (the side and level chosen; White, the side to move, by default)
+    await page.getByRole('button', { name: 'Play from here' }).click()
+    await page.locator('[data-testid="play-from-here"]').getByRole('button', { name: 'Start the game' }).click()
     await expect.poll(async () => (await sent(page, 'new_game')).length).toBe(1)
     await expect.poll(() => pieceOn(page, 'b7')).toBe('white pawn')
     return page

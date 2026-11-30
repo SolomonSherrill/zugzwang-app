@@ -18,6 +18,12 @@
   import { Chess, type Square } from 'chess.js'
   import type { Key } from 'chessground/types'
   import Board from '../Board.svelte'
+  import { asResult } from '../board/gameEnd'
+  import { endSound, moveSound, playSound } from '../sound/events'
+  import { ThreatSearch } from '../board/threat.svelte'
+  import PlayMoveList from './PlayMoveList.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
+  import { whichShortcut } from '../shell/shortcuts'
   import type { PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import Kbd from '../ui/Kbd.svelte'
@@ -125,7 +131,7 @@
 
   const setupTc = $derived(PLAY_TIME_CONTROLS[tcIndex])
   function clockFor(side: Color): string {
-    return hasGame ? clockText(clocks[side]) : clockText(setupTc.initialS * 1000)
+    return hasGame ? clockText(clocks[side], prefs.tenths) : clockText(setupTc.initialS * 1000, prefs.tenths)
   }
 
   function clockTick() {
@@ -221,13 +227,26 @@
       moveSquares = []
       viewPly = null
       switchClock(null, res.fen.split(' ')[1] === 'b' ? 'black' : 'white')
+      lowTimeSaid = false
+      playSound('start')
     } catch (e) {
       errorKind = 'start'
       fail(e)
     }
   }
 
+  // D1: the low-time warning: one sound when your clock falls under the threshold (Settings → Board and play)
+  let lowTimeSaid = false
+  $effect(() => {
+    const left = clocks[gameColor]
+    if (!inGame || !prefs.lowTime || lowTimeSaid) return
+    if (left > 0 && left <= prefs.lowTimeSeconds * 1000) {
+      lowTimeSaid = true
+      playSound('lowtime')
+    }
+  })
   function finishGame(end: GameEndInfo) {
+    playSound(endSound(end.result, gameColor))
     endInfo = end
     phase = 'over'
     running = null
@@ -244,6 +263,26 @@
     const last = Math.max(0, sans.length - 1)
     newGame()
     onreview(id, last)
+  }
+  /** C7: a rematch against Stockfish, colours swapped, the same level and time control. */
+  function rematch() {
+    if (phase !== 'over') return
+    color = gameColor === 'white' ? 'black' : 'white'
+    level = gameLevel
+    tcIndex = gameTc
+    newGame()
+    void startGame()
+  }
+  /** C6: Play from here: a game against Stockfish from `f`, the side and level chosen (Review, Analyse a position). */
+  export function startFrom(f: string, side: Color, lvl: number, tc?: string | null) {
+    color = side
+    level = lvl
+    if (tc) {
+      const i = PLAY_TIME_CONTROLS.findIndex((t) => tcPgn(t) === tc)
+      if (i >= 0) tcIndex = i
+    }
+    if (phase === 'over') newGame()
+    void startGame(f === START_FEN ? undefined : f)
   }
   /** Back to the new-game panel: the board returns to the start. */
   function newGame() {
@@ -299,6 +338,7 @@
     fen = chess.fen()
     check = chess.inCheck()
     lastMove = [orig, dest]
+    playSound(moveSound(mv.san))
     sans = [...sans, mv.san]
     positions = [...positions, fen]
     moveSquares = [...moveSquares, [orig, dest]]
@@ -329,6 +369,7 @@
     if (!inGame) return
     drawNote = null
     lastMove = [d.uci.slice(0, 2) as Key, d.uci.slice(2, 4) as Key]
+    playSound(moveSound(d.san))
     sans = [...sans, d.san]
     positions = [...positions, d.fen]
     moveSquares = [...moveSquares, [lastMove[0], lastMove[1]]]
@@ -350,7 +391,8 @@
   // ── resign / offer a draw: a second click within 3 s confirms ───────────────
   function requestAction(action: 'resign' | 'draw') {
     if (!inGame) return
-    if (confirmAction === action) {
+    // D1: "Confirm resigning and draw offers" off: one click acts
+    if (confirmAction === action || !prefs.confirmResign) {
       confirmAction = null
       clearTimeout(confirmTimer)
       void (action === 'resign' ? doEnd(api.resign) : offerDraw())
@@ -390,21 +432,29 @@
     const t = e.target as HTMLElement | null
     if (t && (t.tagName === 'TEXTAREA' || t.isContentEditable || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range'))) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.key === 'f' || e.key === 'F') {
+    const sc = whichShortcut(['play.flip', 'play.threat', 'play.focus', 'play.start-game', 'play.back', 'play.forward', 'play.start', 'play.end'] as const, e)
+    if (e.key === 'Escape' && prefs.focusMode && started) {
+      setPref('focusMode', false)
+    } else if (sc === 'play.flip') {
       flip()
-    } else if (e.key === 'Enter') {
+    } else if (sc === 'play.focus' && started) {
+      setPref('focusMode', !prefs.focusMode)
+    } else if (sc === 'play.threat' && inGame && !vsFriend) {
+      threat.toggle()
+    } else if (sc === 'play.start-game') {
       // ↵ is the panel's primary action; a focused button other than a choice keeps its own
       if (t && (t.tagName === 'A' || (t.tagName === 'BUTTON' && t.getAttribute('role') !== 'radio'))) return
       if (phase === 'setup' && !vsFriend) void startGame()
       else if (phase === 'setup') return
       else if (phase === 'over') openReview()
       else return
-    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && started && t?.getAttribute('role') !== 'radio') {
+    } else if ((sc === 'play.back' || sc === 'play.forward' || sc === 'play.start' || sc === 'play.end') && started && t?.getAttribute('role') !== 'radio') {
+      // C3: ←/→, Home/End through the game; off the live position the board is view-only
       if (t?.tagName === 'INPUT') return
       const total = sans.length
       if (!total) return
       const cur = viewPly === null ? total : viewPly
-      selectPly(e.key === 'ArrowLeft' ? Math.max(0, cur - 1) : Math.min(total, cur + 1))
+      selectPly(sc === 'play.back' ? Math.max(0, cur - 1) : sc === 'play.forward' ? Math.min(total, cur + 1) : sc === 'play.start' ? 0 : total)
     } else return
     e.preventDefault()
   }
@@ -438,12 +488,6 @@
   // ── the board fills its column ────────────────────────────────────────────
   let section: HTMLElement | undefined = $state()
   let boardPx = $state(560)
-  let moveScroll: HTMLElement | undefined = $state()
-  $effect(() => {
-    // keep the newest move in view while following the game
-    void sans.length
-    if (viewPly === null && moveScroll) moveScroll.scrollTop = moveScroll.scrollHeight
-  })
 
   let unregister: (() => void) | null = null
   let unsubscribe: (() => void) | null = null
@@ -470,7 +514,8 @@
       // the smaller of the column's width and the height left (fifth rulings, 2): no 744 px cap
       // a multiple of 8: chessground draws whole-pixel squares, so the strips, bar and
       // navigator line up with the board drawn (UI-BUILD-4 C)
-      boardPx = Math.max(240, Math.floor((Math.min(r.width - 56, r.height - 44 - 88)) / 8) * 8)
+      // C2: the board grows with the window, up to 900 px (R9PlayFull at 1920 x 1080)
+      boardPx = Math.min(900, Math.max(240, Math.floor((Math.min(r.width - 56, r.height - 44 - 88)) / 8) * 8))
     })
     if (section) ro.observe(section)
     let asked = false
@@ -499,10 +544,14 @@
     sidecar.on('opening', onOpening)
     sidecar.on('engine_error', onEngineError)
     unregister = registerCommands('play', provide)
+    detachThreat = threat.attach()
     ticker = setInterval(clockTick, 100)
     return () => ro.disconnect()
   })
+  const threat = new ThreatSearch()
+  let detachThreat: (() => void) | null = null
   onDestroy(() => {
+    detachThreat?.()
     clearInterval(ticker)
     clearTimeout(confirmTimer)
     sidecar.off('ready', onReady)
@@ -517,10 +566,12 @@
   const strips = $derived.by(() => {
     const engine = engineStrip(hasGame ? gameLevel : level)
     const me = youStrip(accounts)
+    // D1 Zen mode: no ratings or names while you play
+    const zen = prefs.zen && inGame
     const strip = (side: Color) =>
       side === engineSide
-        ? { name: engine.name, rating: engine.rating, you: false, engine: true, note: null }
-        : { name: me.name, rating: null, you: me.you, engine: false, note: phase === 'playing' ? 'Your move' : null }
+        ? { name: zen ? 'Opponent' : engine.name, rating: zen ? null : engine.rating, you: false, engine: true, note: null }
+        : { name: zen ? 'You' : me.name, rating: null, you: me.you, engine: false, note: phase === 'playing' ? 'Your move' : null }
     return { top: strip(top), bottom: strip(bottom) }
   })
   const openingTitle = $derived(opening?.name ?? (fromFen ? 'From a set position' : 'Starting position'))
@@ -540,7 +591,15 @@
     {:else}
       <h1>Play</h1>
     {/if}
-    <Button kbd="F" onclick={flip}>Flip</Button>
+    <span class="hbtns">
+      {#if inGame && !vsFriend}
+        <Button kbd="X" pressed={threat.on} onclick={() => threat.toggle()}>Show threat</Button>
+      {/if}
+      {#if started}
+        <Button kbd="Z" pressed={prefs.focusMode} onclick={() => setPref('focusMode', !prefs.focusMode)}>Focus</Button>
+      {/if}
+      <Button kbd="F" onclick={flip}>Flip</Button>
+    </span>
   </header>
 
   <div class="body">
@@ -567,6 +626,9 @@
             check={viewCheck}
             {orientation}
             premovable={inGame && isLive}
+            marks={inGame && !vsFriend ? threat.marks(viewFen) : []}
+            onpremovecancel={() => playSound('illegal')}
+            gameOver={phase === 'over' && endInfo && isLive && asResult(endInfo.result) ? { result: asResult(endInfo.result)!, termination: endInfo.termination } : null}
             onmove={onUserMove}
           />
         </div>
@@ -583,7 +645,7 @@
       </div>
     </section>
 
-    {#if started || phase === 'error'}
+    {#if (started || phase === 'error') && !(prefs.focusMode && started)}
       <aside aria-label="Game">
         {#if phase === 'error'}
           <div class="pad">
@@ -603,25 +665,12 @@
             <div class="oname">{openingTitle}</div>
             <div class="osub">{openingSub(opening?.eco ?? null)}</div>
           </div>
-          <div class="moves" role="grid" aria-label="Moves" bind:this={moveScroll}>
-            {#each rows as r (r.number)}
-              <div class="mrow" role="row">
-                <span class="num" role="rowheader">{r.number}.</span>
-                {#each [r.white, r.black] as c, k (k)}
-                  {#if c}
-                    {@const sel = currentPly === c.ply + 1}
-                    <button type="button" role="gridcell" class="cell" class:sel aria-selected={sel} onclick={() => selectPly(c.ply + 1)}>{c.san}</button>
-                  {:else}
-                    <span class="cell empty" role="gridcell">{k === 0 ? '…' : ''}</span>
-                  {/if}
-                {/each}
-              </div>
-            {/each}
-          </div>
+          <PlayMoveList {rows} shown={currentPly} onselect={selectPly} />
           <div class="foot">
             {#if phase === 'over' && endInfo}
               <p class="result" role="status">{resultSentence(endInfo, gameColor)}</p>
               <Button variant="primary" kbd="↵" onclick={openReview}>Open review</Button>
+              <Button onclick={rematch}>Rematch</Button>
               <Button onclick={newGame}>New game</Button>
             {:else}
               <div class="two">
@@ -638,7 +687,7 @@
           </div>
         {/if}
       </aside>
-    {:else}
+    {:else if !started}
       <aside aria-label="New game">
         <div class="ptitle"><h2>{vsFriend ? 'New game against a friend' : 'New game against Stockfish'}</h2></div>
         {#snippet againstSeg()}
@@ -762,6 +811,11 @@
     flex-direction: column;
     height: 100%;
   }
+  .hbtns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
   header {
     height: var(--header-height);
     flex: none;
@@ -811,6 +865,12 @@
   .col {
     display: flex;
     flex-direction: column;
+  }
+  /* C2 (R9PlayFull): at 1920 x 1080 the side panel is 460 px beside a board of up to 900 */
+  @media (min-width: 1800px) {
+    aside {
+      flex-basis: 460px !important;
+    }
   }
   aside {
     flex: 0 1 var(--panel-width);

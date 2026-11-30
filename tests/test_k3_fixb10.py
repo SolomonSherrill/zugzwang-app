@@ -81,8 +81,9 @@ def test_k3a_on_an_engine_line_claim():
     assert compose.claim_shared_loss(_row("a1a2", [{"uci": ["a1a7"], "mate": -2}]), mates) is not None
 
 
-def test_rule_version_is_24():
-    assert X.RULE_VERSION == 24
+def test_rule_version_is_at_least_24():
+    # 25 since EXPLAIN-1 (tests/test_explain1.py)
+    assert X.RULE_VERSION >= 24
 
 
 # ── K3b: both switches OFF, and what each does when on ───────────────────────
@@ -90,13 +91,16 @@ def test_rule_version_is_24():
 HANGS = types.SimpleNamespace(kind="hangs_piece")
 
 
-def test_k3b_switches_are_off():
+def test_k3b_switches_are_off(monkeypatch):
+    # (a) and (b) stay off; the owner's pick, (c), is K3B_SPLIT (tests/test_explain1.py); here without it
     assert X.K3B_REFRAME is False and X.K3B_SILENCE is False and X.K3B_DECIDED == (0.10, 0.90)
+    monkeypatch.setattr(X, "K3B_SPLIT", False)
     assert ET.qualifier(HANGS, 0.08, False, ET.SECOND_PERSON, "good") == ""
     assert ET.qualifier(HANGS, 0.04, False, ET.SECOND_PERSON, "good") == ET.QUAL_LOST     # as before
 
 
 def test_k3b_a_widens_the_reframe_on_good_labels(monkeypatch):
+    monkeypatch.setattr(X, "K3B_SPLIT", False)
     monkeypatch.setattr(X, "K3B_REFRAME", True)
     assert ET.qualifier(HANGS, 0.08, False, ET.SECOND_PERSON, "good") == ET.QUAL_LOST
     assert ET.qualifier(HANGS, 0.93, False, ET.SECOND_PERSON, "excellent") == ", though you were winning anyway"
@@ -105,6 +109,7 @@ def test_k3b_a_widens_the_reframe_on_good_labels(monkeypatch):
 
 
 def test_k3b_a_reframes_an_engine_line_claim(monkeypatch):
+    monkeypatch.setattr(X, "K3B_SPLIT", False)
     claim = types.SimpleNamespace(subject="played")
     text = "This allows White to win a rook: 28.Rxa8."
     assert compose._k3b_reframe(text, _row("a1a2", [], cp=-900), claim, None) == text        # off
@@ -122,6 +127,7 @@ def test_k3b_b_silences_only_an_unframed_decided_loss(monkeypatch):
     assert not ET.unframed_decided_loss("blunder", 0.08, s)
     claim = types.SimpleNamespace(subject="played", kind="line_wins_material", proof=types.SimpleNamespace(line=("d5e4",)))
     row = _row("a1a2", [SAVES], label="good", cp=-900)
+    monkeypatch.setattr(X, "K3B_SPLIT", False)
     assert compose._k3_silences(row, claim) is None                              # off
     monkeypatch.setattr(X, "K3B_SILENCE", True)
     assert compose._k3_silences(row, claim) is not None

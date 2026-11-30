@@ -13,8 +13,9 @@
   import { onDestroy, onMount } from 'svelte'
   import { Chess } from 'chess.js'
   import type { Key } from 'chessground/types'
-  import type { DrawShape } from 'chessground/draw'
+  import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
+  import { playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -67,7 +68,7 @@
   let lastMove = $state<[Key, Key] | null>(null)
   let dests = $state<Map<Key, Key[]>>(new Map())
   let check = $state(false)
-  let arrows = $state<DrawShape[]>([])
+  let arrows = $state<Mark[]>([])
   let history = $state<string[]>([])
   let feedback = $state<{ text: string; strong?: string; kind: 'ok' | 'wrong' | 'info' } | null>(null)
   let right = $state(0)
@@ -128,7 +129,7 @@
     const h = chess.history({ verbose: true })
     return movesText(h.map((m) => m.lan), h[0]?.before)
   }
-  const arrowFor = (uci: string): DrawShape => ({ orig: uci.slice(0, 2) as Key, dest: uci.slice(2, 4) as Key, brush: 'green' })
+  const arrowFor = (uci: string): Mark => uciArrow(uci, 'green')
 
   // ── choose ──────────────────────────────────────────────────────────────
   function preview() {
@@ -238,6 +239,7 @@
         errors += 1
         steerErrors += 1
         wrongThisPos = true
+        playSound('wrong')
         feedback = { text: 'is not the line. Try again.', strong: sanOf(uci), kind: 'wrong' }
         board?.sync()
       }
@@ -253,6 +255,7 @@
     }
     errors += 1
     wrongThisPos = true
+    if (res.accepted.length) playSound('wrong')
     feedback = res.accepted.length
       ? { text: `is not a book move ${accept === 'popular' ? 'popular enough ' : ''}here. Try again.`, strong: sanOf(uci), kind: 'wrong' }
       : { text: 'No book moves from here.', kind: 'info' }
@@ -284,6 +287,7 @@
       steerIdx += 1
       steerUserMoves += 1
     }
+    playSound('right')
     feedback = { text: steering ? 'is in the line.' : 'is in the book.', strong: label, kind: 'ok' }
     arrows = []
     busy = true
@@ -435,7 +439,7 @@
             dests={yourTurn ? dests : new Map()}
             {check}
             {orientation}
-            shapes={arrows}
+            marks={arrows}
             animationMs={ANIM}
             onmove={(o, d, p) => void onUserMove(o, d, p)}
           />

@@ -27,6 +27,29 @@ export function evalAfter(ma: MoveAnalysisInfo, startsWhite = true): WhiteEval {
   return toWhite(ma.ply + (startsWhite ? 0 : 1), ma.scoreAfterCp, ma.scoreAfterMate)
 }
 
+/** The played move's one value (EXPLAIN-1 ruling 5, owner 2026-11-29): the depth-14 after-score, ply N+1's stored
+ *  before-search, from White's side, everywhere it is shown (the move list, the engine lines' played row, the eval bar,
+ *  the report, the graph's readout); ply N's own stored after-score only where there is no next ply. */
+export function afterValue(byPly: ReadonlyMap<number, MoveAnalysisInfo>, ply: number, startsWhite = true): WhiteEval {
+  const next = byPly.get(ply + 1)
+  if (next && (next.scoreBeforeCp !== null || next.scoreBeforeMate !== null))
+    return toWhite(ply + 1 + (startsWhite ? 0 : 1), next.scoreBeforeCp, next.scoreBeforeMate)
+  const a = byPly.get(ply)
+  return a ? evalAfter(a, startsWhite) : { cp: null, mate: null }
+}
+
+/** The stored score of the position after `pos` plies, from White's side (the eval bar, B7): the depth-14 after-score
+ *  of the move that reached it (the label's and the move list's number), or the first ply's before-score at the start. */
+export function storedEvalAt(byPly: ReadonlyMap<number, MoveAnalysisInfo>, pos: number, startsWhite = true): WhiteEval | null {
+  if (pos > 0) {
+    const e = afterValue(byPly, pos - 1, startsWhite)
+    return e.cp === null && e.mate === null ? null : e
+  }
+  const a = byPly.get(0)
+  if (!a || (a.scoreBeforeCp === null && a.scoreBeforeMate === null)) return null
+  return toWhite(startsWhite ? 0 : 1, a.scoreBeforeCp, a.scoreBeforeMate)
+}
+
 /** Review's running state from an `analysis_ply` event (FIX-B8 B): the event's own depth first (ruling CB1), then
  *  the depth Review already knew (it started the run), then 14. Review opened mid-run knows nothing, so before this a
  *  depth-24 run read "Analysing at depth 14". */
@@ -119,7 +142,7 @@ export function moveRows(game: GameDetail): MoveRow[] {
       ply,
       san: p.san,
       cls: a && isQualityClass(a.classification) ? a.classification : null,
-      eval: a ? formatEval(evalAfter(a, startsWhite)) : '',
+      eval: a ? formatEval(afterValue(byPly, ply, startsWhite)) : '',
     }
   })
   return cellRows(cells, startsWhite ? 0 : 1)

@@ -12,7 +12,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { Chess } from 'chess.js'
   import type { Key } from 'chessground/types'
-  import type { DrawShape } from 'chessground/draw'
+  import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
@@ -70,13 +70,13 @@
   })
   const turnColor = $derived<'white' | 'black'>(shownFen.split(' ')[1] === 'b' ? 'black' : 'white')
   const check = $derived(!!boardChess?.inCheck())
-  const shapes = $derived.by<DrawShape[]>(() => {
+  const shapes = $derived.by<Mark[]>(() => {
     if (!item) return []
     if (reveal && reveal.verdict === 'notQuite') {
       const u = reveal.answerUci
-      return [{ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'green' }]
+      return [uciArrow(u, 'green')]
     }
-    if (hint && item.hintSquare && phase === 'answering') return [{ orig: item.hintSquare as Key, brush: 'green' }]
+    if (hint && item.hintSquare && phase === 'answering') return [{ kind: 'square', sq: item.hintSquare as Key, color: 'green' }]
     return []
   })
   const left = $derived(Math.max(0, items.length - idx - (phase === 'answered' ? 1 : 0)))
@@ -260,7 +260,7 @@
             {dests}
             {check}
             {orientation}
-            {shapes}
+            marks={shapes}
             onmove={onUserMove}
           />
         </div>

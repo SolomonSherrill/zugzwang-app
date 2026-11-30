@@ -79,3 +79,18 @@ describe('the background jobs store (COACH-2 D, ruling CB1)', () => {
     expect(jobLines(j).map((l) => l.key)).toEqual(['analysis', 'sync', 'coach'])
   })
 })
+
+import { applyEvent as _apply, jobLines as _lines, EMPTY as _EMPTY, bookText } from './jobsModel'
+describe('a book switch in the activity line (BOARD-1 C11)', () => {
+  it('its relabel reads "Updating move labels", with a bar when the total is known', () => {
+    let j = _apply(_EMPTY, 'book_progress', { id: 'elite-10', phase: 'relabel', done: 120, total: 3722 })
+    const l = _lines(j).find((x) => x.key === 'book')!
+    expect(l.text).toBe('Updating move labels: 120 of 3,722 games')
+    expect(l.fraction).toBeCloseTo(120 / 3722)
+    expect(l.target).toEqual({ route: 'settings' })
+    expect(bookText({ id: 'x', phase: 'backup', done: 0, total: 0 })).toBe('Updating move labels: backing up first…')
+    expect(_lines(_apply(j, 'book_progress', { id: 'x', phase: 'backup', done: 0, total: 0 })).find((x) => x.key === 'book')!.fraction).toBeNull()
+    j = _apply(j, 'book_done', {})
+    expect(_lines(j).find((x) => x.key === 'book')).toBeUndefined()
+  })
+})

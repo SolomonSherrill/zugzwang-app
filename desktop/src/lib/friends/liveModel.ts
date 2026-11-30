@@ -25,9 +25,9 @@ export function ratingsLine(you: StartRating | null, them: StartRating | null, h
 }
 
 /** "m:ss" for a clock; tenths under 10 s ("0:07.4") as the clock runs out */
-export function clockText(ms: number): string {
+export function clockText(ms: number, tenths = true): string {
   const v = Math.max(0, ms)
-  if (v < 10_000) return `0:${String(Math.floor(v / 1000)).padStart(2, '0')}.${Math.floor((v % 1000) / 100)}`
+  if (v < 10_000 && tenths) return `0:${String(Math.floor(v / 1000)).padStart(2, '0')}.${Math.floor((v % 1000) / 100)}`
   const s = Math.ceil(v / 1000)
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)

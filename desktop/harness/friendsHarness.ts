@@ -21,6 +21,7 @@
  *   ?screen=play&state=fgame-draw         … maxk offers a draw
  *   ?screen=play&state=fgame-left         … maxk disconnected: the claim in 0:24
  *   ?screen=play&state=fgame-over         … over: you won, maxk resigned
+ *   ?screen=play&state=fgame-premove      … maxk answers 7. Nb3 / 7. Nf5 after 700 ms (premoves, BOARD-1 B4)
  *   ?screen=play&state=fgame-collapsed    … a chat line from maxk arrives 2.5 s after the game opens
  *   window.__zzFriendsCalls records the game messages and challenges sent
  */
@@ -83,6 +84,25 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
   const NAJDORF = ['e4', 'c5', 'Nf3', 'd6', 'd4', 'cxd4', 'Nxd4', 'Nf6', 'Nc3', 'a6', 'Be3', 'e5']
   const fgame = scenario?.startsWith('fgame') ?? false
   const t0 = Date.now()
+  /** BOARD-1 C: ?state=fgame-long, a 60-move game (the Najdorf, then a fixed choice of legal moves) for the move list */
+  function longLine(): string[] {
+    const c = new Chess()
+    const out: string[] = []
+    for (const s of NAJDORF) out.push(c.move(s).san)
+    let i = 0
+    while (out.length < 120) {
+      const ms = c.moves().filter((m) => {
+        const t = new Chess(c.fen())
+        t.move(m)
+        return !t.isGameOver()
+      })
+      if (!ms.length) break
+      const m = ms[(i * 7 + 3) % ms.length]
+      out.push(c.move(m).san)
+      i++
+    }
+    return out
+  }
   function position(sans: string[]) {
     const c = new Chess()
     const moves: string[] = []
@@ -105,8 +125,10 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     }
   }
   if (fgame) {
-    game = baseGame(GID, NAJDORF)
+    game = baseGame(GID, scenario === 'fgame-long' ? longLine() : NAJDORF)
     if (scenario === 'fgame-draw') game.draw_offer = 'black'
+    // BOARD-1 D: your clock at 15 s and running (the low-time warning)
+    if (scenario === 'fgame-lowtime') Object.assign(game, { clock: { white: 15_000, black: 552_000 }, running: 'white' })
     if (scenario === 'fgame-left') Object.assign(game, { opponent: { connected: false, gone_since: Date.now() - 6000, chat_on: true }, claim_at: Date.now() + 24_000 })
     if (scenario === 'fgame-over') Object.assign(game, { status: 'over', result: '1-0', winner: 'white', termination: 'resign', termination_text: 'resignation', running: null, ended: Date.now(), pgn: '[Event "Zugzwang friend game"]\n\n*' })
   }
@@ -199,6 +221,10 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
           const c = new Chess(String(g.fen))
           const m = c.move({ from: String(msg.uci).slice(0, 2), to: String(msg.uci).slice(2, 4), promotion: String(msg.uci)[4] })
           push({ ...position([...sans, m.san]) })
+          // BOARD-1 B4: ?state=fgame-premove, maxk answers 7. Nb3 with Be6, 7. Nf5 with Bxf5 and 8. f3 with Nbd7 after 700 ms, so a
+          // premove queued meanwhile is played (f3 after Be6) or cancelled (the knight on f5 is gone)
+          const reply = scenario === 'fgame-premove' ? ({ d4b3: 'Be6', d4f5: 'Bxf5', f2f3: 'Nbd7' } as Record<string, string>)[String(msg.uci)] : undefined
+          if (reply) setTimeout(() => push({ ...position([...sans, m.san, reply]) }), 700)
           break
         }
       }

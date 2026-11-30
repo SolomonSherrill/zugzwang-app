@@ -7,7 +7,7 @@
 import { Chess } from 'chess.js'
 import type { FenAnalyzedEvent, GameDetail, MoveAnalysisInfo } from '../api'
 import { whiteWp } from '../classification'
-import { evalAfter, formatEval, lineEval, toWhite } from './reviewModel'
+import { afterValue, formatEval, lineEval, toWhite } from './reviewModel'
 
 /** What the engine-lines panel shows. */
 export type LinesStatus =
@@ -37,7 +37,9 @@ export function storedRows(game: GameDetail, byPly: Map<number, MoveAnalysisInfo
   const a = byPly.get(current)
   if (!a) return []
   const played = game.plies[current]?.uci
-  const after = evalAfter(a, startsWhite)
+  // EXPLAIN-1 ruling 5 (owner, 2026-11-29): one value for the played move everywhere: the depth-14 after-score, ply N+1's
+  // stored before-search (what the move list, the eval bar and the label read); the row's own after-score without one
+  const after = afterValue(byPly, current, startsWhite)
   const hasAfter = after.cp !== null || after.mate !== null
   const out: LineRow[] = a.lines.map((l, i) => ({
     key: `l${i}`,

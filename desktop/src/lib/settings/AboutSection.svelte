@@ -2,6 +2,7 @@
   /** Settings → About, at the foot (UI-BUILD-2 E1): what was "About this build" (BETA items 2,
    *  4, 6 and 8), in the redesign's language. Every build shows its version and licences; a beta
    *  build also shows where its log, flags and data live, each revealable, and the update check. */
+  import Skeleton from '../ui/Skeleton.svelte'
   import { onMount } from 'svelte'
   import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
   import Button from '../ui/Button.svelte'
@@ -49,7 +50,7 @@
 {#if error && !info}
   <p class="quiet">The build's details could not be read: {error} <Button size="sm" variant="quiet" onclick={load}>Try again</Button></p>
 {:else if !info}
-  <p class="quiet">Reading the build's details…</p>
+  <Skeleton rows={2} words="Still reading the build's details…" />
 {:else}
   <div class="strong">
     Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}
@@ -94,6 +95,8 @@
   <div class="acts">
     <Button size="sm" onclick={() => showLicence('own', 'zugzwang-LICENSE.txt')}>Zugzwang licence</Button>
     <Button size="sm" onclick={() => showLicence('gpl', 'stockfish-COPYING.txt')}>Stockfish licence</Button>
+    <Button size="sm" onclick={() => showLicence('sounds', 'sounds.txt')}>Sound licences</Button>
+    <Button size="sm" onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds)</Button>
     <Button size="sm" onclick={() => showLicence('third', 'THIRD-PARTY.txt')}>All third-party software</Button>
     <Button size="sm" variant="quiet" onclick={() => openUrl(info!.source)}>Source code</Button>
     <Button size="sm" variant="quiet" onclick={() => openUrl(info!.stockfishSource)}>Stockfish 18 source</Button>

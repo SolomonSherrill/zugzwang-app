@@ -30,6 +30,16 @@ export interface FakePlayOptions {
   engineFails?: boolean
 }
 
+/** ?replyMs=N slows the scripted engine (several premoves need time to be queued in a browser test) */
+function replyMsFromUrl(): number | null {
+  try {
+    const v = Number(new URLSearchParams(globalThis.location?.search ?? '').get('replyMs'))
+    return Number.isFinite(v) && v > 0 ? v : null
+  } catch {
+    return null
+  }
+}
+
 export function playHandlers(o: FakePlayOptions): Record<string, Handler> {
   let board = new Chess()
   let you: 'white' | 'black' = 'white'
@@ -69,7 +79,7 @@ export function playHandlers(o: FakePlayOptions): Record<string, Handler> {
         end: o.engineEnds ? end(you === 'white' ? '0-1' : '1-0', 'checkmate') : null,
         clockMs,
       })
-    }, o.replyMs ?? 250)
+    }, o.replyMs ?? replyMsFromUrl() ?? 250)
   return {
     new_game: (p, emit) => {
       board = p.fen ? new Chess(String(p.fen)) : new Chess()

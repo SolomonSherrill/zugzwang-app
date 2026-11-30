@@ -58,3 +58,32 @@ export function analyzeFen(ms = 120) {
     return { ok: true }
   }
 }
+
+/** threat (BOARD-1 B8): the opponent's first move by the order above, from the position with the turn passed; nothing
+ *  in check. A stand-in for the null-move search, not an evaluation. */
+export function threatFor() {
+  let token = 0
+  return (p: Record<string, unknown>, emit: Emit) => {
+    const fen = String(p.fen)
+    const t = ++token
+    const c = new Chess(fen)
+    let uci: string | null = null
+    let san: string | undefined
+    if (!c.inCheck()) {
+      const parts = fen.split(' ')
+      parts[1] = parts[1] === 'w' ? 'b' : 'w'
+      parts[3] = '-'
+      try {
+        const m = ordered(new Chess(parts.join(' ')))[0]
+        if (m) {
+          uci = m.from + m.to + (m.promotion ?? '')
+          san = m.san
+        }
+      } catch {
+        /* an illegal pass: no threat */
+      }
+    }
+    setTimeout(() => emit('threat_found', { token: t, fen, uci, san, reason: uci ? undefined : c.inCheck() ? 'check' : 'none' }), 40)
+    return { token: t }
+  }
+}

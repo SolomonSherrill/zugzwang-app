@@ -221,6 +221,41 @@ def name(piece) -> str:
     return f"{PIECE_NAMES[piece.piece]} on {piece.square}"
 
 
+_COUNTS = {2: "two", 3: "three", 4: "four"}
+
+
+def _plain(pieces) -> str:
+    """"rook and two pawns": the pieces by kind alone, where the board draws their squares (EXPLAIN-1, D11)."""
+    from collections import Counter
+    counts = Counter(PIECE_NAMES[p.piece] for p in pieces)
+    parts = [w if n == 1 else f"{_COUNTS.get(n, str(n))} {w}s" for w, n in counts.items()]
+    if len(parts) == 1:
+        return parts[0]
+    return ", ".join(parts[:-1]) + " and " + parts[-1]
+
+
+def discovered_check_words(f: Finding, voice: Voice, fen: str | None = None) -> str:
+    """A discovered check that attacks pieces (EXPLAIN-1 ruling 6, the case 5...Qxe4+: "g2+ forks the rook and bishop
+    and uncovers a check from your queen."): a fork only where the moved piece itself attacks two pieces or more (a
+    piece hit by the uncovered one is attacked, not forked: the checker, 2026-11-29); the check named by the piece that
+    gives it, the mover's (`Finding.check`)."""
+    targets = [p for p in f.pieces if p.piece != "K"]
+    forked = False
+    lead = lead_move(f)
+    if fen and lead is not None and len(targets) >= 2:
+        import chess
+        b = chess.Board(fen)
+        m = chess.Move.from_uci(lead.uci)
+        if m in b.legal_moves:
+            b.push(m)
+            hit = b.attacks(m.to_square)
+            forked = all(chess.parse_square(p.square) in hit for p in targets)
+    verb = "forks" if forked else "attacks"
+    whose = "your" if voice is SECOND_PERSON else f"{voice.agent}'s"
+    giver = PIECE_NAMES[f.check[2]] if f.check else "piece"
+    return f"{verb} the {_plain(targets)} and uncovers a check from {whose} {giver}"
+
+
 def joined(pieces) -> str:
     parts = [name(p) for p in pieces]
     if len(parts) == 1:
@@ -402,6 +437,9 @@ def qualifier(
         return ""
     if p_before <= LOST:
         return QUAL_LOST
+    if _X.K3B_SPLIT and classification in GOOD_LABELS and f.kind in LOSS_KINDS and p_before <= _X.K3B_DECIDED[0]:
+        # K3b (c), EXPLAIN-1 ruling 7: on a good-or-better move, a loss in a lost position says so
+        return QUAL_LOST
     if _X.K3B_REFRAME and classification in GOOD_LABELS and f.kind in LOSS_KINDS:
         # K3b (a), behind its switch (FIX-B10): on a good-or-better move, a loss in a decided position says so
         lost, won = _X.K3B_DECIDED
@@ -550,6 +588,10 @@ def render(
     if f.kind in CLAIMS:
         if not f.pieces or lead is None:
             return None
+        if f.kind == "discovered_attack" and f.pattern == PATTERN_DISCOVERED_CHECK and f.check is not None:
+            # EXPLAIN-1 (ruling 6): the tactic named, the squares on the board: "g2+ forks the rook and bishop and
+            # uncovers a check from your queen." The consequence clause goes: the card draws what falls.
+            return f"{lead.san} {discovered_check_words(f, voice, fen)}{qual}."
         claim = CLAIMS[f.kind](f, cond)
         falls = name(f.pieces[0])
         if cannot_mate(fen, f):
@@ -631,7 +673,7 @@ def render(
         tail = f"{back_rank(f)}{qual}"
         if ref is not None:
             return f"{voice.subject} allows {ref.san}, mate in {f.mate_in}{tail}."
-        return f"{voice.subject} allows a forced mate in {f.mate_in}{tail}."
+        return f"{voice.subject} allows mate in {f.mate_in}{tail}."
 
     if f.kind == "best_defends_piece":
         if lead is None or not f.pieces:
@@ -1218,7 +1260,7 @@ def only_move_lines(row) -> tuple[dict, dict] | None:
 def _only_move_first(line: dict) -> str:
     mate, cp = line.get("mate"), line.get("cp")
     if mate is not None and mate > 0:
-        return "kept the forced mate"
+        return "kept the mate"
     if cp is not None and cp >= 100:
         return "kept the advantage"
     return "held the balance"
@@ -1229,7 +1271,7 @@ def _only_move_second(line: dict) -> str:
     to what the second stored line actually is")."""
     mate, cp = line.get("mate"), line.get("cp")
     if mate is not None:
-        return "allowed a forced mate" if mate <= 0 else "still mated"
+        return "allowed a mate" if mate <= 0 else "still mated"
     cp = cp or 0
     if cp >= 200:     # +2.00 or more is not "a small edge" (read in the T4 sample)
         return "kept a smaller advantage"
@@ -1740,6 +1782,16 @@ def _stored_pairs(
         # K3a (FIX-B10): a loss every move suffered. After rendering, so the ply's other sentences stay word for word as
         # they were (no sentence takes the freed slot, no clause moves to another one): it only says less.
         pairs = [(f, s) for f, s in pairs if shared_loss(f, row, run) is None]
+    if fix_b9 and _X.K3B_SPLIT:
+        # K3b (c), EXPLAIN-1 ruling 7: a loss sentence on a good-or-better move where the mover was winning anyway
+        # (win probability before the move at least K3B_DECIDED[1]) is silent: the "drop" is often the point
+        pairs = [(f, s) for f, s in pairs if not k3b_split_silent(f, row["classification"], p_before)]
+        # ... and at or below K3B_DECIDED[0] every loss sentence says the position was lost either way, unless a clause
+        # of its own already frames it (only move, everything else worse, ...). A ply qualifies only its first sentence,
+        # which K3a may have silenced: the checker found 21 left unframed (2026-11-29).
+        if row["classification"] in GOOD_LABELS and p_before is not None and p_before <= _X.K3B_DECIDED[0]:
+            pairs = [(f, s if f.kind not in LOSS_KINDS or any(c in s for c in FRAMING_CLAUSES)
+                      else (s[:-1] + QUAL_LOST + "." if s.endswith(".") else s + QUAL_LOST)) for f, s in pairs]
     if fix_b9 and _X.K3B_SILENCE:
         # K3b (b), behind its switch (FIX-B10): an unframed loss on a good-or-better move in a decided position
         pairs = [(f, s) for f, s in pairs
@@ -1750,6 +1802,12 @@ def _stored_pairs(
 #: The clauses that frame a loss sentence (it says why the label can still be good); K3b (b) silences one without.
 FRAMING_CLAUSES = (QUAL_LOST, ", though you were winning anyway", " was winning anyway", CLAUSE_FORCED,
                    CLAUSE_ONLY_MOVE, QUAL_COST_NOTHING, QUAL_COST_NOTHING_PAST, CLAUSE_SACRIFICE)
+
+
+def k3b_split_silent(f: Finding, classification: str | None, p_before: float | None) -> bool:
+    """K3b (c)'s silence: a loss finding on a good-or-better move, the mover's win probability before it >= 0.90."""
+    return (f.kind in LOSS_KINDS and classification in GOOD_LABELS and p_before is not None
+            and p_before >= _X.K3B_DECIDED[1])
 
 
 def decided(p_before: float | None) -> bool:
@@ -1782,6 +1840,10 @@ class ClaimText(str):
 
     __slots__ = ()
 
+
+#: EXPLAIN-1 (ruling 6): a claim prints its line only up to two moves; three or more live in the card's stepper.
+from zugzwang import config as _C  # noqa: E402
+PRINT_MOVES_MAX = _C.TEXT_MAX_MOVES
 
 _PIECE_WORD = {"p": "pawn", "n": "knight", "b": "bishop", "r": "rook", "q": "queen"}
 _COUNT_WORD = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight"}
@@ -1851,9 +1913,12 @@ def render_pv_claim(claim, *, fen_before: str, best_san: str,
     short = len(p.line) <= C.PV_PRINT_MAX_PLIES
     # Long lines: "by move 40" (was "by move 40, by force", owner 2026-11-08; S5 dropped "by force", 2026-11-27).
     by = "" if short else f" by move {_last_move_number(p.start_fen, p.line)}"
-    tail = f": {_numbered_line(p.start_fen, p.line)}." if short else f"{by}."
-    mate_tail = f": {_numbered_line(p.start_fen, p.line)}." if short else f"{by}."
+    # EXPLAIN-1 (ruling 6): no shown sentence writes out three moves or more; the line is the card's stepper.
+    printed = short and len(p.line) <= PRINT_MOVES_MAX
+    tail = f": {_numbered_line(p.start_fen, p.line)}." if printed else f"{by}."
     what = material_phrase(claim.took, claim.gave)
+    # mates plainly (ruling 6): "allows mate in 7", "Qg3+ was mate in 4"; the length is the mating side's moves
+    mate_n = (len(p.line) + 1) // 2 if claim.subject == "played" else (len(p.line) + 1) // 2
     if claim.subject == "played":
         v = voice_for(fen_before, player_color)
         opp_white = fen_before.split(" ")[1] != "w"
@@ -1861,8 +1926,11 @@ def render_pv_claim(claim, *, fen_before: str, best_san: str,
         opp = ("you" if user == ("white" if opp_white else "black")
                else ("White" if opp_white else "Black"))
         if claim.kind == "line_mates":
-            return ClaimText(f"{v.subject} allows a forced mate{mate_tail}")
+            # a mate's length says it all: no "by move N" beside it (EXPLAIN-1)
+            return ClaimText(f"{v.subject} allows mate in {mate_n}{tail if printed else '.'}")
         return ClaimText(f"{v.subject} allows {opp} to win {what}{tail}")
     if claim.kind == "line_mates":
-        return ClaimText(f"{best_san} would have forced mate{mate_tail}")
+        if len(p.line) == 1:
+            return ClaimText(f"{best_san} was mate.")
+        return ClaimText(f"{best_san} was mate in {mate_n}{tail if printed else '.'}")
     return ClaimText(f"{best_san} would have won {what}{tail}")

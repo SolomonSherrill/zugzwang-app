@@ -617,7 +617,8 @@ def _description(fen_before: str, rd: PlyReading, line: LineReading) -> Descript
     # Owner, 2026-11-08 (sixth): an unforced line is not trustworthy at any length, so
     # a description exists only in the short form, where the gap shows within the
     # moves printed. (Claims keep their long form: a forced line is forced however long.)
-    if any(x is not None and len(x[0].moves) > C.PV_PRINT_MAX_PLIES for x in (sp, sb)):
+    # EXPLAIN-1 ruling 6: a description never writes out three moves or more (C.TEXT_MAX_MOVES), so a longer line has none
+    if any(x is not None and len(x[0].moves) > min(C.PV_PRINT_MAX_PLIES, C.TEXT_MAX_MOVES) for x in (sp, sb)):
         _WHY["why"] = "description: a line too long to print (unforced, so not summarised)"
         return None
     if sp is None or sb is None:

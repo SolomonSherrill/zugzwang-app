@@ -21,8 +21,10 @@
     base: number
     onjump: (position: number) => void
     onnode: (id: NodeId) => void
+    /** C5 (R9Clocks): in Time, a thin bar under each move, its share of the game's longest think */
+    bars?: Map<number, number> | null
   }
-  let { rows, selectedPly, lines, selectedNode, base, onjump, onnode }: Props = $props()
+  let { rows, selectedPly, lines, selectedNode, base, onjump, onnode, bars = null }: Props = $props()
 
   /** Which variation blocks follow which row: a block leaving position r sits under the row
    *  holding ply r − 1 (before the first row for r = 0, after the last past the end). */
@@ -93,6 +95,7 @@
             {#if c.cls}<MoveQualityIcon cls={c.cls} />{/if}
             <span class="san">{c.san}</span>
             {#if c.eval}<span class="cev">{c.eval}</span>{/if}
+            {#if bars}<span class="tbar" class:icon={!!c.cls} aria-hidden="true"><span style:width="{Math.round((bars.get(c.ply) ?? 0) * 100)}%"></span></span>{/if}
           </button>
         {:else}
           <span role="gridcell" class="cell empty">{j === 0 ? '…' : ''}</span>
@@ -115,7 +118,31 @@
     color: var(--text-3);
     padding-left: 8px;
   }
+  /* R9Clocks: under the move's text (past its icon), neutral grey, white on the selected move */
+  .tbar {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    bottom: 4px;
+    height: 2px;
+    border-radius: 1px;
+    background: transparent;
+    pointer-events: none;
+  }
+  .tbar.icon {
+    left: 32px;
+  }
+  .tbar span {
+    display: block;
+    height: 100%;
+    border-radius: 1px;
+    background: #3a3b42;
+  }
+  .cell[aria-selected='true'] .tbar span {
+    background: #e8e8ea;
+  }
   .cell {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;

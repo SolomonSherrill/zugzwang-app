@@ -82,7 +82,8 @@ try {
           const alert = c.querySelector('[role=alert]')
           if (alert || /could not/i.test(text))
             return { s: 'error', text: ((alert as HTMLElement | null)?.innerText ?? text).slice(0, 200) }
-          if (re.test(text)) return { s: 'loading' }
+          // BOARD-1 C10: the shared skeleton is a loading state too (it has no words for its first 3 s)
+          if (re.test(text) || c.querySelector('[data-testid="skeleton"]')) return { s: 'loading' }
           if (c.querySelector(loaded)) return { s: 'loaded' }
           return { s: 'other' }
         }

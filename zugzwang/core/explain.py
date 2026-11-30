@@ -45,7 +45,13 @@ from .findings import MoveAbout, MoveRole
 # 24 (FIX-B10 K3a, owner 2026-11-28; EXPLANATIONS.md "FIX-B10"): a "loses" sentence (drops / left hanging / allows a
 # mate, rule or engine-line claim) on a move labelled good or better is silent where the stored best line loses the
 # same piece on the same square, or is mated as soon, within the played line's horizon (`explain_text.shared_loss`).
-RULE_VERSION = 24
+# 25 (EXPLAIN-1, owner 2026-11-29; EXPLANATIONS.md "EXPLAIN-1"): the wording over the same proofs, no new firing. An
+# engine-line claim no longer writes out a line of three moves or more (the line is the card's stepper); mates plainly
+# ("allows mate in 7", "Qg3+ was mate in 4"); a discovered check that attacks two pieces is named a fork, its check
+# named by the piece that gives it ("g2+ forks the rook and bishop and uncovers a check from your queen."), the squares
+# drawn on the board (`Finding.check`); K3b option (c): on a good-or-better label a "loses" sentence takes "though the
+# position was lost either way" at a win probability of at most 0.10 and is silent at 0.90 or more (`K3B_SPLIT`).
+RULE_VERSION = 25
 
 # K3b (FIX-B10, owner 2026-11-28: measure only, ship neither until the owner picks): two options for a true but
 # unframed "loses" sentence on a good-or-better move in a decided position, each behind its switch, both OFF.
@@ -56,6 +62,10 @@ RULE_VERSION = 24
 K3B_REFRAME = False
 K3B_SILENCE = False
 K3B_DECIDED = (0.10, 0.90)
+# K3b option (c), the owner's pick (2026-11-29 13:28, EXPLAIN-1 ruling 7), ON: on a good-or-better label a "loses"
+# sentence (rule or engine-line claim about the played move) takes the "lost either way" reframe when the mover's win
+# probability before the move is at most K3B_DECIDED[0], and is silent when it is at least K3B_DECIDED[1].
+K3B_SPLIT = True
 # The labels K3 is about: a move labelled one of these, and a sentence saying it loses something.
 GOOD_LABELS = frozenset({"brilliant", "great", "best", "excellent", "good"})
 
@@ -137,6 +147,9 @@ class Finding:
     # `subject` is a different question: `missed_material` is about the played move
     # (subject "played") but its sentence names the best move (about.role BEST).
     about: MoveAbout | None = None
+    # EXPLAIN-1: a discovered check's check, as the board draws it (a dashed arrow): the square of the piece that gives
+    # it, the king's square, and that piece's letter. Only on PATTERN_DISCOVERED_CHECK findings.
+    check: tuple[str, str, str] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.about, MoveAbout):
@@ -153,6 +166,8 @@ class Finding:
             "mateIn": self.mate_in,
             "pattern": self.pattern,
             "ruleVersion": self.rule_version,
+            **({"check": {"from": self.check[0], "to": self.check[1], "piece": self.check[2]}}
+               if self.check else {}),
         }
 
 
@@ -1495,6 +1510,7 @@ def _rule_motifs(board, move, move_ref, subject, threshold):
         if not pieces:
             continue
         pattern = None
+        check = None
         if kind == "discovered_attack":
             # `key` is the square the material was proved on, so this asks the
             # exact question the sentence needs: is the piece that falls one the
@@ -1504,6 +1520,12 @@ def _rule_motifs(board, move, move_ref, subject, threshold):
                 PATTERN_DISCOVERED_LINE if key in on_the_line
                 else PATTERN_DISCOVERED_CHECK
             )
+            if pattern == PATTERN_DISCOVERED_CHECK:
+                king = after.king(after.turn)
+                givers = [s for s in after.checkers() if s != move.to_square]
+                if king is not None and givers:
+                    g = givers[0]
+                    check = (chess.square_name(g), chess.square_name(king), after.piece_at(g).symbol().upper())
         out.append(Finding(
             kind=kind,
             subject=subject,
@@ -1513,6 +1535,7 @@ def _rule_motifs(board, move, move_ref, subject, threshold):
             material=material,
             pattern=pattern,
             about=_about(MoveRole(subject), move_ref),
+            check=check,
         ))
     return out
 

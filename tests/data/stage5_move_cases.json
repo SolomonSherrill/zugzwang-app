@@ -54,7 +54,7 @@
    "score_after_cp": null,
    "score_after_mate": 2
   },
-  "sentence": "Nc7+ would attack the rook on a8 and pawn on a6 and discover a check, which has to be answered first \u2014 the rook on a8 would fall, though you were winning anyway."
+  "sentence": "Nc7+ forks the rook and pawn and uncovers a check from your bishop, though you were winning anyway."
  },
  {
   "key": [
@@ -320,6 +320,6 @@
    "score_after_cp": null,
    "score_after_mate": -7
   },
-  "sentence": "This allows a forced mate in 7, though the position was lost either way."
+  "sentence": "This allows mate in 7, though the position was lost either way."
  }
 ]

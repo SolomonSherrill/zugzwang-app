@@ -15,6 +15,9 @@
   } from './lib/api'
   import Sidebar, { type NavRoute } from './lib/shell/Sidebar.svelte'
   import CommandMenu from './lib/shell/CommandMenu.svelte'
+  import { startSound } from './lib/sound/sound.svelte'
+  import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte'
+  import { isShortcut } from './lib/shell/shortcuts'
   import { commandMenu, registerCommands } from './lib/shell/commands.svelte'
   import GameReview from './lib/review/GameReview.svelte'
   import ScreenBoundary from './lib/shell/ScreenBoundary.svelte'
@@ -140,6 +143,11 @@
     route = 'play'
     play?.startFromFen(fen)
   }
+  /** C6: Play from here, the side and level chosen; C7: a rematch from Review (the same start, colours swapped) */
+  function playFrom(fen: string, side: 'white' | 'black', level: number, tc?: string | null) {
+    route = 'play'
+    play?.startFrom(fen, side, level, tc)
+  }
   function navTo(r: Route) {
     route = r
     if (r !== 'review') reviewTarget = null
@@ -152,6 +160,7 @@
     route === 'review' ? (reviewOrigin === 'friend' ? 'friends' : 'games') : route === 'friend' ? 'friends' : (route as NavRoute),
   )
   onMount(() => {
+    startSound()
     if (SHOW_FRIENDS) startFriends()
   })
   // FRIENDS-2: the live connection once signed in; a game that starts opens Play
@@ -183,10 +192,25 @@
       NAV_COMMANDS.map((c) => ({ id: `nav-${c.route}`, group: 'Go to', label: c.label, run: () => navTo(c.route) })),
     ),
   )
+  // C8: "?" opens the shortcuts sheet, generated from the key registry; Esc closes it
+  let sheetOpen = $state(false)
   function onGlobalKey(e: KeyboardEvent) {
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       commandMenu.open = !commandMenu.open
+      return
+    }
+    if (sheetOpen && e.key === 'Escape') {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      sheetOpen = false
+      return
+    }
+    const t = e.target as HTMLElement | null
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+    if (isShortcut('help', e) && !commandMenu.open) {
+      e.preventDefault()
+      sheetOpen = !sheetOpen
     }
   }
 
@@ -314,6 +338,7 @@
               gameId={reviewTarget.gameId}
               ply={reviewTarget.ply ?? null}
               action={reviewTarget.action ?? null}
+              onplayfrom={playFrom}
               onback={() => navTo(reviewOrigin)}
               onsettings={() => navTo('settings')}
             />
@@ -330,6 +355,7 @@
               backLabel={ORIGIN_LABEL[reviewOrigin] ?? 'Games'}
               onback={() => navTo(reviewOrigin)}
               onplayfen={playFromFen}
+              onplayfrom={playFrom}
               onsettings={() => navTo('settings')}
             />
           </ScreenBoundary>
@@ -389,6 +415,7 @@
 
 <UpdateCheck />
 <CommandMenu />
+{#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
 <svelte:window onkeydown={onGlobalKey} />
 
 <!-- Relabel on update (BETA item 5): at the bottom, so a backend notice stays on top. -->

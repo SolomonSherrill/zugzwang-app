@@ -1,0 +1,70 @@
+/**
+ * The one keyboard registry (BOARD-1 C8): every screen's key handler asks it which shortcut a key press is, and the
+ * shortcuts sheet ("?") is generated from it. Pure: tested in Node (shortcuts.test.ts).
+ */
+
+export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analyse a position' | 'Play'
+
+export interface Shortcut {
+  id: string
+  screen: ShortcutScreen
+  /** KeyboardEvent.key values; a letter matches either case */
+  keys: string[]
+  /** what the sheet shows for the keys, when not the keys themselves */
+  label?: string
+  does: string
+}
+
+export const SHORTCUTS: Shortcut[] = [
+  { id: 'help', screen: 'Everywhere', keys: ['?'], does: 'Show these shortcuts' },
+  { id: 'command', screen: 'Everywhere', keys: [], label: '⌘K', does: 'Search or jump to' },
+  { id: 'board.arrow', screen: 'Board', keys: [], label: 'Right-drag', does: 'Draw an arrow (yellow; Ctrl/⌘ red, Alt blue, Shift green)' },
+  { id: 'board.square', screen: 'Board', keys: [], label: 'Right-click', does: 'Highlight a square (red; Ctrl/⌘ yellow, Alt blue, Shift green)' },
+  { id: 'review.back', screen: 'Review', keys: ['ArrowLeft'], label: '←', does: 'Previous move (in a line: its previous move)' },
+  { id: 'review.forward', screen: 'Review', keys: ['ArrowRight'], label: '→', does: 'Next move' },
+  { id: 'review.start', screen: 'Review', keys: ['Home'], does: 'Start' },
+  { id: 'review.end', screen: 'Review', keys: ['End'], does: 'End' },
+  { id: 'review.flip', screen: 'Review', keys: ['f'], label: 'F', does: 'Flip the board' },
+  { id: 'review.threat', screen: 'Review', keys: ['x'], label: 'X', does: 'Show threat' },
+  { id: 'review.try', screen: 'Review', keys: ['t'], label: 'T', does: 'Try a key moment yourself' },
+  { id: 'review.blunder', screen: 'Review', keys: ['b'], label: 'B', does: 'Next blunder' },
+  { id: 'review.escape', screen: 'Review', keys: ['Escape'], label: 'Esc', does: 'Leave the line, the try or the variation' },
+  { id: 'analyse.back', screen: 'Analyse a position', keys: ['ArrowLeft'], label: '←', does: 'Previous move' },
+  { id: 'analyse.forward', screen: 'Analyse a position', keys: ['ArrowRight'], label: '→', does: 'Next move' },
+  { id: 'analyse.start', screen: 'Analyse a position', keys: ['Home'], does: 'Start' },
+  { id: 'analyse.end', screen: 'Analyse a position', keys: ['End'], does: 'End' },
+  { id: 'analyse.flip', screen: 'Analyse a position', keys: ['f'], label: 'F', does: 'Flip the board' },
+  { id: 'analyse.threat', screen: 'Analyse a position', keys: ['x'], label: 'X', does: 'Show threat' },
+  { id: 'analyse.escape', screen: 'Analyse a position', keys: ['Escape'], label: 'Esc', does: 'Back to the main line' },
+  { id: 'play.back', screen: 'Play', keys: ['ArrowLeft'], label: '←', does: 'Previous move (the board is view-only off the live position)' },
+  { id: 'play.forward', screen: 'Play', keys: ['ArrowRight'], label: '→', does: 'Next move' },
+  { id: 'play.start', screen: 'Play', keys: ['Home'], does: 'First position' },
+  { id: 'play.end', screen: 'Play', keys: ['End'], does: 'Back to the live position' },
+  { id: 'play.flip', screen: 'Play', keys: ['f'], label: 'F', does: 'Flip the board' },
+  { id: 'play.focus', screen: 'Play', keys: ['z'], label: 'Z', does: 'Focus mode (Esc leaves)' },
+  { id: 'play.threat', screen: 'Play', keys: ['x'], label: 'X', does: 'Show threat (against Stockfish)' },
+  { id: 'play.start-game', screen: 'Play', keys: ['Enter'], label: '↵', does: 'Start the game, or open its review' },
+]
+
+const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))
+
+/** Is this key press the shortcut `id`? Modifier presses never are (⌘K and the board's own are not keys here). */
+export function isShortcut(id: string, e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
+  const s = BY_ID.get(id)
+  if (!s || e.metaKey || e.ctrlKey || e.altKey) return false
+  return s.keys.some((k) => (k.length === 1 ? e.key.toLowerCase() === k.toLowerCase() || e.key === k : e.key === k))
+}
+
+/** The first shortcut of `ids` this key press is, or null. */
+export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): T | null {
+  return ids.find((id) => isShortcut(id, e)) ?? null
+}
+
+/** The sheet: shortcuts by screen, in the registry's order. */
+export function sheet(): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
+  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play']
+  return order.map((screen) => ({
+    screen,
+    items: SHORTCUTS.filter((s) => s.screen === screen).map((s) => ({ keys: s.label ?? s.keys.join(' / '), does: s.does })),
+  }))
+}

@@ -11,6 +11,11 @@
 
   let { rail = false, onopen }: { rail?: boolean; onopen: (t: JobTarget) => void } = $props()
   const lines = $derived(jobLines(jobs.now))
+  /** R9Loading: the job's name beside a ring, what it is doing under it ("Updating move labels" / "120 of 3,722 games") */
+  const split = (t: string) => {
+    const i = t.indexOf(': ')
+    return i < 0 ? { title: t.replace(/…$/, ''), detail: null } : { title: t.slice(0, i), detail: t.slice(i + 2) }
+  }
 </script>
 
 {#if lines.length}
@@ -33,7 +38,9 @@
           </svg>
           <span class="tip" aria-hidden="true">{l.text}</span>
         {:else}
-          <span class="text">{l.text}</span>
+          {@const s = split(l.text)}
+          <span class="title"><span class="ring" aria-hidden="true"></span><span class="text">{s.title}</span></span>
+          {#if s.detail}<span class="detail">{s.detail}</span>{/if}
           {#if l.fraction !== null}
             <span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(l.fraction * 100)} aria-label={l.text}
               ><span style:width="{Math.round(l.fraction * 100)}%"></span></span
@@ -84,17 +91,52 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    color: var(--text);
+  }
+  /* R9Loading: a small ring per job, 0.9 s a turn; still under reduced motion */
+  .ring {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid #8b8ff8;
+    border-right-color: transparent;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ring {
+      animation: none;
+    }
+  }
+  .detail {
+    color: var(--text-2);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .bar {
     display: block;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--raised);
+    height: 4px;
+    border-radius: 2px;
+    background: #232429;
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    background: var(--text-2);
+    background: #8b8ff8;
     transition: width 120ms linear;
   }
 

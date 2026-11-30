@@ -10,13 +10,26 @@
   import { analysisFor, analysisText } from '../background/jobsModel'
   import { Chess, type Square } from 'chess.js'
   import type { Key } from 'chessground/types'
-  import type { DrawShape } from 'chessground/draw'
+  import { uciArrow, type Mark } from '../board/marks'
+  import EvalBar from '../board/EvalBar.svelte'
+  import { holdDeeper, type EvalValue } from '../board/evalBar'
+  import { prefs } from '../prefs.svelte'
+  import { asResult } from '../board/gameEnd'
+  import { moveSound, playSound } from '../sound/events'
+  import PlayFromHere from '../play/PlayFromHere.svelte'
+  import { whichShortcut } from '../shell/shortcuts'
+  import { ThreatSearch } from '../board/threat.svelte'
+  import { cardMarks, legend, stepView } from './cardModel'
+  import type { ExplainResult } from '../api'
+  import { MARK_HEX } from '../board/marks'
+  import { storedEvalAt, toWhite } from './reviewModel'
   import Board from '../Board.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Skeleton from '../ui/Skeleton.svelte'
   import ScreenBoundary from '../shell/ScreenBoundary.svelte'
   import ReportTab from './ReportTab.svelte'
   import MovesTab from './MovesTab.svelte'
@@ -55,8 +68,10 @@
     action?: 'try' | 'best' | 'analyse' | null
     onback: () => void
     onsettings: () => void
+    /** C6 Play from here, C7 Rematch: a game against Stockfish from a position, the side, level and time control */
+    onplayfrom?: (fen: string, side: 'white' | 'black', level: number, tc?: string | null) => void
   }
-  let { gameId, ply = null, action = null, onback, onsettings }: Props = $props()
+  let { gameId, ply = null, action = null, onback, onsettings, onplayfrom }: Props = $props()
   let actionDone = false
 
   // ── data ────────────────────────────────────────────────────────────────
@@ -153,7 +168,13 @@
   }
   function go(how: Step) {
     if (trying) stopTry(false)
+    const before = cur
     setPlace(step(place, how, n))
+    // D2: Review plays the move sounds when stepping, at the same volume
+    if ((how === 'forward' || how === 'back') && game && cur !== before && !onVariation(place)) {
+      const p = how === 'forward' ? cur - 1 : before - 1
+      if (p >= 0 && game.plies[p]) playSound(moveSound(game.plies[p].san))
+    }
   }
   function leaveVariation() {
     if (onVar) setPlace(onMain(cur))
@@ -201,12 +222,78 @@
   const fenAt = (p: number) => (p === 0 ? game!.startFen : game!.plies[p - 1].fen)
   const positionFen = $derived(game ? fenAt(cur) : '8/8/8/8/8/8/8/8 w - - 0 1')
 
+
   // ── Try it (report.ts's judging and wording, unchanged) ───────────────────
   let trying = $state<ReportMoment | null>(null)
   let verdict = $state<TryVerdict | null>(null)
   let tryFen = $state<string | null>(null)
   let tryLast = $state<[Key, Key] | null>(null)
   let tryToken = -1
+
+  // ── EXPLAIN-1: the card of the move that reached the position, drawn on the position before it ─────────────
+  let ex = $state<ExplainResult | null>(null)
+  $effect(() => {
+    const id = game?.id
+    const p = cur - 1
+    const r = runId
+    if (!id || !game?.analysis || p < 0) {
+      ex = null
+      return
+    }
+    let alive = true
+    api
+      .explainMove(id, p, r)
+      .then((x) => {
+        if (alive) ex = x
+      })
+      .catch(() => {
+        if (alive) ex = null
+      })
+    return () => {
+      alive = false
+    }
+  })
+  /** Guess first (Settings → Review): the moves whose card a guess has revealed */
+  let guessed = $state<Record<number, true>>({})
+  let stepIdx = $state<number | null>(null)
+  const card = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? (ex.card ?? null) : null)
+  const guessing = $derived(!!card && tab === 'moves' && prefs.guessFirst && !guessed[cur - 1])
+  const cardDrawn = $derived(!!card && tab === 'moves' && !guessing)
+  const stepping = $derived(cardDrawn && card?.line && stepIdx !== null ? stepView(card.line, stepIdx) : null)
+  $effect(() => {
+    void cur
+    void tab
+    stepIdx = null
+  })
+  const beforeFen = $derived(game && cur > 0 ? fenAt(cur - 1) : null)
+  const beforeLast = $derived.by((): [Key, Key] | null => {
+    if (!game || cur < 2) return null
+    const u = game.plies[cur - 2].uci
+    return [u.slice(0, 2) as Key, u.slice(2, 4) as Key]
+  })
+  const guessDests = $derived.by(() => {
+    const m = new Map<Key, Key[]>()
+    if (!guessing || !beforeFen) return m
+    for (const mv of new Chess(beforeFen).moves({ verbose: true })) m.set(mv.from as Key, [...(m.get(mv.from as Key) ?? []), mv.to as Key])
+    return m
+  })
+  const shownMarks = $derived(stepping ? stepping.marks : cardDrawn && card ? cardMarks(card.marks) : [])
+  const shownLegend = $derived(legend(shownMarks))
+  function onGuess() {
+    guessed = { ...guessed, [cur - 1]: true }
+    boardEl?.sync()
+  }
+  /** "Next moment": the next report moment after this move, opened in the Moves tab with its card */
+  const nextMoment = $derived.by(() => {
+    if (!analysed) return null
+    const later = analysed.moments.shown.map((m) => m.ply).filter((p) => p > cur - 1).sort((a, b) => a - b)
+    return later.length ? later[0] : null
+  })
+  const cardTry = $derived.by(() => {
+    if (!analysed) return null
+    const m = analysed.moments.shown.find((x) => x.ply === cur - 1)
+    return m && canTry(m, engineOk) ? m : null
+  })
 
   function startTry(m: ReportMoment) {
     setPlace(onMain(m.ply))
@@ -282,14 +369,14 @@
   }
 
   // ── Show the best move: an arrow on the position before the moment ────────
-  let shapes = $state<{ position: number; list: DrawShape[] } | null>(null)
+  let shapes = $state<{ position: number; list: Mark[] } | null>(null)
   function showBest(m: ReportMoment) {
     if (trying) stopTry(false)
     if (!m.bestUci) return
     setPlace(onMain(m.ply))
     shapes = {
       position: m.ply,
-      list: [{ orig: m.bestUci.slice(0, 2) as Key, dest: m.bestUci.slice(2, 4) as Key, brush: 'green' }],
+      list: [uciArrow(m.bestUci, 'green')],
     }
   }
 
@@ -335,7 +422,9 @@
   // the board fills its column
   let section: HTMLElement | undefined = $state()
   let boardPx = $state(560)
-  const hasBar = $derived(!!analysed)
+  /** the eval bar (26 px) and its 10 px gap, beside the board */
+  const BAR_W = 36
+  const hasBar = $derived(!!analysed && prefs.evalBar)
   onMount(() => {
     const ro = new ResizeObserver(() => {
       if (!section) return
@@ -344,8 +433,9 @@
       // board keeps its size when the analysis arrives. (It counted, but this callback ran before
       // the game loaded in Chromium and after it in WebKit, so the two drew 720 and 704 px boards
       // at 1440 x 940; UI-BUILD-4 E. Chromium's 720 is the mockup's.)
-      const w = r.width - 56
-      const h = r.height - 44 - 72 - 53
+      const w = r.width - 64
+      // and the legend's line under the navigator (EXPLAIN-1: it names the card's marks), so it never clips at 940
+      const h = r.height - 44 - 72 - 53 - 28
       // a multiple of 8: chessground draws whole-pixel squares, so the strips, bar and
       // navigator line up with the board drawn (UI-BUILD-4 C)
       boardPx = Math.max(240, Math.floor((Math.min(w, h)) / 8) * 8)
@@ -375,8 +465,31 @@
     return v ?? heldWp
   })
   const wp = $derived(onVar ? varWp : analysed ? (analysed.series[cur] ?? null) : null)
+  /** The eval bar's value (B7): the stored score of the position on the board (the depth-14 after-score of the move
+   *  that reached it), a variation's live score held while the next is searched; White's share from the stored curve. */
+  let heldBar: { key: string; value: EvalValue } | null = null
+  const barValue = $derived.by((): EvalValue | null => {
+    if (onVar) {
+      if (endHere === 'Checkmate.') return { mate: turnColor === 'white' ? -1 : 1, wp }
+      const ev = liveNow?.kind === 'done' ? liveNow.ev : null
+      if (ev && (ev.cp !== null || ev.mate !== null)) {
+        const w = toWhite(ev.fen.split(' ')[1] === 'b' ? 1 : 0, ev.cp, ev.mate)
+        heldBar = holdDeeper(heldBar, { key: boardFen, value: { cp: w.cp, mate: w.mate, wp, depth: ev.depth ?? null } })
+        return heldBar.value
+      }
+      return heldBar ? { ...heldBar.value } : null
+    }
+    if (!game || !analysed) return null
+    const e = storedEvalAt(byPly, cur, !game.startFen.includes(' b '))
+    if (!e) return wp === null ? null : { wp }
+    return { cp: e.cp, mate: e.mate === 0 ? null : e.mate, wp, depth: analysed.basis.depth ?? null }
+  })
 
   const engine = $derived.by((): { rows: ReturnType<typeof liveRows>; status: LinesStatus; depth: number | null; live: boolean; ply: number } => {
+    // EXPLAIN-1: with a card drawn the board is on the position before the move, and the lines are that position's
+    // (the played row shows the move's one value, ruling 5)
+    if (cardDrawn && game && cur > 0 && (byPly.get(cur - 1)?.lines.length ?? 0) > 0)
+      return { rows: storedRows(game, byPly, cur - 1), status: { kind: 'lines' }, depth: analysed?.basis.depth ?? null, live: false, ply: cur - 1 }
     const ply = onVar && varNode ? nodePly(tree, varNode.id) + 1 : cur
     const base = { rows: [], depth: null, live: false, ply }
     if (trying && (verdict === null || verdict.kind === 'judging'))
@@ -581,32 +694,45 @@
       return
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    switch (e.key) {
-      case 'ArrowLeft':
+    if (stepping && card?.line && stepIdx !== null) {
+      // the stepper (EXPLAIN-1 ruling 3): ←/→ within the line, Esc back to the game
+      const len = card.line.ucis.length
+      if (e.key === 'ArrowLeft') stepIdx = Math.max(1, stepIdx - 1)
+      else if (e.key === 'ArrowRight') stepIdx = Math.min(len, stepIdx + 1)
+      else if (e.key === 'Home') stepIdx = 1
+      else if (e.key === 'End') stepIdx = len
+      else if (e.key === 'Escape') stepIdx = null
+      else return
+      e.preventDefault()
+      return
+    }
+    // C8: which shortcut this press is, from the one registry the sheet ("?") is generated from
+    switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.blunder', 'review.escape'] as const, e)) {
+      case 'review.back':
         go('back')
         break
-      case 'ArrowRight':
+      case 'review.forward':
         go('forward')
         break
-      case 'Home':
+      case 'review.start':
         go('start')
         break
-      case 'End':
+      case 'review.end':
         go('end')
         break
-      case 'f':
-      case 'F':
+      case 'review.flip':
         flip()
         break
-      case 't':
-      case 'T':
+      case 'review.try':
         if (tryTarget) startTry(tryTarget)
         break
-      case 'b':
-      case 'B':
+      case 'review.threat':
+        if (engineOk && !trying) threat.toggle()
+        break
+      case 'review.blunder':
         nextBlunder()
         break
-      case 'Escape':
+      case 'review.escape':
         if (trying) stopTry(false)
         else if (overflow) overflow = false
         else if (onVar) leaveVariation()
@@ -620,6 +746,8 @@
 
   let unregister: (() => void) | null = null
   let detachLive: (() => void) | null = null
+  let detachThreat: (() => void) | null = null
+  const threat = new ThreatSearch()
   onMount(() => {
     sidecar.on('analysis_ply', onPly)
     sidecar.on('analysis_done', onDone)
@@ -628,6 +756,7 @@
     sidecar.on('move_judged', onJudged)
     unregister = registerCommands('review', provide)
     detachLive = live.attach()
+    detachThreat = threat.attach()
     api
       .engineStatus()
       .then((s) => (engineOk = s.ok))
@@ -642,6 +771,7 @@
     sidecar.off('move_judged', onJudged)
     unregister?.()
     detachLive?.()
+    detachThreat?.()
   })
 
   const meta = $derived.by(() => {
@@ -684,6 +814,8 @@
     {/if}
     <div class="actions">
       <Button kbd="F" onclick={flip}>Flip</Button>
+      <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying} onclick={() => threat.toggle()}>Show threat</Button>
+      {#if onplayfrom && game}<PlayFromHere fen={boardFen} disabled={!engineOk} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
       <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} onclick={() => (depthMenu = !depthMenu)}
         >{game?.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
@@ -696,6 +828,10 @@
     {#if overflow}
       <div class="over" role="menu">
         <button type="button" role="menuitem" onclick={() => { overflow = false; copyFen() }}>Copy the position as FEN</button>
+        {#if onplayfrom && game && game.source === 'local' && game.playerColor}
+          <!-- C7: a rematch against Stockfish, colours swapped, the same level and time control -->
+          <button type="button" role="menuitem" onclick={() => { overflow = false; onplayfrom(game!.startFen, game!.playerColor === 'white' ? 'black' : 'white', game!.skillLevel, analysed?.basis.timeControl ?? extras?.clock.timeControl ?? null) }}>Rematch, colours swapped</button>
+        {/if}
         {#if tree.nodes.size}
           <button type="button" role="menuitem" onclick={() => { overflow = false; clearVariations() }}>Clear variations</button>
         {/if}
@@ -707,7 +843,7 @@
   <div class="body">
     <section class="board-col" aria-label="Board" bind:this={section}>
       {#if game}
-        <div class="col" style:width="{boardPx + (hasBar ? 20 : 0)}px">
+        <div class="col" style:width="{boardPx + (hasBar ? BAR_W : 0)}px">
           <div class="strip" class:barpad={hasBar}>
             <PlayerStrip
               name={ppl![top].name}
@@ -719,23 +855,23 @@
           </div>
           <div class="row">
             {#if hasBar}
-              <div class="bar" class:flip={orientation === 'black'} role="img" aria-label={wp === null ? 'No evaluation' : `White's chances ${Math.round(wp * 100)} percent`}>
-                <span class="dark" style:height="{wp === null ? 50 : (1 - wp) * 100}%"></span>
-              </div>
+              <EvalBar value={barValue} {orientation} />
             {/if}
             <div class="board" style:width="{boardPx}px">
               <Board
                 bind:this={boardEl}
-                fen={boardFen}
-                {lastMove}
-                {turnColor}
-                movableColor={trying ? (tryFen ? null : turnColor) : turnColor}
-                dests={trying ? tryDests : exploreDests}
-                {check}
+                fen={stepping ? stepping.fen : (cardDrawn || guessing) && beforeFen ? beforeFen : boardFen}
+                lastMove={stepping ? stepping.lastMove : cardDrawn || guessing ? beforeLast : lastMove}
+                turnColor={stepping ? (stepping.fen.split(' ')[1] === 'b' ? 'black' : 'white') : (cardDrawn || guessing) && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : turnColor}
+                movableColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : stepping || cardDrawn ? null : trying ? (tryFen ? null : turnColor) : turnColor}
+                dests={guessing ? guessDests : stepping || cardDrawn ? new Map() : trying ? tryDests : exploreDests}
+                check={stepping ? stepping.check : cardDrawn || guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
                 {orientation}
-                {badge}
-                shapes={shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []}
-                onmove={onBoardMove}
+                badge={stepping || cardDrawn || guessing ? null : badge}
+                lastMoveTint={prefs.labelColour && badge && !stepping && !cardDrawn && !guessing ? badge.cls : null}
+                gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
+                marks={stepping || cardDrawn ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen))]}
+                onmove={guessing ? onGuess : onBoardMove}
               />
             </div>
           </div>
@@ -759,13 +895,23 @@
               <button type="button" class="leave" title="Esc" onclick={leaveVariation}>Back to the game</button>
             {/if}
             <div class="where">
-              {#if curMove}
+              {#if curMove && !(cardDrawn || guessing) && !stepping}
                 <span class="cm" class:var={onVar}>{curMove.label}{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if}</span>
               {/if}
-              {#if onVar}<span>Variation, {vat} of {vpath.length}</span>{:else}<span>{cur} of {n}</span>{/if}
+              {#if stepping && card?.line}<span data-testid="nav-where">{card.line.sans[stepIdx! - 1]}, {stepIdx} of {card.line.ucis.length}</span>{:else if (cardDrawn || guessing) && curMove}<span class="before" data-testid="nav-where">Before <b>{curMove.label}</b>{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if} <span class="of">{cur} of {n}</span></span>{:else if onVar}<span>Variation, {vat} of {vpath.length}</span>{:else}<span>{cur} of {n}</span>{/if}
             </div>
           </div>
+          {#if shownLegend.length}
+            <div class="legend" class:barpad={hasBar} data-testid="card-legend">
+              {#each shownLegend as l (l.label)}
+                <span class="lg"><span class="sw {l.swatch}" style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.55)' : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
+              {/each}
+            </div>
+          {/if}
         </div>
+      {:else if !loadError}
+        <!-- C10 (R9Loading): while the game opens, the board's own placeholder in its column -->
+        <div class="col skel" style:width="{boardPx}px"><Skeleton shape="board" words="" /></div>
       {/if}
     </section>
 
@@ -808,7 +954,7 @@
           <EmptyState tone="error" sentence="This game could not be opened." sub={loadError} action={{ label: 'Back to games', run: onback }} />
         </div>
       {:else if !game || !report}
-        <div class="pad"><EmptyState sentence="Opening the game…" /></div>
+        <Skeleton words="Still opening this game…" rows={4} />
       {:else if tab === 'moves'}
         <MovesTab
           {game}
@@ -817,7 +963,7 @@
           {you}
           current={cur}
           {engine}
-          playedCls={!onVar ? (byPly.get(cur)?.classification ?? null) : null}
+          playedCls={!onVar ? (byPly.get(cardDrawn ? cur - 1 : cur)?.classification ?? null) : null}
           lines={varLines}
           selectedNode={varNode?.id ?? null}
           onjump={jump}
@@ -825,6 +971,17 @@
           onpick={(ucis) => void playUcis(ucis)}
           {runId}
           bind:flagOpen
+          {extras}
+          {ex}
+          {guessing}
+          onreveal={onGuess}
+          cardOpen={cardDrawn}
+          stepper={stepping && card?.line && stepIdx !== null ? { line: card.line, i: stepIdx } : null}
+          onstep={() => (stepIdx = 1)}
+          onstepto={(i) => (stepIdx = i)}
+          onstepback={() => (stepIdx = null)}
+          ontry={cardTry ? () => startTry(cardTry!) : null}
+          onnext={nextMoment !== null ? () => jump(nextMoment! + 1) : null}
         />
       {:else}
         <div class="scroll pad">
@@ -861,6 +1018,12 @@
               {openPly}
               onjump={jump}
               ontoggle={(p) => (openPly = openPly === p ? null : p)}
+              onopenmoves={(m) => {
+                // EXPLAIN-1 ruling 1: a Report moment opens its move in the Moves tab with its card
+                openPly = m.ply
+                tab = 'moves'
+                jump(m.ply + 1)
+              }}
               ontry={startTry}
               onstoptry={() => stopTry()}
               onretry={retryTry}
@@ -1035,26 +1198,49 @@
     flex-direction: column;
   }
   .barpad {
-    padding-left: 20px;
+    padding-left: 36px;
   }
   .row {
     display: flex;
     gap: 10px;
   }
-  .bar {
-    width: 10px;
-    border-radius: 2px;
-    overflow: hidden;
+  .before {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .before b {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .before .of {
+    margin-left: 6px;
+  }
+  .legend {
     display: flex;
-    flex-direction: column;
-    background: var(--text);
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 10px;
+    color: var(--text-2);
+    font-size: 12.5px;
   }
-  .bar.flip {
-    flex-direction: column-reverse;
+  .legend.barpad {
+    padding-left: 36px;
   }
-  .bar .dark {
-    background: #3a3b42;
-    transition: height 160ms ease;
+  .lg {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sw.line {
+    width: 22px;
+    height: 4px;
+    border-radius: 2px;
+  }
+  .sw.square {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
   }
   .nav {
     display: flex;
@@ -1066,7 +1252,7 @@
     border-top: 1px solid var(--border);
   }
   .nav.barpad {
-    margin-left: 20px;
+    margin-left: 36px;
     padding-left: 0;
   }
   .btns {

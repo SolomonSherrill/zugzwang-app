@@ -121,8 +121,26 @@ export interface ExplainDescription {
   text: DescriptionText
 }
 
+/** EXPLAIN-1: a mark the board draws for the card, with the finding's field it comes from (core/card.py). */
+export type CardMark =
+  | { kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'grey' | 'yellow' | 'purple'; dashed: boolean; field: string }
+  | { kind: 'square'; sq: string; color: 'red'; field: string }
+
+export interface ExplainCard {
+  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate'
+  sentence: string
+  /** what the played move got, from its own stored line; null where nothing is proven */
+  grey: string | null
+  marks: CardMark[]
+  /** the proof's line for the stepper, from `startFen`; null where the proof is one move */
+  line: { startFen: string; ucis: string[]; sans: string[]; depth: number | null; label: 'Show the tactic' | 'Show the line' } | null
+  /** the position before the move, the one the card is drawn on */
+  fen: string
+}
+
 export interface ExplainResult {
   ply: number
+  card?: ExplainCard | null
   findings: Finding[]
   sentences: string[]
   claims?: ExplainClaim[]
@@ -1378,6 +1396,8 @@ export const api = {
   importPgnFile: (path: string, usernames: string[] = []) =>
     sidecar.request<ImportResult>('import_pgn', { path, usernames }),
   analyzeFen: (fen: string) => sidecar.request<{ ok: boolean }>('analyze_fen', { fen }),
+  /** Show threat (BOARD-1 B8): a null-move search; the answer arrives as `threat_found` with this token. */
+  threat: (fen: string) => sidecar.request<{ token: number }>('threat', { fen }),
   /** Where one move lands, decided in Python. An illegal move answers `legal: false`
    *  and nothing else, so a variation node can never hold an unreachable position. */
   probeMove: (fen: string, uci: string) => sidecar.request<ProbedMove>('probe_move', { fen, uci }),

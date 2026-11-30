@@ -75,9 +75,9 @@ export const TC_GROUPS: TcGroup[] = (['bullet', 'blitz', 'rapid', 'classical'] a
 }))
 
 /** "9:12"; under ten seconds with tenths ("0:07.4"); past an hour "1:02:05". */
-export function clockText(ms: number): string {
+export function clockText(ms: number, tenths = true): string {
   const clamped = Math.max(0, ms)
-  if (clamped < 10_000) {
+  if (clamped < 10_000 && tenths) {
     const tenths = Math.floor(clamped / 100)
     return `0:0${Math.floor(tenths / 10)}.${tenths % 10}`
   }
