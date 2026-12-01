@@ -4,7 +4,8 @@
  */
 import { Chess } from 'chess.js'
 import {
-  TRAINER_DIFFICULTY_PRESETS, type Color, type TrainerFamilySummary, type TrainerLineProgress, type TrainerSchedule, type TrainerState,
+  TRAINER_DIFFICULTY_PRESETS, type Color, type TrainerFamilySummary, type TrainerLineProgress, type TrainerLineSchedule, type TrainerSchedule,
+  type TrainerState,
 } from '../api'
 
 /** Accept (ruling 9): This line only / Popular moves (today's Normal, the default) / Any book
@@ -190,10 +191,16 @@ export function runSentence(
     if (before.state === 'new') return 'Learning, due tomorrow: its first test shows whether it stuck.'
     return `${stateWord(after.state)}, ${next}. Learn never moves a line's date later.`
   }
-  if (errors > 0 || hints > 0) {
-    const what = [errors ? `${errors} wrong ${errors === 1 ? 'move' : 'moves'}` : '', hints ? `${hints} ${hints === 1 ? 'hint' : 'hints'}` : '']
+  if (errors > 0) {
+    const what = [`${errors} wrong ${errors === 1 ? 'move' : 'moves'}`, hints ? `${hints} ${hints === 1 ? 'hint' : 'hints'}` : '']
       .filter(Boolean).join(' and ')
     return `${what[0].toUpperCase()}${what.slice(1)}: the line comes back tomorrow.`
+  }
+  // TRAINER-2 E1 (owner, 2026-12-01; the schedule's rule, version 2): a hint alone is "hard": the interval stays
+  if (hints > 0) {
+    const what = `${hints} ${hints === 1 ? 'hint' : 'hints'}`
+    if (before.state !== 'new' && before.state !== 'due') return `${what[0].toUpperCase()}${what.slice(1)}, before its date: the interval stays; ${next}.`
+    return `${what[0].toUpperCase()}${what.slice(1)}: counted as hard, the interval stays; ${next}.`
   }
   if (before.state !== 'new' && before.state !== 'due')
     return `Clean, before its date: the interval stays; ${next}.`
@@ -265,4 +272,183 @@ export class LearnRun {
     this.idx = 0
     this.shownAfterWrong = false
   }
+}
+
+
+// ── TRAINER-2: lines past their names (DESIGN.md "TRAINER-2") ─────────────────────────────────────────────────
+
+/** A share of games as the lists show it: "18%", "5.5%", "0.4%" (one decimal under 10 %). */
+export function pctText(share: number | null | undefined): string {
+  if (share === null || share === undefined) return ''
+  const p = share * 100
+  if (p >= 10) return `${Math.round(p)}%`
+  return `${(Math.round(p * 10) / 10).toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
+}
+
+/** The move number a ply (0-based from the start) belongs to. */
+export function moveOfPly(ply: number): number {
+  return Math.floor(ply / 2) + 1
+}
+
+/** "4… Bc5" / "5. c3": ply *i* of a line from the start position. */
+export function stepLabel(i: number, san: string): string {
+  return plyLabel(moveOfPly(i), i % 2 === 0, san)
+}
+
+/** B8: "Common mistake at move 6", or null. */
+export function mistakeBadge(l: { mistakePly?: number | null }): string | null {
+  return l.mistakePly === null || l.mistakePly === undefined ? null : `Common mistake at move ${moveOfPly(l.mistakePly)}`
+}
+
+/** The selected line's moves in two parts: what the name covers, and the rest (numbered from the start). */
+export function namedParts(l: { uci: string[]; named?: number }): { named: string; rest: string } {
+  const all = movesText(l.uci)
+  const n = Math.min(l.named ?? l.uci.length, l.uci.length)
+  if (n >= l.uci.length) return { named: all, rest: '' }
+  const head = movesText(l.uci.slice(0, n))
+  return { named: head, rest: all.slice(head.length).trim() }
+}
+
+/** "10 moves. The name covers 3; after that, your moves are what elite players play and Black's are the most common at
+ *  your level." (T2Opening), from the line's steps. */
+export function lineNote(l: { uci: string[]; named?: number; steps?: { side: string; part: string; source: string }[] },
+  color: Color, replies: 'level' | 'elite' = 'level'): string {
+  const moves = fullMoves(l.uci.length)
+  const named = fullMoves(Math.min(l.named ?? l.uci.length, l.uci.length))
+  const head = `${moves} ${moves === 1 ? 'move' : 'moves'}.`
+  if ((l.named ?? l.uci.length) >= l.uci.length) return `${head} The line is its name's moves.`
+  const ext = (l.steps ?? []).filter((s) => s.part === 'line')
+  const yours = new Set(ext.filter((s) => s.side === 'you').map((s) => s.source))
+  const theirs = new Set(ext.filter((s) => s.side === 'opp').map((s) => s.source))
+  const opp = color === 'white' ? 'Black' : 'White'
+  const yourWords = yours.has('choice') ? 'your moves are your own choices where you made one, else what elite players play'
+    : yours.has('strong') || yours.has('engine') ? 'your moves are what elite players play, then strong Lichess players or the engine'
+      : 'your moves are what elite players play'
+  const theirWords = theirs.has('level') && replies === 'level' ? `${opp}'s are the most common at your level`
+    : `${opp}'s are what strong players play`
+  return `${head} The name covers ${named}; after that, ${yourWords} and ${theirWords}.`
+}
+
+/** B5, B6: what Learn says about the opponent's move just played (its step at ply *i*). */
+export function replyInfo(step: { san: string; side: string; share?: number | null; others?: { san: string; share: number }[];
+  strong?: { san: string; share: number } | null; mistake?: boolean | null; source: string }, i: number, color: Color):
+  { lead: string; also: string; strong: string; mistake: string } | null {
+  if (step.side !== 'opp') return null
+  const opp = color === 'white' ? 'Black' : 'White'
+  const label = stepLabel(i, step.san)
+  const lead = step.source === 'level' && step.share
+    ? `${label} is the most common reply at your level (${pctText(step.share)}).`
+    : step.source === 'elite' ? `${label} is what strong players play most here.` : `${label} is the name's move.`
+  const also = step.others?.length
+    ? `Also at your level: ${step.others.map((o) => `${stepLabel(i, o.san)} ${pctText(o.share)}`).join(' · ')}.` : ''
+  const strong = step.strong && step.source !== 'elite' ? `Strong players: ${stepLabel(i, step.strong.san)} ${pctText(step.strong.share)}.` : ''
+  // the step's flag is set only where the line plays the most common reply at the user's level (trainer_lines.extend)
+  const mistake = step.mistake ? `${opp}'s most common reply here is a mistake; this is how to punish it.` : ''
+  return { lead, also, strong, mistake }
+}
+
+
+// ── TRAINER-2 C: progress per opening (DESIGN.md "TRAINER-2", the coverage rule) ─────────────────────────────
+
+/** "Covers 62% of games at your level" (else, with no level files, "of strong players' games"). */
+export function coverHeadline(p: { covered: number }, levelInstalled = true): string {
+  return `Covers ${pctText(p.covered)} of ${levelInstalled ? 'games at your level' : "strong players' games"}`
+}
+
+/** "12 of 31 lines learned · 3 learning". */
+export function countLine(p: { lines: number; learned: number; learning: number }): string {
+  return `${p.learned} of ${p.lines} ${p.lines === 1 ? 'line' : 'lines'} learned${p.learning ? ` · ${p.learning} learning` : ''}`
+}
+
+/** The lobby's Progress cell (T2Lobby): "0% covered · 0 of 25 learned · 1 due". */
+export function lobbyProgress(p: { covered: number; lines: number; learned: number; due: number }): string {
+  return `${pctText(p.covered)} covered · ${p.learned} of ${p.lines} learned${p.due ? ` · ${p.due} due` : ''}`
+}
+
+/** "Your level: Lichess blitz ~1450" (the placement's rating, to 50), or the bands' label. */
+export function levelText(level: { label: string; installed: boolean; rating: number | null } | undefined): string {
+  if (!level) return ''
+  if (!level.installed) return 'Your level: not downloaded (Analysis → Explorer); strong players\' games meanwhile'
+  const speed = /Lichess (\w+)/.exec(level.label)?.[1]
+  if (level.rating && speed) return `Your level: Lichess ${speed} ~${Math.round(level.rating / 50) * 50}`
+  return `Your level: ${level.label}`
+}
+
+
+// ── TRAINER-2 D: Train this opening (DESIGN.md "TRAINER-2") ──────────────────────────────────────────────────
+
+export interface OpeningItem {
+  eco: string
+  name: string
+  /** due lines are reviewed (a Test of the line, scored, its schedule moved); lines not yet learned (New, or Learning and
+   *  not due) are learned (both passes) */
+  mode: 'review' | 'learn'
+}
+
+/** "Train this opening"'s order: the due lines first, the oldest due first (then the most played), then the lines not yet
+ *  learned (New, or Learning and not due), the most played first; Learned lines not due wait for their date; lines done in
+ *  this session (*done*, "eco|name") are skipped. The order of the opening's lines list is unchanged. */
+export function openingQueue(
+  lines: { eco: string; name: string; weight?: number; schedule?: TrainerLineSchedule }[],
+  color: Color,
+  done: Set<string> = new Set(),
+): OpeningItem[] {
+  const s = (l: { schedule?: TrainerLineSchedule }) => l.schedule?.[color] ?? NEW_SCHEDULE
+  const open = lines.filter((l) => !done.has(`${l.eco}|${l.name}`))
+  const due = open.filter((l) => s(l).state === 'due')
+    .sort((a, b) => (s(a).dueOn ?? '').localeCompare(s(b).dueOn ?? '') || (b.weight ?? 0) - (a.weight ?? 0))
+  const fresh = open.filter((l) => s(l).state === 'new' || s(l).state === 'learning').sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0))
+  return [
+    ...due.map((l) => ({ eco: l.eco, name: l.name, mode: 'review' as const })),
+    ...fresh.map((l) => ({ eco: l.eco, name: l.name, mode: 'learn' as const })),
+  ]
+}
+
+/** One queue item in words: "Berlin Defense, due since 30 Nov" / "Morphy Defense, new, 18% of games". */
+export function itemText(
+  item: OpeningItem,
+  lines: { eco: string; name: string; weight?: number; schedule?: TrainerLineSchedule }[],
+  family: string,
+  color: Color,
+): string {
+  const l = lines.find((x) => x.eco === item.eco && x.name === item.name)
+  const name = shortName(family, item.name)
+  if (!l) return name
+  if (item.mode === 'review') return `${name}, due ${dueWhen(l.schedule?.[color] ?? NEW_SCHEDULE)}`
+  const st = (l.schedule?.[color] ?? NEW_SCHEDULE).state === 'learning' ? 'learning' : 'new'
+  return `${name}, ${st}${l.weight !== undefined ? `, ${pctText(l.weight)} of games` : ''}`
+}
+
+/** T2Opening: "Next: Berlin Defense, due since 30 Nov. Then Morphy Defense, new, 18% of games." */
+export function nextText(
+  queue: OpeningItem[],
+  lines: { eco: string; name: string; weight?: number; schedule?: TrainerLineSchedule }[],
+  family: string,
+  color: Color,
+): string {
+  if (!queue.length) return 'Every line is learned or waiting for its date.'
+  const first = `Next: ${itemText(queue[0], lines, family, color)}.`
+  return queue[1] ? `${first} Then ${itemText(queue[1], lines, family, color)}.` : first
+}
+
+/** A queue item's name and the rest, apart (the name bold in T2Opening's Next and T2Train's Up next). */
+export function itemParts(
+  item: OpeningItem,
+  lines: { eco: string; name: string; weight?: number; schedule?: TrainerLineSchedule }[],
+  family: string,
+  color: Color,
+): { name: string; rest: string } {
+  const full = itemText(item, lines, family, color)
+  const name = shortName(family, item.name)
+  return { name, rest: full.slice(name.length).replace(/^, /, '') }
+}
+
+const LADDER_DAYS = [1, 3, 7, 14, 30, 60, 120]
+/** T2Train's "If clean": what a clean run on its date does ("Next in 3 days"); a new line: "Due tomorrow". */
+export function ifClean(s: TrainerSchedule): string {
+  if (s.state === 'new' || s.intervalDays === null) return 'Due tomorrow'
+  if (s.state !== 'due') return 'Interval stays'
+  const i = LADDER_DAYS.indexOf(s.intervalDays)
+  const n = LADDER_DAYS[Math.min(i + 1, LADDER_DAYS.length - 1)] ?? s.intervalDays
+  return `Next in ${n} days`
 }

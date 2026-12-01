@@ -35,6 +35,12 @@ ERROR_LABELS = frozenset({"inaccuracy", "mistake", "blunder", "miss"})
 # POS-2 C (POSITIONAL.md "POS-2", C; FIXPLAN POS-2-RUN): the engine's plan line beside the card's sentence, off until the
 # owner's read (review/reads/POS-2-plans.md). Off, the card is built exactly as before and the study's package is not imported.
 POS_PLANS = False
+# EXPLAIN-2 C (EXPLANATIONS.md "EXPLAIN-2", C; FIXPLAN EXPLAIN-2-RUN): good moves explained by their ideas (core/explain_ideas.py),
+# off until the owner's read (review/reads/EXPLAIN-2-good-moves.md, 18 of 20). Off, the card is built exactly as before.
+EXPLAIN_IDEAS = False
+# EXPLAIN-2 B: the "set up by" sentences (core/explain_setup.py), off until the owner's read (review/reads/EXPLAIN-2-setup.md,
+# 18 of 20). They show only through EXPLAIN_IDEAS' good-move card (explain_ideas._good_setup).
+EXPLAIN_SETUP = False
 TACTIC_KINDS = frozenset({"fork", "skewer", "discovered_attack", "trapped_piece", "pin"})
 
 
@@ -208,13 +214,16 @@ def _claim_marks(proven, sentence: str) -> list[dict]:
 
 
 def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, full, *, depth: int | None,
-               final_lines=None, extra: str | None = None) -> dict | None:
+               final_lines=None, extra: str | None = None, record=None) -> dict | None:
     """The card for one ply, or None where the ply shows no claim. `full` is `compose.explain_ply_full`'s result;
-    `extra` the brilliant's "The only move that avoids mate." (BRIL-3 M1), the card's sentence where nothing else is."""
+    `extra` the brilliant's "The only move that avoids mate." (BRIL-3 M1), the card's sentence where nothing else is.
+    `record` the run's event record (core/timeline.py), read only with EXPLAIN_IDEAS on."""
     if full.shown_claims:
         source, sentence = full.shown_claims[0]
     elif extra:
         source, sentence = "avoids_mate", extra
+    elif EXPLAIN_IDEAS:
+        return _idea_card(rows, ply, depth=depth, final_lines=final_lines, record=record)
     else:
         return None
     row = rows[ply]
@@ -229,6 +238,7 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
     about_best = False
     best_uci: str | None = None
     best_gain: float | None = None
+    f = None
     if source == "rules":
         pairs = rendered_pairs_stored_ply(row, player_color, run=run_plies(rows, ply, final_lines))
         f = next((f for f, s in pairs if s == sentence), None)
@@ -275,9 +285,17 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
         card_line = {"root": root, "startFen": start, "ucis": line, "sans": _sans(start, line), "depth": depth,
                      "label": label_text}
     out = {"source": source, "sentence": sentence, "grey": grey, "marks": marks, "line": card_line, "fen": fen}
+    # EXPLAIN-2 D: what the sentence rests on, grouped by source type ("Why?"): only what it already used
+    out["why"] = why_of(source, row, sentence, card_line, marks, depth, f=f if source == "rules" else None,
+                        proven=full.proven if source == "engine_line" else None, notes=full.notes, grey=grey,
+                        nxt=rows.get(ply + 1))
     if POS_PLANS:
         from zugzwang.positional.plans import plan_for
-        out["plan"] = plan_for(rows, ply, depth=depth, final_lines=final_lines)
+        # EXPLAIN-2 E: silent in a tactical or defensive moment, and only on the engine's best move (or a tie); no plan line
+        # where the run has no stored event record yet, since the silence reads it (checker E, round 2)
+        out["plan"] = plan_for(rows, ply, depth=depth, final_lines=final_lines, record=record) if record is not None else None
+        if out["plan"]:
+            out["plan"]["why"] = why_of_plan(out["plan"], row)
     return out
 
 
@@ -321,3 +339,278 @@ def _keep_true(marks: list[dict], fen: str, played: str, root: str, line: list[s
         if b is not None and true_on(m, b, mover):
             out.append(m)
     return out
+
+
+def _idea_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, final_lines, record) -> dict | None:
+    """EXPLAIN-2 C: a good-or-better move with no card today, explained by its idea (core/explain_ideas.py), behind
+    EXPLAIN_IDEAS. Its marks: a trapped piece's square on the move's own board; a piece the line takes, on the board where
+    the capture is the next move. Its line: the proof's, played from after the move (it starts with the move played)."""
+    from zugzwang.core.explain_ideas import good_move
+    g = good_move(rows, ply, depth=depth, final_lines=final_lines, record=record, setup=EXPLAIN_SETUP)
+    if g is None:
+        if POS_PLANS:
+            from zugzwang.positional.plans import plan_for
+            return _plan_card(rows, ply, plan_for, depth=depth, final_lines=final_lines, record=record)
+        return None
+    row = rows[ply]
+    fen, played = row["fen_before"], row["played_uci"]
+    marks: list[dict] = []
+    line: list[str] | None = None
+    root, start = AFTER, fen
+    if g.rule in ("good_mates", "good_wins", "good_traps") and g.line and g.line[0] == played:
+        for t in g.took:
+            if PIECE_NAMES[t["piece"]] in g.text:
+                marks.append(_square(t["square"], f"took[{t['index']}]", BEFORE, t["index"], t["piece"],
+                                     t["colour"] == "white"))
+        if g.rule == "good_traps" and g.squares:
+            t = g.took[0]
+            marks.append(_square(g.squares[0], "trapped", AFTER, 0, t["piece"], t["colour"] == "white"))
+        marks, line, root, start = _after_played(marks, list(g.line), fen, played)
+    marks = _keep_true(marks, fen, played, root, line)
+    card_line = None
+    if line:
+        label = "Show the tactic" if g.rule == "good_traps" or any(w in g.text for w in (" fork ", " pin ", " skewer ",
+                                                                                           " discovered attack "))\
+            else "Show the line"
+        card_line = {"root": root, "startFen": start, "ucis": line, "sans": _sans(start, line), "depth": depth,
+                     "label": label}
+    return {"source": g.rule, "sentence": g.text, "grey": None, "marks": marks, "line": card_line, "fen": fen,
+            "certainty": g.certainty, "evidence": g.evidence,
+            "why": why_of_idea(g, row, card_line, depth)}
+
+
+def _plan_card(rows: Mapping[int, Mapping], ply: int, plan_for, *, depth: int | None, final_lines, record) -> dict | None:
+    """EXPLAIN-2 C, item 1: POS-2's plan line as a good move's own sentence, only with POS_PLANS on (and EXPLAIN_IDEAS):
+    a good-or-better move with no other card, whose plan line passes POS-2's gates and EXPLAIN-2 E's (positional/plans.py)."""
+    from zugzwang.core.explain_ideas import GOOD_LABELS
+    row = rows[ply]
+    if row.get("classification") not in GOOD_LABELS or record is None:
+        return None                       # no stored event record yet: EXPLAIN-2 E's silence reads it
+    try:
+        plan = plan_for(rows, ply, depth=depth, final_lines=final_lines, record=record)
+    except TypeError:                      # positional/plans.py before EXPLAIN-2 E takes no record
+        plan = plan_for(rows, ply, depth=depth, final_lines=final_lines)
+    if not plan:
+        return None
+    fen, played = row["fen_before"], row["played_uci"]
+    line, root, start = list(plan["ucis"]), BEFORE, fen
+    marks: list[dict] = []
+    if line and line[0] == played:
+        marks, rest, root, start = _after_played([], line, fen, played)
+        line = rest
+    card_line = None
+    if line:
+        card_line = {"root": root, "startFen": start, "ucis": line, "sans": _sans(start, line), "depth": depth,
+                     "label": "Show the line"}
+    return {"source": "plan", "sentence": plan["text"], "grey": None, "marks": [], "line": card_line, "fen": fen,
+            "certainty": "engine", "evidence": [{"type": "ENGINE", "line": plan["ucis"], "depth": depth}],
+            "plan": None, "why": why_of_plan(plan, row)}
+
+
+
+# ── EXPLAIN-2 D: the evidence trail ("Why?"; EXPLANATIONS.md "EXPLAIN-2", D) ─────────────────────────────────────────
+# Every card sentence opens to what it rests on, grouped by source type: board (squares, drawn on the board), engine (the
+# line with its depth, played into the move list as the card's line is), game (the moves played), inference (the rule and
+# its checks). Nothing new is claimed: every item is a field the sentence already used. Fixed words only.
+
+#: The certainty word per kind of proof.
+CERTAINTY = {
+    "board": "Seen on the board: every legal reply was checked.",
+    "see": "Counted on the board: the exchanges on that square.",
+    "engine": "From the engine's line at this move.",
+    "proven": "Proven from the engine's line: every move up to the gain is a check, a capture or a promotion.",
+    "lines": "From the engine's lines at this move.",
+    "board+engine": "Seen on the board, and the engine's line then takes it.",
+    "inference": "From the engine's search as if this side had passed: a threat, not a forced line.",
+    "board+game+engine": "Read from the boards before and after the move, and the engine's line.",
+}
+GROUP_ORDER = ("board", "engine", "game", "inference")
+RULE_WORDS = {
+    "hangs_piece": "a piece left where it can be taken", "missed_material": "material the best move would have won",
+    "missed_mate": "a mate the best move had", "walks_into_mate": "a mate the move allows",
+    "best_saves_piece": "the best move saves a piece", "best_defends_piece": "the best move defends a piece",
+    "ignored_threat": "a threat left unanswered", "fork": "a fork", "skewer": "a skewer", "pin": "a pin",
+    "discovered_attack": "a discovered attack", "trapped_piece": "a trapped piece",
+}
+
+
+def _san_of(fen: str, uci: str) -> str:
+    try:
+        return chess.Board(fen).san(chess.Move.from_uci(uci))
+    except (ValueError, AssertionError):
+        return uci
+
+
+def _line_item(card_line: dict | None, depth: int | None) -> dict | None:
+    if not card_line:
+        return None
+    sans = " ".join(card_line["sans"][:8]) + (" …" if len(card_line["sans"]) > 8 else "")
+    if len(card_line["sans"]) == 1:
+        return {"text": f"The engine's best move{f' at depth {depth}' if depth else ''}: {sans}", "line": True}
+    return {"text": f"The engine's line{f' at depth {depth}' if depth else ''}: {sans}", "line": True}
+
+
+def _groups(items: list[tuple[str, dict]]) -> list[dict]:
+    out: dict[str, list[dict]] = {}
+    for kind, it in items:
+        if it is not None and it.get("text"):
+            out.setdefault(kind, []).append(it)
+    return [{"type": k, "items": out[k]} for k in GROUP_ORDER if k in out]
+
+
+def _on_after(fen: str, played: str, sq: str, letter: str, colour: str | None = None) -> bool:
+    """The named piece stands on *sq* on the move's own board (the position after the move), where "Why?" draws it."""
+    b = chess.Board(fen)
+    b.push_uci(played)
+    pc = b.piece_at(chess.parse_square(sq))
+    return pc is not None and pc.symbol().upper() == letter and (colour is None or ("white" if pc.color else "black") == colour)
+
+
+def _score_item(row: Mapping, after: bool, depth: int | None) -> dict | None:
+    """The stored score a sentence rests on, with its depth: the search before the move (a better move's mate), or the
+    played move's own score (a mate it allows)."""
+    cp, mate = (row.get("score_after_cp"), row.get("score_after_mate")) if after else \
+        (row.get("score_before_cp"), row.get("score_before_mate"))
+    if cp is None and mate is None:
+        return None
+    mover = chess.Board(row["fen_before"]).turn
+    if mate is not None:
+        # the stored score is the mover's view: positive, the mover mates; negative, the mover is mated (checker D, round 2)
+        who = mover if mate > 0 else not mover
+        sc = f"{'White' if who == chess.WHITE else 'Black'} mates in {abs(mate)}"
+    else:
+        sc = f"{cp / 100:+.2f} for {'White' if mover == chess.WHITE else 'Black'}"
+    when = "after the move played" if after else "before the move"
+    return {"text": f"The engine's score {when}{f' at depth {depth}' if depth else ''}: {sc}"}
+
+
+def why_of(source: str, row: Mapping, sentence: str, card_line: dict | None, marks: list[dict], depth: int | None, *,
+           f=None, proven=None, notes=None, grey: str | None = None, nxt: Mapping | None = None) -> dict:
+    """The "Why?" of one card sentence: {certainty, groups: [{type, items: [{text, squares?, line?}]}]}. A board item's
+    squares are given only where the named piece stands there on the move's own board, where they are drawn (checker D,
+    round 1); otherwise the item is text only."""
+    fen, played = row["fen_before"], row["played_uci"]
+    items: list[tuple[str, dict]] = []
+    certainty = "engine"
+    if source == "rules" and f is not None:
+        certainty = {"board": "board", "see": "see"}.get(getattr(f, "basis", ""), "engine")
+        plain = f.kind == "discovered_attack" and f.pattern == PATTERN_DISCOVERED_CHECK and f.check is not None
+        for p in f.pieces:
+            if p.piece == "K":
+                continue
+            # the card's own naming rule (_rule_marks): the piece on its square, or by name in a plain discovered check
+            if f"{PIECE_NAMES[p.piece]} on {p.square}" in sentence or (plain and PIECE_NAMES[p.piece] in sentence):
+                it = {"text": f"The {PIECE_NAMES[p.piece]} on {p.square}"}
+                if _on_after(fen, played, p.square, p.piece, p.color):
+                    it["squares"] = [p.square]
+                items.append(("board", it))
+        a = f.about
+        if a is not None and a.uci and a.san and a.san in sentence and a.uci != played:
+            # a better move is on the board before the move, not the move's own: text only
+            items.append(("board", {"text": f"{a.san}: {a.uci[:2]} to {a.uci[2:4]}, from the position before the move"}))
+        ref = f.moves.get("refutation")
+        if ref is not None and ref.san in sentence:
+            items.append(("engine", {"text": f"The engine's reply at the next move: {ref.san}"}))
+        if card_line:
+            items.append(("engine", _line_item(card_line, depth)))
+        elif getattr(f, "basis", "") == "engine":
+            items.append(("engine", _score_item(row, getattr(f, "subject", "") == "played", depth)))
+        items.append(("inference", {"text": f"Rule: {RULE_WORDS.get(f.kind, f.kind.replace('_', ' '))}"}))
+    elif source == "engine_line" and proven is not None:
+        certainty = "proven"
+        if card_line:
+            items.append(("engine", _line_item(card_line, depth)))
+        else:
+            pl = list(proven.proof.line)
+            sans = _sans(proven.proof.start_fen, pl) if pl else []
+            items.append(("engine", {"text": f"The engine's line{f' at depth {depth}' if depth else ''}: "
+                                             f"{' '.join(sans) if sans else '(none stored)'}"}))
+        for m in marks:
+            if m["kind"] == "square" and "took" in m["field"]:
+                it = {"text": f"The {PIECE_NAMES[m['piece']]} on {m['sq']}, which the line takes"}
+                if _on_after(fen, played, m["sq"], m["piece"], m.get("pieceColor")):
+                    it["squares"] = [m["sq"]]
+                items.append(("board", it))
+        mech = (notes or {}).get("mechanism") if isinstance(notes, Mapping) else None
+        items.append(("inference", {"text": "Gate P: the claim stands only where the line forces the gain and the "
+                                            "position was not already decided"}))
+        if mech:
+            items.append(("inference", {"text": f"The tactic named from the line itself: {str(mech).replace('_', ' ')}"}))
+    elif source in ("only_move", "avoids_mate"):
+        certainty = "lines"
+        lines = row.get("lines") or []
+        for ln in lines[:2]:
+            u = ln.get("uci")
+            u0 = (u[0] if isinstance(u, list) else str(u).split()[0]) if u else None
+            if u0:
+                sc = (f"mate in {abs(ln['mate'])}" if ln.get("mate") is not None
+                      else f"{(ln.get('cp') or 0) / 100:+.2f}")
+                items.append(("engine", {"text": f"{_san_of(fen, u0)}: {sc}{f' (depth {depth})' if depth else ''}"}))
+        items.append(("engine", _line_item(card_line, depth)))
+    items.append(("game", {"text": f"Played: {_san_of(fen, played)}"}))
+    if grey and nxt is not None:
+        items.append(("engine", {"text": f"What the move played got, from the engine's line after it: "
+                                         f"{_san_of(fen, played)} {' '.join(_sans_safe(fen, played, nxt))}"}))
+    return {"certainty": CERTAINTY[certainty], "groups": _groups(items)}
+
+
+def _sans_safe(fen: str, played: str, nxt: Mapping) -> list[str]:
+    b = chess.Board(fen)
+    b.push_uci(played)
+    out = []
+    for u in _pv(nxt)[:5]:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves:
+            break
+        out.append(b.san(m))
+        b.push(m)
+    return out
+
+
+def why_of_idea(g, row: Mapping, card_line: dict | None, depth: int | None) -> dict:
+    """The "Why?" of an EXPLAIN-2 C sentence, from its own evidence items."""
+    items: list[tuple[str, dict]] = []
+    for e in g.evidence:
+        t = e.get("type")
+        if t == "BOARD":
+            # a trapped piece's square is the move's own board's; its flight squares are text only (checker D, round 1)
+            sq = [s for s in e.get("squares", [])[:1] if chess.Board(e["fen"]).piece_at(chess.parse_square(s)) is not None] \
+                if e.get("fen") == _after_fen(row) else []
+            items.append(("board", {"text": e.get("fact", ""), **({"squares": sq} if sq else {})}))
+        elif t == "ENGINE":
+            if card_line and e.get("line") and e["line"][:1] == [row["played_uci"]]:
+                items.append(("engine", _line_item(card_line, depth)))
+            elif e.get("line"):
+                start = e.get("fen") or row["fen_before"]
+                b = chess.Board(start)
+                sans = []
+                for u in e["line"][:8]:
+                    m = chess.Move.from_uci(u)
+                    if m not in b.legal_moves:
+                        break
+                    sans.append(b.san(m))
+                    b.push(m)
+                items.append(("engine", {"text": f"{e.get('what', 'The engine line')}"
+                                                 f"{f' (depth {e.get("depth")})' if e.get('depth') else ''}: "
+                                                 f"{' '.join(sans)}"}))
+        elif t == "GAME":
+            items.append(("game", {"text": "Played: " + _san_of(row["fen_before"], row["played_uci"])}))
+        elif t == "INFERENCE":
+            items.append(("inference", {"text": f"Rule: {e.get('rule', '')}"}))
+    if not any(k == "game" for k, _ in items):
+        items.append(("game", {"text": "Played: " + _san_of(row["fen_before"], row["played_uci"])}))
+    return {"certainty": CERTAINTY.get(g.certainty, CERTAINTY["engine"]), "groups": _groups(items)}
+
+
+def _after_fen(row: Mapping) -> str:
+    b = chess.Board(row["fen_before"])
+    b.push_uci(row["played_uci"])
+    return b.fen()
+
+
+def why_of_plan(plan: dict, row: Mapping) -> dict:
+    """The "Why?" of POS-2's plan line (with POS_PLANS on): its line and depth, the square, the feature's standing."""
+    items = [("engine", {"text": f"The engine's line{f' at depth {plan.get("depth")}' if plan.get('depth') else ''}: {plan.get('line', '')}"}),
+             ("board", {"text": f"The square {plan.get('target')}"}),
+             ("inference", {"text": "A feature that passed every step of the positional study (POS-1, POS-2)"})]
+    return {"certainty": CERTAINTY["engine"], "groups": _groups(items)}

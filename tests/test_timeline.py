@@ -47,7 +47,9 @@ FORK = [("c3b5", ["c3b5", "d8d7"], 100, 0, None),
         ("c7a8", ["c7a8", "d7c6"], 500, 300, None)]
 
 
-def test_available_exploited_and_the_set_up_with_both_actors():
+def test_available_exploited_and_the_set_up_with_both_actors(monkeypatch):
+    # the mechanism with both actors (EXPLAIN-2 B leaves "allowed by" out of the record by default: owner decision 3)
+    monkeypatch.setattr(TL, "ENABLED_ACTORS", frozenset({TL.ACTOR_SET_UP_BY, TL.ACTOR_ALLOWED_BY}))
     tl = TL.compute_run(plies_from(FORK_FEN, FORK), [], run=7, depth=14)
     assert len(tl.ideas) == 1
     idea = tl.ideas[0]
@@ -84,7 +86,9 @@ def test_missed_and_lapsed():
     assert (2, "LAPSED") in kinds(tl) and (2, "MISSED") not in kinds(tl)
 
 
-def test_the_opponent_side_is_read_the_same_way():
+def test_the_opponent_side_is_read_the_same_way(monkeypatch):
+    # the mechanism with both actors (EXPLAIN-2 B leaves "allowed by" out of the record by default: owner decision 3)
+    monkeypatch.setattr(TL, "ENABLED_ACTORS", frozenset({TL.ACTOR_SET_UP_BY, TL.ACTOR_ALLOWED_BY}))
     start = chess.Board(FORK_FEN).mirror().fen()          # the same fork for Black, Black to move
     assert start.split()[1] == "b"
     steps = [("c6b4", ["c6b4", "d1d2"], 100, 0, None),
@@ -169,13 +173,16 @@ def test_the_value_is_what_the_forcing_part_wins():
     assert TL.forcing_value(fen, line) == (6.0, False)              # the quiet king walk then wins the pawn too
 
 
-def test_kinds_and_preconditions_can_be_left_out():
+def test_kinds_and_preconditions_can_be_left_out(monkeypatch):
+    # the mechanism with both actors (EXPLAIN-2 B leaves "allowed by" out of the record by default: owner decision 3)
+    monkeypatch.setattr(TL, "ENABLED_ACTORS", frozenset({TL.ACTOR_SET_UP_BY, TL.ACTOR_ALLOWED_BY}))
     plies = plies_from(FORK_FEN, FORK)
     tl = TL.compute_run(plies, [], enabled_kinds=frozenset(TL.KINDS) - {"SET_UP"})
     assert "SET_UP" not in [k for _, k in kinds(tl)]
     tl = TL.compute_run(plies, [], enabled_preconditions=frozenset({"P1"}))
     assert [(e.ply, e.actor) for e in tl.events if e.kind == "SET_UP"] == [(0, "set_up_by")]
-    assert tl.events[0].completes is True
+    # EXPLAIN-2 B: "completes" only for the move just before the idea became available (ply 1, Ke8, here not credited)
+    assert tl.events[0].completes is False
     tl = TL.compute_run(plies, [], window=1)
     assert [(e.ply, e.actor) for e in tl.events if e.kind == "SET_UP"] == [(1, "allowed_by")]
 
@@ -292,3 +299,10 @@ def test_the_record_follows_the_coach_refill(db, tmp_path, monkeypatch):
     srv._coach_scan_thread.join(10)
     assert asked == [1]
     assert not srv._coach_refill_running
+
+
+def test_allowed_by_is_left_out_by_default():
+    """EXPLAIN-2 B, owner decision 3 after round 3: "allowed by" (25/30) is below 0.90, left out; "set up by" (29/30) kept."""
+    assert TL.ENABLED_ACTORS == frozenset({TL.ACTOR_SET_UP_BY})
+    tl = TL.compute_run(plies_from(FORK_FEN, FORK), [], run=7, depth=14)
+    assert [(e.ply, e.actor) for e in tl.events if e.kind == "SET_UP"] == [(0, "set_up_by")]

@@ -99,7 +99,7 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
       const here = el.querySelector('button.row.here')!
       return {
         headHeights: head.map((h) => Math.round(box(h).height)),
-        wdb: head[3]?.textContent,
+        wdb: head[3]?.innerText,                                  // as shown (TRAINER-2 E2: the short form is hidden here)
         cut: cells.filter((c) => c.scrollWidth > c.clientWidth).map((c) => `${c.textContent}: ${c.scrollWidth} > ${c.clientWidth}`),
         tagRight: box(here.querySelector('.tag')!).right,
         sanRight: box(here.querySelector('.san')!).right,
@@ -123,4 +123,32 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
     await expect.poll(() => page.locator('.vmove .vsan').allInnerTexts(), { timeout: 4000 }).toContain(san)
     await page.context().close()
   }, 30_000)
+
+  // TRAINER-2 E2 (OPEN-2's gap): at the narrowest panel the divider allows (320 px), the header is one line and "this game"
+  // is not clipped, as at the default 420 px
+  it('at a 320 px panel the header stays on one line and "this game" is not clipped', async () => {
+    for (const width of [320, 420]) {
+      const ctx = await browser!.newContext({ viewport: { width: 1440, height: 940 } })
+      await ctx.addInitScript((w) => localStorage.setItem('zugzwang.reviewPanel', String(w)), width)
+      const page = await ctx.newPage()
+      await page.goto(`${base}/?screen=review&game=main&ply=8`)
+      await page.locator('cg-board:visible').first().waitFor()
+      await page.getByRole('tab', { name: 'Moves' }).click()
+      await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).click()
+      const tag = page.locator('[data-testid="review-explorer"] button.row.here .tag')
+      await tag.waitFor({ timeout: 10_000 })
+      const m = await page.locator('[data-testid="review-explorer"]').evaluate((el) => {
+        const heights = [...el.querySelectorAll('.hrow > *')].map((h) => Math.round(h.getBoundingClientRect().height))
+        const cells = [...el.querySelectorAll('button.row > *, .hrow > *')] as HTMLElement[]
+        const here = el.querySelector('button.row.here')!
+        return {
+          heights: new Set(heights).size,
+          cut: cells.filter((c) => c.scrollWidth > c.clientWidth).length,
+          inside: here.querySelector('.tag')!.getBoundingClientRect().right <= here.querySelector('.san')!.getBoundingClientRect().right + 0.5,
+        }
+      })
+      expect(m, `panel ${width}`).toEqual({ heights: 1, cut: 0, inside: true })
+      await ctx.close()
+    }
+  }, 60_000)
 })

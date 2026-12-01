@@ -73,6 +73,7 @@ from zugzwang.core.engine_supervisor import (
 from zugzwang.core.explain import RULE_VERSION, stored_ply_row
 from zugzwang.core.brilliant_backfill import only_move_sentence
 from zugzwang.core.compose import explain_ply_full
+from zugzwang.core import card as card_mod  # noqa: E402
 from zugzwang.core.card import build_card  # noqa: E402
 from zugzwang.core.explain_text import UNKNOWN_SIDE
 from zugzwang.core import provenance
@@ -2876,6 +2877,7 @@ class Server:
         _emit("trainer_book_done", {"id": book_id})
 
     _trainer_path: Path | None = None
+    _db_path: Path | None = None
 
     @property
     def _trainer_ob(self) -> OpeningsBook | None:
@@ -3586,8 +3588,17 @@ class Server:
             # EXPLAIN-1: the card Review's Moves tab shows and the board draws (core/card.py); null with no claim
             "card": build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
                                depth=run.depth, final_lines=run.final_lines,
-                               extra=only_move_sentence(match)),
+                               extra=only_move_sentence(match),
+                               # EXPLAIN-2 C and E: the event record, read only while EXPLAIN_IDEAS or POS_PLANS is on
+                               record=self._timeline_record(run.id)
+                               if (card_mod.EXPLAIN_IDEAS or card_mod.POS_PLANS) else None),
         }
+
+    def _timeline_record(self, run_id: int):
+        """EXPLAIN-2 C and E: the run's stored event record (core/timeline.py), or None where none is stored yet."""
+        from zugzwang.core.timeline import timeline_from_json
+        got = self._db.timeline_for_run(run_id)
+        return timeline_from_json(run_id, *got) if got is not None else None
 
     def rpc_game_report(self, game_id: int, run_id: int | None = None) -> dict:
         """The game report: moments, point of no return, ending, what it cost.
@@ -4379,18 +4390,29 @@ class Server:
         whose line is in the trainer's family list, the oldest due date first, then the one run longest ago (never run
         first), then ECO, name, colour. Home's count and the lobby's are this list's length."""
         index = self._trainer_ob.family_index() if self._trainer_ob else []
-        where: dict[tuple[str, str], tuple[str, str, str]] = {}
+        # TRAINER-2: a name is in the family whose names hold it; the line Review plays is its extended line
+        where: dict[tuple[str, str], object] = {}
         for fi in index:
-            for eco, name, fen, pgn in fi.lines:
-                where.setdefault((eco, name), (fi.name, fen, pgn))
+            for eco, name, _fen, _pgn in fi.names:
+                where.setdefault((eco, name), fi)
+        due = [(k, row) for k, row in self._db.all_line_schedules().items()
+               if row["schedule"].due_on <= today and (k[0], k[1]) in where]
+        built: dict[tuple[str, str], dict] = {}
+        for (eco, name, color), _row in due:
+            fi = where[(eco, name)]
+            if (fi.name, color) not in built:
+                built[(fi.name, color)] = {L.key: L for L in self._t2_build(fi, color)[0]}
         out = []
         for (eco, name, color), row in self._db.all_line_schedules().items():
             s = row["schedule"]
             if s.due_on > today or (eco, name) not in where:
                 continue
-            fam, fen, pgn = where[(eco, name)]
-            out.append({"family": fam, "eco": eco, "name": name, "color": color, "fen": fen,
-                        "uci": [m.uci() for m in parse_pgn_moves(pgn)],
+            fi = where[(eco, name)]
+            L = built.get((fi.name, color), {}).get((eco, name))
+            if L is None:
+                continue                    # merged into another line's row by the build above
+            out.append({"family": fi.name, "eco": eco, "name": name, "color": color, "fen": L.fen,
+                        "uci": list(L.uci),
                         "dueOn": s.due_on.isoformat(), "state": "due", "intervalDays": s.interval_days,
                         "lastRunAt": row["last_run_at"]})
         out.sort(key=lambda q: (q["dueOn"], q["lastRunAt"] or "", q["eco"], q["name"], q["color"]))
@@ -4714,9 +4736,10 @@ class Server:
         from zugzwang.core import open_schedule as OS
         today = _today()
         schedules = self._db.all_line_schedules()
+        t2 = self._t2_lobby(index, today) if index else {"families": {}, "linesIndexed": True}
         families = []
         for fi in index:
-            pairs = {(eco, name) for eco, name, _fen, _pgn in fi.lines}
+            pairs = {(eco, name) for eco, name, _fen, _pgn in getattr(fi, "names", fi.lines)}   # TRAINER-2: every name
             drilled, mastered = self._family_progress(pairs, progress)
             states = [OS.shown_state(row["schedule"], today) for (e, n, _c), row in schedules.items() if (e, n) in pairs]
             families.append({
@@ -4735,6 +4758,11 @@ class Server:
                 "due": states.count("due"),
                 "learned": states.count("learned"),
                 "learning": states.count("learning"),
+                # TRAINER-2: the colour shown, the distinct extended lines (None until the lines' index has it) and,
+                # for an opening with schedule rows, its coverage and counts in that colour
+                "color": t2["families"][fi.name]["color"],
+                "distinctLines": t2["families"][fi.name]["lineCount"],
+                "progress": t2["families"][fi.name]["progress"],
             })
         return {
             "today": today.isoformat(),
@@ -4754,6 +4782,7 @@ class Server:
             "trainerBookJob": (dict(self._trainer_book.job)
                                if getattr(self, "_trainer_book", None) and self._trainer_book.job else None),
             "families": families,
+            "linesIndexed": t2["linesIndexed"],
         }
 
     def rpc_trainer_index_coverage(self) -> dict:
@@ -4768,42 +4797,6 @@ class Server:
             lambda: _emit("trainer_index_done", {}),
         )
         return {"started": True}
-
-    def rpc_trainer_family(self, name: str) -> dict:
-        index = self._trainer_ob.family_index() if self._trainer_ob else []
-        fam = next((fi for fi in index if fi.name == name), None)
-        if fam is None:
-            raise RuntimeError(f"unknown opening family: {name!r}")
-        out = []
-        today = _today()
-        drilled_pairs: set[tuple[str, str]] = set()
-        mastered_pairs: set[tuple[str, str]] = set()
-        for eco, line_name, fen, pgn in fam.lines:
-            prog = self._line_progress(eco, line_name)
-            if prog["distinctLines"] > 0:
-                drilled_pairs.add((eco, line_name))
-            if prog["mastered"]:
-                mastered_pairs.add((eco, line_name))
-            out.append({
-                "eco": eco,
-                "name": line_name,
-                "fen": fen,
-                "pgn": pgn,
-                "schedule": self._line_schedule(eco, line_name, today),
-                "uci": [m.uci() for m in parse_pgn_moves(pgn)],
-                "coverage": {
-                    "white": self._db.get_coverage(eco, line_name, "white"),
-                    "black": self._db.get_coverage(eco, line_name, "black"),
-                },
-                "progress": prog,
-            })
-        return {
-            "label": fam.name,
-            "today": today.isoformat(),
-            "lines": out,
-            "mastered": len(mastered_pairs),
-            "drilled": len(drilled_pairs),
-        }
 
     def rpc_book_moves(self, fen: str, threshold: float = C.TRAINER_WEIGHT_THRESHOLD) -> dict:
         board = chess.Board(fen)
@@ -4840,6 +4833,314 @@ class Server:
             moves_played=moves_played, errors_made=errors_made, accuracy=accuracy,
         )
         return {"progress": self._line_progress(eco, name)}
+
+    # ── TRAINER-2 (DESIGN.md "TRAINER-2"; core/trainer_lines.py): lines past their names, coverage, the engine check ──
+
+    def _t2_state(self) -> dict:
+        st = getattr(self, "_t2_st", None)
+        if st is None:
+            from zugzwang.core import trainer_lines as TL
+            st = {"checks": TL.Checks(self._db.trainer_checks() if self._db else {}), "cache": {}, "place": None,
+                  "place_at": 0.0, "elite": None, "elite_path": None, "job": None, "index": None,
+                  "index_thread": None, "index_sig": None}
+            self._t2_st = st
+        return st
+
+    def _t2_place(self) -> dict:
+        """The explorer's placement (band and speed) as computed from the user's ratings, read again after 5 minutes."""
+        st = self._t2_state()
+        if st["place"] is None or time.monotonic() - st["place_at"] > 300:
+            from zugzwang.core import explorer as E
+            db_path = getattr(self, "_db_path", None)
+            st["place"] = E.place_user(E.user_ratings(db_path) if db_path else [])
+            st["place_at"] = time.monotonic()
+        return st["place"]
+
+    def _t2_elite(self):
+        """The elite book's reader (installed for everyone as the default book); the trainer's own book when it is not
+        installed."""
+        from zugzwang.core import books
+        import chess.polyglot
+        st = self._t2_state()
+        b = books.spec(books.ELITE_ID)
+        path = books.book_path(b)
+        if not path.exists():
+            return getattr(self._trainer_ob, "reader", None), "trainer"
+        if st["elite_path"] != path:
+            try:
+                st["elite"], st["elite_path"] = chess.polyglot.open_reader(str(path)), path
+            except Exception:
+                logger.exception("trainer2: the elite book could not be opened")
+                return getattr(self._trainer_ob, "reader", None), "trainer"
+        return st["elite"], "elite"
+
+    def _t2_sources(self, family: str, replies: str | None = None):
+        from zugzwang.core import explorer as E
+        from zugzwang.core import trainer_lines as TL
+        place = self._t2_place()
+        lib = self._explorer()["lib"]
+        lvl = [lib.get(E.spec(f)) for f in place["files"]]
+        strong_ids = [E.level_id(b, place["speed"]) for b in TL.STRONG_BANDS]
+        strong = [lib.get(E.spec(f)) for f in strong_ids]
+        reader, elite_from = self._t2_elite()
+        replies = replies or (self._db.trainer_replies(family) if self._db else "level")
+        src = TL.Sources(elite=TL.BookStats(reader), level=TL.ExplorerStats(lvl) if all(lvl) else None,
+                         strong=TL.ExplorerStats(strong) if all(strong) else None, replies=replies)
+        info = {"place": place, "levelInstalled": all(lvl), "levelMissing": [f for f, x in zip(place["files"], lvl) if not x],
+                "strongInstalled": all(strong), "strongMissing": [f for f, x in zip(strong_ids, strong) if not x],
+                "strongBytes": sum(E.spec(f).bytes for f, x in zip(strong_ids, strong) if not x),
+                "eliteFrom": elite_from, "replies": replies}
+        return src, info
+
+    def _t2_family(self, name: str):
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
+        fam = next((fi for fi in index if fi.name == name), None)
+        if fam is None:
+            raise RuntimeError(f"unknown opening family: {name!r}")
+        return fam
+
+    def _t2_keep(self, fam, color: str) -> set:
+        names = {(e, n) for e, n, _f, _p in fam.names}
+        return {(e, n) for (e, n, c) in self._db.all_line_schedules() if c == color and (e, n) in names} if self._db else set()
+
+    def _t2_build(self, fam, color: str):
+        """The opening's lines for one colour (cached by everything they read); schedule rows on merged names merged."""
+        import chess as _chess
+        from zugzwang.core import trainer_lines as TL
+        st = self._t2_state()
+        src, info = self._t2_sources(fam.name)
+        choices = self._db.trainer_choices(fam.name, color) if self._db else {}
+        keep = self._t2_keep(fam, color)
+        sig = (fam.name, color, TL.LINES_VERSION, info["levelInstalled"], tuple(info["place"]["files"]),
+               info["strongInstalled"], info["eliteFrom"], info["replies"], TL.choices_key(choices),
+               len(st["checks"].data), tuple(sorted(keep)))
+        hit = st["cache"].get((fam.name, color))
+        if hit is not None and hit[0] == sig:
+            return hit[1], hit[2], info
+        col = _chess.WHITE if color == "white" else _chess.BLACK
+        lines, cov = TL.build(fam.names, col, src, st["checks"], choices, keep)
+        merged = 0
+        for L in lines:
+            if L.also and self._db:
+                merged += self._db.merge_line_schedules(fam.name, color, L.key, list(L.also))
+        if merged:
+            keep = self._t2_keep(fam, color)
+            sig = sig[:-1] + (tuple(sorted(keep)),)
+        st["cache"][(fam.name, color)] = (sig, lines, cov)
+        idx = st.get("index")
+        if idx is not None and color == idx["colors"].get(fam.name):
+            idx["counts"][fam.name] = len(lines)
+        return lines, cov, info
+
+    def _t2_default_color(self, fam) -> str:
+        """The colour the opening's schedule rows are in (more rows wins), else the side whose move ends its names' root."""
+        from zugzwang.core import trainer_lines as TL
+        names = {(e, n) for e, n, _f, _p in fam.names}
+        n = {"white": 0, "black": 0}
+        for (e, nm, c) in (self._db.all_line_schedules() if self._db else {}):
+            if (e, nm) in names:
+                n[c] += 1
+        if n["white"] != n["black"]:
+            return "white" if n["white"] > n["black"] else "black"
+        return "white" if TL.names_color(fam.names) else "black"
+
+    def _t2_progress(self, lines, cov, color: str, today) -> dict:
+        """C: the headline and the count (DESIGN.md "TRAINER-2", the coverage rule)."""
+        from zugzwang.core import open_schedule as OS
+        learned, learning, due = set(), set(), 0
+        for L in lines:
+            s = self._db.get_line_schedule(L.eco, L.name, color) if self._db else None
+            if s is None:
+                continue
+            if OS.shown_state(s, today) == "due":
+                due += 1
+            (learned if s.state == "learned" else learning).add(L.key)
+        cl = cov.covered(learned) if cov else 0.0
+        cb = cov.covered(learned | learning) if cov else 0.0
+        return {"lines": len(lines), "learned": len(learned), "learning": len(learning), "due": due,
+                "covered": round(cl, 4), "coveredLearning": round(max(0.0, cb - cl), 4)}
+
+    def _t2_line(self, fam, L, today) -> dict:
+        return {
+            "eco": L.eco, "name": L.name, "fen": L.fen, "pgn": L.pgn, "uci": list(L.uci), "san": list(L.san),
+            "named": L.named, "steps": L.steps, "stop": L.stop, "weight": round(L.weight, 4),
+            "also": [{"eco": e, "name": n} for e, n in L.also], "mistakePly": L.mistake_ply(),
+            "schedule": self._line_schedule(L.eco, L.name, today),
+            "coverage": {"white": self._db.get_coverage(L.eco, L.name, "white"),
+                         "black": self._db.get_coverage(L.eco, L.name, "black")},
+            "progress": self._line_progress(L.eco, L.name),
+        }
+
+    def _t2_payload(self, fam, color: str) -> dict:
+        today = _today()
+        lines, cov, info = self._t2_build(fam, color)
+        st = self._t2_state()
+        job = st["job"]
+        running = bool(job and job.get("running") and job["family"] == fam.name and job["color"] == color)
+        return {
+            "label": fam.name, "today": today.isoformat(), "color": color,
+            "lines": [self._t2_line(fam, L, today) for L in lines],
+            "progress": self._t2_progress(lines, cov, color, today),
+            "root": cov.root if cov else 0,
+            "replies": info["replies"],
+            "level": {"label": info["place"]["label"], "installed": info["levelInstalled"],
+                      "missing": info["levelMissing"], "rating": info["place"].get("lichessRating")},
+            "strong": {"installed": info["strongInstalled"], "missing": info["strongMissing"],
+                       "bytes": info["strongBytes"],
+                       "wanted": any(L.stop == "thin" and (len(L.uci) % 2 == 0) == (color == "white") for L in lines)},
+            "engine": {"available": find_stockfish() is not None, "running": running,
+                       "done": job["done"] if running else 0, "total": job["total"] if running else 0},
+            **self._t2_record_counts(lines),
+        }
+
+    def _t2_record_counts(self, lines) -> dict:
+        """Ruling 18's record rolled up over the lines and the names merged into them (kept, still written)."""
+        drilled = mastered = 0
+        for L in lines:
+            progs = [self._line_progress(e, n) for e, n in [L.key, *L.also]]
+            drilled += int(any(p["distinctLines"] > 0 for p in progs))
+            mastered += int(any(p["mastered"] for p in progs))
+        return {"mastered": mastered, "drilled": drilled}
+
+    def rpc_trainer_family(self, name: str, color: str | None = None) -> dict:
+        """TRAINER-2: an opening's lines for one colour (its default when not given), extended past their names, with
+        their steps (the user's alternatives, the opponent's other replies), weights and badges, and its progress."""
+        fam = self._t2_family(name)
+        color = color if color in ("white", "black") else self._t2_default_color(fam)
+        return self._t2_payload(fam, color)
+
+    def rpc_trainer_choose(self, family: str, color: str, fen: str, uci: str | None = None) -> dict:
+        """B4: "Use this move instead" (*uci*), or back to the curated move (None), at *fen*, for this opening and colour.
+        Lines whose moves change start again as New (their rows recorded in trainer_line_events)."""
+        if color not in ("white", "black"):
+            raise ValueError(f"unknown colour: {color!r}")
+        fam = self._t2_family(family)
+        before = {L.key: list(L.uci) for L in self._t2_build(fam, color)[0]}
+        board = chess.Board(fen)
+        if uci is not None and chess.Move.from_uci(uci) not in board.legal_moves:
+            raise ValueError(f"not a legal move here: {uci}")
+        self._db.set_trainer_choice(family, color, board.epd(), uci)
+        after = {L.key: list(L.uci) for L in self._t2_build(fam, color)[0]}
+        reset = []
+        for key, path in after.items():
+            if key in before and before[key] != path and self._db.reset_line_schedule(family, color, *key, why="choice"):
+                reset.append({"eco": key[0], "name": key[1]})
+        out = self._t2_payload(fam, color)
+        out["reset"] = reset
+        return out
+
+    def rpc_trainer_replies(self, family: str, replies: str, color: str | None = None) -> dict:
+        """B5: the opening's Replies: "level" (At your level) or "elite" (Main line, strong players)."""
+        self._db.set_trainer_replies(family, replies)
+        fam = self._t2_family(family)
+        return self._t2_payload(fam, color if color in ("white", "black") else self._t2_default_color(fam))
+
+    def rpc_trainer_check(self, family: str, color: str) -> dict:
+        """B1, B5: the engine judges the positions the opening's lines need (depth 14), in the background, one opening
+        at a time; `trainer_check_progress` and `trainer_check_done` follow. Stored, so each position is searched once."""
+        from zugzwang.core import trainer_lines as TL
+        st = self._t2_state()
+        fam = self._t2_family(family)
+        sf = find_stockfish()
+        if sf is None:
+            return {"started": False, "reason": "no engine"}
+        job = st["job"]
+        if job and job.get("running"):
+            if job["family"] == family and job["color"] == color:
+                return {"started": False, "running": True}
+            job["cancel"] = True
+        src, _info = self._t2_sources(family)
+        choices = self._db.trainer_choices(family, color)
+        keep = self._t2_keep(fam, color)
+        col = chess.WHITE if color == "white" else chess.BLACK
+        checks = TL.Checks(dict(st["checks"].data))
+        if not TL.needed(TL.build(fam.names, col, src, checks, choices, keep)[0], col, src, checks):
+            return {"started": False, "checked": True}
+        job = {"family": family, "color": color, "running": True, "done": 0, "total": 0, "cancel": False}
+        st["job"] = job
+
+        def run():
+            import chess.engine as CE
+            known = set(checks.data)
+            try:
+                eng = CE.SimpleEngine.popen_uci(str(sf))
+                try:
+                    eng.configure({"Threads": 1, "Hash": 64})
+
+                    def prog(d, t):
+                        job["done"], job["total"] = d, t
+                        if job["cancel"]:
+                            raise TL.Cancelled()
+                        _emit("trainer_check_progress", {"family": family, "color": color, "done": d, "total": t})
+                    TL.fill(eng, lambda ch: TL.build(fam.names, col, src, ch, choices, keep)[0], col, src, checks,
+                            progress=prog)
+                finally:
+                    eng.quit()
+            except TL.Cancelled:
+                pass
+            except Exception:
+                logger.exception("trainer2: the engine check failed")
+            new = {e: v for e, v in checks.data.items() if e not in known or v != st["checks"].data.get(e)}
+
+            def on_app():
+                job["running"] = False
+                if new:
+                    self._db.put_trainer_checks(new, TL.ENGINE_DEPTH)
+                    st["checks"].data.update(new)
+                _emit("trainer_check_done", {"family": family, "color": color, "positions": len(new)})
+            self.post_call(on_app)
+        threading.Thread(target=run, name="trainer-check", daemon=True).start()
+        return {"started": True}
+
+    def _t2_lobby(self, index, today) -> dict:
+        """C in the lobby: per family the colour shown, its line count (from the lines' index, computed in the
+        background) and, for a family with schedule rows, its coverage and counts."""
+        from zugzwang.core import trainer_lines as TL
+        st = self._t2_state()
+        scheduled = {(e, n) for (e, n, _c) in self._db.all_line_schedules()} if self._db else set()
+        out = {}
+        colors = {}
+        for fi in index:
+            names = {(e, n) for e, n, _f, _p in fi.names}
+            colors[fi.name] = self._t2_default_color(fi)
+            if names & scheduled:
+                lines, cov, _info = self._t2_build(fi, colors[fi.name])
+                out[fi.name] = {"color": colors[fi.name], "lineCount": len(lines),
+                                "progress": self._t2_progress(lines, cov, colors[fi.name], today)}
+        # the lines' index (every family's count in its colour), in the background, once per sources
+        src_probe, info = self._t2_sources(index[0].name) if index else (None, None)
+        sig = (TL.LINES_VERSION, info and info["levelInstalled"], info and tuple(info["place"]["files"]),
+               info and info["strongInstalled"], info and info["eliteFrom"], len(index))
+        idx = st["index"]
+        if idx is None or idx["sig"] != sig:
+            idx = st["index"] = {"sig": sig, "counts": {}, "colors": colors, "done": False}
+            prefs = {fi.name: self._db.trainer_replies(fi.name) for fi in index} if self._db else {}
+            choices = {(fi.name, colors[fi.name]): self._db.trainer_choices(fi.name, colors[fi.name])
+                       for fi in index} if self._db else {}
+            checks = TL.Checks(dict(st["checks"].data))
+            src = src_probe
+
+            def run():
+                for fi in index:
+                    c = colors[fi.name]
+                    if fi.name in idx["counts"]:
+                        continue
+                    try:
+                        s = TL.Sources(elite=src.elite, level=src.level, strong=src.strong,
+                                       replies=prefs.get(fi.name, "level"))
+                        lines, _cov = TL.build(fi.names, chess.WHITE if c == "white" else chess.BLACK, s, checks,
+                                               choices.get((fi.name, c), {}))
+                        idx["counts"].setdefault(fi.name, len(lines))
+                    except Exception:
+                        logger.exception("trainer2: the lines' index failed at %s", fi.name)
+                idx["done"] = True
+                _emit("trainer_lines_index_done", {})
+            st["index_thread"] = threading.Thread(target=run, name="trainer-lines-index", daemon=True)
+            st["index_thread"].start()
+        for fi in index:
+            o = out.setdefault(fi.name, {"color": colors[fi.name], "progress": None})
+            o.setdefault("lineCount", idx["counts"].get(fi.name))
+        return {"families": out, "linesIndexed": idx["done"]}
 
     # ── engine reply flow ─────────────────────────────────────────────────────
 

@@ -9,7 +9,8 @@
   import { api, sidecar, type TrainerFamilySummary } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
   import Skeleton from '../ui/Skeleton.svelte'
-  import { familyMovesText, familyStatus } from './trainerModel'
+  import { familyMovesText, familyStatus, lobbyProgress, shortName } from './trainerModel'
+  import CoverBar from './CoverBar.svelte'
   import Button from '../ui/Button.svelte'
   import { formatBytes } from '../books'
 
@@ -22,6 +23,8 @@
   let { onselect, onsettings, onreview = () => {} }: Props = $props()
   /** OPEN-2: Review's queue length, as Home counts it */
   let due = $state(0)
+  /** TRAINER-2 (T2Lobby): with one line due, which: "Ruy Lopez, Berlin Defense" */
+  let dueOne = $state<string | null>(null)
 
   let loaded = $state(false)
   let error = $state<string | null>(null)
@@ -65,6 +68,9 @@
       bookId = (res as { bookId?: string | null }).bookId ?? null
       families = res.families
       due = res.due ?? 0
+      dueOne = null
+      if (due === 1)
+        api.trainerDue().then((d) => { const q = d.queue[0]; dueOne = q ? `${q.family}, ${shortName(q.family, q.name)}` : null }).catch(() => {})
       trainerBook = res.trainerBook ?? null
       if (res.trainerBookJob) download = { done: res.trainerBookJob.done, total: res.trainerBookJob.total }
       loaded = true
@@ -99,6 +105,8 @@
     download = null
     downloadError = d.message
   }
+  // TRAINER-2: the Lines column counts each opening's distinct extended lines, counted in the background once
+  const onLinesIndexed = () => void refresh()
   const onProgress = (d: Record<string, unknown>) => (progress = { done: d.done as number, total: d.total as number })
   const onDone = () => {
     indexing = false
@@ -116,6 +124,7 @@
     sidecar.on('trainer_book_progress', onBookProgress)
     sidecar.on('trainer_book_done', onBookDone)
     sidecar.on('trainer_book_error', onBookError)
+    sidecar.on('trainer_lines_index_done', onLinesIndexed)
     void refresh()
   })
   onDestroy(() => {
@@ -125,6 +134,7 @@
     sidecar.off('trainer_book_progress', onBookProgress)
     sidecar.off('trainer_book_done', onBookDone)
     sidecar.off('trainer_book_error', onBookError)
+    sidecar.off('trainer_lines_index_done', onLinesIndexed)
   })
   let bookName = $state<string | null>(null)
 </script>
@@ -169,7 +179,7 @@
         <div class="due" data-testid="lobby-due">
           <span class="grow">
             <span class="cap">Your lines</span>
-            <span class="what" style:display="block"><span class="n">{due.toLocaleString('en-US')}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+            <span class="what" style:display="block"><span class="n">{due.toLocaleString('en-US')}</span> {due === 1 ? 'line' : 'lines'} due for review{#if due === 1 && dueOne}: {dueOne}{/if}</span>
           </span>
           <Button variant="primary" onclick={onreview}>Review</Button>
         </div>
@@ -181,7 +191,7 @@
           {/each}
         </div>
         <input type="search" placeholder="Name, ECO or moves" aria-label="Find an opening" bind:value={query} />
-        <span class="n">{shown.length.toLocaleString('en-US')} families</span>
+        <span class="n">{shown.length.toLocaleString('en-US')} openings</span>
       </div>
       <div class="list">
         <div class="row head" aria-hidden="true"><span>Opening</span><span>Moves</span><span class="r">Lines</span><span>Progress</span></div>
@@ -189,8 +199,19 @@
           <button type="button" class="row" disabled={!f.available} onclick={() => onselect(f)}>
             <span class="nm">{f.name}<span class="eco">{f.ecoLo === f.ecoHi ? f.ecoLo : `${f.ecoLo}–${f.ecoHi}`}</span></span>
             <span class="mv" class:several={!f.sharedMoves}>{familyMovesText(f)}</span>
-            <span class="r">{f.lineCount}</span>
-            <span class="st">{#each status(f).split(' · ') as part, i (part)}{i ? ' · ' : ''}<span class:hasdue={i === 0 && (f.due ?? 0) > 0}>{part}</span>{/each}</span>
+            <span class="r" data-testid="family-lines">{f.distinctLines === undefined ? f.lineCount : (f.distinctLines ?? '…')}</span>
+            {#if f.progress && f.available}
+              <!-- TRAINER-2 C: the opening's coverage, learned solid, learning lighter (T2Lobby) -->
+              <span class="st pr" data-testid="family-progress"
+                ><CoverBar covered={f.progress.covered} learning={f.progress.coveredLearning} width={120} /><span class="prt"
+                  >{#each lobbyProgress(f.progress).split(' · ') as part, i (part)}{i ? ' · ' : ''}<span class:lead={i === 0}>{part}</span>{/each}</span
+                ></span
+              >
+            {:else if f.available && f.distinctLines !== undefined}
+              <span class="st pr"><CoverBar covered={0} width={120} /><span class="prt">{status(f)}</span></span>
+            {:else}
+              <span class="st">{#each status(f).split(' · ') as part, i (part)}{i ? ' · ' : ''}<span class:hasdue={i === 0 && (f.due ?? 0) > 0}>{part}</span>{/each}</span>
+            {/if}
           </button>
         {:else}
           <p class="none">No opening matches “{query}”.</p>
@@ -211,6 +232,7 @@
   }
   header {
     height: var(--header-height);
+    flex: none;               /* TRAINER-2 (visual-check t2-lobby): a long list no longer squeezes the header to 20 px */
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -280,7 +302,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) 56px minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.5fr) 56px minmax(0, 2fr);
     gap: 16px;
     align-items: center;
     width: 100%;
@@ -330,6 +352,20 @@
   }
   .st .hasdue {
     color: var(--text);
+  }
+  .st.pr {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .prt .lead {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .prt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .due {
     display: flex;

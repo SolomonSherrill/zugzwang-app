@@ -613,6 +613,28 @@ def trainer(c: "Client", skip: bool) -> None:
     print(f"✓ schedule: Learn → Learning, due tomorrow; 0 due today in trainer_due and the lobby "
           f"(trainer_due {1000 * (time.monotonic() - t4):.0f} ms with the lobby)")
 
+    # TRAINER-2 B: the lines run past their names (the elite book installed above; no level files: the elite book's
+    # replies), each with its steps; "Use this move instead" rebuilds the line from there, and back
+    t5 = time.monotonic()
+    fam = c.request("trainer_family", {"name": "Italian Game", "color": "white"})
+    longer = [l for l in fam["lines"] if len(l["uci"]) > l["named"]]
+    assert fam["color"] == "white" and longer and all(len(l["steps"]) == len(l["uci"]) for l in fam["lines"]), fam["lines"][:1]
+    assert fam["progress"]["lines"] == len(fam["lines"]) and fam["replies"] == "level"
+    L = max(longer, key=lambda l: len(l["uci"]))
+    i = next((k for k, s in enumerate(L["steps"]) if s["side"] == "you" and s["part"] == "line" and s.get("alts")), None)
+    if i is not None:
+        import chess as _chess
+        b = _chess.Board()
+        for u in L["uci"][:i]:
+            b.push_uci(u)
+        alt = L["steps"][i]["alts"][0]["uci"]
+        after = c.request("trainer_choose", {"family": "Italian Game", "color": "white", "fen": b.fen(), "uci": alt})
+        assert any(l["uci"][i:i + 1] == [alt] and l["steps"][i]["source"] == "choice" for l in after["lines"])
+        c.request("trainer_choose", {"family": "Italian Game", "color": "white", "fen": b.fen(), "uci": None})
+    print(f"✓ trainer2: {len(fam['lines'])} Italian lines as White, {len(longer)} past their names (longest "
+          f"{len(L['uci'])} plies, its name {L['named']}); Use this move instead {'rebuilt it' if i is not None else 'had no alternative'} "
+          f"({1000 * (time.monotonic() - t5):.0f} ms)")
+
 
 def finish(c: "Client", tmp: Path, t0: float, failed: list[str] | None = None) -> None:
     c.close()

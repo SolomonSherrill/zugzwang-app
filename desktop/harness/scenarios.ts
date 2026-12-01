@@ -42,6 +42,29 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         },
       }
     }
+    case 'why': {
+      // EXPLAIN-2 D: the cards of ?state=cards, each with its evidence trail as core/card.py's why_of shapes it (sample items
+      // from the card's own fields for the layout; the trail's content is tested in Python and checked on the copy's corpus)
+      const cards = scenarioHandlers(fx, 'cards')
+      return {
+        explain_move: (p, emit) => {
+          const r = cards.explain_move(p, emit) as { card?: Record<string, unknown> | null } | undefined
+          if (!r?.card) return r
+          const c = r.card as { marks: { kind: string; sq?: string }[]; line: { sans: string[] } | null }
+          const sq = c.marks.find((m) => m.kind === 'square')?.sq ?? 'e4'
+          const why = {
+            certainty: "Proven from the engine's line: every move up to the gain is a check, a capture or a promotion.",
+            groups: [
+              { type: 'board', items: [{ text: `The piece on ${sq}, which the line takes`, squares: [sq] }] },
+              { type: 'engine', items: c.line ? [{ text: `The engine's line at depth 14: ${c.line.sans.join(' ')}`, line: true }] : [{ text: "The engine's reply at the next move" }] },
+              { type: 'game', items: [{ text: 'Played: the move' }] },
+              { type: 'inference', items: [{ text: 'Gate P: the claim stands only where the line forces the gain and the position was not already decided' }] },
+            ],
+          }
+          return { ...r, card: { ...r.card, why } }
+        },
+      }
+    }
     case 'slide':
       // POS-2 D: the report with the slide line, as core/game_report.py adds it with REPORT_SLIDE on (sample figures for the
       // layout; the figures themselves are tested in Python and re-derived on the copy)

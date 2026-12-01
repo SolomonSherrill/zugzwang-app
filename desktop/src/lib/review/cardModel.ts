@@ -5,13 +5,15 @@
  * (the better move's), and `step`, the card line's moves played from that root. The legend names only the marks drawn.
  */
 import type { Key } from 'chessground/types'
-import type { CardMark } from '../api'
+import type { CardMark, CardWhy } from '../api'
 import type { Mark } from '../board/marks'
 import { onVariation, type Place } from './explore'
 
 /** POS-2 C (POSITIONAL.md "POS-2", C): the engine's plan line beside the card's sentence, as core/card.py adds it while its
  *  POS_PLANS switch is on (off until the owner's read); absent otherwise. */
 export interface CardPlan {
+  /** EXPLAIN-2 D: the plan line's own evidence trail */
+  why?: CardWhy | null
   rule: string
   feature: string
   text: string
@@ -62,5 +64,34 @@ export function legend(marks: Mark[]): { label: string; swatch: 'line' | 'square
   if (has((m) => m.kind === 'arrow' && m.color === 'green')) out.push({ label: 'the move that works', swatch: 'line', color: 'green' })
   if (has((m) => m.kind === 'arrow' && m.color === 'yellow' && !!m.dashed)) out.push({ label: 'check', swatch: 'line', color: 'yellow' })
   if (has((m) => m.kind === 'square' && m.color === 'red')) out.push({ label: 'attacked squares', swatch: 'square', color: 'red' })
+  if (has((m) => m.kind === 'square' && m.color === 'blue')) out.push({ label: 'what the explanation rests on', swatch: 'square', color: 'blue' })
   return out
+}
+
+/** EXPLAIN-2 D: the headings of the evidence trail's groups, in their order. */
+export const WHY_HEADINGS: Record<'board' | 'engine' | 'game' | 'inference', string> = {
+  board: 'On the board',
+  engine: 'From the engine',
+  game: 'From the game',
+  inference: 'Reasoning',
+}
+
+/** The card's evidence trail, or null (an older sidecar sends none). */
+export function whyOf(card: unknown): CardWhy | null {
+  const w = (card as { why?: CardWhy | null } | null)?.why
+  return w && Array.isArray(w.groups) && w.groups.length ? w : null
+}
+
+/** Every square the open trail names (its board items), each once: the board draws them while "Why?" is open. */
+export function whySquares(...whys: (CardWhy | null | undefined)[]): string[] {
+  const out: string[] = []
+  for (const w of whys)
+    for (const g of w?.groups ?? [])
+      if (g.type === 'board') for (const it of g.items) for (const s of it.squares ?? []) if (/^[a-h][1-8]$/.test(s) && !out.includes(s)) out.push(s)
+  return out
+}
+
+/** The trail's squares as board marks: blue, so they never read as a threat (red) or a move (green). */
+export function whyMarks(squares: string[]): Mark[] {
+  return squares.map((sq) => ({ kind: 'square', sq: sq as Key, color: 'blue' }))
 }

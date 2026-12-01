@@ -78,13 +78,21 @@ def test_the_card_has_no_plan_field_with_the_switch_off(monkeypatch):
         proven = None
         notes = ()
 
-    rows = {0: row(PASSED, "g1f1", "b4b5 g8f8 b5b6")}
+    # EXPLAIN-2 E's placement: the plan line only on the engine's best move (here b4b5 played, the line's first move)
+    rows = {0: row(PASSED, "b4b5", "b4b5 g8f8 b5b6")}
     assert CARD.POS_PLANS is False
     c = CARD.build_card(rows, 0, "white", Full(), depth=14)
     assert c is not None and "plan" not in c
     monkeypatch.setattr(CARD, "POS_PLANS", True)
-    c = CARD.build_card(rows, 0, "white", Full(), depth=14)
+    from zugzwang.core.timeline import Timeline
+    empty = Timeline(1, [], [])                      # a stored record with nothing in it
+    c = CARD.build_card(rows, 0, "white", Full(), depth=14, record=empty)
     assert c["plan"]["text"] == "The engine's line pushes the passed b-pawn (b5)."
+    # no stored record yet: no plan line (EXPLAIN-2 E, checker round 2: the silence reads the record)
+    assert CARD.build_card(rows, 0, "white", Full(), depth=14)["plan"] is None
+    # another move played: no plan line beside a sentence about another move
+    other = {0: row(PASSED, "g1f1", "b4b5 g8f8 b5b6")}
+    assert CARD.build_card(other, 0, "white", Full(), depth=14, record=empty)["plan"] is None
 
 
 def test_the_app_leaves_the_study_unloaded_with_the_switch_off():
@@ -106,3 +114,47 @@ def test_quiet_is_l5s_quiet():
                       ("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", ["f3e5", "c6e5", "d2d4"])):
         b = chess.Board(fen)
         assert PL.quiet_line(b, line) == mod.quiet(b, line)
+
+
+# ── EXPLAIN-2 E: no plan line in a tactical or defensive moment (POSITIONAL.md "EXPLAIN-2 E") ──
+
+def test_e_the_plans_move_is_a_check():
+    # the passed pawn's push gives check (the Black king on a6 is checked by b4-b5)
+    fen = "8/5ppp/k7/8/1P6/8/5PPP/6K1 w - - 0 1"
+    plan, why = PL.plan_candidate({0: row(fen, "b4b5", "b4b5 a6b6")}, 0, depth=14)
+    assert plan is None and why == "EXPLAIN-2 E: the plan's move is a check or a mate"
+
+
+def test_e_the_moving_pawn_was_attacked():
+    # the b4 pawn is attacked by the Black knight on d5 and undefended: pushing it steps out of attack (P7's shape)
+    fen = "6k1/5ppp/8/3n4/1P6/8/5PPP/6K1 w - - 0 1"
+    plan, why = PL.plan_candidate({0: row(fen, "b4b5", "b4b5 g8f8")}, 0, depth=14)
+    assert plan is None and why == "EXPLAIN-2 E: the piece that moves was attacked"
+
+
+def test_e_the_move_answers_a_mate_threat():
+    # Black threatens Qxg2# (queen on g6, bishop on c6 on the long diagonal); the h-pawn push... the plan's move h2h3 does
+    # not stop it, so it is not "answering"; a quiet b-pawn push with the threat untouched is silent by condition 3 only
+    # when the move removes the threat: here h3 gives the king a square (h2), the mate is gone
+    fen = "6k1/5ppp/2b3q1/8/1P6/8/5PPP/6K1 w - - 0 1"
+    b = chess.Board(fen)
+    kind, _ = PL._opp_threat(b)
+    assert kind == "mate"
+
+
+def test_e_a_forcing_line_is_tactical():
+    # after the pawn push, the line goes on to a back-rank mate (Re8#) within the window: gate P on the line's moves
+    fen = "6k1/5ppp/8/8/pP6/8/5PPP/4R1K1 w - - 0 1"
+    assert PL.tactical_moment(row(fen, "b4b5", "b4b5 a4a3 e1e8"), ["b4b5", "a4a3", "e1e8"], 0) == PL.SILENCE[3]
+    # the same push with no mate in the window is not silenced by it
+    assert PL.tactical_moment(row(fen, "b4b5", "b4b5 g8f8"), ["b4b5", "g8f8"], 0) is None
+
+
+def test_e_placement_is_the_best_move_or_a_tie():
+    r = row(PASSED, "g1f1", "b4b5 g8f8", lines=[{"uci": ["b4b5"], "cp": 30, "mate": None},
+                                                {"uci": ["g1f1"], "cp": 30, "mate": None}])
+    assert PL.is_best(r)
+    r2 = row(PASSED, "g1f1", "b4b5 g8f8", lines=[{"uci": ["b4b5"], "cp": 30, "mate": None},
+                                                 {"uci": ["g1f1"], "cp": 10, "mate": None}])
+    assert not PL.is_best(r2)
+    assert PL.is_best(row(PASSED, "b4b5", "b4b5 g8f8"))

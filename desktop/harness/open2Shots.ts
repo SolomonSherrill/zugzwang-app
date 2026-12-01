@@ -128,7 +128,7 @@ async function newPage() {
   await page.getByRole('button', { name: /^Scandinavian Defense/ }).first().click()
   await page.locator('.lines button').first().waitFor()
   await page.getByRole('button', { name: 'Learn', exact: true }).click()
-  await page.getByRole('button', { name: /Start learning/ }).click()
+  await page.getByRole('button', { name: /Learn this line/ }).click()
   await yourTurn(page)
   await move(page, 'e2e4')
   await yourTurn(page)
@@ -159,7 +159,7 @@ async function newPage() {
   await page.getByRole('button', { name: 'Black', exact: true }).click()
   await page.locator('.lines button').nth(1).click()
   await page.getByRole('button', { name: 'This line only', exact: true }).click()
-  await page.getByRole('button', { name: /Start training/ }).click()
+  await page.getByRole('button', { name: /Train this line/ }).click()
   for (const uci of ['d7d5', 'd8d5', 'd5a5', 'g8f6']) {
     await yourTurn(page)
     await move(page, uci, true)

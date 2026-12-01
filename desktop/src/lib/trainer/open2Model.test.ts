@@ -52,7 +52,9 @@ describe('what a run did, in one sentence', () => {
   it('a miss brings the line back tomorrow', () => {
     expect(runSentence('test', S('due', '2026-12-01', 7, 0), tomorrow, 1, 0)).toBe('1 wrong move: the line comes back tomorrow.')
     expect(runSentence('review', S('due', '2026-12-01', 7, 0), tomorrow, 2, 1)).toBe('2 wrong moves and 1 hint: the line comes back tomorrow.')
-    expect(runSentence('test', S('due', '2026-12-01', 7, 0), tomorrow, 0, 1)).toBe('1 hint: the line comes back tomorrow.')
+    // TRAINER-2 E1: a hint alone is "hard": the interval stays, the line is not sent back to tomorrow
+    expect(runSentence('test', S('due', '2026-12-01', 7, 0), S('learning', '2026-12-08', 7, 7), 0, 1)).toBe(
+      '1 hint: counted as hard, the interval stays; next due on 8 Dec.')
   })
   it('a clean run on its date lengthens; to 14 days it is Learned', () => {
     expect(runSentence('test', S('due', '2026-12-01', 1, 0), S('learning', '2026-12-04', 3, 3), 0, 0)).toBe('Clean: next due in 3 days (4 Dec).')

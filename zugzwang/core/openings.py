@@ -38,6 +38,9 @@ class FamilyInfo:
     sample_moves: str                           # SAN of the top line (for move search)
     shared_moves: str = ""                      # SAN of the moves every curated line shares (shown)
     lines: list[tuple[str, str, str, str]] = field(default_factory=list)  # (eco,name,fen,pgn)
+    #: TRAINER-2 B: every ECO name of the family in the depth window, curated or not (eco, name, fen, pgn), by name:
+    #: the trainer extends and merges these (`core/trainer_lines.py`); `lines` stays the curation.
+    names: list[tuple[str, str, str, str]] = field(default_factory=list)
 
 
 class OpeningsBook:
@@ -544,6 +547,7 @@ def build_family_index(
             sample_moves=_san_line(top[6]) if top else "",
             shared_moves=_san_line(_shared_prefix([r[6] for r in basis], C.TRAINER_FAMILY_SHARED_SHARE)),
             lines=[(eco, name, fen, pgn) for eco, name, pgn, fen, _, _, _ in curated],
+            names=sorted(((eco, name, fen, pgn) for eco, name, pgn, fen, _, _, _ in entries), key=lambda t: (t[1], t[0])),
         ))
 
     families.sort(key=lambda fi: -fi.total_weight)

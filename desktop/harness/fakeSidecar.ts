@@ -13,6 +13,7 @@ import { playHandlers } from './fakePlay'
 import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fakeAnalysis'
 import { explorerHandlers } from './fakeExplorer'
 import { open2Handlers } from './open2Harness'
+import { trainer2Handlers } from './trainer2Harness'
 
 export interface Fixtures {
   meta: Record<string, unknown> & { mainGameId: number; unanalysedGameId: number }
@@ -84,6 +85,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     trainer_attempt: () => ({ ok: true }),
     // OPEN-2: the review schedule, in memory on a fixed day (?state=open2 seeds it; open2Harness.ts)
     ...open2Handlers(fx, opts.scenario),
+    // TRAINER-2 F: the extended lines, progress and Train this opening from real data (?state=trainer2; trainer2Harness.ts)
+    ...trainer2Handlers(opts.scenario),
     // "Flag this" (beta builds): kept in memory, never written anywhere
     flag_item: (p) => {
       flagLog.push(p)

@@ -31,10 +31,12 @@ from zugzwang.core.pv_reading import (
     HOLD_MIN, LineReading, _attacker_gain, consistent, decided, forcing_to_hold, read_line, read_ply)
 
 #: 1 (TIMELINE-1 B, 2026-11-29): the first record.
-TIMELINE_VERSION = 1
+#: 2 (EXPLAIN-2 B, 2026-11-30): the owner's four set-up fixes (TIMELINE.md "The set-up fixes"): the credit to the right move
+#: (already there, forced moves, the completing move, the tactic's own start); the wording lives in core/explain_setup.py.
+TIMELINE_VERSION = 2
 
 KINDS = ("SET_UP", "AVAILABLE", "UNADDRESSED", "PARRIED", "EXPLOITED", "MISSED", "LAPSED")
-PRECONDITIONS = ("P1", "P2", "P3", "P4", "P5", "P6")
+PRECONDITIONS = ("P1", "P2", "P3", "P4", "P5", "P6", "P7")
 #: Owner decision 3 (2026-11-29): an event kind or a SET_UP precondition type whose hand-checked precision is below
 #: 0.90 is left out of the record. These sets hold what passed (TIMELINE.md "Precision"; review/reports/TIMELINE-1.md).
 #: Measured 2026-11-30 (review/scratch/timeline1/precision_report.out, round 2): every kind passed; of the types P1, P3, P4
@@ -54,7 +56,8 @@ ACTOR_ALLOWED_BY = "allowed_by"    # the victim's move
 
 #: The sub-rules of each precondition type (TIMELINE.md "SET_UP"); P4.landing_line was added by C4 (TIMELINE.md "Additions").
 PRECONDITION_RULES = ("P1.arrival", "P2.path", "P2.check_ray", "P3.target", "P4.loose", "P4.outnumbered", "P4.landing",
-                      "P4.landing_line", "P5.flight_blocked", "P5.flight_covered", "P5.no_safe_square", "P6.path")
+                      "P4.landing_line", "P5.flight_blocked", "P5.flight_covered", "P5.no_safe_square", "P6.path",
+                      "P7.line_works")
 #: Owner decision 3 applied per sub-rule as well, stricter than the bar: P4.outnumbered (8/10 in round 2) is left out
 #: although its type passed.
 ENABLED_RULES: frozenset[str] = frozenset(PRECONDITION_RULES) - {"P4.outnumbered"}
@@ -67,6 +70,7 @@ PRECONDITION_NAMES = {
     "P4": "a target is not defended enough",
     "P5": "the target has no escape",
     "P6": "the promotion path is clear",
+    "P7": "the idea's line works (added by EXPLAIN-2 B for the opponent's completing move)",
 }
 
 _NAMES = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", chess.ROOK: "rook",
@@ -151,6 +155,8 @@ class Timeline:
     run: int
     ideas: list[Idea]
     events: list[Event]
+    #: what EXPLAIN-2 B's credit fixes did per idea (credit_setups' trace): for the measurement, not stored
+    setup_notes: list[dict] = field(default_factory=list)
 
     def to_json(self) -> tuple[str, str]:
         return (json.dumps([i.to_dict() for i in self.ideas]), json.dumps([e.to_dict() for e in self.events]))
@@ -382,8 +388,13 @@ def atoms_for(start: chess.Board, line: Sequence[str]) -> tuple[list[Atom], dict
                     seen_paths.add(ray)
                     atoms.append(Atom("P2", f"the line {_sq(c)}–{_sq(ks)} to the king is open", (),
                                       lambda bb, _w, ray=ray: _empty(bb, ray), ray, "P2.check_ray"))
-    # P3: each target stands on its square (the fork's squares, the alignment, the piece to be taken)
+    # P3: each target stands on its square (the fork's squares, the alignment, the piece to be taken). EXPLAIN-2 B, round 2
+    # of the markers: the king only when the tactic's first move checks it (a fork with check); a king standing where a
+    # later check of the line lands (after castling, say) was "not what the tactic needs" in 2 of 11 wrong
+    key_checks = start.gives_check(key)
     for a, p in sorted(targets.items()):
+        if p.piece_type == chess.KING and EXPLAIN2_NO_KING_TARGET and not key_checks:
+            continue
         atoms.append(Atom("P3", f"the {_pname(p)} stands on {_sq(a)}, where the line hits it", (a,),
                           lambda b, w, a=a, p=p: _on(b, w.get(a), p) and w.get(a) == a, (a,), "P3.target"))
     # P4: a captured target is not defended enough (no defender, or fewer defenders than attackers)
@@ -696,6 +707,7 @@ def compute_run(plies: Sequence, final_lines: Sequence[dict], *, run: int = 0, d
     events: list[Event] = []
     by_key: dict[str, Idea] = {}
     first_index: dict[str, int] = {}
+    setup_notes: list[dict] = []
     avail_at: dict[int, list[tuple[Idea, int]]] = {}      # side-to-move index -> ideas available there
 
     def add_event(ev: Event) -> None:
@@ -939,43 +951,384 @@ def compute_run(plies: Sequence, final_lines: Sequence[dict], *, run: int = 0, d
                                                                 "version": TIMELINE_VERSION, "rests_on": [0, 1],
                                                                 "reasons": mr})]))
 
-    # 3. SET_UP: for each idea, from its first availability (or the threat's ply) back over the window
+    # 3. SET_UP: for each idea, from its first availability (or the threat's ply) back over the window, with the
+    # owner's four fixes (EXPLAIN-2 B: credit_setups)
     for idea in ideas:
         a = first_index[idea.key]
         start = chess.Board(idea.fen)
         side = chess.WHITE if idea.side == "white" else chess.BLACK
-        moves = setup_moves(game, a, start, idea.anatomy, side, window, enabled_preconditions)
+        moves, trace = credit_setups(game, idea, a, side, window, enabled_preconditions)
+        if trace["start"] is not None:
+            idea.source["start"] = {k: trace["start"][k] for k in ("ply", "move", "kind", "line")}
+            sp = next((x for x in range(len(game.plies)) if game.plies[x].ply == trace["start"]["ply"]), None)
+            if sp is not None:
+                idea.source["start"]["fen"] = game.plies[sp].fen_before
+        setup_notes.append({"idea": idea.key, **trace})
         engine_note = _engine_contained(game, a, idea.line, side, window)
         for r, mv in enumerate(moves):
             k = mv["index"]
             fen_b = game.board(k).fen()
             fen_a = (start.fen() if k + 1 == a else game.board(k + 1).fen())
+            n_game = 1 + len(mv.get("forced") or [])
             ev = [Evidence("BOARD", {"fen": fen_b, "squares": mv["squares"], "fact": "before: " + "; ".join(
                       "not " + f for _, f in mv["atoms"])}),
                   Evidence("BOARD", {"fen": fen_a, "squares": mv["squares"], "fact": "after: " + "; ".join(
                       f for _, f in mv["atoms"])}),
-                  _game_ev(game, k),
+                  _game_ev(game, k, n_game),
                   Evidence("ENGINE", {"run": run, "ply": idea.source["ply"], "depth": game.depth,
                                       "rank": idea.source["rank"], "score": {}, "line": idea.line,
                                       "source": idea.source["source"]}),
                   Evidence("INFERENCE", {"rule": "setup_preconditions", "version": TIMELINE_VERSION,
                                          "rests_on": [0, 1, 2, 3], "window": window,
                                          "distance": a - k,
-                                         "reasons": {"turned_true": list(mv["rules"])}})]
-            if engine_note is not None:
+                                         "reasons": {"turned_true": list(mv["rules"]),
+                                                     "forced_reply": [{x: c[x] for x in ("ply", "move", "why")}
+                                                                      for c in (mv.get("forced") or [])],
+                                                     "tactic_start": idea.source.get("start"),
+                                                     "already_there_checked": True}})]
+            if engine_note is not None and trace["start"] is None:
                 ev.append(engine_note)
             add_event(Event(idea.key, "SET_UP", mv["ply"], _side(game.mover(k)), ev, actor=mv["actor"],
-                            completes=(r == 0),
-                            preconditions=[{"type": t, "rule": r_, "fact": f}
-                                           for (t, f), r_ in zip(mv["atoms"], mv["rules"])]))
-        if not moves and engine_note is not None:
+                            completes=(r == 0 and mv.get("completes_ok", True)),
+                            preconditions=[{"type": t_, "rule": r_, "fact": f}
+                                           for (t_, f), r_ in zip(mv["atoms"], mv["rules"])]))
+        if not moves and engine_note is not None and trace["start"] is None:
             # never a SET_UP from the engine line alone: a note on the idea's first event
             for e in events:
                 if e.idea == idea.key:
                     e.evidence.append(engine_note)
                     break
     events.sort(key=lambda e: (e.ply, KINDS.index(e.kind), e.idea))
-    return Timeline(run, ideas, events)
+    return Timeline(run, ideas, events, setup_notes)
+
+
+# ── EXPLAIN-2 B: the credit to the right move (TIMELINE.md "The set-up fixes") ─────────────────────────────
+
+FORCED_RECAPTURE, FORCED_CHECK, FORCED_ONLY = "recapture", "reply to check", "only move"
+
+
+def _side_board(board: chess.Board, side: bool) -> str | None:
+    """The board's FEN with *side* to move (a null move when it is the other side's turn), or None when that is not a
+    legal position (the side not to move in check)."""
+    if board.turn == side:
+        return board.fen()
+    return CO.null_fen(board.fen())
+
+
+def _checks(fen: str, line: Sequence[str]) -> list[bool]:
+    """Which moves of the line give check, replayed from *fen* (as far as it is legal)."""
+    b = chess.Board(fen)
+    out = []
+    for u in line:
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            break
+        out.append(b.gives_check(mv))
+        b.push(mv)
+    return out
+
+
+def line_works(board: chess.Board, line: Sequence[str], side: bool, value: float, mate: bool,
+               checks: Sequence[bool] | None = None) -> bool:
+    """The idea's line, replayed on *board* with *side* to move, is legal move for move, works the same way (each move
+    gives check exactly where it did in the idea: *checks*, from the line on its own board) and wins the same: it mates
+    when the idea mates, else it mates or holds a gain of at least *value* (and θ). A board fact read from the line, as
+    the preconditions are: the defender's other moves are not checked."""
+    fen = _side_board(board, side)
+    if fen is None or not line:
+        return False
+    lr = read_line(fen, list(line), side, 0)
+    if lr.stopped_at is not None or not lr.steps:
+        return False
+    if checks is not None and _checks(fen, line) != list(checks):
+        return False
+    mated = bool(lr.mate and lr.mated is not None and lr.mated != lr.attacker)
+    if mate:
+        return mated
+    return mated or _attacker_gain(lr) >= max(C.PV_MATERIAL_THETA, value - 0.05)
+
+
+def best_gain(game: Game, k: int, side: bool) -> tuple[float, bool] | None:
+    """The side's own stored best line at ply k (that side to move), when it is a proven forcing gain (coach.proven): its
+    forcing value and whether it mates (the record's own measure, forcing_value over the trimmed line and follow-up)."""
+    if k < 0 or k >= len(game.plies) or game.mover(k) != side:
+        return None
+    m = game.plies[k]
+    pv = CO._pv(m)
+    if not pv:
+        return None
+    lr = read_line(m.fen_before, pv, side, 0)
+    if not CO.proven(lr):
+        return None
+    tr = CO.trimmed(lr)
+    return forcing_value(m.fen_before, tr + follow_up(m.fen_before, pv, tr))
+
+
+def already_there(game: Game, k: int, line: Sequence[str], side: bool, value: float, mate: bool,
+                  checks: Sequence[bool] | None = None) -> str | None:
+    """Why the same gain (or more) was already available to *side* in the position before ply k, or None: its own stored
+    best line there is a proven gain as large (or a mate), or the idea's own line already works on that board."""
+    g = best_gain(game, k, side)
+    if g is not None and game.plies[k].played_uci != (CO._pv(game.plies[k]) or [None])[0]:
+        v, mt = g
+        if mt or (not mate and v >= value - 0.05):
+            return "its own stored best line there already won as much"
+    if line_works(game.board(k), line, side, value, mate, checks):
+        return "the idea's line already worked on the board before the move"
+    if not mate:
+        fen = _side_board(game.board(k), side)
+        if fen is not None:
+            from zugzwang.core.explain import see
+            bb = chess.Board(fen)
+            g = max([0.0] + [see(bb, m) for m in bb.generate_legal_captures()])
+            if g >= min(value, C.PV_MATERIAL_THETA) - 0.05:
+                return f"a capture winning {g} (static exchange) was already there for that side before the move"
+    return None
+
+
+def forced_why(game: Game, k: int) -> str | None:
+    """Ply k's move was forced: a recapture (the previous move captured on the square it captures on), the reply to a
+    check, or an only move (the stored best, its second line WPL_GREAT_GAP worse: labelling.only_move_gap, or the only
+    legal move)."""
+    if k < 0 or k >= len(game.plies):
+        return None
+    b, mv = game.board(k), game.move(k)
+    if k > 0:
+        pb, pm = game.board(k - 1), game.move(k - 1)
+        if pb.is_capture(pm) and b.is_capture(mv) and mv.to_square == pm.to_square:
+            return FORCED_RECAPTURE
+    if b.is_check():
+        return FORCED_CHECK
+    if b.legal_moves.count() == 1:
+        return FORCED_ONLY
+    from zugzwang.core.labelling import only_move_gap
+    m = game.plies[k]
+    try:
+        if m.best_uci == m.played_uci and only_move_gap(m):
+            return FORCED_ONLY
+    except AttributeError:
+        return None
+    return None
+
+
+#: The longest chain of forced moves a credit is passed back through (a recapture forced by a check, say).
+FORCED_CHAIN_MAX = 2
+#: Owner decision 3 applied to EXPLAIN-2 B's new kinds (review/scratch/explain2/setup_precision_report.out, round 1,
+#: 2026-11-30): a forced move's credit passed to the move that forced it, 12/30; the completing move named through
+#: P7.line_works, 11/30: both below 0.90, so left out. A forced move still gets no credit of its own (fix 1b's first half:
+#: the credit is not the forced move's), and the move that forced it is not credited in its place.
+FORCED_PASS = False
+COMPLETING_P7 = False
+#: EXPLAIN-2 B, after round 2: the king is a P3 target only when the key move checks it (atoms_for)
+EXPLAIN2_NO_KING_TARGET = True
+#: Owner decision 3 after round 3 (review/scratch/explain2/setup_precision_report.out): "set up by" 29/30 kept; "allowed by"
+#: 25/30 (round 2: 24/30, round 1: 21/30) below 0.90, so left out: the record credits only the beneficiary's own moves.
+ENABLED_ACTORS: frozenset[str] = frozenset({ACTOR_SET_UP_BY})
+
+
+def _label(m) -> str | None:
+    return getattr(m, "classification", None)
+
+
+def tactic_start(game: Game, anchor: int, idea: Idea, side: bool, window: int) -> dict | None:
+    """The tactic's own start before *anchor* (the owner's fix 1d): the earliest move of *side* in the window that it
+    played as its stored best and that is itself the tactic's first move:
+    (A) its stored line already holds the gain: it mates (when the idea mates), or wins at least the idea's value or
+        mates; the tactic is then that line, read from that move ("line": its moves to the hold and the follow-up);
+    (B) or it is labelled brilliant (the classifier's own judgement that the stored best line justifies what the move
+        gives) and the piece it moves is the one that later executes the idea; the move is the start, its line is not
+        read (it need not win material by itself).
+    Returns {index, ply, move, kind "line" | "brilliant", line} or None."""
+    found = None
+    ex_sq = chess.parse_square(idea.executing["square"]) if idea.executing and idea.executing.get("square") else None
+    for k in range(anchor - 1, max(-1, anchor - window - 1), -1):
+        if k < 0 or game.mover(k) != side:
+            continue
+        m = game.plies[k]
+        pv = CO._pv(m)
+        if not pv or pv[0] != m.played_uci:
+            continue
+        lr = read_line(m.fen_before, pv, side, 0)
+        mated = bool(lr.mate and lr.mated is not None and lr.mated != lr.attacker)
+        holds = mated if idea.mate else (mated or (lr.gain_held_from is not None
+                                                    and _attacker_gain(lr) >= max(C.PV_MATERIAL_THETA, idea.value - 0.05)))
+        if holds and (lr.stopped_at is None or lr.stopped_at > 0):
+            from zugzwang.core.pv_reading import _hold_index
+            h = _hold_index(lr)
+            core = pv[:h + 1]
+            full = (core + follow_up(m.fen_before, pv, core))[:(anchor - k) + len(idea.anatomy)]
+            if _same_tactic(game, k, full, anchor, idea):
+                found = {"index": k, "ply": m.ply, "move": m.played_uci, "kind": "line", "line": full}
+                continue
+        if _label(m) == "brilliant" and ex_sq is not None:
+            traced = game.trace(anchor, ex_sq, anchor - k).get(k + 1)
+            if traced == chess.Move.from_uci(m.played_uci).to_square:
+                found = {"index": k, "ply": m.ply, "move": m.played_uci, "kind": "brilliant", "line": None}
+    return found
+
+
+def _same_tactic(game: Game, k: int, line: Sequence[str], anchor: int, idea: Idea) -> bool:
+    """The line played from ply k is the same tactic as the idea at *anchor*: the piece making its first move is the
+    idea's executing piece (traced through the moves played) and it hits one of the idea's targets (traced the same way)."""
+    if not idea.executing or not idea.executing.get("square"):
+        return False
+    first = chess.Move.from_uci(line[0])
+    ex = game.trace(anchor, chess.parse_square(idea.executing["square"]), anchor - k).get(k + 1)
+    if ex != first.to_square:
+        return False
+    _, anat = atoms_for(game.board(k), list(line))
+    then = {chess.parse_square(d["square"]) for d in anat["targets"]}
+    for d in idea.targets:
+        s = game.trace(anchor, chess.parse_square(d["square"]), anchor - k).get(k)
+        if s is not None and s in then:
+            return True
+    return False
+
+
+def line_squares(board: chess.Board, line: Sequence[str]) -> set[int]:
+    """Every square the line uses on its way: each move's from and to squares, the squares a slider crosses, and the
+    squares between a checking piece and the king after each move."""
+    b = board.copy(stack=False)
+    out: set[int] = set()
+    for u in line:
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            break
+        out |= {mv.from_square, mv.to_square}
+        out |= set(chess.SquareSet.between(mv.from_square, mv.to_square))
+        b.push(mv)
+        if b.is_check():
+            k = b.king(b.turn)
+            for c in b.checkers():
+                out |= set(chess.SquareSet.between(c, k))
+    return out
+
+
+def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int = SETUP_WINDOW,
+                  enabled: frozenset[str] | None = None) -> tuple[list[dict], dict]:
+    """The SET_UP credits of one idea after the owner's four fixes (TIMELINE.md "The set-up fixes" and "as built"), newest
+    first, and a trace of what each fix did (for the measurement and the INFERENCE reasons):
+    1. the tactic's own start: a move of the beneficiary's that is its stored best and whose line already holds the gain
+       starts the tactic: the window is anchored there, its line the stored line from there;
+    2. the preconditions turned in the window (setup_moves), read from that line;
+    3. forced moves: a recapture, the reply to a check or an only move gets no credit; passing it to the move that forced
+       it (FORCED_PASS) is built and left out (owner decision 3);
+    4. already there: a move before which the same gain was already available to the beneficiary gets no credit;
+    5. the completing move named "allowed by" through P7.line_works (COMPLETING_P7) is built and left out (decision 3);
+    6. only the actors in ENABLED_ACTORS are kept ("set up by"; "allowed by" left out, decision 3); "completes" only on the
+       move just before the idea became available."""
+    trace: dict = {"start": None, "forced": [], "already_there": [], "completing": None}
+    value, mate = idea.value, idea.mate
+    line = list(idea.anatomy)
+    start_board = chess.Board(idea.fen)
+    a = anchor
+    st = tactic_start(game, anchor, idea, side, window) if idea.source.get("source") != "null" else None
+    drop_at: int | None = None
+    if st is not None:
+        trace["start"] = {x: st[x] for x in ("ply", "move", "kind", "line")}
+        if st["kind"] == "line":
+            # the tactic is the start's own line: the window is anchored at its first move
+            a = st["index"]
+            line = list(st["line"])
+            start_board = game.board(a)
+        else:
+            drop_at = st["index"]          # the start's own credit only
+    checks = _checks(start_board.fen() if start_board.turn == side else (_side_board(start_board, side) or ""), line) \
+        if _side_board(start_board, side) else None
+    raw = setup_moves(game, a, start_board, line, side, window, enabled)
+    raw_index = {mv["index"] for mv in raw}
+    moves = [mv for mv in raw if mv["index"] != drop_at]
+    # 3. forced moves pass their credit back to the move that forced them
+    by_index: dict[int, dict] = {}
+    for mv in moves:
+        k = mv["index"]
+        chain = []
+        while len(chain) < FORCED_CHAIN_MAX:
+            why = forced_why(game, k)
+            if why is None or k - 1 < 0:
+                break
+            chain.append({"index": k, "ply": game.plies[k].ply, "move": game.plies[k].played_uci, "why": why})
+            k -= 1
+        if k == drop_at:
+            trace["forced"].append({"from": mv["ply"], "to": None, "chain": chain, "note": "passed to the tactic's start"})
+            continue
+        if chain and not FORCED_PASS:
+            trace["forced"].append({"from": mv["ply"], "to": None, "chain": chain, "note": "a forced move: no credit (FORCED_PASS off)"})
+            continue
+        if chain:
+            trace["forced"].append({"from": mv["ply"], "to": game.plies[k].ply, "chain": chain})
+        cur = by_index.get(k)
+        if cur is None:
+            cur = {"ply": game.plies[k].ply, "index": k,
+                   "actor": ACTOR_SET_UP_BY if game.mover(k) == side else ACTOR_ALLOWED_BY,
+                   "atoms": [], "rules": [], "squares": [], "forced": []}
+            by_index[k] = cur
+        for at, r in zip(mv["atoms"], mv["rules"]):
+            if (at, r) not in zip(cur["atoms"], cur["rules"]):
+                cur["atoms"].append(at)
+                cur["rules"].append(r)
+        cur["squares"] = sorted(set(cur["squares"]) | set(mv["squares"]))
+        if chain and len(chain) > len(cur["forced"]):
+            cur["forced"] = chain          # the longest chain, so the GAME evidence covers every forced move
+    # 4. already there: the same gain (or more) was available to the beneficiary before the move
+    kept = {}
+    for k, mv in by_index.items():
+        why = already_there(game, k, line, side, value, mate, checks)
+        if why is not None:
+            trace["already_there"].append({"ply": mv["ply"], "why": why})
+            continue
+        kept[k] = mv
+    # 5. the completing move: the opponent's last move before the anchor, when (a) nothing credits it yet; (b) the
+    # beneficiary's own move before it neither turned a precondition of the idea nor had the gain in its stored best line
+    # (so the idea was not there before the opponent's move); (c) the move touches the line (it leaves or enters a square
+    # the line uses: board evidence); (d) the idea's line did not already work on the board before it.
+    j = a - 1 if a - 1 >= 0 and game.mover(a - 1) != side else a - 2
+    p7_on = COMPLETING_P7 and (enabled is None or "P7" in enabled or "P7.line_works" in enabled) \
+        and "P7" in ENABLED_PRECONDITIONS and "P7.line_works" in ENABLED_RULES
+    if j >= 0 and p7_on and j not in kept and j not in raw_index:
+        prev = j - 1
+        prev_ok = prev < 0 or (prev not in raw_index and (best_gain(game, prev, side) is None
+                                                          or best_gain(game, prev, side)[0] < value - 0.05
+                                                          and not best_gain(game, prev, side)[1]))
+        mvj = game.move(j)
+        used = line_squares(start_board if a == anchor else game.board(a), line)
+        touches = bool({mvj.from_square, mvj.to_square} & used)
+        if prev_ok and touches and not line_works(game.board(j), line, side, value, mate, checks):
+            key = chess.Move.from_uci(line[0])
+            sqs = sorted({mvj.from_square, mvj.to_square} & used)
+            fact = (f"the line from {_sq(key.from_square)}–{_sq(key.to_square)} uses "
+                    f"{', '.join(_sq(s) for s in sqs)}, which this move changed; it was not there before it")
+            k = j
+            chain = []
+            while len(chain) < FORCED_CHAIN_MAX:
+                why = forced_why(game, k)
+                if why is None or k - 1 < 0:
+                    break
+                chain.append({"index": k, "ply": game.plies[k].ply, "move": game.plies[k].played_uci, "why": why})
+                k -= 1
+            if k not in kept and k != drop_at and already_there(game, k, line, side, value, mate, checks) is None:
+                kept[k] = {"ply": game.plies[k].ply, "index": k,
+                           "actor": ACTOR_SET_UP_BY if game.mover(k) == side else ACTOR_ALLOWED_BY,
+                           "atoms": [("P7", fact)], "rules": ["P7.line_works"],
+                           "squares": [_sq(s) for s in sqs], "forced": chain}
+                trace["completing"] = {"ply": game.plies[k].ply, "via_forced": bool(chain)}
+    # an arrival the tactic did not need: before the move the same piece could already play to the key move's square
+    key = chess.Move.from_uci(line[0])
+    for k in list(kept):
+        mv = kept[k]
+        if mv["rules"] == ["P1.arrival"] and mv["actor"] == ACTOR_SET_UP_BY and game.mover(k) == side:
+            b = game.board(k).copy(stack=False)
+            m = game.move(k)
+            if b.piece_at(m.from_square) is not None and m.to_square == key.from_square:
+                if key.to_square in b.attacks(m.from_square) or m.from_square == key.to_square:
+                    trace["already_there"].append({"ply": mv["ply"], "why": "the piece already reached the key move's square"})
+                    del kept[k]
+    out = [kept[k] for k in sorted(kept, reverse=True) if kept[k]["actor"] in ENABLED_ACTORS]
+    # "completes" only for the move just before the idea became available (no later move was needed)
+    for mv in out:
+        mv["completes_ok"] = mv["index"] >= a - 1     # round 2: a move two plies back did not complete it when the
+        #                                                 other side's move after it was still needed (3 of 11 wrong)
+    return out, trace
 
 
 def _takes_target(m, idea: Idea) -> bool:

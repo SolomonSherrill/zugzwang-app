@@ -19,14 +19,18 @@
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import { api, type Color, type TrainerDueItem, type TrainerFamily, type TrainerFamilySummary, type TrainerLine, type TrainerSchedule } from '../api'
+  import { api, sidecar, type Color, type TrainerDueItem, type TrainerFamily, type TrainerFamilySummary, type TrainerLine, type TrainerReplies, type TrainerSchedule, type TrainerStep } from '../api'
   import { registerCommands } from '../shell/commands.svelte'
+  import { formatBytes } from '../books'
   import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
   import {
     ACCEPT_DEFAULT, ACCEPT_OPTIONS, ACCEPT_THRESHOLD, REPLIES_OPTIONS, fullMoves, lineTail, movesText, plyLabel,
     shortName, summaryLine, type Accept, type Replies,
     finishesLine, LearnRun, NEW_SCHEDULE, daysBetween, dueWhen, runSentence, scheduleSentence, stateWord,
+    lineNote, mistakeBadge, namedParts, pctText, replyInfo, stepLabel,
+    countLine, coverHeadline, levelText, itemText, itemParts, ifClean, openingQueue, type OpeningItem,
   } from './trainerModel'
+  import CoverBar from './CoverBar.svelte'
 
   interface Props {
     family: TrainerFamilySummary
@@ -57,7 +61,29 @@
   let selectedIdx = $state(0)
   let showAllLines = $state(false)
   let color = $state<Color>('white')
+  /** the book modes' replies (Popular, weighted by the book); TRAINER-2 replaced the options' Replies row with the
+   *  opening's own (lineReplies) */
   let replies = $state<Replies>('varied')
+  /** TRAINER-2 B5: whose replies the opening's lines follow: at the user's level, or the strong players' main line */
+  let lineReplies = $state<TrainerReplies>('level')
+  let colorLoaded = false
+  /** TRAINER-2 B1: the engine judging the opening's positions in the background */
+  let checking = $state<{ done: number; total: number } | null>(null)
+  let refreshAfterRun = false
+  /** TRAINER-2 B8: only the lines with a common mistake */
+  let mistakesOnly = $state(false)
+  /** the options past Mode, Colour and Accept (T2Opening draws three): Replies and Start */
+  let moreOpts = $state(false)
+  /** TRAINER-2 B4: what "Use this move instead" changed */
+  let changedNote = $state<string | null>(null)
+  /** Learn: the line's index of the user's move now (pass 1's notes read the steps around it) */
+  let learnAt = $state(0)
+  /** TRAINER-2 D: "Train this opening": the session (lines done, the line number) and the line being trained */
+  let opening = $state<{ done: string[]; n: number } | null>(null)
+  let openingItem = $state<OpeningItem | null>(null)
+  /** B7: the strong players' games (Lichess 2000+), downloaded on first use like the explorer */
+  let strongJob = $state<{ done: number; total: number } | null>(null)
+  let strongError = $state<string | null>(null)
   let accept = $state<Accept>(ACCEPT_DEFAULT)
   let fromMove1 = $state(true)
   /** OPEN-2: Learn (two passes, unscored) or Test (scored; it moves the schedule) */
@@ -158,9 +184,17 @@
   // ── choose ──────────────────────────────────────────────────────────────
   function preview() {
     if (phase !== 'choose' || !line) return
-    chess.load(line.fen)
-    lastMove = null
     arrows = []
+    if (line.steps && !line.startFen && line.uci.length) {
+      // TRAINER-2 (T2Opening): the extended line's end, its last move marked
+      chess.reset()
+      for (const u of line.uci) chess.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined })
+      const last = line.uci[line.uci.length - 1]
+      lastMove = [last.slice(0, 2) as Key, last.slice(2, 4) as Key]
+    } else {
+      chess.load(line.fen)
+      lastMove = null
+    }
     syncBoard()
   }
   $effect(() => {
@@ -251,6 +285,7 @@
       return
     }
     busy = false
+    learnAt = run.idx
     const shown = run.shown()
     arrows = shown ? [arrowFor(shown)] : []
     if (run.pass === 1) feedback = { text: 'is the line\'s next move. Play it.', strong: nextLabel(run.expected()), kind: 'info' }
@@ -304,6 +339,7 @@
       if (gen !== generation || !fam || !result) return
       fam.lines[at].schedule = res.schedule
       result = { ...result, schedule: runSentence(runMode, before, res.schedule[color], errs, hints) }
+      void refreshFamily()        // TRAINER-2 C: the opening's progress after the run
     } catch (e) {
       if (gen === generation && result) result = { ...result, schedule: `Not recorded: ${e instanceof Error ? e.message : String(e)}` }
     }
@@ -451,7 +487,7 @@
     busy = true
     const before = line ? scheduleOf(line) : NEW_SCHEDULE
     result = { title: 'Line finished', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.` }
-    void recordRun(generation, review ? 'review' : 'test', yourMoves, errors, hintsUsed, 'line_end', before)
+    void recordRun(generation, review || openingItem?.mode === 'review' ? 'review' : 'test', yourMoves, errors, hintsUsed, 'line_end', before)
   }
 
   async function bookEnd(gen: number) {
@@ -484,10 +520,27 @@
     feedback = null
     result = null
     preview()
+    if (refreshAfterRun) {
+      refreshAfterRun = false
+      void refreshFamily()
+    }
   }
   async function refreshFamily() {
     try {
-      const f = await api.trainerFamily(family.name)
+      // TRAINER-2: the lines are per colour (the user's moves and the opponent's replies differ)
+      const want: Color | undefined = review && !reviewStarted ? review.item.color : colorLoaded ? color : undefined
+      const keyBefore = line ? `${line.eco}|${line.name}` : null
+      const f = await api.trainerFamily(family.name, want)
+      if (!colorLoaded) {
+        colorLoaded = true
+        if (f.color && !focusLine && !review) color = f.color
+      }
+      lineReplies = f.replies ?? 'level'
+      if (keyBefore && focused) {
+        const at = f.lines.findIndex((l) => `${l.eco}|${l.name}` === keyBefore)
+        if (at >= 0) selectedIdx = at + (ownLine ? 1 : 0)
+      }
+      maybeCheck(f)
       if (focusLine && !focused) {
         focused = true
         const want = focusLine.uci.join(' ')
@@ -506,6 +559,7 @@
         fromMove1 = focusLine.uci.length > 0
       }
       fam = ownLine ? { ...f, lines: [ownLine, ...f.lines] } : f
+      focused = true
       if (review && !reviewStarted) {
         // OPEN-2 Review: the due line, as a Test of This line only from move 1, in the colour it is due in
         reviewStarted = true
@@ -523,6 +577,125 @@
       loadError = e instanceof Error ? e.message : String(e)
     }
   }
+  // ── TRAINER-2: colour, Replies, the user's own moves, the engine check ─────────────────────────────────────
+  function setColor(c: Color) {
+    if (c === color) return
+    color = c
+    selectedIdx = 0
+    if (phase === 'choose') void refreshFamily()
+  }
+  async function setReplies(r: TrainerReplies) {
+    if (r === lineReplies) return
+    lineReplies = r
+    try {
+      await api.trainerReplies(family.name, r, color)
+      await refreshFamily()
+    } catch (e) {
+      changedNote = `Not changed: ${e instanceof Error ? e.message : String(e)}`
+    }
+  }
+  /** the position before ply i of a line (from the standard start) */
+  function fenAtPly(l: TrainerLine, i: number): string {
+    const c = l.startFen ? new Chess(l.startFen) : new Chess()
+    for (const u of l.uci.slice(0, i)) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined })
+    return c.fen()
+  }
+  /** B4: "Use this move instead" (uci), or the curated move again (null); the lines are rebuilt, a changed one is New */
+  async function useInstead(at: number, uci: string | null, relearn = false) {
+    if (!line) return
+    try {
+      const f = await api.trainerChoose(family.name, color, fenAtPly(line, at), uci)
+      const n = f.reset?.length ?? 0
+      changedNote = n ? `${n} ${n === 1 ? 'line' : 'lines'} changed and ${n === 1 ? 'starts' : 'start'} again as New.` : null
+      await refreshFamily()
+      if (relearn) {
+        mode = 'learn'
+        start()
+      }
+    } catch (e) {
+      changedNote = `Not changed: ${e instanceof Error ? e.message : String(e)}`
+    }
+  }
+  async function getStrong() {
+    if (!fam?.strong) return
+    strongError = null
+    strongJob = { done: 0, total: fam.strong.bytes }
+    try {
+      await api.explorerDownload(fam.strong.missing)
+    } catch (e) {
+      strongJob = null
+      strongError = e instanceof Error ? e.message : String(e)
+    }
+  }
+  const onExplorerProgress = (d: Record<string, unknown>) => {
+    if (strongJob) strongJob = { done: Number(d.done ?? 0), total: Number(d.total ?? strongJob.total) }
+  }
+  const onExplorerDone = () => {
+    if (!strongJob) return
+    strongJob = null
+    checkAsked.clear()
+    void refreshFamily()
+  }
+  const onExplorerError = (d: Record<string, unknown>) => {
+    if (!strongJob) return
+    strongJob = null
+    strongError = String(d.message)
+  }
+  const checkAsked = new Set<string>()
+  function maybeCheck(f: TrainerFamily) {
+    const c = f.color ?? color
+    if (!f.engine?.available || checkAsked.has(c)) return
+    checkAsked.add(c)
+    api.trainerCheck(family.name, c)
+      .then((r) => { if (r.started || r.running) checking = { done: 0, total: 0 } })
+      .catch(() => {})
+  }
+  const onCheckProgress = (d: Record<string, unknown>) => {
+    if (d.family === family.name && d.color === color) checking = { done: d.done as number, total: d.total as number }
+  }
+  const onCheckDone = (d: Record<string, unknown>) => {
+    if (d.family !== family.name) return
+    checking = null
+    if ((d.positions as number) > 0) {
+      if (phase === 'choose') void refreshFamily()
+      else refreshAfterRun = true
+    }
+  }
+
+  // ── TRAINER-2 D: Train this opening ────────────────────────────────────────────────────────────────────────
+  /** the opening's own lines: a line sent from Analysis that the opening lacks (ownLine, no PGN) is not one of them */
+  const ownLines = $derived(fam ? fam.lines.filter((l) => l.pgn !== '') : [])
+  const queueNow = $derived(fam ? openingQueue(ownLines, color) : [])
+  const upNext = $derived(fam && opening ? openingQueue(ownLines, color, new Set(opening.done)).slice(0, 2) : [])
+  function trainOpening() {
+    opening = { done: [], n: 0 }
+    nextInOpening()
+  }
+  function nextInOpening() {
+    if (!fam || !opening) return
+    const q = openingQueue(ownLines, color, new Set(opening.done))
+    if (!q.length) {
+      stopOpening()
+      changedNote = 'Every line of this opening is learned or waiting for its date.'
+      return
+    }
+    const item = q[0]
+    const at = fam.lines.findIndex((l) => l.eco === item.eco && l.name === item.name)
+    if (at < 0) return
+    selectedIdx = at
+    opening = { done: [...opening.done, `${item.eco}|${item.name}`], n: opening.n + 1 }
+    openingItem = item
+    mode = item.mode === 'learn' ? 'learn' : 'test'
+    accept = 'line'
+    fromMove1 = true
+    start()
+  }
+  function stopOpening() {
+    opening = null
+    openingItem = null
+    change()
+  }
+
   function nextLine() {
     if (!fam) return
     selectedIdx = (selectedIdx + 1) % fam.lines.length
@@ -537,16 +710,26 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (e.key === 'f' || e.key === 'F') orientation = orientation === 'white' ? 'black' : 'white'
     else if ((e.key === 'h' || e.key === 'H') && phase === 'train') void hint()
-    else if (e.key === 'Enter' && phase === 'choose' && line && !ownsEnter(e.target as HTMLElement | null)) start()
+    else if (e.key === 'Enter' && phase === 'choose' && !ownsEnter(e.target as HTMLElement | null) && (queueNow.length || line)) {
+      // TRAINER-2 D: Enter trains the opening (T2Opening's ↵); with nothing left in it, the line selected
+      if (queueNow.length) trainOpening()
+      else start()
+    }
     else return
     e.preventDefault()
   }
   let unregister: (() => void) | null = null
   onMount(() => {
+    sidecar.on('trainer_check_progress', onCheckProgress)
+    sidecar.on('trainer_check_done', onCheckDone)
+    sidecar.on('explorer_progress', onExplorerProgress)
+    sidecar.on('explorer_done', onExplorerDone)
+    sidecar.on('explorer_error', onExplorerError)
     void refreshFamily()
     unregister = registerCommands('trainer', () => [
       { id: 'tr-flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: () => (orientation = orientation === 'white' ? 'black' : 'white') },
-      ...(phase === 'choose' && line ? [{ id: 'tr-start', group: 'Actions', label: 'Start training', kbd: '↵', run: start }] : []),
+      ...(phase === 'choose' && queueNow.length ? [{ id: 'tr-opening', group: 'Actions', label: 'Train this opening', kbd: '↵', run: trainOpening }] : []),
+      ...(phase === 'choose' && line ? [{ id: 'tr-start', group: 'Actions', label: 'Train this line', run: start }] : []),
       ...(phase === 'train' ? [{ id: 'tr-hint', group: 'Actions', label: 'Hint', kbd: 'H', run: () => void hint() }] : []),
     ])
   })
@@ -554,6 +737,11 @@
     generation += 1
     for (const t of timeouts) clearTimeout(t)
     unregister?.()
+    sidecar.off('trainer_check_progress', onCheckProgress)
+    sidecar.off('trainer_check_done', onCheckDone)
+    sidecar.off('explorer_progress', onExplorerProgress)
+    sidecar.off('explorer_done', onExplorerDone)
+    sidecar.off('explorer_error', onExplorerError)
   })
 
   // ── derived ─────────────────────────────────────────────────────────────
@@ -570,6 +758,20 @@
   const dueDays = (iso: string) => daysBetween(fam?.today ?? new Date().toISOString().slice(0, 10), iso)
   const scheduleNow = $derived(line ? scheduleOf(line) : NEW_SCHEDULE)
   const learning = $derived(phase !== 'choose' && pass > 0)
+  // TRAINER-2: the lines listed (B8's filter), the selected line's parts and its moves with alternatives (B4)
+  const listed = $derived(fam ? fam.lines.map((l, i) => ({ l, i })).filter((x) => !mistakesOnly || (x.l.mistakePly ?? null) !== null) : [])
+  const anyMistake = $derived(!!fam && fam.lines.some((l) => (l.mistakePly ?? null) !== null))
+  const parts = $derived(line ? namedParts(line) : { named: '', rest: '' })
+  const yourAlts = $derived(
+    line?.steps
+      ? line.steps.map((s, i) => ({ s, i })).filter((x) => x.s.side === 'you' && x.s.part === 'line' && ((x.s.alts?.length ?? 0) > 0 || x.s.source === 'choice'))
+      : [],
+  )
+  // Learn's pass 1 (T2Learn): the opponent's last move and the user's other good moves here
+  const learnSteps = $derived<TrainerStep[] | null>(learning && pass === 1 && line?.steps ? line.steps : null)
+  const oppStep = $derived<TrainerStep | null>(learnSteps && learnAt > 0 ? (learnSteps[learnAt - 1] ?? null) : null)
+  const oppInfo = $derived(oppStep ? replyInfo(oppStep, learnAt - 1, color) : null)
+  const yourStep = $derived<TrainerStep | null>(learnSteps && yourTurn ? (learnSteps[learnAt] ?? null) : null)
 
   // the board fills its column
   let col: HTMLElement | undefined = $state()
@@ -594,7 +796,16 @@
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Openings</button>
       <span class="sep" aria-hidden="true">/</span>
-      <span class="title">{#if review}Review, {review.index + 1} of {review.queue.length}: {family.name}{:else}{family.name}{/if}{#if phase !== 'choose' && line}, {lineName}{/if}</span>
+      {#if review}
+        <span class="title">Review, {review.index + 1} of {review.queue.length}: {family.name}{#if phase !== 'choose' && line}, {lineName}{/if}</span>
+      {:else if phase !== 'choose' && line}
+        <!-- TRAINER-2 (T2Train, T2Learn): Openings / the opening / the line -->
+        <button type="button" class="back" onclick={opening ? stopOpening : change}>{family.name}</button>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="title">{lineName}</span>
+      {:else}
+        <span class="title">{family.name}</span>
+      {/if}
     </div>
     <Button kbd="F" onclick={() => (orientation = orientation === 'white' ? 'black' : 'white')}>Flip</Button>
   </header>
@@ -603,8 +814,16 @@
     <section class="left" bind:this={col} aria-label="Board">
       <div class="colw" style:width="{boardPx}px">
         <div class="above">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="1.8" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z" /></svg>
-          <span class="strong">Book</span><span class="dim">{accept === 'line' ? 'The line\'s own replies' : `${repliesLabel} replies`}</span>
+          {#if learning}
+            <span class="strong">Learn</span><span class="dim">pass {pass} of 2, {pass === 1 ? 'shown' : 'from memory'}</span>
+          {:else if phase !== 'choose' && (review || openingItem?.mode === 'review')}
+            <span class="strong">Review</span><span class="dim">from memory</span>
+          {:else if phase === 'choose' && line?.steps && !line.startFen}
+            <span class="strong">{lineName}</span><span class="dim">the line's end, move {totalMoves}</span>
+          {:else}
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="1.8" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z" /></svg>
+            <span class="strong">Book</span><span class="dim">{accept === 'line' ? 'The line\'s own replies' : `${repliesLabel} replies`}</span>
+          {/if}
         </div>
         <div class="board" style:width="{boardPx}px" style:height="{boardPx}px">
           <Board
@@ -623,7 +842,9 @@
         </div>
         <div class="below">
           <span class="you"><span class="av" aria-hidden="true">Y</span><span class="strong">You</span><span class="dim">{color === 'white' ? 'White' : 'Black'}</span></span>
-          {#if phase === 'choose'}
+          {#if phase === 'choose' && line?.steps && !line.startFen}
+            <span></span>
+          {:else if phase === 'choose'}
             <span class="dim">Preview: the line's position</span>
           {:else if accept === 'line' || learning}
             <span class="prog"><span class="dim">{learning ? `Pass ${pass} of 2 · ` : ''}Move {Math.min(moveNo, totalMoves)} of {totalMoves}</span><span class="track" aria-hidden="true"><span style:width="{(100 * Math.min(history.length, line?.uci.length ?? 0)) / Math.max(1, line?.uci.length ?? 1)}%"></span></span></span>
@@ -641,23 +862,53 @@
         <div class="pad"><EmptyState sentence="Reading the family's lines from the book…" /></div>
       {:else if phase === 'choose'}
         <div class="scroll">
+          {#if fam.progress}
+            <!-- TRAINER-2 C (T2Opening): the opening's progress in this colour -->
+            <div class="sec ophead" data-testid="opening-progress">
+              <div class="otop"><span class="dim small">{family.name} · as {color === 'white' ? 'White' : 'Black'}</span>{#if fam.level}<span class="dim small">{levelText(fam.level)}</span>{/if}</div>
+              <div class="headline" data-testid="cover-headline">{coverHeadline(fam.progress, fam.level?.installed ?? false)}</div>
+              <CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={8} />
+              <div class="cnt dim small"><span>{countLine(fam.progress)}</span>{#if fam.progress.coveredLearning > 0}<span>{pctText(fam.progress.coveredLearning)} being learned</span>{/if}</div>
+              <!-- TRAINER-2 D (T2Opening): Train this opening picks the next line; Train this line stays below -->
+              <div class="trainop"><Button variant="primary" kbd="↵" disabled={!queueNow.length} onclick={trainOpening}>Train this opening</Button></div>
+              <div class="dim small next" data-testid="opening-next"
+                >{#if queueNow.length}{@const a = itemParts(queueNow[0], fam.lines, family.name, color)}Next: <span class="nm">{a.name}</span>, {a.rest}.{#if queueNow[1]}{@const b = itemParts(queueNow[1], fam.lines, family.name, color)}{' '}Then <span class="nm">{b.name}</span>, {b.rest}.{/if}{:else}Every line is learned or waiting for its date.{/if}</div
+              >
+            </div>
+          {/if}
           <div class="sec">
-            <div class="sh"><span class="strong">Lines</span><span class="dim">{fam.lines.length}</span></div>
+            <div class="sh">
+              <span class="dim small">Lines, most played first</span>
+              <span class="shr">
+                {#if anyMistake}<button type="button" class="filt" aria-pressed={mistakesOnly} title="Only the lines whose most common reply at your level is a mistake" onclick={() => (mistakesOnly = !mistakesOnly)}>Common mistakes</button>{/if}
+                <span class="dim">{fam.lines.length}</span>
+              </span>
+            </div>
+            {#if checking}<div class="dim small chk" data-testid="engine-check">Checking the lines with the engine{checking.total ? `: ${checking.done} of ${checking.total} positions` : '…'}</div>{/if}
             <ul class="lines">
-              {#each showAllLines ? fam.lines : fam.lines.slice(0, Math.max(LINES_SHOWN, selectedIdx + 1)) as l, i (l.eco + l.name)}
+              {#each showAllLines || mistakesOnly ? listed : listed.slice(0, Math.max(LINES_SHOWN, selectedIdx + 1)) as { l, i } (l.eco + l.name)}
                 {@const s = scheduleOf(l)}
+                {@const badge = mistakeBadge(l)}
                 <li>
                   <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} onclick={() => (selectedIdx = i)}>
-                    <span class="ln">{shortName(family.name, l.name)}</span>
-                    <span class="lt">{lineTail(l.uci, l.startFen)}</span>
+                    <span class="ln"><span class="lnn">{shortName(family.name, l.name)}</span>{#if badge}<span class="badge" data-testid="mistake-badge">{badge}</span>{/if}</span>
+                    <span class="lt">{l.weight !== undefined ? pctText(l.weight) : lineTail(l.uci, l.startFen)}</span>
                     <span class="lw" class:due={s.state === 'due'} class:learned={s.state === 'learned'} data-state={s.state}
-                      >{stateWord(s.state)}{#if dueWhen(s)}<span class="ld">{dueWhen(s)}</span>{/if}</span
+                      >{stateWord(s.state)}{#if dueWhen(s)}<span class="ld">{' · '}{dueWhen(s)}</span>{/if}</span
                     >
                   </button>
                 </li>
               {/each}
             </ul>
-            {#if fam.lines.length > LINES_SHOWN}
+            {#if fam.strong?.wanted && !fam.strong.installed && fam.strong.missing.length}
+              <div class="strongdl dim small" data-testid="strong-download" title="Some lines stop early: strong players' games run out where your moves come from. Lichess 2000+ games extend them.">
+                Some lines stop early.
+                {#if strongJob}Downloading Lichess 2000+ games: {formatBytes(strongJob.done)} of {formatBytes(strongJob.total)}{:else}
+                  <button type="button" class="use" onclick={() => void getStrong()}>Get Lichess 2000+ games ({formatBytes(fam.strong.bytes)})</button>{/if}
+                {#if strongError}<span class="err">{strongError}</span>{/if}
+              </div>
+            {/if}
+            {#if fam.lines.length > LINES_SHOWN && !mistakesOnly}
               <button type="button" class="more" onclick={() => (showAllLines = !showAllLines)}
                 >{showAllLines ? 'Fewer lines' : `${fam.lines.length - Math.max(LINES_SHOWN, selectedIdx + 1)} more lines`}</button
               >
@@ -666,8 +917,31 @@
           {#if line}
             <div class="sec sel">
               <div class="strong">{lineName}</div>
-              <div class="dim">{line.uci.length ? `${movesText(line.uci, line.startFen)}, ${totalMoves} ${totalMoves === 1 ? 'move' : 'moves'}` : 'From the position set up in Analysis'}</div>
+              {#if line.steps && !line.startFen}
+                <div class="mvs" data-testid="line-moves"><span class="named">{parts.named}</span>{#if parts.rest}{' '}<span class="rest">{parts.rest}</span>{/if}</div>
+                <div class="dim small">{lineNote(line, color, lineReplies)}</div>
+                {#if line.also?.length}{@const aka = line.also.map((a) => shortName(family.name, a.name)).join(', ')}<div class="dim small one" title={aka}>Also known as: {aka}</div>{/if}
+              {:else}
+                <div class="dim">{line.uci.length ? `${movesText(line.uci, line.startFen)}, ${totalMoves} ${totalMoves === 1 ? 'move' : 'moves'}` : 'From the position set up in Analysis'}</div>
+              {/if}
               <div class="dim small" data-testid="line-schedule">As {color === 'white' ? 'White' : 'Black'}: {scheduleSentence(scheduleNow)}</div>
+              {#if yourAlts.length}
+                <details class="yalts" data-testid="your-alternatives">
+                  <summary class="dim small">Your other good moves (strong players): at {yourAlts.slice(0, 2).map((x) => stepLabel(x.i, x.s.san)).join(', ')}{yourAlts.length > 2 ? ` and ${yourAlts.length - 2} more` : ''}</summary>
+                  {#each yourAlts as { s, i } (i)}
+                    <div class="ya">
+                      <span class="yam">{stepLabel(i, s.san)}{#if s.source === 'choice'}{' '}<span class="dim">your choice</span>{:else if s.share}{' '}<span class="dim">{pctText(s.share)}</span>{/if}</span>
+                      <span class="yao">
+                        {#each s.alts ?? [] as a (a.uci)}
+                          <button type="button" class="use" title="Use this move instead: the line is rebuilt from here and starts again as New" onclick={() => void useInstead(i, a.uci)}>{stepLabel(i, a.san)} {pctText(a.share)}</button>
+                        {/each}
+                        {#if s.source === 'choice'}<button type="button" class="use" onclick={() => void useInstead(i, null)}>Back to the main move</button>{/if}
+                      </span>
+                    </div>
+                  {/each}
+                </details>
+              {/if}
+              {#if changedNote}<div class="dim small" data-testid="changed-note">{changedNote}</div>{/if}
             </div>
           {/if}
           <div class="sec opts">
@@ -679,13 +953,7 @@
             <span class="ol">Colour</span>
             <div class="seg">
               {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
-                <button type="button" aria-pressed={color === v} onclick={() => (color = v as Color)}>{l}</button>
-              {/each}
-            </div>
-            <span class="ol">Replies</span>
-            <div class="seg">
-              {#each REPLIES_OPTIONS as o (o.value)}
-                <button type="button" aria-pressed={replies === o.value} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line\'s own replies' : accept === 'line' ? 'This line only plays the line\'s own replies' : undefined} onclick={() => (replies = o.value)}>{o.label}</button>
+                <button type="button" aria-pressed={color === v} onclick={() => setColor(v as Color)}>{l}</button>
               {/each}
             </div>
             <span class="ol">Accept</span>
@@ -694,23 +962,51 @@
                 <button type="button" aria-pressed={accept === o.value} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn takes only the line\'s own move' : undefined} onclick={() => (accept = o.value)}>{o.label}</button>
               {/each}
             </div>
+            <details class="more-opts" bind:open={moreOpts}>
+              <summary class="dim small">More options: Replies {lineReplies === 'level' ? 'at your level' : 'main line (strong players)'}, start from {fromMove1 || mode === 'learn' ? 'move 1' : 'the line start'}</summary>
+              <div class="opts2">
+            <span class="ol">Replies</span>
+            <div class="seg" role="group" aria-label="Replies">
+              <button type="button" aria-pressed={lineReplies === 'level'} title={fam.level?.installed ? `The most common replies in ${fam.level.label}` : 'The most common replies at your level, once "Your level" is downloaded in Analysis; until then, the strong players\' main line'} onclick={() => void setReplies('level')}>At your level</button>
+              <button type="button" aria-pressed={lineReplies === 'elite'} title="The strong players' main line (elite games)" onclick={() => void setReplies('elite')}>Main line (strong players)</button>
+            </div>
             <span class="ol">Start</span>
             <div class="seg">
               <button type="button" aria-pressed={fromMove1 || mode === 'learn'} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : undefined} onclick={() => (fromMove1 = true)}>Move 1</button>
               <button type="button" aria-pressed={!fromMove1 && mode !== 'learn'} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : accept === 'line' ? 'This line only ends where Line start begins' : undefined} onclick={() => (fromMove1 = false)}>Line start</button>
             </div>
+              </div>
+            </details>
           </div>
         </div>
-        <div class="foot"><Button variant="primary" kbd="↵" disabled={!line} onclick={start}>{mode === 'learn' ? 'Start learning' : 'Start training'}</Button></div>
+        <div class="foot right"><Button disabled={!line} onclick={() => { opening = null; openingItem = null; start() }}>{mode === 'learn' ? 'Learn this line' : 'Train this line'}</Button></div>
       {:else}
         <div class="scroll">
           <div class="sec sumrow">
             <div>
-              <div class="strong">{lineName}</div>
-              <div class="dim small">{#if learning}As {color === 'white' ? 'White' : 'Black'}, learning the line: {pass === 1 ? 'pass 1 of 2, shown' : 'pass 2 of 2, from memory'}{:else}{review ? 'Review: ' : ''}{summaryLine(color, replies, accept, fromMove1)}{/if}</div>
+              {#if opening && openingItem && fam}
+                <div class="strong" data-testid="opening-training">Training the {family.name}</div>
+                <div class="dim small">Line {opening.n}: {itemText(openingItem, fam.lines, family.name, color)}</div>
+              {:else}
+                <div class="strong">{lineName}</div>
+                <div class="dim small">{#if learning}As {color === 'white' ? 'White' : 'Black'}, learning the line: {pass === 1 ? 'pass 1 of 2, shown' : 'pass 2 of 2, from memory'}{:else}{review ? 'Review: ' : ''}{summaryLine(color, replies, accept, fromMove1)}{/if}</div>
+              {/if}
             </div>
-            <Button size="sm" onclick={change}>Change</Button>
+            <Button size="sm" onclick={opening ? stopOpening : change}>Change</Button>
           </div>
+          {#if oppInfo && yourTurn && oppStep}
+            <!-- TRAINER-2 B5, B6 (T2Learn): the opponent's last move at the user's level, the others, the strong players' -->
+            <div class="sec rsec" data-testid="learn-reply">
+              <div class="dim small">{color === 'white' ? 'Black' : 'White'}'s last move</div>
+              <div class="rlead">{oppInfo.lead}</div>
+              {#if oppStep.others?.length || (oppStep.strong && oppStep.source !== 'elite')}
+                <div class="dim small"
+                  >{#if oppStep.others?.length}Also at your level: {#each oppStep.others as o, k (o.uci)}{k ? ' · ' : ''}{stepLabel(learnAt - 1, o.san)}{' '}<span class="pc">{pctText(o.share)}</span>{/each}.{/if}{#if oppStep.strong && oppStep.source !== 'elite'}{oppStep.others?.length ? ' ' : ''}Strong players: {stepLabel(learnAt - 1, oppStep.strong.san)}{' '}<span class="pc">{pctText(oppStep.strong.share)}</span>.{/if}</div
+                >
+              {/if}
+              {#if oppInfo.mistake}<div class="mis">{oppInfo.mistake}</div>{/if}
+            </div>
+          {/if}
           <div class="sec">
             {#if phase === 'done' && result}
               <div class="res">
@@ -729,11 +1025,38 @@
             {/if}
             <p class="moves">{history.length ? runMoves() : 'No moves yet.'}</p>
           </div>
+          {#if yourStep && (yourStep.alts?.length ?? 0) > 0}
+            <!-- TRAINER-2 B4 (T2Learn): the user's other good moves, from elite games, engine-checked -->
+            <div class="sec asec" data-testid="learn-alternatives">
+              <div class="sh"><span class="dim small">Your other good moves here (strong players)</span><span class="small"><span class="strong">{stepLabel(learnAt, yourStep.san)}</span>{' '}<span class="dim">{pctText(yourStep.share)}</span></span></div>
+              <ul class="alist">
+                {#each yourStep.alts ?? [] as a (a.uci)}
+                  <li><span class="strong">{stepLabel(learnAt, a.san)}</span><span class="dim">{pctText(a.share)}</span>{#if yourStep.part === 'line'}<button type="button" class="use big" onclick={() => void useInstead(learnAt, a.uci, true)}>Use this move instead</button>{:else}<span class="dim small">the name's move stands</span>{/if}</li>
+                {/each}
+              </ul>
+            </div>
+          {/if}
+          {#if learning && fam?.replies}
+            <div class="sec opts">
+              <span class="ol">Replies</span>
+              <div class="seg" role="group" aria-label="Replies">
+                <button type="button" aria-pressed={lineReplies === 'level'} onclick={() => void setReplies('level')}>At your level</button>
+                <button type="button" aria-pressed={lineReplies === 'elite'} onclick={() => void setReplies('elite')}>Main line (strong players)</button>
+              </div>
+            </div>
+          {/if}
           {#if learning}
             <dl class="sec score">
               <div><dt>Pass</dt><dd>{pass} of 2</dd></div>
               <div><dt>{pass === 1 ? 'Shown' : 'From memory'}</dt><dd>{pass === 1 ? 'Every move' : `${learnErrors} wrong`}</dd></div>
               <div><dt>Schedule</dt><dd>{stateWord(scheduleNow.state)}</dd></div>
+            </dl>
+          {:else if opening && openingItem}
+            <!-- TRAINER-2 D (T2Train): the mode, the line, what a clean run does -->
+            <dl class="sec score">
+              <div><dt>Mode</dt><dd>{openingItem.mode === 'review' ? 'Review' : 'Test'}</dd></div>
+              <div><dt>Line</dt><dd class="ell">{lineName}</dd></div>
+              <div><dt>If clean</dt><dd>{ifClean(scheduleNow)}</dd></div>
             </dl>
           {:else}
             <dl class="sec score">
@@ -741,6 +1064,26 @@
               <div><dt>Hints</dt><dd>{hintsShown}</dd></div>
               <div><dt>Schedule</dt><dd>{stateWord(scheduleNow.state)}</dd></div>
             </dl>
+          {/if}
+          {#if opening && fam}
+            <!-- TRAINER-2 D (T2Train): what comes next; stop after any line -->
+            <div class="sec upnext" data-testid="up-next">
+              <div class="sh"><span class="dim small">Up next in this opening</span><span class="dim small">then stop, or keep going</span></div>
+              {#each upNext as u (u.eco + u.name)}
+                {@const p = itemParts(u, fam.lines, family.name, color)}
+                <div class="un"><span class="unn"><span class="nm">{p.name}</span>{' '}<span class="dim">· {p.rest}</span></span><span class="dim">{u.mode === 'review' ? 'Review' : 'Learn'}</span></div>
+              {:else}
+                <div class="dim small">Nothing more: every other line is learned or waiting for its date.</div>
+              {/each}
+            </div>
+          {/if}
+          {#if fam?.progress && !line?.startFen}
+            <!-- TRAINER-2 C (T2Train): the opening's progress while training -->
+            <div class="sec opcov" data-testid="training-progress">
+              <div class="dim small">{family.name}</div>
+              <div class="tbar"><CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={6} /></div>
+              <div class="dim small">{coverHeadline(fam.progress, fam.level?.installed ?? false)} · {fam.progress.learned} of {fam.progress.lines} learned</div>
+            </div>
           {/if}
           {#if review}
             <div class="sec queue" data-testid="review-queue">
@@ -755,8 +1098,12 @@
             </div>
           {/if}
         </div>
-        <div class="foot two">
-          {#if phase === 'done' && review}
+        <div class="foot two" class:fit={!!opening}>
+          {#if phase === 'done' && opening}
+            <Button onclick={stopOpening}>Stop</Button>
+            <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+            {#if upNext.length}<Button variant="primary" onclick={nextInOpening}>Next line</Button>{:else}<Button variant="primary" onclick={stopOpening}>Done</Button>{/if}
+          {:else if phase === 'done' && review}
             <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
             {#if review.index + 1 < review.queue.length}
               <Button variant="primary" onclick={onreviewnext}>Next due line</Button>
@@ -772,9 +1119,10 @@
             <Button onclick={nextLine}>Next line</Button>
             <Button variant="primary" onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
           {:else if learning}
-            <Button onclick={change}>Stop</Button>
+            <Button onclick={opening ? stopOpening : change}>Stop</Button>
             <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
           {:else}
+            {#if opening}<Button onclick={stopOpening}>Stop</Button>{/if}
             <Button kbd="H" disabled={!yourTurn} onclick={() => void hint()}>Hint</Button>
             <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
           {/if}
@@ -893,6 +1241,8 @@
   }
   aside {
     flex: 0 0 420px;
+    min-width: 0;          /* TRAINER-2: a long one-line text (Also known as) never widens the panel */
+    max-width: 420px;
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
@@ -932,10 +1282,10 @@
   .lines button {
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 84px;
+    grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 1fr);
     gap: 12px;
     align-items: center;
-    padding: 6px 8px;
+    padding: 4px 8px;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
@@ -954,8 +1304,231 @@
   .ln {
     font-weight: 500;
     overflow: hidden;
+    white-space: nowrap;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .trainop {
+    display: flex;
+    margin-top: 12px;
+  }
+  .ophead {
+    padding-bottom: 12px;
+  }
+  .sec.sel {
+    padding-bottom: 10px;
+  }
+  .otop {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .headline {
+    font: var(--heading);
+    font-size: 20px;
+    font-weight: 600;
+    margin: 8px 0 8px;
+  }
+  .next .nm,
+  .un .nm {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .tbar {
+    display: flex;
+    margin: 8px 0 6px;
+  }
+  .foot.fit :global(button) {
+    flex: none;
+  }
+  .foot.fit :global(button:last-child) {
+    margin-left: auto;
+  }
+  .foot.right {
+    justify-content: flex-end;
+  }
+  .foot.right :global(button) {
+    flex: none;
+  }
+  .rlead {
+    margin: 4px 0 2px;
+    font-weight: 500;
+  }
+  .rsec .pc {
+    color: var(--text);
+  }
+  .rsec .mis {
+    margin-top: 6px;
+    font-weight: 500;
+  }
+  .asec .alist li {
+    grid-template-columns: max-content 48px minmax(0, 1fr);
+    border-top: 1px solid var(--divider);
+    padding: 6px 0;
+  }
+  .asec .alist li:first-child {
+    border-top: 0;
+  }
+  .use.big {
+    padding: 4px 10px;
+    font: var(--body);
+    font-size: 13px;
+    justify-self: end;
+  }
+  .ell {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .one {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .more-opts {
+    grid-column: 1 / -1;
+  }
+  .more-opts summary {
+    cursor: pointer;
+  }
+  .opts2 {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: center;
+    margin-top: 8px;
+  }
+  .yalts summary {
+    cursor: pointer;
+    margin-top: 8px;
+  }
+  .next {
+    margin-top: 6px;
+  }
+  .un {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 0;
+    border-top: 1px solid var(--divider);
+    font: var(--body);
+  }
+  .unn {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .covrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .cnt {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .lnn {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .badge {
+    display: block;
+    color: var(--text-3);
+    font: var(--secondary);
+    font-size: 11px;
+    font-weight: 400;
+  }
+  .shr {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .filt {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 1px 7px;
+    color: var(--text-2);
+    font: var(--secondary);
+    cursor: pointer;
+  }
+  .filt[aria-pressed='true'] {
+    background: var(--border);
+    color: var(--text);
+  }
+  .chk {
+    margin: 0 0 6px;
+  }
+  .strongdl {
+    margin-top: 8px;
+    line-height: 1.6;
+  }
+  .err {
+    color: var(--loss);
+    margin-left: 6px;
+  }
+  .mvs {
+    margin-top: 4px;
+    font: var(--secondary);
+    line-height: 1.6;
+  }
+  .mvs .named {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .mvs .rest {
+    color: var(--text-3);
+  }
+  .yalts {
+    margin-top: 10px;
+  }
+  .ya {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    padding: 3px 0;
+    font: var(--secondary);
+  }
+  .yam {
+    min-width: 92px;
+  }
+  .yao {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .use {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 1px 7px;
+    color: var(--text-2);
+    font: var(--secondary);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .use:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .alist {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+  }
+  .alist li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 48px auto;
+    gap: 8px;
+    align-items: center;
+    padding: 2px 0;
+    font: var(--secondary);
   }
   .lt,
   .lw {
@@ -966,12 +1539,8 @@
   .lw {
     text-align: right;
     color: var(--text-3);
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-end;
-    line-height: 1.25;
-    min-height: 2.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .lw.learned {
     color: var(--text-2);
@@ -1033,7 +1602,7 @@
   .opts {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    gap: 10px 12px;
+    gap: 6px 12px;
     align-items: center;
     border-bottom: 0;
   }

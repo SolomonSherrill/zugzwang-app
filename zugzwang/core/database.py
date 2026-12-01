@@ -301,7 +301,7 @@ class GameRecord:
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 29
+SCHEMA_VERSION = 30
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -654,6 +654,7 @@ class Database:
         self._migrate_v27()
         self._migrate_v28()
         self._migrate_v29()
+        self._migrate_v30()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -1080,7 +1081,7 @@ class Database:
                 errors          INTEGER NOT NULL,
                 hints           INTEGER NOT NULL,
                 accuracy        REAL,                   -- the run's own; NULL for Learn (unscored)
-                result          TEXT    NOT NULL,       -- 'clean' | 'miss' | 'learned'
+                result          TEXT    NOT NULL,       -- 'clean' | 'hard' (v2: hints only) | 'miss' | 'learned'
                 ended           TEXT    NOT NULL,       -- 'line_end' | 'book_end'
                 due_before      TEXT,
                 interval_before INTEGER,
@@ -1098,6 +1099,57 @@ class Database:
             BEGIN SELECT RAISE(ABORT, 'opening_trainer_runs is append-only'); END""")
         if not had:
             self.map_trainer_progress_to_schedule(date.today())
+
+    def _migrate_v30(self) -> None:
+        # TRAINER-2 B (DESIGN.md "TRAINER-2"; core/trainer_lines.py). Additive, no backfill:
+        # - `trainer_engine_checks`: the engine's verdicts at the trainer's positions (depth 14): the best move and each
+        #   judged move's win-probability loss (JSON), by position (EPD). A cache: deleting it costs only searches.
+        # - `trainer_choices`: the user's own move at a position, per opening and colour ("Use this move instead", B4).
+        # - `trainer_opening_prefs`: per opening, Replies "level" (At your level, the default) or "elite" (Main line).
+        # - `trainer_line_events`: append-only record of what the extended lines did to the schedule: a schedule row
+        #   merged into its line's kept name (B2) or reset to New when the user's choice changed its line (B4).
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS trainer_engine_checks (
+                epd     TEXT PRIMARY KEY,
+                depth   INTEGER NOT NULL,
+                best    TEXT,
+                loss    TEXT    NOT NULL,           -- JSON {uci: win-probability loss for the side to move}
+                at      TEXT    NOT NULL
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS trainer_choices (
+                family  TEXT NOT NULL,
+                color   TEXT NOT NULL,
+                epd     TEXT NOT NULL,
+                uci     TEXT NOT NULL,
+                at      TEXT NOT NULL,
+                PRIMARY KEY (family, color, epd)
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS trainer_opening_prefs (
+                family  TEXT PRIMARY KEY,
+                replies TEXT NOT NULL,              -- 'level' | 'elite'
+                at      TEXT NOT NULL
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS trainer_line_events (
+                id        INTEGER PRIMARY KEY AUTOINCREMENT,
+                at        TEXT NOT NULL,
+                family    TEXT NOT NULL,
+                color     TEXT NOT NULL,
+                kind      TEXT NOT NULL,            -- 'merge' | 'reset'
+                eco       TEXT NOT NULL,
+                name      TEXT NOT NULL,
+                into_eco  TEXT,
+                into_name TEXT,
+                detail    TEXT                      -- JSON: the rows before
+            )""")
+        self._conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS trainer_line_events_append_only_u BEFORE UPDATE ON trainer_line_events
+            BEGIN SELECT RAISE(ABORT, 'trainer_line_events is append-only'); END""")
+        self._conn.execute("""
+            CREATE TRIGGER IF NOT EXISTS trainer_line_events_append_only_d BEFORE DELETE ON trainer_line_events
+            BEGIN SELECT RAISE(ABORT, 'trainer_line_events is append-only'); END""")
 
     def map_trainer_progress_to_schedule(self, today: date) -> int:
         """Migration v29's mapping (`open_schedule.mapped`), also called by tests with a fixed day: a schedule row for
@@ -3083,7 +3135,7 @@ class Database:
         before = self.get_line_schedule(eco, name, color)
         after = OS.after_run(before, today, mode, errors=errors, hints=hints)
         now = datetime.now(timezone.utc).isoformat()
-        result = "learned" if mode == "learn" else ("clean" if OS.is_clean(errors, hints) else "miss")
+        result = OS.result_of(mode, errors, hints)
         accuracy = None if mode == "learn" else OS.run_accuracy(moves, errors, hints)
         with self._conn:
             self._write_schedule((eco, name, color), after, now=now, source=mode, last_run_at=now)
@@ -3110,6 +3162,100 @@ class Database:
                 "SELECT * FROM opening_trainer_runs WHERE eco=? AND name=? AND color=? ORDER BY id",
                 (eco, name, color)).fetchall()
         return [dict(r) for r in rows]
+
+    # ── TRAINER-2: the extended lines' records (v30) ──────────────────────────
+
+    def trainer_checks(self) -> dict[str, dict]:
+        """Every stored engine verdict: {epd: {"best", "loss"}} (`trainer_lines.Checks`'s data)."""
+        return {r["epd"]: {"best": r["best"], "loss": json.loads(r["loss"])}
+                for r in self._conn.execute("SELECT epd, best, loss FROM trainer_engine_checks").fetchall()}
+
+    def put_trainer_checks(self, data: dict[str, dict], depth: int) -> None:
+        now = datetime.now(timezone.utc).isoformat()
+        with self._conn:
+            self._conn.executemany(
+                "INSERT INTO trainer_engine_checks (epd, depth, best, loss, at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(epd) DO UPDATE SET depth=excluded.depth, best=excluded.best, loss=excluded.loss, at=excluded.at",
+                [(e, depth, v.get("best"), json.dumps(v.get("loss", {}), sort_keys=True), now) for e, v in data.items()])
+
+    def trainer_choices(self, family: str, color: str) -> dict[str, str]:
+        return {r[0]: r[1] for r in self._conn.execute(
+            "SELECT epd, uci FROM trainer_choices WHERE family=? AND color=?", (family, color)).fetchall()}
+
+    def set_trainer_choice(self, family: str, color: str, epd: str, uci: str | None) -> None:
+        with self._conn:
+            if uci is None:
+                self._conn.execute("DELETE FROM trainer_choices WHERE family=? AND color=? AND epd=?", (family, color, epd))
+            else:
+                self._conn.execute(
+                    "INSERT INTO trainer_choices (family, color, epd, uci, at) VALUES (?,?,?,?,?) "
+                    "ON CONFLICT(family, color, epd) DO UPDATE SET uci=excluded.uci, at=excluded.at",
+                    (family, color, epd, uci, datetime.now(timezone.utc).isoformat()))
+
+    def trainer_replies(self, family: str) -> str:
+        row = self._conn.execute("SELECT replies FROM trainer_opening_prefs WHERE family=?", (family,)).fetchone()
+        return row[0] if row else "level"
+
+    def set_trainer_replies(self, family: str, replies: str) -> None:
+        if replies not in ("level", "elite"):
+            raise ValueError(f"unknown replies: {replies!r}")
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO trainer_opening_prefs (family, replies, at) VALUES (?,?,?) "
+                "ON CONFLICT(family) DO UPDATE SET replies=excluded.replies, at=excluded.at",
+                (family, replies, datetime.now(timezone.utc).isoformat()))
+
+    def _schedule_row(self, eco: str, name: str, color: str) -> dict | None:
+        r = self._conn.execute("SELECT * FROM opening_line_schedule WHERE eco=? AND name=? AND color=?",
+                               (eco, name, color)).fetchone()
+        return dict(r) if r else None
+
+    def merge_line_schedules(self, family: str, color: str, into: tuple[str, str],
+                             names: list[tuple[str, str]]) -> int:
+        """B2: schedule rows on names merged into a line move to its kept name (*into*): the most advanced state kept
+        (the higher step, then more clean runs, then fewer lapses) and the earliest due date; each merged row recorded in
+        `trainer_line_events` and removed. Returns the rows merged."""
+        from zugzwang.core import open_schedule as OS
+        rows = [r for r in (self._schedule_row(e, n, color) for e, n in names) if r is not None]
+        if not rows:
+            return 0
+        now = datetime.now(timezone.utc).isoformat()
+        keep = self._schedule_row(*into, color)
+        allrows = rows + ([keep] if keep else [])
+        best = max(allrows, key=lambda r: (int(r["step"]), int(r["clean_runs"]), -int(r["lapses"])))
+        due = min(r["due_on"] for r in allrows)
+        last = max((r["last_run_at"] for r in allrows if r["last_run_at"]), default=None)
+        s = OS.Schedule(step=int(best["step"]), interval_days=int(best["interval_days"]),
+                        due_on=date.fromisoformat(due), state=best["state"], lapses=int(best["lapses"]),
+                        clean_runs=int(best["clean_runs"]))
+        with self._conn:
+            for r in rows:
+                self._conn.execute(
+                    "INSERT INTO trainer_line_events (at, family, color, kind, eco, name, into_eco, into_name, detail) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                    (now, family, color, "merge", r["eco"], r["name"], into[0], into[1], json.dumps(r, sort_keys=True)))
+                self._conn.execute("DELETE FROM opening_line_schedule WHERE eco=? AND name=? AND color=?",
+                                   (r["eco"], r["name"], color))
+            self._write_schedule((into[0], into[1], color), s, now=now, source=(keep or best)["source"],
+                                 last_run_at=last)
+        return len(rows)
+
+    def reset_line_schedule(self, family: str, color: str, eco: str, name: str, why: str) -> bool:
+        """B4: a line the user's choice changed starts again as New: its schedule row recorded and removed."""
+        r = self._schedule_row(eco, name, color)
+        if r is None:
+            return False
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO trainer_line_events (at, family, color, kind, eco, name, into_eco, into_name, detail) "
+                "VALUES (?,?,?,?,?,?,?,?,?)",
+                (datetime.now(timezone.utc).isoformat(), family, color, "reset", eco, name, None, None,
+                 json.dumps({**r, "why": why}, sort_keys=True)))
+            self._conn.execute("DELETE FROM opening_line_schedule WHERE eco=? AND name=? AND color=?", (eco, name, color))
+        return True
+
+    def trainer_line_events(self) -> list[dict]:
+        return [dict(r) for r in self._conn.execute("SELECT * FROM trainer_line_events ORDER BY id").fetchall()]
 
     def close(self) -> None:
         self._conn.close()

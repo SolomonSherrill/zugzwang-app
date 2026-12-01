@@ -58,6 +58,8 @@
     showing?: boolean
     /** the card's button: its line into the move list as a variation (BOARD-2 B3) */
     onstep?: () => void
+    /** EXPLAIN-2 D: the squares the card's open "Why?" names (null: closed) */
+    onwhy?: (squares: string[] | null) => void
     ontry?: (() => void) | null
     onnext?: (() => void) | null
     /** C5 (R9Clocks): the stored clock comments, for the Eval / Time switch */
@@ -74,7 +76,7 @@
   let {
     game, series, names, you, current, engine, playedCls, lines, selectedNode, onjump, onnode, onpick,
     runId = null, flagOpen = $bindable(false), ex = null, guessing = false, onreveal, cardOpen = false, cardPly = null,
-    cardEx = null, showing = false, onstep, ontry = null, onnext = null, extras = null, boardFen = null, nextUci = null,
+    cardEx = null, showing = false, onstep, onwhy, ontry = null, onnext = null, extras = null, boardFen = null, nextUci = null,
     onexplore = null, nodeCls = null
   }: Props = $props()
   const PANES: { value: ReviewPanel; label: string }[] = [
@@ -157,6 +159,7 @@
       ex={cardEx}
       {showing}
       {onstep}
+      {onwhy}
       {ontry}
       {onnext}
       bind:flagOpen
@@ -171,6 +174,7 @@
       {guessing}
       {onreveal}
       {onstep}
+      {onwhy}
       {ontry}
       {onnext}
       bind:flagOpen

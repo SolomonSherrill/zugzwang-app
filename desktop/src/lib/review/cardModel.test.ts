@@ -55,3 +55,28 @@ describe('POS-2 C: the plan line on the card', () => {
     expect(planEvidence({ ...plan, depth: null })).toBe("The engine's line: 23.b5")
   })
 })
+
+
+describe('EXPLAIN-2 D: the evidence trail', () => {
+  const why = {
+    certainty: 'x',
+    groups: [
+      { type: 'board' as const, items: [{ text: 'a', squares: ['e4', 'd5'] }, { text: 'b', squares: ['e4', 'zz'] }] },
+      { type: 'engine' as const, items: [{ text: 'line', line: true }] },
+    ],
+  }
+  it('reads the trail, or null without one', async () => {
+    const { whyOf } = await import('./cardModel')
+    expect(whyOf({ why })).toBe(why)
+    expect(whyOf({ why: { certainty: 'x', groups: [] } })).toBeNull()
+    expect(whyOf({})).toBeNull()
+    expect(whyOf(null)).toBeNull()
+  })
+  it('draws each board square once, blue, and names it in the legend', async () => {
+    const { whySquares, whyMarks, legend } = await import('./cardModel')
+    expect(whySquares(why, null)).toEqual(['e4', 'd5'])
+    const marks = whyMarks(['e4'])
+    expect(marks).toEqual([{ kind: 'square', sq: 'e4', color: 'blue' }])
+    expect(legend(marks).map((l) => l.label)).toEqual(['what the explanation rests on'])
+  })
+})

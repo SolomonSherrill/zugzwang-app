@@ -90,7 +90,8 @@ export function open2Handlers(fx: Fixtures, scenario: string | undefined): Recor
       }
     },
     trainer_family: (p) => {
-      const fam = fixture('trainer_family', p) as { lines: Line[] }
+      // TRAINER-2: the request names a colour; the recorded fixture is the family's (one set of lines)
+      const fam = fixture('trainer_family', { name: p.name }) as { lines: Line[] }
       return { ...fam, today: OPEN2_TODAY, lines: fam.lines.map((l) => ({ ...l, schedule: lineSchedule(l.eco, l.name) })) }
     },
     trainer_due: () => {
@@ -103,7 +104,11 @@ export function open2Handlers(fx: Fixtures, scenario: string | undefined): Recor
       const clean = p.errors === 0 && p.hints === 0
       const now = new Date().toISOString()
       let after: Entry
+      const hard = Number(p.errors) === 0 && Number(p.hints) > 0      // TRAINER-2 E1 (version 2): a hint alone is "hard"
       if (p.mode === 'learn') after = before ? { ...before, due: before.due < addDays(OPEN2_TODAY, 1) ? before.due : addDays(OPEN2_TODAY, 1) } : at(0, now)
+      else if (hard && before && days(OPEN2_TODAY, before.due) > 0) after = { ...before, lastRunAt: now }
+      else if (hard && before) after = { ...at(before.step, now) }
+      else if (hard) after = at(0, now)
       else if (!clean) after = at(0, now)
       else if (!before) after = at(0, now)
       else if (days(OPEN2_TODAY, before.due) > 0) after = { ...before, lastRunAt: now }
@@ -113,7 +118,7 @@ export function open2Handlers(fx: Fixtures, scenario: string | undefined): Recor
       return {
         schedule: lineSchedule(p.eco, p.name),
         today: OPEN2_TODAY,
-        run: { result: p.mode === 'learn' ? 'learned' : clean ? 'clean' : 'miss', accuracy: p.mode === 'learn' || !moves ? null : Math.max(0, (moves - Number(p.errors) - Number(p.hints)) / moves) },
+        run: { result: p.mode === 'learn' ? 'learned' : clean ? 'clean' : hard ? 'hard' : 'miss', accuracy: p.mode === 'learn' || !moves ? null : Math.max(0, (moves - Number(p.errors) - Number(p.hints)) / moves) },
       }
     },
   }

@@ -128,8 +128,21 @@ export type CardMark =
   | ({ kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'yellow'; dashed: boolean; field: string } & MarkWhere)
   | ({ kind: 'square'; sq: string; color: 'red'; field: string; piece?: string; pieceColor?: 'white' | 'black' } & MarkWhere)
 
+/** EXPLAIN-2 D: what a card sentence rests on ("Why?"), grouped by source type; only what the sentence already used. */
+export interface CardWhyItem {
+  text: string
+  /** squares the item is about, drawn on the board while "Why?" is open */
+  squares?: string[]
+  /** the card's own line: a click plays it into the move list, as the card's button does */
+  line?: boolean
+}
+export interface CardWhy {
+  certainty: string
+  groups: { type: 'board' | 'engine' | 'game' | 'inference'; items: CardWhyItem[] }[]
+}
+
 export interface ExplainCard {
-  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate'
+  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup'
   sentence: string
   /** what the played move got, from its own stored line; null where nothing is proven */
   grey: string | null
@@ -139,6 +152,8 @@ export interface ExplainCard {
   line: { root: 'before' | 'after'; startFen: string; ucis: string[]; sans: string[]; depth: number | null; label: string } | null
   /** the position before the move */
   fen: string
+  /** EXPLAIN-2 D: the sentence's evidence trail (absent from an older sidecar) */
+  why?: CardWhy | null
 }
 
 export interface ExplainResult {
@@ -1160,6 +1175,52 @@ export interface TrainerFamilySummary {
   due?: number
   learned?: number
   learning?: number
+  /** TRAINER-2: the colour the lobby shows the opening in, its distinct extended lines (null until the lines' index
+   *  has counted them) and, for an opening with schedule rows, its progress in that colour */
+  color?: Color
+  distinctLines?: number | null
+  progress?: TrainerProgress | null
+}
+
+/** TRAINER-2 C (DESIGN.md "TRAINER-2", the coverage rule): an opening's progress in one colour. */
+export interface TrainerProgress {
+  lines: number
+  learned: number
+  learning: number
+  due: number
+  /** the share of games at the user's level (else elite) whose opponent moves stay inside the learned lines */
+  covered: number
+  /** what the lines still being learned would add */
+  coveredLearning: number
+}
+
+/** TRAINER-2 B: a move of an extended line. */
+export interface TrainerMoveShare {
+  uci: string
+  san: string
+  share: number
+  games?: number
+  checked?: boolean
+}
+export interface TrainerStep {
+  uci: string
+  san: string
+  side: 'you' | 'opp'
+  /** "name": the name's own moves; "line": past the name */
+  part: 'name' | 'line'
+  source: 'name' | 'elite' | 'level' | 'strong' | 'engine' | 'choice'
+  /** the move's share: the user's among strong players (elite), the opponent's at the user's level */
+  share?: number | null
+  /** the user's other good moves (elite games, engine-checked) */
+  alts?: TrainerMoveShare[]
+  /** the most played move the engine check passed over */
+  replaced?: { uci: string; san: string }
+  /** the opponent's other replies at the user's level, and the strong players' main reply */
+  others?: TrainerMoveShare[]
+  strong?: TrainerMoveShare | null
+  /** true: the line plays the most common reply at the user's level and the engine judges it a mistake (depth 14);
+   *  false: it is not a mistake, or the line plays another reply here; null: not judged yet, or no level data here */
+  mistake?: boolean | null
 }
 
 /** OPEN-2 (DESIGN.md "OPEN-2"): one line and colour's place on the review schedule, as the sidecar reads it today. */
@@ -1218,6 +1279,16 @@ export interface TrainerLine {
   schedule?: TrainerLineSchedule
   /** OPEN-2 E3: a line sent from a set-up position in Analysis starts there (absent: the standard start) */
   startFen?: string
+  /** TRAINER-2 B: the line past its name: SAN, the plies of its name, each move's step, why it stops, its share of
+   *  games, the names merged into it, the first ply past its name where the line plays the most common reply at the
+   *  user's level and the engine judges it a mistake (B8's badge) */
+  san?: string[]
+  named?: number
+  steps?: TrainerStep[]
+  stop?: 'cap' | 'thin' | 'end'
+  weight?: number
+  also?: { eco: string; name: string }[]
+  mistakePly?: number | null
 }
 
 export interface TrainerFamily {
@@ -1227,7 +1298,20 @@ export interface TrainerFamily {
   lines: TrainerLine[]
   mastered: number
   drilled: number
+  /** TRAINER-2: the colour these lines are for, the opening's progress in it, its Replies, the sources */
+  color?: Color
+  progress?: TrainerProgress
+  root?: number
+  replies?: TrainerReplies
+  level?: { label: string; installed: boolean; missing: string[]; rating: number | null }
+  strong?: { installed: boolean; missing: string[]; bytes: number; wanted: boolean }
+  engine?: { available: boolean; running: boolean; done: number; total: number }
+  /** after "Use this move instead": the lines that changed, New again */
+  reset?: { eco: string; name: string }[]
 }
+
+/** TRAINER-2 B5: whose replies an opening's lines follow. */
+export type TrainerReplies = 'level' | 'elite'
 
 export interface TrainerConfig {
   color: Color
@@ -1674,6 +1758,8 @@ export const api = {
       /** OPEN-2: the day the schedule was read, and Review's queue length (Home's count is the same) */
       today?: string
       due?: number
+      /** TRAINER-2: whether every opening's line count is in (trainer_lines_index_done when it is) */
+      linesIndexed?: boolean
     }>('trainer_lobby'),
   /** OPEN-2: the lines due for review, oldest due first */
   trainerDue: () =>
@@ -1691,7 +1777,7 @@ export const api = {
     accept?: string
     replies?: string
   }) =>
-    sidecar.request<{ schedule: TrainerLineSchedule; today: string; run: { result: 'clean' | 'miss' | 'learned'; accuracy: number | null } }>(
+    sidecar.request<{ schedule: TrainerLineSchedule; today: string; run: { result: 'clean' | 'hard' | 'miss' | 'learned'; accuracy: number | null } }>(
       'trainer_run',
       { ...params },
     ),
@@ -1700,7 +1786,17 @@ export const api = {
     sidecar.request<{ started: boolean; installed?: boolean; id?: string }>('trainer_book_install'),
   trainerIndexCoverage: () =>
     sidecar.request<{ started: boolean }>('trainer_index_coverage'),
-  trainerFamily: (name: string) => sidecar.request<TrainerFamily>('trainer_family', { name }),
+  trainerFamily: (name: string, color?: Color) =>
+    sidecar.request<TrainerFamily>('trainer_family', color ? { name, color } : { name }),
+  /** TRAINER-2 B4: "Use this move instead" (uci) or back to the curated move (null) at fen, for this opening and colour */
+  trainerChoose: (family: string, color: Color, fen: string, uci: string | null) =>
+    sidecar.request<TrainerFamily>('trainer_choose', { family, color, fen, uci }),
+  /** TRAINER-2 B5: the opening's Replies */
+  trainerReplies: (family: string, replies: TrainerReplies, color: Color) =>
+    sidecar.request<TrainerFamily>('trainer_replies', { family, replies, color }),
+  /** TRAINER-2 B1: the engine judges the opening's positions in the background (trainer_check_progress / _done) */
+  trainerCheck: (family: string, color: Color) =>
+    sidecar.request<{ started: boolean; running?: boolean; checked?: boolean; reason?: string }>('trainer_check', { family, color }),
   bookMoves: (fen: string, threshold: number) =>
     sidecar.request<{ accepted: string[] }>('book_moves', { fen, threshold }),
   bookReply: (fen: string, mode: string) =>

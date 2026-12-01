@@ -11,7 +11,7 @@ import pytest
 
 import zugzwang.config as C
 from zugzwang.core import open_schedule as OS
-from zugzwang.core.database import Database
+from zugzwang.core.database import SCHEMA_VERSION, Database
 
 _REPO = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location("zugzwang_sidecar_main_os", _REPO / "sidecar" / "main.py")
@@ -59,7 +59,7 @@ def test_a_clean_run_before_its_due_date_changes_nothing_but_the_count():
     assert early.clean_runs == s.clean_runs + 1
 
 
-@pytest.mark.parametrize("errors,hints", [(1, 0), (0, 1), (3, 2)])
+@pytest.mark.parametrize("errors,hints", [(1, 0), (3, 2)])
 def test_a_miss_brings_the_line_back_tomorrow(errors, hints):
     s = OS.after_learn(None, D0)
     t = s.due_on
@@ -188,7 +188,7 @@ def test_the_migration_maps_an_older_database_once(tmp_path):
     db = Database(path)                                                  # opened again: not mapped again
     (row,) = db.all_line_schedules().values()
     assert row["schedule"].due_on == date(2030, 1, 1)
-    assert db._conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "29"
+    assert db._conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(SCHEMA_VERSION)
     db.close()
 
 
@@ -197,6 +197,7 @@ def test_the_migration_maps_an_older_database_once(tmp_path):
 class _Fam:
     def __init__(self, name, lines):
         self.name, self.lines = name, lines
+        self.names = lines                  # TRAINER-2: every name of the family (extended and merged by the trainer)
         self.eco_lo = self.eco_hi = lines[0][0]
         self.first_move, self.total_weight, self.line_count = "e4", 100, len(lines)
         self.threshold, self.available, self.sample_moves, self.shared_moves = 0.1, True, "1. e4 d5", "1. e4 d5"
@@ -250,12 +251,17 @@ def test_review_takes_the_oldest_due_first_and_home_matches_the_lobby(srv):
     _run(srv, "Scandinavian Defense: Main Line", "black", "learn")             # due day -2
     srv.clock["today"] = day(5)
     due = srv.rpc_trainer_due()
+    # TRAINER-2 B2: the two names extend to one line (no book here: 1...d5 is a prefix of the Main Line), so the Main
+    # Line's black row merged into the line's kept name, the most general, and the merge is recorded
     assert [(q["name"], q["color"], q["dueOn"]) for q in due["queue"]] == [
         ("Sicilian Defense", "black", "2026-11-29"),                           # same day: run longer ago first
-        ("Scandinavian Defense: Main Line", "black", "2026-11-29"),
+        ("Scandinavian Defense", "black", "2026-11-29"),
         ("Scandinavian Defense", "white", "2026-12-02"),
     ]
     assert due["queue"][1]["uci"] == ["e2e4", "d7d5", "e4d5", "d8d5"] and due["queue"][1]["family"] == "Scandinavian Defense"
+    ev = srv._db.trainer_line_events()
+    assert [(e["kind"], e["name"], e["into_name"], e["color"]) for e in ev] == [
+        ("merge", "Scandinavian Defense: Main Line", "Scandinavian Defense", "black")]
     lobby = srv.rpc_trainer_lobby()
     assert lobby["due"] == due["count"] == 3
     by = {f["name"]: f for f in lobby["families"]}
@@ -275,9 +281,13 @@ def test_nothing_is_due_before_its_day_and_a_line_outside_the_book_is_not_offere
 def test_the_family_lines_carry_their_schedule(srv):
     _run(srv, "Scandinavian Defense", "black", "learn")
     fam = srv.rpc_trainer_family("Scandinavian Defense")
+    assert fam["color"] == "black"                                         # the colour of its schedule rows
     sched = {l["name"]: l["schedule"] for l in fam["lines"]}
     assert sched["Scandinavian Defense"]["black"]["state"] == "learning"
-    assert sched["Scandinavian Defense: Main Line"]["white"]["state"] == "new"
+    assert sched["Scandinavian Defense"]["white"]["state"] == "new"
+    assert fam["lines"][0]["also"] == [{"eco": "B01", "name": "Scandinavian Defense: Main Line"}]
+    assert fam["lines"][0]["uci"] == ["e2e4", "d7d5", "e4d5", "d8d5"]
+    assert fam["progress"]["learning"] == 1 and fam["progress"]["lines"] == 1
     assert fam["today"] == "2026-12-01"
 
 
@@ -286,3 +296,34 @@ def test_a_bad_mode_or_colour_is_refused(srv):
         _run(srv, "Scandinavian Defense", "white", "drill")
     with pytest.raises(ValueError):
         _run(srv, "Scandinavian Defense", "green", "test")
+
+
+# ── version 2 (TRAINER-2 E1, owner 2026-12-01: "i agree with b"): a hint alone is "hard" ─────────────────────────────
+
+def test_a_hint_is_hard_the_interval_stays_and_the_line_is_not_sent_back():
+    s = OS.after_learn(None, D0)                                      # step 0, due day 1
+    s = OS.after_test(s, day(1), errors=0, hints=0)                   # step 1: 3 days, due day 4
+    s = OS.after_test(s, day(4), errors=0, hints=0)                   # step 2: 7 days, due day 11
+    hard = OS.after_test(s, day(11), errors=0, hints=1)
+    assert (hard.step, hard.interval_days, hard.due_on, hard.lapses) == (2, 7, day(18), 0)
+    assert hard.clean_runs == s.clean_runs                           # not a clean run
+    early = OS.after_test(s, day(9), errors=0, hints=2)               # before its date: nothing changes
+    assert early == s
+    missed = OS.after_test(s, day(11), errors=1, hints=1)             # a wrong move is still a miss
+    assert (missed.interval_days, missed.due_on, missed.lapses) == (1, day(12), 1)
+    new = OS.after_test(None, D0, errors=0, hints=1)                  # a new line: the first step, no lapse
+    assert (new.step, new.due_on, new.lapses, new.clean_runs) == (0, day(1), 0, 0)
+    assert OS.result_of("review", 0, 1) == "hard" and OS.result_of("test", 1, 0) == "miss"
+    assert OS.result_of("test", 0, 0) == "clean" and OS.result_of("learn", 3, 0) == "learned"
+    assert OS.SCHEDULE_VERSION == 2
+
+
+def test_the_run_log_records_a_hard_run(tmp_path):
+    db = Database(tmp_path / "t.db")
+    db.record_trainer_run(eco="B01", name="Scandinavian Defense", color="white", mode="learn", today=D0, moves=3,
+                          errors=0, hints=0, ended="line_end")
+    _after, run = db.record_trainer_run(eco="B01", name="Scandinavian Defense", color="white", mode="test", today=day(1),
+                                        moves=3, errors=0, hints=1, ended="line_end")
+    assert run["result"] == "hard" and run["interval_after"] == 1 and run["due_after"] == day(2).isoformat()
+    assert run["schedule_version"] == 2
+    db.close()

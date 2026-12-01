@@ -215,7 +215,7 @@
       <div class="grid" role="table" aria-label="Moves from this position">
         <div class="hrow" role="row">
           <span role="columnheader">Move</span><span role="columnheader" class="r">Games</span><span role="columnheader" class="r">How often</span><span
-            role="columnheader">White · Draw · Black</span
+            role="columnheader" title="White · Draw · Black"><span class="hfull">White · Draw · Black</span><span class="hshort" aria-hidden="true">W · D · B</span></span
           >
         </div>
         {#each shown.rows as r (r.uci)}
@@ -367,6 +367,17 @@
     margin: 0 0 6px 2px;
     min-width: 0;
   }
+  /* TRAINER-2 E2: the table measures its own width; at 380 px or less (Review's panel at about 412 px or less; the divider
+     allows 320) the move column takes more of the row, the bars' header reads "W · D · B" (the full words as its title) and the
+     tag is tighter, so that "this game" is not clipped and the header stays on one line at 320 px too
+     (review/scratch/ui/trainer2/review_explorer.out, Chromium and WebKit) */
+  .grid {
+    container-type: inline-size;
+  }
+  .hshort {
+    display: none;
+  }
+
   .hrow,
   .row {
     display: grid;
@@ -527,4 +538,24 @@
       opacity: 0.3;
     }
   }
-</style>
+  @container (max-width: 380px) {
+    .hrow,
+    .row {
+      grid-template-columns: minmax(0, 1fr) 49px 56px 52px;
+      gap: 3px;
+      padding: 0 3px;
+    }
+    .hfull {
+      display: none;
+    }
+    .hshort {
+      display: inline;
+    }
+    .tag {
+      padding: 0 3px;
+      margin-left: 3px;
+    }
+    .best {
+      margin-right: 3px;
+    }
+  }</style>

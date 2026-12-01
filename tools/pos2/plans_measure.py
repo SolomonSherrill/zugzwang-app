@@ -45,7 +45,8 @@ def runs(path: str, n: int | None, seed: int):
 
 
 def cards_of(db, gid, colour, run_id):
-    """(ply, row, card) for every ply, as rpc_explain_move builds them."""
+    """(ply, row, card) for every ply, as rpc_explain_move builds them (with the run's event record, computed here from the
+    stored rows and coach moments: EXPLAIN-2 E's card shows no plan line without one)."""
     from zugzwang.core.brilliant_backfill import only_move_sentence
     from zugzwang.core.card import build_card
     from zugzwang.core.compose import explain_ply_full
@@ -56,10 +57,22 @@ def cards_of(db, gid, colour, run_id):
     rows = {p: {**stored_ply_row(ma), "pv_uci": ma.pv_uci, "lines": ma.lines, "hard_only_move": ma.hard_only_move}
             for p, ma in by_ply.items()}
     side = colour or UNKNOWN_SIDE
+    # EXPLAIN-2 E: the card shows a plan line only with the run's event record (rpc_explain_move passes the stored one);
+    # here it is computed from the run's stored rows and coach moments, as the app's refill computes it
+    record = None
+    inp = db.timeline_inputs(run.id)
+    if inp is not None:
+        import json as _json
+        from zugzwang.core import coach as CO
+        from zugzwang.core import timeline as TL
+        depth_, final_json, moments_json, null_json, *_ = inp
+        record = TL.compute_run(list(by_ply[p] for p in sorted(by_ply)), _json.loads(final_json) if final_json else [],
+                                run=run.id, depth=depth_ or 0, moments=CO.moments_from_json(moments_json),
+                                null_results=_json.loads(null_json) if null_json else None)
     for ply, ma in sorted(by_ply.items()):
         full = explain_ply_full(rows, ply, side, final_lines=run.final_lines)
         card = build_card(rows, ply, side, full, depth=run.depth, final_lines=run.final_lines,
-                          extra=only_move_sentence(ma))
+                          extra=only_move_sentence(ma), record=record)
         yield ply, rows, card, run
 
 

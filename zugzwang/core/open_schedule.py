@@ -7,13 +7,17 @@ one step up; a clean run before the due date leaves the step, interval and due d
 in `clean_runs`). A miss (a wrong move or a hint) sends the line back to the
 first step, due tomorrow. Learn starts a new line at the first step, due tomorrow, and never lengthens an interval or
 moves a due date later. A line is Learned while its interval is at least `LEARNED_DAYS`, and Due on or after its date.
+
+Version 2 (TRAINER-2 E1, owner 2026-12-01, "i agree with b"; HINT-HARD): a run with a hint and no wrong move is **hard**:
+on or after the due date the step and interval stay and the line is due one interval from today (it does not grow, and it
+is not sent back to tomorrow); before the due date it changes nothing (as an early clean run). Only a wrong move is a miss.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
-SCHEDULE_VERSION = 1
+SCHEDULE_VERSION = 2          # 2 (TRAINER-2 E1, owner 2026-12-01): a hint alone is "hard", not a miss
 LADDER: tuple[int, ...] = (1, 3, 7, 14, 30, 60, 120)
 LEARNED_DAYS = 14
 MODES = ("learn", "test", "review")
@@ -46,6 +50,18 @@ def is_clean(errors: int, hints: int) -> bool:
     return errors == 0 and hints == 0
 
 
+def is_hard(errors: int, hints: int) -> bool:
+    """Version 2: a run with a hint and no wrong move."""
+    return errors == 0 and hints > 0
+
+
+def result_of(mode: str, errors: int, hints: int) -> str:
+    """The run log's result: 'learned' (Learn), 'clean', 'hard' (hints only) or 'miss' (a wrong move)."""
+    if mode == "learn":
+        return "learned"
+    return "clean" if is_clean(errors, hints) else "hard" if is_hard(errors, hints) else "miss"
+
+
 def run_accuracy(moves: int, errors: int, hints: int) -> float | None:
     """A run's own accuracy: (moves - wrong moves - hints) / moves over every move the user played, never below 0; None
     with no move. (Ruling 18's best_accuracy counts the moves past the line start only.)"""
@@ -56,8 +72,14 @@ def run_accuracy(moves: int, errors: int, hints: int) -> float | None:
 
 def after_test(s: Schedule | None, today: date, *, errors: int, hints: int) -> Schedule:
     """The schedule after a Test or Review run that reached its end."""
-    if not is_clean(errors, hints):
+    if errors > 0:                                  # a miss: back to the first step, due tomorrow
         return _at_step(0, today, (s.lapses if s else 0) + 1, s.clean_runs if s else 0)
+    if hints > 0:                                   # hard (version 2): the interval stays, from today
+        if s is None:
+            return _at_step(0, today, 0, 0)
+        if s.due_on > today:
+            return s
+        return _at_step(s.step, today, s.lapses, s.clean_runs)
     if s is None:
         return _at_step(0, today, 0, 1)
     if s.due_on > today:                           # early: counted, the step stays

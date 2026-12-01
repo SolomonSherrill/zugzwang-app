@@ -334,7 +334,7 @@ export const SHOTS: Shot[] = [
       await p.getByRole('button', { name: /Valencian/ }).first().click()
       await p.getByRole('button', { name: 'Black', exact: true }).click()
       await p.getByRole('button', { name: 'This line only', exact: true }).click()
-      await p.getByRole('button', { name: /Start training/ }).click()
+      await p.getByRole('button', { name: /Train this line/ }).click()
       await p.waitForTimeout(1200)
       // 1… d5 by clicking the squares (Black's view: the board is flipped)
       const box = (await p.locator('.trainer cg-board').boundingBox())!
@@ -356,7 +356,7 @@ export const SHOTS: Shot[] = [
       await p.getByRole('button', { name: /Valencian/ }).first().click()
       await p.getByRole('button', { name: 'Black', exact: true }).click()
       await p.getByRole('button', { name: 'This line only', exact: true }).click()
-      await p.getByRole('button', { name: /Start training/ }).click()
+      await p.getByRole('button', { name: /Train this line/ }).click()
       await p.waitForTimeout(1200)
       const box = (await p.locator('.trainer cg-board').boundingBox())!
       const at = (s: string) => ({ x: box.x + (7 - (s.charCodeAt(0) - 97) + 0.5) * (box.width / 8), y: box.y + (Number(s[1]) - 1 + 0.5) * (box.height / 8) })

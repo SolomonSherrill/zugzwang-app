@@ -21,7 +21,7 @@
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
   import { ThreatSearch } from '../board/threat.svelte'
-  import { cardMarks, legend, marksAt, samePlace } from './cardModel'
+  import { cardMarks, legend, marksAt, samePlace, whyMarks } from './cardModel'
   import type { ExplainCard, ExplainResult } from '../api'
   import { MARK_HEX } from '../board/marks'
   import { storedEvalAt, toWhite } from './reviewModel'
@@ -331,9 +331,12 @@
     return m
   })
   // the move's own board draws the "after" marks of step 0; the line's k-th move the marks of its root and step k
-  const shownMarks = $derived(
-    !cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0)),
-  )
+  // EXPLAIN-2 D: the squares the open "Why?" names, blue, on the move's own board only (not on the card's line)
+  let whySq = $state<string[]>([])
+  const shownMarks = $derived([
+    ...(!cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0))),
+    ...(cardDrawn && card && !lineActive && whySq.length ? whyMarks(whySq) : []),
+  ])
   const shownLegend = $derived(legend(shownMarks))
   // ── ANALYSIS-2 D1: the best-move arrow (key A; off by default in Review), for the side to move in the position shown ──
   // The run's stored best move on a game position (the move its engine lines show first), the live search's on a
@@ -1062,7 +1065,7 @@
           {#if shownLegend.length}
             <div class="legend" class:barpad={hasBar} data-testid="card-legend">
               {#each shownLegend as l (l.label)}
-                <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.72)' : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
+                <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? (l.color === 'blue' ? 'rgba(96, 165, 250, 0.72)' : 'rgba(248, 113, 113, 0.72)') : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
               {/each}
             </div>
           {/if}
@@ -1139,6 +1142,7 @@
           cardEx={lineActive ? cardLine!.ex : null}
           showing={lineActive}
           onstep={() => void showLine()}
+          onwhy={(sq: string[] | null) => (whySq = sq ?? [])}
           ontry={cardTry ? () => startTry(cardTry!) : null}
           onnext={nextMoment !== null ? () => jump(nextMoment! + 1) : null}
           boardFen={trying || tryFen ? null : boardFen}

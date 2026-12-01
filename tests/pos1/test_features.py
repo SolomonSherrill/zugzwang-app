@@ -139,7 +139,9 @@ def test_the_app_does_not_import_the_study():
     the plan line inside `if POS_PLANS:` (off until the owner's read); tests/pos2/test_plans.py checks at run time that
     the package stays unloaded while the switch is off."""
     root = Path(__file__).resolve().parents[2]
-    allowed = {("card.py", "        from zugzwang.positional.plans import plan_for")}
+    # EXPLAIN-2 C: the plan line as a good move's own card, the same import inside `if POS_PLANS:` (core/card.py _idea_card)
+    allowed = {("card.py", "        from zugzwang.positional.plans import plan_for"),
+               ("card.py", "            from zugzwang.positional.plans import plan_for")}
     for folder in ("zugzwang", "sidecar"):
         for p in (root / folder).rglob("*.py"):
             if "positional" in p.parts:
