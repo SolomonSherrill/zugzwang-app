@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 LICENCE = "CC BY-SA 4.0"
 LICENCE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 
-_cache: dict[str, tuple[float, dict[str, dict]]] = {}
+_cache: dict[str, tuple[tuple[int, int], dict[str, dict]]] = {}
 
 #: characters kept as they are in a section's anchor (Wikipedia's own anchors keep these)
 SAFE = "_()'!,-.:~"
@@ -77,9 +77,11 @@ def approved(path: Path | None = None) -> dict[str, dict]:
     """family name -> what the app shows, for the approved entries only (read once per file change)."""
     p = Path(path) if path else C.OPENING_DESCRIPTIONS
     try:
-        mtime = p.stat().st_mtime
+        st = p.stat()
     except OSError:
         return {}
+    # the file's change time to the nanosecond and its size: a coarse clock (Windows) could miss a rewrite by time alone
+    mtime = (st.st_mtime_ns, st.st_size)
     key = str(p)
     hit = _cache.get(key)
     if hit and hit[0] == mtime:

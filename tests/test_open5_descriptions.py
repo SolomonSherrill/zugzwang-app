@@ -95,8 +95,12 @@ def _e(fam: str, **kw) -> dict:
     return e
 
 
+_n = [0]
+
+
 def _loaded(tmp_path: Path, entries: dict) -> dict:
-    p = tmp_path / "d.json"
+    _n[0] += 1
+    p = tmp_path / f"d{_n[0]}.json"  # a fresh file each time: nothing rests on the cache noticing a rewrite
     p.write_text(json.dumps({"version": 2, "entries": entries, "none": {}}), encoding="utf-8")
     return od.approved(p)
 

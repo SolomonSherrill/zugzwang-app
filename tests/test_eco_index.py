@@ -45,3 +45,17 @@ def test_one_parse_per_process():
     assert len(openings._ECO_MEMO) == 1
     b = openings.OpeningsBook(book_path=Path("/nonexistent"))
     assert a.entries() == b.entries() and a.entries() is not b.entries()
+
+
+def test_a_windows_checkout_gives_the_same_key(tmp_path):
+    """OPEN-5 G: git's autocrlf writes the TSVs with CRLF on Windows; the index's key reads them as LF."""
+    import shutil
+    from zugzwang import config as C
+    from zugzwang.core.openings import eco_digest
+    lf = tmp_path / "lf"
+    crlf = tmp_path / "crlf"
+    shutil.copytree(C.OPENINGS_ECO_DIR, lf)
+    shutil.copytree(C.OPENINGS_ECO_DIR, crlf)
+    for p in crlf.glob("*.tsv"):
+        p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    assert eco_digest(lf) == eco_digest(crlf) == eco_digest(C.OPENINGS_ECO_DIR)

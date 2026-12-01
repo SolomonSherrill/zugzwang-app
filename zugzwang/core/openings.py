@@ -200,11 +200,13 @@ _ECO_MEMO: dict[tuple[str, str], tuple[dict[str, tuple[str, str]], list[tuple[st
 
 
 def eco_digest(eco_dir: Path) -> str:
-    """sha256 over the ECO TSVs, names and bytes, in name order: the index's key."""
+    """sha256 over the ECO TSVs, names and bytes, in name order: the index's key. Line endings are read as LF: a Windows
+    checkout (git's autocrlf) writes the TSVs with CRLF, and the same tables must give the same key (OPEN-5 G: beta.21's
+    Windows CI failed `test_the_committed_index_is_current` on it, and its app would have replayed the PGNs at every start)."""
     h = hashlib.sha256()
     for p in sorted(eco_dir.glob("*.tsv")):
         h.update(p.name.encode() + b"\0")
-        h.update(p.read_bytes())
+        h.update(p.read_bytes().replace(b"\r\n", b"\n"))
         h.update(b"\0")
     return h.hexdigest()
 
