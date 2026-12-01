@@ -64,7 +64,7 @@
     onsettings: () => void
     /** the explorer's "Train this opening": the board's line (from the starting position) and the opening it reaches, in
      *  the trainer (ANALYSIS-2 B7) */
-    ontrain?: ((opening: { eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null }) => void) | null
+    ontrain?: ((opening: { eco: string; name: string; family?: string; line?: { uci: string[]; fen: string; startFen?: string } | null }) => void) | null
   }
   let {
     fen = null, initialMoves = null, initialPly = null, title = null, backLabel = null, onback = null, onplayfen, onplayfrom, onsettings,
@@ -463,6 +463,39 @@
   const playIt = () => onplayfen(boardFen)
   const illegal = $derived(startError ?? refused)
 
+  /** the board's position, then each position before it back to the start (the variation's, then the main line's) */
+  function fensBack(): string[] {
+    const fens = [boardFen]
+    if (varNode) for (const id of [...pathTo(tree, varNode.id)].reverse().slice(1)) fens.push(tree.nodes.get(id)!.fen)
+    for (let p = place.cur; p > 0; p--) fens.push(main[p - 1].fen)
+    return fens
+  }
+
+  // OPEN-5 (the owner's (a), 2026-12-01; it replaces OPEN-3's description line): no description here; under the explorer, the
+  // name of the opening the board is at or inside (the first named position from the board back to the start), a link to
+  // the opening's page in the trainer, where its description is.
+  let boardOpening = $state<{ eco: string; name: string; family: string } | null>(null)
+  $effect(() => {
+    const fens = fensBack()
+    let live = true
+    const t = setTimeout(async () => {
+      try {
+        const r = await api.openingFamilyAt(fens)
+        if (live) boardOpening = r.opening
+      } catch {
+        if (live) boardOpening = null
+      }
+    }, 120)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  })
+  const openingPage = () => {
+    // the family named, so the page opened is the one whose description the line shows (checker D, round 1)
+    if (ontrain && boardOpening) ontrain({ eco: boardOpening.eco, name: boardOpening.name, family: boardOpening.family, line: null })
+  }
+
   /** the trainer takes an opening: the one named at the board's position, or the last one named on the way to it */
   /** true: opened; false: no opening named on the way here; null: the lookup failed */
   async function train(): Promise<boolean | null> {
@@ -477,10 +510,7 @@
       : lineUcis.length
         ? { uci: lineUcis, fen: boardFen }
         : null
-    const fens = [boardFen]
-    if (varNode) for (const id of [...pathTo(tree, varNode.id)].reverse().slice(1)) fens.push(tree.nodes.get(id)!.fen)
-    for (let p = place.cur; p > 0; p--) fens.push(main[p - 1].fen)
-    for (const f of fens) {
+    for (const f of fensBack()) {
       try {
         const r = await api.openingAt(f)
         if (r.opening) {
@@ -712,6 +742,12 @@
         </div>
         <div class="sec" data-testid="analysis-explorer">
           <ExplorerPanel fen={boardFen} onplay={(uci) => void playUcis([uci])} ontrain={ontrain ? train : null} engineRows={engine.rows} />
+          {#if boardOpening}
+            <div class="opname" data-testid="explorer-opening">
+              {#if ontrain}<button type="button" class="oplink" onclick={openingPage} title="The {boardOpening.family}'s page in the trainer, with its description">{boardOpening.family}</button
+                >{:else}<span class="opplain">{boardOpening.family}</span>{/if}
+            </div>
+          {/if}
         </div>
         <div class="scroll list" bind:this={list}>
           <div class="mh"><span class="t">Moves</span><span class="hintr">Right-click a move to annotate</span></div>
@@ -1147,6 +1183,35 @@
     border-bottom: 1px solid var(--border);
   }
   /* the engine lines' own padding and divider give way to the section's (visual-check: one left edge, one rule) */
+  /* in line with the explorer table's content (its cells sit 6 px inside the section) */
+  .opname {
+    margin-top: 8px;
+    padding: 0 6px;
+    min-width: 0;
+    font: var(--secondary);
+  }
+  .oplink {
+    display: inline-block;
+    max-width: 100%;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--text-2);
+    font: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--border-strong);
+    text-underline-offset: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .oplink:hover {
+    color: var(--text);
+  }
+  .opplain {
+    color: var(--text-2);
+  }
   .sec :global(.lines) {
     padding: 0;
     border-bottom: 0;

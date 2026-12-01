@@ -7,6 +7,8 @@
  *   ?state=<scenario>                                  see fakeSidecar.ts (FIX-B7: report-throws, coach-throws-once)
  *   ?jobs=all|analysis                                 background jobs running (jobsHarness.ts, COACH-2 D)
  *   ?latency=<ms>                                      delay every answer (loading states)
+ *   ?descriptions=test                                 OPEN-3: a test bundle with a few descriptions approved (open3Harness.ts)
+ *   ?descriptions=open5                                OPEN-5: the bundle as reviewed: a short text, a paragraph, an edit, a borrowed one
  *   ?cold=1                                            mount the app before the sidecar starts, as
  *                                                      the real app does (FIX-STARTUP; harness/coldStart.ts)
  *   ?spawnMs=<ms>                                      how long the spawn takes (with cold, the window
@@ -24,6 +26,7 @@ import App from '../src/App.svelte'
 import { sidecar } from '../src/lib/api'
 import { fakeTransport, flagLog, requestLog, type Fixtures } from './fakeSidecar'
 import { scenarioHandlers, scenarioReady } from './scenarios'
+import { open3Handlers, open5Handlers } from './open3Harness'
 import { jobsHandlers } from './jobsHarness'
 import { puzzleHandlers, type PuzzleFixtures } from './puzzlesHarness'
 import { gamesHandlers, type GamesFixtures } from './gamesHarness'
@@ -94,10 +97,12 @@ function withLongNames(t: SidecarTransport): SidecarTransport {
     },
   }
 }
+/** OPEN-5 D: ?descriptions=open5 wraps the handlers chosen above (it adds a borrowed description's page to the lobby) */
+const withOpen5 = (hs: Parameters<typeof open5Handlers>[1]) => ({ ...hs, ...open5Handlers(q.get('descriptions'), hs, scenario) })
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: { ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario) },
+    handlers: withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')) }),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

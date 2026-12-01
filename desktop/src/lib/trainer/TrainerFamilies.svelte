@@ -8,7 +8,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { api, sidecar, type TrainerFamilySummary } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { familyMovesText, familyStatus, lobbyProgress, shortName } from './trainerModel'
   import CoverBar from './CoverBar.svelte'
   import Button from '../ui/Button.svelte'
@@ -142,13 +142,33 @@
 <div class="fams">
   <header>
     <h1>Openings</h1>
-    {#if bookAvailable && bookName}<span class="meta">Book: {bookName}</span>{/if}
+    {#if bookAvailable && bookName}<span class="meta">Book: {bookName}</span>{:else if !loaded && !error}<span class="meta"><Placeholder w="84px" /></span>{/if}
   </header>
   <main>
     {#if error}
       <EmptyState tone="error" sentence="The opening book could not be read." sub={error} action={{ label: 'Try again', run: refresh }} />
     {:else if !loaded}
-      <Skeleton words="Still loading the opening book…" />
+      <!-- POLISH-1 D: the lobby as it will stand: the filter bar, the list's head and rows, each value a placeholder -->
+      <div data-testid="skeleton" role="status" aria-busy="true" aria-label="Loading the opening book">
+        <div class="bar" data-section="bar" aria-hidden="true">
+          <div class="seg">
+            {#each ['All', '1.e4', '1.d4', 'Other'] as l, i (l)}<button type="button" tabindex="-1" disabled aria-pressed={i === 0}>{l}</button>{/each}
+          </div>
+          <input type="search" placeholder="Name, ECO or moves" disabled tabindex="-1" />
+          <span class="n"><Placeholder w="84px" /></span>
+        </div>
+        <div class="list" data-section="list" aria-hidden="true">
+          <div class="row head"><span>Opening</span><span>Moves</span><span class="r">Lines</span><span>Progress</span></div>
+          {#each Array(24) as _, i (i)}
+            <div class="row">
+              <span class="nm"><Placeholder w="{45 + ((i * 19) % 40)}%" /></span>
+              <span class="mv"><Placeholder w="{50 + ((i * 13) % 35)}%" /></span>
+              <span class="r"><Placeholder w="20px" /></span>
+              <span class="st pr"><span class="cover-ph"></span><span class="prt"><Placeholder w="140px" /></span></span>
+            </div>
+          {/each}
+        </div>
+      </div>
     {:else if !bookAvailable && download}
       <EmptyState
         sentence={`Downloading the ${trainerBook?.label ?? 'Standard'} book for the opening trainer. This happens once.`}
@@ -184,7 +204,7 @@
           <Button variant="primary" onclick={onreview}>Review</Button>
         </div>
       {/if}
-      <div class="bar">
+      <div class="bar" data-section="bar">
         <div class="seg" role="group" aria-label="First move">
           {#each [['all', 'All'], ['e4', '1.e4'], ['d4', '1.d4'], ['other', 'Other']] as [v, l] (v)}
             <button type="button" aria-pressed={first === v} onclick={() => (first = v as typeof first)}>{l}</button>
@@ -193,7 +213,7 @@
         <input type="search" placeholder="Name, ECO or moves" aria-label="Find an opening" bind:value={query} />
         <span class="n">{shown.length.toLocaleString('en-US')} openings</span>
       </div>
-      <div class="list">
+      <div class="list" data-section="list">
         <div class="row head" aria-hidden="true"><span>Opening</span><span>Moves</span><span class="r">Lines</span><span>Progress</span></div>
         {#each shown as f (f.name)}
           <button type="button" class="row" disabled={!f.available} onclick={() => onselect(f)}>
@@ -352,6 +372,14 @@
   }
   .st .hasdue {
     color: var(--text);
+  }
+  /* POLISH-1 D: CoverBar's place in the skeleton (120 x 4) */
+  .cover-ph {
+    flex: none;
+    width: 120px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
   }
   .st.pr {
     display: flex;

@@ -24,5 +24,8 @@ export default defineConfig({
   // ZUGZWANG_HARNESS_PORT lets two worktrees shoot at once (each its own port).
   server: { port: Number(process.env.ZUGZWANG_HARNESS_PORT ?? 5174), strictPort: true, fs: { allow: [here, fixtures] } },
   clearScreen: false,
+  // POLISH-1 B3: a cache per worktree and per test worker: the browser tests start harness servers side by side, and two
+  // servers optimizing into one folder collided (ENOTEMPTY …/.vite/deps_ssr, gates 3c4eb4dfe3f6, 48c11677d293)
+  cacheDir: resolve(here, '.vite-harness', process.env.VITEST_POOL_ID ? `w${process.env.VITEST_POOL_ID}` : 'cli'),
   logLevel: 'warn',
 })

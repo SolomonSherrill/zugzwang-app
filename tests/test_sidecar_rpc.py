@@ -461,11 +461,45 @@ def test_boot_loads_the_openings_book_even_with_no_engine(monkeypatch, sent, tmp
             self.ready.set()
 
     server._engine = FakeWorker()
+    server._inbox = queue.Queue()
     server._boot()
+    # POLISH-1 D: with an engine found, `ready` is announced from the app thread once the engine is up
+    if found is not None:
+        kind, fn = server._inbox.get(timeout=5)
+        assert kind == "call"
+        fn()
 
     assert server._openings == "book"
     assert sent[-1]["event"] == "ready"
     assert sent[-1]["data"]["ok"] is (found is not None)
+
+
+def test_boot_does_not_wait_for_the_engine(monkeypatch, sent, tmp_path):
+    """POLISH-1 D: requests are answered while Stockfish launches; `ready` comes once it is up (it held the app's first
+    requests, Home's among them, for the engine's launch)."""
+    server = object.__new__(sidecar.Server)
+    monkeypatch.setenv("ZUGZWANG_DB", str(tmp_path / "zz.db"))
+    monkeypatch.setattr(sidecar, "InsightsRunner", lambda p: "insights")
+    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: "book")
+    monkeypatch.setattr(sidecar, "find_stockfish", lambda: Path("/opt/stockfish"))
+
+    class SlowWorker:
+        error = None
+        ready = threading.Event()
+
+        def start(self, path):
+            pass                      # still launching
+
+    server._engine = SlowWorker()
+    server._inbox = queue.Queue()
+    t0 = time.monotonic()
+    server._boot()
+    assert time.monotonic() - t0 < 5
+    assert not [m for m in sent if m.get("event") == "ready"]
+    SlowWorker.ready.set()
+    kind, fn = server._inbox.get(timeout=5)
+    fn()
+    assert sent[-1]["event"] == "ready" and sent[-1]["data"]["ok"] is True
 
 
 # ── W8: the lobby must be able to say *why* nothing is trainable ─────────────

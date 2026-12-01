@@ -3,7 +3,7 @@
    *  books with their floors and sizes, In use or Download. The flow is BOOK-DL's, unchanged:
    *  nothing downloads without a click; a failed download leaves the book in use; a switch
    *  backs the database up, then marks the book moves in every analysed game. */
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { onDestroy, onMount } from 'svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -67,12 +67,22 @@
 {#if readError && !status}
   <EmptyState tone="error" sentence="The opening books could not be read." sub={readError} action={{ label: 'Try again', run: refresh }} />
 {:else if !status}
-  <Skeleton rows={2} words="Still reading the opening books…" />
+  <!-- POLISH-1 D: the three books' rows as they will stand (the manifest's three: BOOK-DL) -->
+  <ul class="books" data-section="books" role="status" aria-busy="true" aria-label="Reading the opening books">
+    {#each [0, 1, 2] as i (i)}
+      <li>
+        <span class="radio" aria-hidden="true"></span>
+        <span class="what"><span class="label"><Placeholder w="{[72, 64, 88][i]}px" /></span> <span class="floor"><Placeholder w="120px" /></span></span>
+        <span class="size"><Placeholder w="48px" /></span>
+        <span class="act"><Button size="sm" disabled>Use</Button></span>
+      </li>
+    {/each}
+  </ul>
 {:else}
   {#if !status.active && !job}
     <p class="none">No book is installed, so no move in your games is marked as book and the opening trainer has no lines.</p>
   {/if}
-  <ul class="books" aria-label="Opening books">
+  <ul class="books" aria-label="Opening books" data-section="books">
     {#each status.books as b (b.id)}
       <li class:active={b.active} aria-current={b.active ? 'true' : undefined}>
         <span class="radio" class:on={b.active} aria-hidden="true"></span>

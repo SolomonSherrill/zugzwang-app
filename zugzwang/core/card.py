@@ -23,6 +23,7 @@ the move that works.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import Mapping
 
@@ -32,15 +33,26 @@ from .compose import run_plies
 from .explain_text import PIECE_NAMES, PATTERN_DISCOVERED_CHECK, piece_list, rendered_pairs_stored_ply
 
 ERROR_LABELS = frozenset({"inaccuracy", "mistake", "blunder", "miss"})
-# POS-2 C (POSITIONAL.md "POS-2", C; FIXPLAN POS-2-RUN): the engine's plan line beside the card's sentence, off until the
-# owner's read (review/reads/POS-2-plans.md). Off, the card is built exactly as before and the study's package is not imported.
+# POS-2 C (POSITIONAL.md "POS-2", C; FIXPLAN POS-2-RUN): the engine's plan line, off until the owner's read. EXPLAIN-3 D
+# (owner, 2026-12-01): it is no longer on the card; it sits in Review's engine panel beside the engine's top line (the sidecar's
+# explain_move "plan", positional/plans.py plan_panel). Off, nothing reads the study's package.
 POS_PLANS = False
 # EXPLAIN-2 C (EXPLANATIONS.md "EXPLAIN-2", C; FIXPLAN EXPLAIN-2-RUN): good moves explained by their ideas (core/explain_ideas.py),
 # off until the owner's read (review/reads/EXPLAIN-2-good-moves.md, 18 of 20). Off, the card is built exactly as before.
-EXPLAIN_IDEAS = False
+EXPLAIN_IDEAS = True
+# EXPLAIN-3 E (EXPLANATIONS.md "EXPLAIN-3 E as built"): on since 2026-12-01 for the mate sentence only: the owner's read of
+# EXPLAIN-2's good moves, 20 of 20 ("This forces mate in N."), and a fresh marker round on games no EXPLAIN-2 round or read drew,
+# 30 of 30 (review/scratch/explain3/ideas_marks_round1.tsv on explain/e3-ideas). Which sentences show is explain_ideas.ENABLED_RULES:
+# good_mates, and since EXPLAIN-4 C good_wins and good_parries (good_setup cannot fire: the record holds no "set up by").
 # EXPLAIN-2 B: the "set up by" sentences (core/explain_setup.py), off until the owner's read (review/reads/EXPLAIN-2-setup.md,
-# 18 of 20). They show only through EXPLAIN_IDEAS' good-move card (explain_ideas._good_setup).
-EXPLAIN_SETUP = False
+# 18 of 20). They show only through EXPLAIN_IDEAS' good-move card (explain_ideas._good_setup). EXPLAIN-3 C: the record keeps
+# only "allowed by" (only real tactics, named); with the switch on, an error move with no other card says what it allowed
+# (_allowed_card), off until the owner's read (review/reads/EXPLAIN-3-setup.md, 18 of 20).
+# EXPLAIN-4 C (EXPLANATIONS.md "EXPLAIN-4 C as built"): ON, for "allowed by" only: his read 19 of 20 (R7 fixed by EXPLAIN-4 B,
+# TIMELINE_VERSION 4: the gain holds against every reply), and a fresh marker round 29/30 (review/scratch/explain4/
+# c_marks_round1.tsv). "Set up by" is not in the record (timeline.ENABLED_ACTORS), so good_setup cannot fire; the forced
+# move's credit stays out (timeline.FORCED_PASS).
+EXPLAIN_SETUP = True
 TACTIC_KINDS = frozenset({"fork", "skewer", "discovered_attack", "trapped_piece", "pin"})
 
 
@@ -59,6 +71,36 @@ def _square(sq: str, field: str, position: str, step: int, piece: str, colour: b
             "piece": piece, "pieceColor": "white" if colour else "black"}
 
 
+def _attack(frm: str, to: str, field: str, position: str, step: int, *, king: bool = False, xray: bool = False,
+            stood: str | None = None) -> dict:
+    """EXPLAIN-4 D (owner, 2026-12-01: "an arrow from each piece a sentence names to what it attacks"): an arrow from a piece to
+    what it attacks, not a move: red (the threat), or dashed yellow when it attacks the king (a check, the existing style).
+    `xray` through one piece of the other side's (a skewer's or pin's piece behind); `stood` "before": a stopped threat, drawn
+    on the move's own board as it stood before the move (checked true there, the board it is about)."""
+    m = {"kind": "arrow", "from": frm, "to": to, "color": "yellow" if king else "red", "dashed": king, "field": field,
+         "position": position, "step": step, "attack": True}
+    if xray:
+        m["xray"] = True
+    if stood:
+        m["stood"] = stood
+    return m
+
+
+def _attacks(board: chess.Board, fr: int, to: int, xray: bool) -> bool:
+    """The piece on *fr* attacks *to* on *board*; with *xray*, through exactly one piece of the other side's."""
+    if to in board.attacks(fr):
+        return True
+    if not xray:
+        return False
+    between = [s for s in chess.SquareSet.between(fr, to) if board.piece_at(s) is not None]
+    pc = board.piece_at(fr)
+    if len(between) != 1 or pc is None or board.piece_at(between[0]).color == pc.color:
+        return False
+    b = board.copy(stack=False)
+    b.remove_piece_at(between[0])
+    return to in b.attacks(fr)
+
+
 def true_on(mark: Mapping, board: chess.Board, mover: bool) -> bool:
     """Is `mark` true on `board`? A red square holds the piece it names; a dashed check is a piece of one side attacking
     the other side's king; any other arrow is a legal move there for the side it belongs to (green the mover's, red the
@@ -71,6 +113,14 @@ def true_on(mark: Mapping, board: chess.Board, mover: bool) -> bool:
     pc = board.piece_at(fr)
     if pc is None:
         return False
+    if mark.get("attack") and not mark.get("dashed"):
+        # EXPLAIN-4 D: an attack arrow is true where its piece (the side its colour belongs to) attacks the square, which
+        # holds a piece of the other side's or nothing (a stopped mate's square)
+        owner = {"red": not mover, "green": mover}.get(mark["color"])
+        tgt = board.piece_at(to)
+        if owner is None or pc.color != owner or (tgt is not None and tgt.color == pc.color):
+            return False
+        return _attacks(board, fr, to, bool(mark.get("xray")))
     if mark.get("dashed"):
         k = board.piece_at(to)
         return k is not None and k.piece_type == chess.KING and k.color != pc.color and bool(board.attacks_mask(fr) & chess.BB_SQUARES[to])
@@ -222,6 +272,8 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
         source, sentence = full.shown_claims[0]
     elif extra:
         source, sentence = "avoids_mate", extra
+    elif EXPLAIN_SETUP and rows[ply].get("classification") in ERROR_LABELS:
+        return _allowed_card(rows, ply, depth=depth, record=record)
     elif EXPLAIN_IDEAS:
         return _idea_card(rows, ply, depth=depth, final_lines=final_lines, record=record)
     else:
@@ -289,14 +341,138 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
     out["why"] = why_of(source, row, sentence, card_line, marks, depth, f=f if source == "rules" else None,
                         proven=full.proven if source == "engine_line" else None, notes=full.notes, grey=grey,
                         nxt=rows.get(ply + 1))
-    if POS_PLANS:
-        from zugzwang.positional.plans import plan_for
-        # EXPLAIN-2 E: silent in a tactical or defensive moment, and only on the engine's best move (or a tie); no plan line
-        # where the run has no stored event record yet, since the silence reads it (checker E, round 2)
-        out["plan"] = plan_for(rows, ply, depth=depth, final_lines=final_lines, record=record) if record is not None else None
-        if out["plan"]:
-            out["plan"]["why"] = why_of_plan(out["plan"], row)
     return out
+
+
+def _allowed_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, record) -> dict | None:
+    """EXPLAIN-3 C, behind EXPLAIN_SETUP: an error move with no other card that completed a real tactic for the other side
+    (the record's "allowed by", which names the tactic): "This allowed White's fork Nc7+, which wins the rook." Its line is the
+    tactic's, from the position after the move when it starts there; its one mark the tactic's first move (red: the threat)."""
+    from zugzwang.core import explain_setup as W
+    if record is None:
+        return None
+    ideas = {i.key: i for i in getattr(record, "ideas", [])}
+    row = rows[ply]
+    fen, played = row["fen_before"], row["played_uci"]
+    after = chess.Board(fen)
+    after.push_uci(played)
+    for e in getattr(record, "events", []):
+        if e.kind != "SET_UP" or e.ply != ply or e.actor != "allowed_by" or not e.completes:
+            continue
+        idea = ideas.get(e.idea)
+        if idea is None or not (idea.source or {}).get("tactic"):
+            continue
+        sentence = W.setup_sentence(e, idea)
+        line, line_fen = list(idea.line), idea.fen
+        start = (idea.source or {}).get("start") or {}
+        if start.get("kind") == "line" and start.get("line"):
+            line, line_fen = list(start["line"]), start.get("fen") or idea.fen
+        same = chess.Board(line_fen).board_fen() == after.board_fen()
+        marks = [_arrow(line[0], "red", "tactic.key", AFTER, 0)] if same and line else []
+        if same and line:
+            m = re.search(r"which wins the (\w+)\.$", sentence)
+            # the line the sentence reads the won piece from (explain_setup._gain_words: the start's line, or the idea's line
+            # and its follow-up)
+            full = list(start["line"]) if start.get("kind") == "line" and start.get("line") else \
+                list(idea.line) + list(getattr(idea, "follow_up", None) or [])
+            marks += _tactic_hits(after, line[0], (idea.source or {}).get("tactic") or {}, m.group(1) if m else None, full)
+        marks = _keep_true(marks, fen, played, AFTER, line if same else None)
+        card_line = ({"root": AFTER, "startFen": after.fen(), "ucis": line, "sans": _sans(after.fen(), line), "depth": depth,
+                      "label": "Show the tactic"} if same and line else None)
+        items = [("board", {"text": W.what_changed(e, idea).capitalize()}),
+                 ("engine", {"text": f"The tactic's line{f' at depth {depth}' if depth else ''}: "
+                                     f"{' '.join(_sans(after.fen() if same else line_fen, line))}",
+                             **({"line": True} if card_line else {})}),
+                 ("game", {"text": f"Played: {chess.Board(fen).san(chess.Move.from_uci(played))}"}),
+                 ("inference", {"text": "The event record's set-up: this move completed it, and the tactic was not there "
+                                        "before it (a fork, pin, skewer, discovered attack or mate, as the board shows it)"})]
+        return {"source": "allowed_by", "sentence": sentence, "grey": None, "marks": marks, "line": card_line, "fen": fen,
+                "certainty": "board+game+engine", "why": {"certainty": CERTAINTY["board+game+engine"], "groups": _groups(items)}}
+    return None
+
+
+def _tactic_hits(board: chess.Board, key: str, tac: Mapping, wins: str | None = None,
+                 line: list[str] | None = None) -> list[dict]:
+    """EXPLAIN-4 D (his R5: "show what it's threatening"; R11: "arrows for the rook and knight"): after the tactic's first move
+    (the card line's step 1), an arrow from the tactic's piece to each piece the record names it hitting (tactic["targets"]):
+    the piece that moved where it hits the target, else the piece whose line the move opened (a discovered attack), else
+    another of the side's pieces that hits it (a pin's pinner); through the front piece only for a skewer's or a pin's piece
+    behind (`xray`). Checker D (round 1): also the moving piece's own check on the king, and an arrow to the piece the sentence
+    says is won (`wins`, "rook") from the tactic's piece that hits it, where no target is a piece of that kind (a discovered
+    check whose moving piece takes the rook); round 2: only to the piece of that kind the card's `line` then takes (followed
+    through the other side's moves), never to another of its kind."""
+    b1 = board.copy(stack=False)
+    k = chess.Move.from_uci(key)
+    if k not in b1.legal_moves:
+        return []
+    side = b1.turn
+    b1.push(k)
+    xray_ok = tac.get("kind") in ("skewer", "pin")
+    out: list[dict] = []
+    done: set[int] = set()
+
+    def first_hit(ts: int, cands: list[int]) -> tuple[int, bool] | None:
+        for s in cands:
+            if _attacks(b1, s, ts, False):
+                return s, True
+            if xray_ok and b1.piece_type_at(s) in (chess.BISHOP, chess.ROOK, chess.QUEEN) and _attacks(b1, s, ts, True):
+                return s, False
+        return None
+
+    def ordered(ts: int) -> list[int]:
+        own = [s for s in chess.SQUARES if b1.piece_at(s) is not None and b1.piece_at(s).color == side]
+        opened = [s for s in own if s != k.to_square and k.from_square in chess.SquareSet.between(s, ts)]
+        return [k.to_square] + opened + [s for s in own if s != k.to_square and s not in opened]
+
+    for i, t in enumerate(tac.get("targets") or []):
+        ts = chess.parse_square(t)
+        tp = b1.piece_at(ts)
+        if tp is None or tp.color == side:
+            continue
+        hit = first_hit(ts, ordered(ts))
+        if hit is not None:
+            s, direct = hit
+            out.append(_attack(chess.square_name(s), t, f"tactic.targets[{i}]", AFTER, 1,
+                               king=tp.piece_type == chess.KING and direct, xray=not direct))
+            done.add(ts)
+    # the moving piece's own check
+    king = b1.king(not side)
+    if king is not None and king not in done and king in b1.attacks(k.to_square):
+        out.append(_attack(chess.square_name(k.to_square), chess.square_name(king), "tactic.key (check)", AFTER, 1, king=True))
+        done.add(king)
+    # the piece the sentence says is won, where no target names it
+    names = {"pawn": chess.PAWN, "knight": chess.KNIGHT, "bishop": chess.BISHOP, "rook": chess.ROOK, "queen": chess.QUEEN}
+    pt = names.get(wins or "")
+    if pt is not None and any(b1.piece_type_at(chess.parse_square(t)) == pt for t in tac.get("targets") or []):
+        pt = None                       # a target already is the piece the sentence names
+    taken = _taken_square(b1, list(line or [])[1:], pt, side) if pt is not None else None
+    if pt is not None and taken is not None:
+        for ts in [taken]:
+            if ts in done:
+                continue
+            hit = first_hit(ts, [k.to_square] + [s for s in chess.SQUARES if s != k.to_square and b1.piece_at(s) is not None
+                                                and b1.piece_at(s).color == side
+                                                and k.from_square in chess.SquareSet.between(s, ts)])
+            if hit is not None and hit[1]:
+                out.append(_attack(chess.square_name(hit[0]), chess.square_name(ts), "tactic.wins", AFTER, 1))
+                done.add(ts)
+    return out
+
+def _taken_square(b1: chess.Board, rest: list[str], pt: int, side: bool) -> int | None:
+    """Where the piece of kind *pt* that *side* takes first in *rest* (the line after the tactic's first move, from *b1*) stands
+    on *b1* (followed back through the other side's moves of it), or None."""
+    b = b1.copy(stack=False)
+    where = {s: s for s in b.pieces(pt, not side)}          # square now -> square on b1
+    for u in rest:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves:
+            return None
+        if b.turn != side and m.from_square in where:
+            where[m.to_square] = where.pop(m.from_square)
+        elif b.turn == side and b.is_capture(m) and m.to_square in where:
+            return where[m.to_square]
+        b.push(m)
+    return None
 
 
 def _after_played(marks: list[dict], line: list[str], fen: str, played: str):
@@ -335,7 +511,8 @@ def _keep_true(marks: list[dict], fen: str, played: str, root: str, line: list[s
     mover = chess.Board(fen).turn
     out = []
     for m in marks:
-        b = mark_board(fen, played, root, line, m["position"], m["step"])
+        # EXPLAIN-4 D: a stopped threat's arrows are checked on the board before the move, where the threat stood
+        b = chess.Board(fen) if m.get("stood") == BEFORE else mark_board(fen, played, root, line, m["position"], m["step"])
         if b is not None and true_on(m, b, mover):
             out.append(m)
     return out
@@ -348,9 +525,6 @@ def _idea_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, fina
     from zugzwang.core.explain_ideas import good_move
     g = good_move(rows, ply, depth=depth, final_lines=final_lines, record=record, setup=EXPLAIN_SETUP)
     if g is None:
-        if POS_PLANS:
-            from zugzwang.positional.plans import plan_for
-            return _plan_card(rows, ply, plan_for, depth=depth, final_lines=final_lines, record=record)
         return None
     row = rows[ply]
     fen, played = row["fen_before"], row["played_uci"]
@@ -366,6 +540,11 @@ def _idea_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, fina
             t = g.took[0]
             marks.append(_square(g.squares[0], "trapped", AFTER, 0, t["piece"], t["colour"] == "white"))
         marks, line, root, start = _after_played(marks, list(g.line), fen, played)
+    if g.rule == "good_parries":
+        # EXPLAIN-4 D (his M4: "the bishop and queen both threatening b2"; M10: "bishop threatening knight"): the threat's
+        # attackers, each to its target, as the threat stood before the move, in the threat's style
+        for i, a in enumerate(g.attackers):
+            marks.append(_attack(a["from"], a["to"], f"attackers[{i}]", AFTER, 0, stood=BEFORE))
     marks = _keep_true(marks, fen, played, root, line)
     card_line = None
     if line:
@@ -377,35 +556,6 @@ def _idea_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, fina
     return {"source": g.rule, "sentence": g.text, "grey": None, "marks": marks, "line": card_line, "fen": fen,
             "certainty": g.certainty, "evidence": g.evidence,
             "why": why_of_idea(g, row, card_line, depth)}
-
-
-def _plan_card(rows: Mapping[int, Mapping], ply: int, plan_for, *, depth: int | None, final_lines, record) -> dict | None:
-    """EXPLAIN-2 C, item 1: POS-2's plan line as a good move's own sentence, only with POS_PLANS on (and EXPLAIN_IDEAS):
-    a good-or-better move with no other card, whose plan line passes POS-2's gates and EXPLAIN-2 E's (positional/plans.py)."""
-    from zugzwang.core.explain_ideas import GOOD_LABELS
-    row = rows[ply]
-    if row.get("classification") not in GOOD_LABELS or record is None:
-        return None                       # no stored event record yet: EXPLAIN-2 E's silence reads it
-    try:
-        plan = plan_for(rows, ply, depth=depth, final_lines=final_lines, record=record)
-    except TypeError:                      # positional/plans.py before EXPLAIN-2 E takes no record
-        plan = plan_for(rows, ply, depth=depth, final_lines=final_lines)
-    if not plan:
-        return None
-    fen, played = row["fen_before"], row["played_uci"]
-    line, root, start = list(plan["ucis"]), BEFORE, fen
-    marks: list[dict] = []
-    if line and line[0] == played:
-        marks, rest, root, start = _after_played([], line, fen, played)
-        line = rest
-    card_line = None
-    if line:
-        card_line = {"root": root, "startFen": start, "ucis": line, "sans": _sans(start, line), "depth": depth,
-                     "label": "Show the line"}
-    return {"source": "plan", "sentence": plan["text"], "grey": None, "marks": [], "line": card_line, "fen": fen,
-            "certainty": "engine", "evidence": [{"type": "ENGINE", "line": plan["ucis"], "depth": depth}],
-            "plan": None, "why": why_of_plan(plan, row)}
-
 
 
 # ── EXPLAIN-2 D: the evidence trail ("Why?"; EXPLANATIONS.md "EXPLAIN-2", D) ─────────────────────────────────────────
@@ -606,11 +756,3 @@ def _after_fen(row: Mapping) -> str:
     b = chess.Board(row["fen_before"])
     b.push_uci(row["played_uci"])
     return b.fen()
-
-
-def why_of_plan(plan: dict, row: Mapping) -> dict:
-    """The "Why?" of POS-2's plan line (with POS_PLANS on): its line and depth, the square, the feature's standing."""
-    items = [("engine", {"text": f"The engine's line{f' at depth {plan.get("depth")}' if plan.get('depth') else ''}: {plan.get('line', '')}"}),
-             ("board", {"text": f"The square {plan.get('target')}"}),
-             ("inference", {"text": "A feature that passed every step of the positional study (POS-1, POS-2)"})]
-    return {"certainty": CERTAINTY["engine"], "groups": _groups(items)}

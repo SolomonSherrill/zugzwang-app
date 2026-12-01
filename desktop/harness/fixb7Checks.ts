@@ -33,13 +33,18 @@ async function newPage(browser: Browser): Promise<{ page: Page; errors: string[]
 const opening = (page: Page) => page.evaluate(() => document.body.innerText.includes('Opening the game…'))
 
 /** Open a game in Review and wait until it leaves "Opening the game…" (or the timeout). */
-export async function openGame(browser: Browser, base: string, gameId: number, timeoutMs = 8000): Promise<Opened> {
+export async function openGame(browser: Browser, base: string, gameId: number, timeoutMs = 20_000): Promise<Opened> {
   const { page, errors } = await newPage(browser)
   const t0 = Date.now()
   await page.goto(`${base}/?screen=review&game=${gameId}`)
+  // POLISH-1 C: wait for an outcome, the report or the failure panel, not for the loading words to be absent: the tabs
+  // come first and the report later, so under a gate's load it was measured before it drew (gates e2da128f2bc3,
+  // 6c1b3cd1f5a9: "expected false to be true"); a game that never opens still fails, at the timeout
   await page
     .waitForFunction(
-      () => !!document.querySelector('[role=tab]') && !document.body.innerText.includes('Opening the game…'),
+      () =>
+        !!document.querySelector('section.headline, .headline, [aria-label="Key moments"], section.patterns, [aria-label="Game report"] dl') ||
+        !!document.querySelector('[data-testid="screen-failed"]'),
       undefined,
       { timeout: timeoutMs },
     )

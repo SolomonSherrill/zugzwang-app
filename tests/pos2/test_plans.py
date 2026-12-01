@@ -70,7 +70,9 @@ def test_the_next_ply_must_not_contradict_the_reply():
     assert PL.plan_candidate(diff, 0, depth=14)[0] is not None
 
 
-def test_the_card_has_no_plan_field_with_the_switch_off(monkeypatch):
+def test_the_card_has_no_plan_field_on_or_off(monkeypatch):
+    """EXPLAIN-3 D (owner, 2026-12-01): the plan line moved off the card into the engine panel: no card carries it, with
+    POS_PLANS off or on."""
     from zugzwang.core import card as CARD
 
     class Full:
@@ -78,21 +80,44 @@ def test_the_card_has_no_plan_field_with_the_switch_off(monkeypatch):
         proven = None
         notes = ()
 
-    # EXPLAIN-2 E's placement: the plan line only on the engine's best move (here b4b5 played, the line's first move)
     rows = {0: row(PASSED, "b4b5", "b4b5 g8f8 b5b6")}
     assert CARD.POS_PLANS is False
     c = CARD.build_card(rows, 0, "white", Full(), depth=14)
     assert c is not None and "plan" not in c
     monkeypatch.setattr(CARD, "POS_PLANS", True)
     from zugzwang.core.timeline import Timeline
-    empty = Timeline(1, [], [])                      # a stored record with nothing in it
-    c = CARD.build_card(rows, 0, "white", Full(), depth=14, record=empty)
-    assert c["plan"]["text"] == "The engine's line pushes the passed b-pawn (b5)."
-    # no stored record yet: no plan line (EXPLAIN-2 E, checker round 2: the silence reads the record)
-    assert CARD.build_card(rows, 0, "white", Full(), depth=14)["plan"] is None
-    # another move played: no plan line beside a sentence about another move
+    c = CARD.build_card(rows, 0, "white", Full(), depth=14, record=Timeline(1, [], []))
+    assert c is not None and "plan" not in c
+
+
+def test_d_plan_panel_reads_the_top_line_with_no_placement():
+    """EXPLAIN-3 D: the engine panel's plan is the top line's, whatever move was played (EXPLAIN-2's placement dropped)."""
     other = {0: row(PASSED, "g1f1", "b4b5 g8f8 b5b6")}
-    assert CARD.build_card(other, 0, "white", Full(), depth=14, record=empty)["plan"] is None
+    p = PL.plan_panel(other, 0, depth=14)
+    assert p is not None and p["text"] == "The engine's line pushes the passed b-pawn (b5)." and p["anchors"] is None
+    assert PL.plan_panel(other, 5, depth=14) is None
+
+
+def test_d_the_plans_move_creates_a_threat():
+    """EXPLAIN-3 D, rule 1 (his Q2): c4 attacks the knight on d5, whose defender (the bishop on e6) is pinned to the king
+    by the rook on e1: a threat the move creates. Before it, White had nothing to win (Rxe6 fxe6 loses the exchange)."""
+    b = chess.Board("4k3/5p2/4b3/3n4/8/8/2P5/4R1K1 w - - 0 1")
+    assert PL.creates_threat(b, chess.Move.from_uci("c2c4"))
+    assert not PL.creates_threat(b, chess.Move.from_uci("g1h2"))
+    # his Q2 itself (EXPLAIN-2's read): ...Bg4 hits the knight on f3, whose defender (the bishop on e2) is pinned to the king
+    # by the queen on e7: only legal recaptures count, so the knight is attacked and not defended
+    q2 = chess.Board("rnb1k1nr/ppp1qppp/8/2b3P1/5P1P/5N2/PPQPB3/RNB1K2R b KQkq - 0 9")
+    assert PL.creates_threat(q2, chess.Move.from_uci("c8g4"))
+
+
+def test_d_a_push_that_anchors_a_piece():
+    """EXPLAIN-3 D, rule 2 (his Q3, Q17): d3 now defends the knight on e4, which no pawn defended before."""
+    b = chess.Board("6k1/5ppp/8/8/4N3/8/3P1PPP/6K1 w - - 0 1")
+    assert PL.anchors(b, chess.Move.from_uci("d2d3")) == ("knight", "e4")
+    assert PL.anchors(b, chess.Move.from_uci("h2h3")) is None
+    # already defended by a pawn: no anchoring news
+    b2 = chess.Board("6k1/5ppp/8/8/4N3/5P2/3P2PP/6K1 w - - 0 1")
+    assert PL.anchors(b2, chess.Move.from_uci("d2d3")) is None
 
 
 def test_the_app_leaves_the_study_unloaded_with_the_switch_off():

@@ -10,7 +10,7 @@
   import Board from '../Board.svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import ChartReadout from '../ui/ChartReadout.svelte'
   import { dayKey, dayText } from '../ui/readoutModel'
@@ -19,7 +19,8 @@
   import { moveLabel, swingWords } from '../review/reviewModel'
   import { alreadyHandled } from '../ui/keyTargets'
   import {
-    SPEED_NAME, changeText, dayWord, openingFamily, resultSentence, retryMoment, shortTimeControl, sparkCoords, sparkline,
+    SPEED_NAME, changeText, dayWord, openingFamily, readLayout, resultSentence, retryMoment, saveLayout, shortTimeControl,
+    sparkCoords, sparkline, type HomeLayout,
   } from './homeModel'
 
   interface Props {
@@ -41,28 +42,52 @@
   let latestGame = $state<GameDetail | null>(null)
   let latestReport = $state<GameReport | null>(null)
 
+  /** POLISH-1 D: what Home drew last time; its skeleton draws the same sections and rows */
+  const predicted: HomeLayout = readLayout()
+  let syncKnown = $state(false)
+  let dueKnown = $state(false)
+  let reportKnown = $state(false)
+  /** R9Loading: words only after 3 s */
+  let slow = $state(false)
+
   async function load() {
     error = null
+    // POLISH-1 D: each section fills in when its own answer comes; none waits for another's. The sidecar answers in the
+    // order asked, so the summary goes first and the due count last (its first count builds the trainer's family
+    // index, 1.3–2.4 s measured 2026-11-30, once per sidecar).
+    const summaryP = api.homeSummary()
+    api.syncStatus().then((s) => (sync = s)).catch(() => (sync = null)).finally(() => (syncKnown = true))
     try {
-      summary = await api.homeSummary()
+      summary = await summaryP
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)
       return
     }
-    api.syncStatus().then((s) => (sync = s)).catch(() => (sync = null))
     const latest = summary.recent[0]
     if (latest) {
-      const [g, r] = await Promise.all([
-        api.getGame(latest.id).catch(() => null),
-        api.gameReport(latest.id).catch(() => null),
-      ])
-      latestGame = g
-      latestReport = r
-    }
-    // OPEN-2: asked last: the sidecar's first count builds the trainer's family index (1.3–2.4 s measured 2026-11-30,
-    // once per sidecar), and nothing on Home waits for it
-    if (showTrain) api.trainerDue().then((d) => (due = d.count)).catch(() => (due = 0))
+      api.getGame(latest.id).then((g) => (latestGame = g)).catch(() => (latestGame = null))
+      api.gameReport(latest.id)
+        .then((r) => (latestReport = r))
+        .catch(() => (latestReport = null))
+        .finally(() => (reportKnown = true))
+    } else reportKnown = true
+    if (showTrain) api.trainerDue().then((d) => (due = d.count)).catch(() => (due = 0)).finally(() => (dueKnown = true))
+    else dueKnown = true
   }
+
+  // POLISH-1 D: once every section has its answer, remember the layout for the next open's skeleton
+  $effect(() => {
+    if (!summary || !syncKnown || !dueKnown || !reportKnown) return
+    saveLayout({
+      pending: pending > 0,
+      due: showTrain && due > 0,
+      latest: summary.recent.length > 0,
+      moment: moment !== null,
+      accs: (summary.recent[0]?.accuracy ?? null) !== null,
+      ratings: ratings.length,
+      recent: summary.recent.length,
+    })
+  })
 
   const latest = $derived(summary?.recent[0] ?? null)
   const moment = $derived<ReportMoment | null>(
@@ -104,7 +129,9 @@
     e.preventDefault()
   }
   let off: (() => void) | null = null
+  let slowTimer: ReturnType<typeof setTimeout> | null = null
   onMount(() => {
+    slowTimer = setTimeout(() => (slow = summary === null && error === null), 3000)
     void load()
     off = registerCommands('home', () => [
       { id: 'home-new', group: 'Actions', label: 'New game', kbd: 'N', run: () => onnav('play') },
@@ -113,14 +140,17 @@
         : []),
     ])
   })
-  onDestroy(() => off?.())
+  onDestroy(() => {
+    off?.()
+    if (slowTimer) clearTimeout(slowTimer)
+  })
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 <div class="home">
   <header>
-    <h1>Home</h1>
+    <h1>Home{#if slow && !summary}<span class="slow" role="status">Still loading your games…</span>{/if}</h1>
     <div class="actions">
       <Button variant="quiet" onclick={onanalyze}>Analyse a game</Button>
       <Button variant="quiet" onclick={() => onnav('games')}>Import PGN</Button>
@@ -130,66 +160,74 @@
     </div>
   </header>
 
-  <main>
+  <!-- POLISH-1 D: while loading, Home's own layout with each value a placeholder in its place (data-testid="skeleton");
+       the strips and the number of rows are last open's (homeModel.readLayout) -->
+  <main aria-busy={!summary && !error} data-testid={!summary && !error ? 'skeleton' : undefined}>
     {#if error}
       <EmptyState tone="error" sentence="Home could not load your games." sub={error} action={{ label: 'Try again', run: load }} />
-    {:else if !summary}
-      <Skeleton words="Still loading your games…" />
-    {:else if summary.games === 0}
+    {:else if summary && summary.games === 0}
       <EmptyState
         sentence="No games yet."
         sub="Connect a Chess.com or Lichess account to sync your games, or play one against Stockfish."
         action={{ label: 'Connect an account', run: () => onnav('settings'), primary: true }}
       />
     {:else}
-      {#if pending > 0}
-        <div class="continue">
+      {#if syncKnown ? pending > 0 : predicted.pending}
+        <div class="continue" data-section="pending">
           <span class="grow">
             <span class="cap">Continue where you left off</span>
-            <span class="what"><span class="n">{fmt(pending)}</span> synced {pending === 1 ? 'game' : 'games'} waiting for analysis</span>
+            {#if syncKnown}
+              <span class="what"><span class="n">{fmt(pending)}</span> synced {pending === 1 ? 'game' : 'games'} waiting for analysis</span>
+            {:else}
+              <span class="what"><Placeholder w="260px" /></span>
+            {/if}
           </span>
-          <Button disabled={resuming} onclick={resume}>{resuming ? 'Started' : 'Analyse now'}</Button>
+          <Button disabled={resuming || !syncKnown} onclick={resume}>{resuming ? 'Started' : 'Analyse now'}</Button>
         </div>
       {/if}
 
-      {#if showTrain && due > 0}
-        <div class="continue due" data-testid="home-due">
+      {#if showTrain && (dueKnown ? due > 0 : predicted.due)}
+        <div class="continue due" data-testid={dueKnown ? 'home-due' : undefined} data-section="due">
           <span class="grow">
             <span class="cap">Openings</span>
-            <span class="what"><span class="n">{fmt(due)}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+            {#if dueKnown}
+              <span class="what"><span class="n">{fmt(due)}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+            {:else}
+              <span class="what"><Placeholder w="180px" /></span>
+            {/if}
           </span>
-          <Button onclick={onreview}>Review</Button>
+          <Button disabled={!dueKnown} onclick={onreview}>Review</Button>
         </div>
       {/if}
 
-      <dl class="figures">
+      <dl class="figures" data-section="figures">
         <div>
           <dt>Games</dt>
-          <dd class="metric">{fmt(summary.games)}</dd>
-          <dd class="sub">{fmt(summary.analysed)} analysed</dd>
+          <dd class="metric">{#if summary}{fmt(summary.games)}{:else}<Placeholder w="72px" />{/if}</dd>
+          <dd class="sub">{#if summary}{fmt(summary.analysed)} analysed{:else}<Placeholder w="84px" />{/if}</dd>
         </div>
         <div>
           <dt>Average accuracy</dt>
-          <dd class="metric">{#if summary.avgAccuracy !== null}{Math.round(summary.avgAccuracy)}<span class="pct">%</span>{:else}–{/if}</dd>
+          <dd class="metric">{#if !summary}<Placeholder w="56px" /><span class="pct ghost" aria-hidden="true">%</span>{:else if summary.avgAccuracy !== null}{Math.round(summary.avgAccuracy)}<span class="pct">%</span>{:else}–{/if}</dd>
           <dd class="sub">Analysed games</dd>
         </div>
         <div>
           <dt>Win rate</dt>
-          <dd class="metric">{#if summary.winRate !== null}{summary.winRate.toFixed(1)}<span class="pct">%</span>{:else}–{/if}</dd>
+          <dd class="metric">{#if !summary}<Placeholder w="72px" /><span class="pct ghost" aria-hidden="true">%</span>{:else if summary.winRate !== null}{summary.winRate.toFixed(1)}<span class="pct">%</span>{:else}–{/if}</dd>
           <dd class="sub">Not counting Stockfish</dd>
         </div>
       </dl>
 
       <div class="pair">
-        {#if latest}
-          <section class="card latest" aria-labelledby="latest-h">
+        {#if summary ? latest : predicted.latest}
+          <section class="card latest" aria-labelledby="latest-h" data-section="latest">
             <div class="ch">
               <h2 id="latest-h">Latest game</h2>
-              <button type="button" class="link" onclick={() => onopen(latest.id)}>Open review</button>
+              <button type="button" class="link" disabled={!latest} onclick={() => latest && onopen(latest.id)}>Open review</button>
             </div>
             <div class="lbody">
-              {#if miniFen}
-                <div class="mini">
+              <div class="mini">
+                {#if miniFen && latest}
                   <Board
                     fen={miniFen}
                     lastMove={miniLast}
@@ -200,24 +238,36 @@
                     orientation={latest.playerColor === 'black' ? 'black' : 'white'}
                     coordinates={false}
                   />
-                </div>
-              {/if}
+                {:else}
+                  <div class="mini-ph" aria-hidden="true"></div>
+                {/if}
+              </div>
               <div class="ltext">
                 <div>
-                  <div class="meta">
-                    {[dayWord(latest.playedAt), shortTimeControl(latest.timeControl), openingFamily(latest.openingName)].filter(Boolean).join(', ')}
-                  </div>
-                  {#if resultSentence(latest)}<div class="res" title={resultSentence(latest)}>{resultSentence(latest)}</div>{/if}
+                  {#if latest}
+                    <div class="meta">
+                      {[dayWord(latest.playedAt), shortTimeControl(latest.timeControl), openingFamily(latest.openingName)].filter(Boolean).join(', ')}
+                    </div>
+                    {#if resultSentence(latest)}<div class="res" title={resultSentence(latest)}>{resultSentence(latest)}</div>{/if}
+                  {:else}
+                    <div class="meta"><Placeholder w="180px" /></div>
+                    <div class="res"><Placeholder w="220px" /></div>
+                  {/if}
                 </div>
-                {#if latest.accuracy !== null}
+                {#if latest ? latest.accuracy !== null : predicted.accs}
                   <div class="accs">
-                    <div><div class="cap">You</div><div class="acc">{latest.accuracy.toFixed(1)}</div></div>
-                    {#if latest.opponentAccuracy !== null}
-                      <div class="oppacc"><div class="cap name" title={latest.opponent}>{latest.opponent}</div><div class="acc opp">{latest.opponentAccuracy.toFixed(1)}</div></div>
+                    {#if latest && latest.accuracy !== null}
+                      <div><div class="cap">You</div><div class="acc">{latest.accuracy.toFixed(1)}</div></div>
+                      {#if latest.opponentAccuracy !== null}
+                        <div class="oppacc"><div class="cap name" title={latest.opponent}>{latest.opponent}</div><div class="acc opp">{latest.opponentAccuracy.toFixed(1)}</div></div>
+                      {/if}
+                    {:else}
+                      <div><div class="cap">You</div><div class="acc"><Placeholder w="40px" /></div></div>
+                      <div class="oppacc"><div class="cap name"><Placeholder w="72px" /></div><div class="acc opp"><Placeholder w="40px" /></div></div>
                     {/if}
                   </div>
                 {/if}
-                {#if moment}
+                {#if moment && latest}
                   <div class="retry">
                     <div class="cap">Retry a moment</div>
                     <div class="mrow">
@@ -230,15 +280,39 @@
                       <Button onclick={() => onopenat(latest.id, moment!.ply, 'best')}>Show the best move</Button>
                     </div>
                   </div>
+                {:else if !reportKnown && predicted.moment}
+                  <div class="retry" aria-hidden="true">
+                    <div class="cap">Retry a moment</div>
+                    <div class="mrow"><span class="mv"><Placeholder w="160px" /></span></div>
+                    <div class="acts">
+                      <Button variant="primary" kbd="T" disabled>Try it</Button>
+                      <Button disabled>Show the best move</Button>
+                    </div>
+                  </div>
                 {/if}
               </div>
             </div>
           </section>
         {/if}
 
-        <section class="card ratings" aria-labelledby="ratings-h">
+        <section class="card ratings" aria-labelledby="ratings-h" data-section="ratings">
           <div class="ch"><h2 id="ratings-h">Ratings</h2><span class="hint">Last 30 days</span></div>
-          {#if ratings.length}
+          {#if !summary}
+            {#if predicted.ratings}
+              <ul aria-hidden="true">
+                {#each Array(predicted.ratings) as _, i (i)}
+                  <li>
+                    <span class="rn"><span class="name"><Placeholder w="64px" /></span><span class="plat"><Placeholder w="48px" /></span></span>
+                    <svg width="96" height="24" viewBox="0 0 96 24"><rect x="0" y="11" width="96" height="2" rx="1" fill="#26272c" /></svg>
+                    <span class="rv"><Placeholder w="40px" /></span>
+                    <span class="rc"><Placeholder w="36px" /></span>
+                  </li>
+                {/each}
+              </ul>
+            {:else}
+              <p class="none"><Placeholder w="220px" /></p>
+            {/if}
+          {:else if ratings.length}
             <ul>
               {#each ratings as r (r.platform + r.speed)}
                 {@const ch = changeText(r.change)}
@@ -275,26 +349,42 @@
         </section>
       </div>
 
-      <section aria-labelledby="recent-h">
+      <section aria-labelledby="recent-h" data-section="recent">
         <div class="rh"><h2 id="recent-h">Recent games</h2><button type="button" class="link" onclick={() => onnav('games')}>All games</button></div>
         <div class="table">
           <div class="thead" aria-hidden="true">
             <span>Result</span><span>Opponent</span><span>Opening</span><span>Time</span><span class="r">Accuracy</span><span class="r">Date</span><span></span>
           </div>
           <ul>
-            {#each summary.recent as g (g.id)}
-              <li>
-                <button type="button" class="row" onclick={() => onopen(g.id)}>
-                  <span class="out"><span class="dot {g.outcome ?? 'none'}" aria-hidden="true"></span>{g.outcome ? OUTCOME[g.outcome] : g.result}</span>
-                  <span class="opp" title={g.opponent ?? 'Unknown'}>{g.opponent ?? 'Unknown'}</span>
-                  <span class="muted ell">{g.openingName ? (g.openingEco ? `${g.openingName} (${g.openingEco})` : g.openingName) : ''}</span>
-                  <span class="muted">{shortTimeControl(g.timeControl) ?? ''}</span>
-                  <span class="r">{g.accuracy !== null ? g.accuracy.toFixed(1) : ''}</span>
-                  <span class="r date">{dayWord(g.playedAt)}</span>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
-                </button>
-              </li>
-            {/each}
+            {#if summary}
+              {#each summary.recent as g (g.id)}
+                <li>
+                  <button type="button" class="row" onclick={() => onopen(g.id)}>
+                    <span class="out"><span class="dot {g.outcome ?? 'none'}" aria-hidden="true"></span>{g.outcome ? OUTCOME[g.outcome] : g.result}</span>
+                    <span class="opp" title={g.opponent ?? 'Unknown'}>{g.opponent ?? 'Unknown'}</span>
+                    <span class="muted ell">{g.openingName ? (g.openingEco ? `${g.openingName} (${g.openingEco})` : g.openingName) : ''}</span>
+                    <span class="muted">{shortTimeControl(g.timeControl) ?? ''}</span>
+                    <span class="r">{g.accuracy !== null ? g.accuracy.toFixed(1) : ''}</span>
+                    <span class="r date">{dayWord(g.playedAt)}</span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                  </button>
+                </li>
+              {/each}
+            {:else}
+              {#each Array(predicted.recent) as _, i (i)}
+                <li aria-hidden="true">
+                  <div class="row ph-row">
+                    <span class="out"><Placeholder w="48px" /></span>
+                    <span class="opp"><Placeholder w="70%" /></span>
+                    <span class="muted ell"><Placeholder w="80%" /></span>
+                    <span class="muted"><Placeholder w="36px" /></span>
+                    <span class="r"><Placeholder w="32px" /></span>
+                    <span class="r date"><Placeholder w="44px" /></span>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+                  </div>
+                </li>
+              {/each}
+            {/if}
           </ul>
         </div>
       </section>
@@ -536,6 +626,28 @@
   .acts {
     display: flex;
     gap: 6px;
+  }
+  /* POLISH-1 D: the mini board's place while the latest game loads (the board is square, .mini's width) */
+  .mini-ph {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 4px;
+    background: #202126;
+  }
+  /* the "%" a percentage will carry: its smaller font sets the metric line's height (3 px) */
+  .pct.ghost {
+    visibility: hidden;
+  }
+  .row.ph-row {
+    cursor: default;
+  }
+  .row.ph-row:hover {
+    background: none;
+  }
+  h1 .slow {
+    margin-left: 12px;
+    color: var(--text-3);
+    font: var(--secondary);
   }
   .ratings ul,
   .table ul {

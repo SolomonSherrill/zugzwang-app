@@ -76,3 +76,45 @@ export function sparkline(values: number[], w = 96, h = 24): string {
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(' ')
 }
+
+/** POLISH-1 D: what Home drew last time, so its skeleton draws the same sections and rows (nothing moves when the data
+ *  arrives, unless the data itself changed). Kept in localStorage; a first open uses FIRST_LAYOUT. */
+export interface HomeLayout {
+  pending: boolean
+  due: boolean
+  latest: boolean
+  moment: boolean
+  accs: boolean
+  ratings: number
+  recent: number
+}
+export const FIRST_LAYOUT: HomeLayout = { pending: false, due: false, latest: true, moment: true, accs: true, ratings: 3, recent: 5 }
+const LAYOUT_KEY = 'zugzwang.homeLayout'
+
+export function readLayout(store: Pick<Storage, 'getItem'> | null = globalThis.localStorage ?? null): HomeLayout {
+  try {
+    const v = JSON.parse(store?.getItem(LAYOUT_KEY) ?? 'null') as Partial<HomeLayout> | null
+    if (!v || typeof v !== 'object') return { ...FIRST_LAYOUT }
+    const n = (x: unknown, d: number) => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 12 ? x : d)
+    const b = (x: unknown, d: boolean) => (typeof x === 'boolean' ? x : d)
+    return {
+      pending: b(v.pending, FIRST_LAYOUT.pending),
+      due: b(v.due, FIRST_LAYOUT.due),
+      latest: b(v.latest, FIRST_LAYOUT.latest),
+      moment: b(v.moment, FIRST_LAYOUT.moment),
+      accs: b(v.accs, FIRST_LAYOUT.accs),
+      ratings: n(v.ratings, FIRST_LAYOUT.ratings),
+      recent: n(v.recent, FIRST_LAYOUT.recent),
+    }
+  } catch {
+    return { ...FIRST_LAYOUT }
+  }
+}
+
+export function saveLayout(l: HomeLayout, store: Pick<Storage, 'setItem'> | null = globalThis.localStorage ?? null): void {
+  try {
+    store?.setItem(LAYOUT_KEY, JSON.stringify(l))
+  } catch {
+    /* storage full or blocked: the next open predicts the first layout */
+  }
+}

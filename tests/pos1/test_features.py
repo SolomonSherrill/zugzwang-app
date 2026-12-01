@@ -135,13 +135,13 @@ def test_context():
 
 
 def test_the_app_does_not_import_the_study():
-    """POS-1: the app never imports the study. POS-2 C (POSITIONAL.md "POS-2", C): one exception, core/card.py's import of
-    the plan line inside `if POS_PLANS:` (off until the owner's read); tests/pos2/test_plans.py checks at run time that
-    the package stays unloaded while the switch is off."""
+    """POS-1: the app never imports the study. POS-2 C (POSITIONAL.md "POS-2", C): one exception, the plan line's import
+    inside `if POS_PLANS:` (off until the owner's read; since EXPLAIN-3 D the sidecar's, for the engine panel);
+    tests/pos2/test_plans.py checks at run time that the package stays unloaded while the switch is off."""
     root = Path(__file__).resolve().parents[2]
-    # EXPLAIN-2 C: the plan line as a good move's own card, the same import inside `if POS_PLANS:` (core/card.py _idea_card)
-    allowed = {("card.py", "        from zugzwang.positional.plans import plan_for"),
-               ("card.py", "            from zugzwang.positional.plans import plan_for")}
+    # EXPLAIN-3 D: the plan line moved off the card into the engine panel: the sidecar's explain_move imports it, inside
+    # `if card_mod.POS_PLANS:` (sidecar/main.py _panel_plan); core/card.py no longer imports it
+    allowed = {("main.py", "            from zugzwang.positional.plans import plan_panel")}
     for folder in ("zugzwang", "sidecar"):
         for p in (root / folder).rglob("*.py"):
             if "positional" in p.parts:
@@ -149,7 +149,7 @@ def test_the_app_does_not_import_the_study():
             lines = p.read_text(errors="replace").splitlines()
             for i, line in enumerate(lines):
                 if (p.name, line) in allowed:
-                    assert lines[i - 1].strip() == "if POS_PLANS:", p
+                    assert lines[i - 1].strip() in ("if POS_PLANS:", "if card_mod.POS_PLANS:"), p
                     continue
                 for needle in ("zugzwang.positional", "import positional", ".positional import"):
                     assert needle not in line, (p, i + 1)

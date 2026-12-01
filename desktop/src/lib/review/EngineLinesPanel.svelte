@@ -11,6 +11,7 @@
   import { lineTokens, numberedLine } from './reviewModel'
   import { wholeTokens } from './wholeTokens'
   import type { LineRow, LinesStatus } from './engineLines'
+  import { planEvidence, type CardPlan } from './cardModel'
 
   interface Props {
     rows: LineRow[]
@@ -32,8 +33,10 @@
     depthText?: string | null
     /** ANALYSIS-1 ruling 8: Review's switch (Engine lines / Explorer) in the title's place */
     heading?: Snippet | null
+    /** EXPLAIN-3 D (owner, 2026-12-01): the plan line of the top line (POS_PLANS on only), shown under it: the line it describes */
+    plan?: CardPlan | null
   }
-  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick, collapsed = false, onpause = null, paused = false, depthText = null, heading = null }: Props = $props()
+  let { rows, status, ply, startsWhite, depth, live = false, playedCls = null, onpick, collapsed = false, onpause = null, paused = false, depthText = null, heading = null, plan = null }: Props = $props()
   let more = $state(false)
   $effect(() => {
     void collapsed
@@ -86,7 +89,7 @@
       />
     </div>
   {:else}
-    {#each shownRows as l (l.key)}
+    {#each shownRows as l, i (l.key)}
       {@const open = expanded.has(l.key)}
       <div class="lw" class:bestw={l.best && open}>
         <button type="button" class="line" aria-expanded={open} onclick={() => toggle(l.key)}>
@@ -119,6 +122,10 @@
               {:else}<span class="san">{t.san}</span>{/if}
             {/each}
           </div>
+        {/if}
+        <!-- EXPLAIN-3 D: the top line's plan, under the line it describes (POS_PLANS on only) -->
+        {#if l.best && i === 0 && plan}
+          <p class="plan" data-testid="engine-plan" title={planEvidence(plan)}>{plan.text}</p>
         {/if}
       </div>
     {/each}
@@ -263,6 +270,14 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 6px;
+  }
+  /* EXPLAIN-3 D: the plan line, under the top line's row, in the panel's secondary type, aligned with the line's moves */
+  .plan {
+    margin: 0;
+    padding: 0 10px 8px 74px;
+    color: var(--text-2);
+    font: var(--secondary);
+    overflow-wrap: anywhere;
   }
   .full .num {
     color: var(--text-3);

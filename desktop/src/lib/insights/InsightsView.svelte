@@ -11,7 +11,7 @@
    */
   import { api, type InsightsRated, type InsightsSpeedV2, type InsightsV2 } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY } from '../ui/moveQuality'
   import PatternsPanel from './PatternsPanel.svelte'
@@ -109,6 +109,26 @@
 
   const points = $derived(data ? chartPoints(data, timeframe) : [])
   const byDay = $derived(timeframe === '7d' || timeframe === '30d')
+  /** POLISH-1 D: the Patterns panel's height last time (its rows depend on the data), so the skeleton's is the same */
+  const PATTERNS_KEY = 'zugzwang.insightsPatternsH'
+  const lastPatternsH = (() => {
+    try {
+      const v = Number(globalThis.localStorage?.getItem(PATTERNS_KEY))
+      return Number.isFinite(v) && v > 0 && v < 4000 ? v : null
+    } catch {
+      return null
+    }
+  })()
+  let patternsH = $state(0)
+  $effect(() => {
+    if (patternsH > 0) {
+      try {
+        globalThis.localStorage?.setItem(PATTERNS_KEY, String(patternsH))
+      } catch {
+        /* storage blocked: the next skeleton draws Patterns at its own height */
+      }
+    }
+  })
   const CH = { w: 470, h: 190, top: 14, plot: 118, barTop: 142, barH: 28, left: 20, right: 40 }
   const chart = $derived.by(() => {
     const accs = points.map((p) => p.accuracy).filter((a): a is number => a !== null)
@@ -193,7 +213,86 @@
     {#if error}
       <EmptyState tone="error" sentence="Insights could not be built." sub={error} action={{ label: 'Try again', run: load }} />
     {:else if !data}
-      <Skeleton shape="chart" words="Still reading your games…" />
+      <!-- POLISH-1 D: Insights as it will stand: the four figures with their labels, the accuracy chart's box at its real
+           shape, Patterns, Move quality's table (its rows are a fixed list) and By phase, each value a placeholder -->
+      <div class="body" data-testid="skeleton" role="status" aria-busy="true" aria-label="Reading your games" inert>
+        <dl class="strip" data-section="strip" aria-hidden="true">
+          {#each ['Accuracy', 'Win rate', 'Games', 'Blunders per game'] as label (label)}
+            <div class="stat">
+              <div>
+                <dt>{label}</dt>
+                <dd class="metric"><Placeholder w="64px" />{#if label === 'Win rate'}<span class="unit ghost">%</span>{/if}</dd>
+                <dd class="sub"><Placeholder w="110px" /></dd>
+              </div>
+              <svg width="84" height="28" viewBox="0 0 84 28"></svg>
+            </div>
+          {/each}
+        </dl>
+        <div class="two" data-section="row1" aria-hidden="true">
+          <section class="panel">
+            <div class="ph"><h2>Accuracy over time</h2><span>{byDay ? 'By day' : 'By month'}, games below</span></div>
+            <figure class="chart"><svg viewBox="0 0 {CH.w} {CH.h}" width="100%"><rect x="0" y={CH.top} width={CH.w - CH.right} height={CH.plot} rx="3" fill="#1c1d21" /><rect x="0" y={CH.barTop} width={CH.w - CH.right} height={CH.barH} rx="2" fill="#1c1d21" /></svg></figure>
+          </section>
+          <section class="panel" style:height={lastPatternsH ? `${lastPatternsH}px` : undefined}>
+            <div class="ph"><h2>Patterns</h2><span>Shown only when the gap holds on these filters</span></div>
+            <!-- one section's shape: its heading, two bar rows and a footnote (how many sections show depends on the data) -->
+            <div class="quiet">
+              <Placeholder w="45%" /><br />
+              <span class="split ph-split" style:margin="12px 0 8px"></span>
+              <span class="split ph-split" style:margin="0 0 12px"></span>
+              <Placeholder w="70%" />
+            </div>
+          </section>
+        </div>
+        <div class="two" data-section="row2" aria-hidden="true">
+          <section class="panel">
+            <div class="ph"><h2>Move quality</h2><span>Share of moves</span></div>
+            <div class="mq">
+              {#each ['You', 'Opponents'] as label (label)}
+                <span class="bl">{label}</span>
+                <span class="split ph-split"></span>
+              {/each}
+            </div>
+            <table class="qt">
+              <thead><tr><th><span class="sr">Move</span></th><th>You</th><th>Opponents</th></tr></thead>
+              <tbody>
+                {#each QUALITY_ORDER as c (c)}
+                  <tr>
+                    <th scope="row"><MoveQualityIcon cls={c} size={18} decorative />{qualityName(c)}</th>
+                    <td class="you"><Placeholder w="36px" /></td>
+                    <td><Placeholder w="36px" /></td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </section>
+          <section class="panel phase">
+            <div class="ph">
+              <h2>By phase</h2>
+              <div class="seg">
+                <button type="button" tabindex="-1" aria-pressed={phaseMode === 'accuracy'}>Accuracy</button>
+                <button type="button" tabindex="-1" aria-pressed={phaseMode === 'quality'}>Move quality</button>
+              </div>
+            </div>
+            <div class="legend">
+              <span><i class="you"></i>You</span><span><i class="them"></i>Opponents</span>
+              {#if phaseMode === 'quality'}<span>Right: blunders</span>{/if}
+            </div>
+            {#each ['opening', 'middlegame', 'endgame'] as ph (ph)}
+              <div class="prow">
+                <span class="pn">{PHASE_NAME[ph as keyof typeof PHASE_NAME] ?? ph}</span>
+                <div class="pbars">
+                  {#each ['you', 'them'] as cls (cls)}
+                    <span class="track"><span class="fill {cls}" style:width="0%"></span></span>
+                    <span class="pv" class:dim={cls !== 'you'}><Placeholder w="28px" /></span>
+                  {/each}
+                </div>
+              </div>
+            {/each}
+            <p class="note">Each game is split as on Lichess: by the pieces left and how far the armies have mixed, not by move number.</p>
+          </section>
+        </div>
+      </div>
     {:else if data.overview.total === 0 && !everHad && !filtered}
       <EmptyState
         sentence="No games yet."
@@ -210,7 +309,7 @@
       />
     {:else}
       <div class="body" class:stale={loading}>
-        <dl class="strip">
+        <dl class="strip" data-section="strip">
           {#each stats as s (s.label)}
             {@const ser = series(data.monthly, s.key)}
             {@const pts = sparkPoints(ser)}
@@ -242,7 +341,7 @@
           {/each}
         </dl>
 
-        <div class="two">
+        <div class="two" data-section="row1">
           <section class="panel" aria-labelledby="acc-h">
             <div class="ph"><h2 id="acc-h">Accuracy over time</h2><span>{byDay ? 'By day' : 'By month'}, games below</span></div>
             {#if chart}
@@ -300,13 +399,13 @@
             {/if}
           </section>
 
-          <section class="panel" aria-labelledby="pat-h">
+          <section class="panel" aria-labelledby="pat-h" bind:offsetHeight={patternsH}>
             <div class="ph"><h2 id="pat-h">Patterns</h2><span>Shown only when the gap holds on these filters</span></div>
             <PatternsPanel patterns={data.patterns} {onopen} />
           </section>
         </div>
 
-        <div class="two">
+        <div class="two" data-section="row2">
           <section class="panel" aria-labelledby="mq-h">
             <div class="ph"><h2 id="mq-h">Move quality</h2><span>Share of moves</span></div>
             <div class="mq">
@@ -768,6 +867,13 @@
     height: 8px;
     border-radius: 3px;
     overflow: hidden;
+  }
+  /* POLISH-1 D: an empty bar in the skeleton */
+  .unit.ghost {
+    visibility: hidden;
+  }
+  .split.ph-split {
+    background: var(--border);
   }
   .split.thin {
     height: 6px;

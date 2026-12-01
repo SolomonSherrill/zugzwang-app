@@ -12,7 +12,7 @@
   import FlagThis from '../FlagThis.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY, isQualityClass } from '../ui/moveQuality'
-  import { WHY_HEADINGS, planEvidence, planOf, whyOf, whySquares } from './cardModel'
+  import { WHY_HEADINGS, whyOf, whySquares } from './cardModel'
 
   interface Props {
     gameId: number
@@ -40,23 +40,20 @@
   const card = $derived(
     mine?.card ?? (mine?.claims?.length ? { source: mine.claims[0].source, sentence: mine.claims[0].text as string, grey: null, marks: [], line: null, fen: '' } : null),
   )
-  // POS-2 C: the engine's plan line, present only while the sidecar's POS_PLANS is on (off until the owner's read)
-  const plan = $derived(planOf(card))
   // EXPLAIN-2 D: "Why?" opens what the sentence rests on, grouped by source type (core/card.py why_of); closed on every move
   const why = $derived(whyOf(card))
-  const planWhy = $derived(plan?.why && plan.why.groups?.length ? plan.why : null)
   let whyOpen = $state(false)
   $effect(() => {
     void ply
     whyOpen = false
   })
   $effect(() => {
-    onwhy?.(whyOpen && !guessing ? whySquares(why, planWhy) : null)
+    onwhy?.(whyOpen && !guessing ? whySquares(why) : null)
   })
   const descriptions = $derived<string[]>(mine && !card ? (mine.descriptions ?? []).map((d) => d.text) : [])
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
   const shown = $derived(
-    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : []), ...(plan ? [plan.text] : [])] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
+    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
   )
 </script>
 
@@ -79,7 +76,6 @@
   {:else if card}
     <p class="say" data-testid="card-sentence">{card.sentence}</p>
     {#if card.grey}<p class="grey" data-testid="card-grey">{card.grey}</p>{/if}
-    {#if plan}<p class="plan" data-testid="card-plan" title={planEvidence(plan)}>{plan.text}</p>{/if}
     {#if why}
       <button type="button" class="whybtn" data-testid="card-why-toggle" aria-expanded={whyOpen} onclick={() => (whyOpen = !whyOpen)}>{whyOpen ? 'Hide why' : 'Why?'}</button>
     {/if}
@@ -99,10 +95,6 @@
           </div>
         {/snippet}
         {@render trail(why)}
-        {#if planWhy}
-          <p class="sub">The plan line</p>
-          {@render trail(planWhy)}
-        {/if}
       </div>
     {/if}
     {#if card.line || ontry || onnext}
@@ -169,12 +161,6 @@
     margin: 6px 0 0;
     color: var(--text-2);
   }
-  /* POS-2 C: the plan line, a short line under the sentence */
-  .plan {
-    margin: 6px 0 0;
-    color: var(--text-2);
-    font: var(--secondary);
-  }
   /* EXPLAIN-2 D: "Why?", a small text button under the sentence, and its trail in the card's secondary type */
   .whybtn {
     display: block;
@@ -215,11 +201,6 @@
   /* an open trail lets the card grow, so its buttons stay in view */
   .card:has(.trail) {
     max-height: 380px;
-  }
-  .sub {
-    margin: 8px 0 4px;
-    color: var(--text);
-    font-weight: 600;
   }
   .gh {
     padding-top: 1px;

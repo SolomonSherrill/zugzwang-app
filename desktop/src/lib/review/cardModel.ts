@@ -9,11 +9,10 @@ import type { CardMark, CardWhy } from '../api'
 import type { Mark } from '../board/marks'
 import { onVariation, type Place } from './explore'
 
-/** POS-2 C (POSITIONAL.md "POS-2", C): the engine's plan line beside the card's sentence, as core/card.py adds it while its
- *  POS_PLANS switch is on (off until the owner's read); absent otherwise. */
+/** POS-2 C (POSITIONAL.md "POS-2", C): the engine's plan line. EXPLAIN-3 D (owner, 2026-12-01): no longer on the card; the
+ *  sidecar's explain_move sends it (`plan`, the top line from the position after the move) while its POS_PLANS switch is on
+ *  (off until the owner's read), and Review's engine panel shows it beside the engine's top line. */
 export interface CardPlan {
-  /** EXPLAIN-2 D: the plan line's own evidence trail */
-  why?: CardWhy | null
   rule: string
   feature: string
   text: string
@@ -22,11 +21,13 @@ export interface CardPlan {
   depth: number | null
   at: number
   target: string
+  /** EXPLAIN-3 D: the piece a pawn push also anchors, [name, square] */
+  anchors?: [string, string] | null
 }
 
-/** The card's plan line, or null (no field: the switch off, an older sidecar, or no plan on this card). */
-export function planOf(card: unknown): CardPlan | null {
-  const p = (card as { plan?: CardPlan | null } | null)?.plan
+/** The plan line of an explain_move result, or null (no field: the switch off, an older sidecar, or no plan here). */
+export function planOf(result: unknown): CardPlan | null {
+  const p = (result as { plan?: CardPlan | null } | null)?.plan
   return p && typeof p.text === 'string' && p.text ? p : null
 }
 
@@ -35,10 +36,16 @@ export function planEvidence(p: CardPlan): string {
   return `The engine's line${p.depth ? ` at depth ${p.depth}` : ''}: ${p.line}`
 }
 
+/** The card's marks of one board as board marks. EXPLAIN-4 D: arrows from each piece a sentence names to what it attacks (a
+ *  stopped threat's attackers, a tactic's piece to each piece it hits) are red ("the threat") or dashed yellow at a king
+ *  ("check"), as the legend says; where two or more arrows end on one square their tips stop short (`short`: 0.3 of a square
+ *  before its centre, still inside it, heads smaller; board/marks.ts), so their heads stay apart. */
 export function cardMarks(marks: CardMark[]): Mark[] {
+  const into = new Map<string, number>()
+  for (const m of marks) if (m.kind === 'arrow' && m.to) into.set(m.to, (into.get(m.to) ?? 0) + 1)
   return marks.map((m) =>
     m.kind === 'arrow'
-      ? { kind: 'arrow', from: m.from as Key, to: m.to as Key, color: m.color, dashed: m.dashed }
+      ? { kind: 'arrow', from: m.from as Key, to: m.to as Key, color: m.color, dashed: m.dashed, ...((into.get(m.to as string) ?? 0) > 1 ? { short: true } : {}) }
       : { kind: 'square', sq: m.sq as Key, color: 'red' },
   )
 }

@@ -1,0 +1,503 @@
+[
+ {
+  "name": "M4",
+  "sentence": "This stops Black's Qxb2#, which threatened mate.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r1b1k2r/1pp1ppbp/p1n3p1/1q6/5N2/2PPB3/PP1Q1PPP/2KR1B1R b kq - 0 13",
+    "lastMove": [
+     "c2",
+     "c3"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "b5",
+      "to": "b2",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[0]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     },
+     {
+      "kind": "arrow",
+      "from": "g7",
+      "to": "b2",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[1]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     }
+    ],
+    "caption": "the move's own board"
+   }
+  ]
+ },
+ {
+  "name": "M10",
+  "sentence": "This stops White's Bxd5, which threatened to win the knight.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "6k1/3r1pbp/6p1/P2np3/4B2N/6P1/2P2P1P/R5K1 w - - 2 26",
+    "lastMove": [
+     "b7",
+     "d7"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "e4",
+      "to": "d5",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[0]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     }
+    ],
+    "caption": "the move's own board"
+   }
+  ]
+ },
+ {
+  "name": "R5",
+  "sentence": "This allowed Black's fork Qd5+, which wins the rook.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "R7/5kpp/8/8/8/P5PP/3q1PK1/8 b - - 2 34",
+    "lastMove": [
+     "h2",
+     "g2"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "d2",
+      "to": "d5",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "R7/5kpp/8/3q4/8/P5PP/5PK1/8 w - - 3 35",
+    "lastMove": [
+     "d2",
+     "d5"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "d5",
+      "to": "g2",
+      "color": "yellow",
+      "dashed": true,
+      "field": "tactic.targets[0]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     },
+     {
+      "kind": "arrow",
+      "from": "d5",
+      "to": "a8",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.targets[1]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Qd5+ (the card's line, step 1)"
+   }
+  ]
+ },
+ {
+  "name": "R11",
+  "sentence": "This allowed White's fork Qxb7, which wins the knight.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r3nrk1/ppp2pp1/7p/4q3/1n6/1BN2Q2/PP3PPP/R4RK1 w - - 0 17",
+    "lastMove": [
+     "d4",
+     "e5"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "f3",
+      "to": "b7",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "r3nrk1/pQp2pp1/7p/4q3/1n6/1BN5/PP3PPP/R4RK1 b - - 0 17",
+    "lastMove": [
+     "f3",
+     "b7"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "b7",
+      "to": "b4",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.targets[0]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     },
+     {
+      "kind": "arrow",
+      "from": "b7",
+      "to": "a8",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.targets[1]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Qxb7 (the card's line, step 1)"
+   }
+  ]
+ },
+ {
+  "name": "S1",
+  "sentence": "This stops White's Qxf7#, which threatened mate.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r1bqk2r/pppp1pbp/2n2np1/8/2B1P3/5Q2/PPP2PPP/RNB1K1NR w KQkq - 4 7",
+    "lastMove": [
+     "g8",
+     "f6"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "f3",
+      "to": "f7",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[0]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     },
+     {
+      "kind": "arrow",
+      "from": "c4",
+      "to": "f7",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[1]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     }
+    ],
+    "caption": "the move's own board"
+   }
+  ]
+ },
+ {
+  "name": "S2",
+  "sentence": "This stops White's Bxf6, which threatened to win the knight.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r2q1r2/pp1b1pkp/2n2np1/3p2B1/B1pP3P/1PP2Q2/P4PP1/RN3RK1 w - - 3 15",
+    "lastMove": [
+     "g8",
+     "g7"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "f3",
+      "to": "f6",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[0]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     },
+     {
+      "kind": "arrow",
+      "from": "g5",
+      "to": "f6",
+      "color": "red",
+      "dashed": false,
+      "field": "attackers[1]",
+      "position": "after",
+      "step": 0,
+      "attack": true,
+      "stood": "before"
+     }
+    ],
+    "caption": "the move's own board"
+   }
+  ]
+ },
+ {
+  "name": "S3",
+  "sentence": "This allowed White's fork Nc7+, which wins the rook.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r7/7p/P3kppB/3Npb2/8/2P5/3N1PPP/R5K1 w - - 1 34",
+    "lastMove": [
+     "f7",
+     "e6"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "d5",
+      "to": "c7",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "r7/2N4p/P3kppB/4pb2/8/2P5/3N1PPP/R5K1 b - - 2 34",
+    "lastMove": [
+     "d5",
+     "c7"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "c7",
+      "to": "e6",
+      "color": "yellow",
+      "dashed": true,
+      "field": "tactic.targets[0]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     },
+     {
+      "kind": "arrow",
+      "from": "c7",
+      "to": "a8",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.targets[1]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Nc7+ (the card's line, step 1)"
+   }
+  ]
+ },
+ {
+  "name": "S4",
+  "sentence": "This allowed Black's fork Ne3+, which wins the rook.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "3r2k1/ppp2ppp/8/4p3/2n5/5P2/P1K3PP/RN1R4 b - - 3 22",
+    "lastMove": [
+     "h1",
+     "d1"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "c4",
+      "to": "e3",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "3r2k1/ppp2ppp/8/4p3/8/4nP2/P1K3PP/RN1R4 w - - 4 23",
+    "lastMove": [
+     "c4",
+     "e3"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "e3",
+      "to": "d1",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.targets[0]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     },
+     {
+      "kind": "arrow",
+      "from": "e3",
+      "to": "c2",
+      "color": "yellow",
+      "dashed": true,
+      "field": "tactic.targets[1]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Ne3+ (the card's line, step 1)"
+   }
+  ]
+ },
+ {
+  "name": "S5",
+  "sentence": "This allowed White's discovered check Nxc7+, which wins the rook.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "r1b2rk1/pppp2pp/n2n1p2/3Np3/8/1BP2N2/PP1P1PPP/R1B1K2R w KQ - 1 11",
+    "lastMove": [
+     "e8",
+     "g8"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "d5",
+      "to": "c7",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "r1b2rk1/ppNp2pp/n2n1p2/4p3/8/1BP2N2/PP1P1PPP/R1B1K2R b KQ - 0 11",
+    "lastMove": [
+     "d5",
+     "c7"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "b3",
+      "to": "g8",
+      "color": "yellow",
+      "dashed": true,
+      "field": "tactic.targets[0]",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     },
+     {
+      "kind": "arrow",
+      "from": "c7",
+      "to": "a8",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.wins",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Nxc7+ (the card's line, step 1)"
+   }
+  ]
+ },
+ {
+  "name": "S6",
+  "sentence": "This allowed Black's Qf2+, which leads to mate.",
+  "boards": [
+   {
+    "step": 0,
+    "fen": "5k1r/b1p2ppp/p2p4/8/B7/2N2q1P/PP5K/R1B1R3 b - - 1 20",
+    "lastMove": [
+     "d1",
+     "e1"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "f3",
+      "to": "f2",
+      "color": "red",
+      "dashed": false,
+      "field": "tactic.key",
+      "position": "after",
+      "step": 0
+     }
+    ],
+    "caption": "the move's own board"
+   },
+   {
+    "step": 1,
+    "fen": "5k1r/b1p2ppp/p2p4/8/B7/2N4P/PP3q1K/R1B1R3 w - - 2 21",
+    "lastMove": [
+     "f3",
+     "f2"
+    ],
+    "marks": [
+     {
+      "kind": "arrow",
+      "from": "f2",
+      "to": "h2",
+      "color": "yellow",
+      "dashed": true,
+      "field": "tactic.key (check)",
+      "position": "after",
+      "step": 1,
+      "attack": true
+     }
+    ],
+    "caption": "after Qf2+ (the card's line, step 1)"
+   }
+  ]
+ }
+]

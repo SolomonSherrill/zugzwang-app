@@ -21,6 +21,7 @@ const days = (from: string, to: string) => Math.round((toUtc(to) - toUtc(from)) 
 
 export function trainer2Handlers(scenario: string | undefined): Record<string, Handler> {
   if (scenario !== 'trainer2') return {}
+  const lineCheck = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('linecheck') : null
   const fams = data.trainer_family as unknown as Record<string, Fam>
   const sched = new Map<string, { interval: number; due: string; state: string }>()
   const key = (eco: unknown, name: unknown, color: unknown) => `${eco}|${name}|${color}`
@@ -65,6 +66,14 @@ export function trainer2Handlers(scenario: string | undefined): Record<string, H
     trainer_family: (p) => family(p.name, p.color ?? (fams[`${p.name}|white`] as Fam | undefined)?.color ?? 'white'),
     trainer_due: () => { const q = queue(); return { today: TODAY, count: q.length, queue: q } },
     trainer_check: () => ({ started: false, checked: true }),
+    // OPEN-5 F1: the picked line's check. ?linecheck=slow: it runs (progress at 150 ms, done at 900 ms); else nothing to judge
+    trainer_check_line: (p, emit) => {
+      if (lineCheck !== 'slow') return { started: false, checked: true }
+      const ev = { family: p.family, color: p.color, eco: p.eco, name: p.name }
+      setTimeout(() => emit('trainer_check_line_progress', { ...ev, done: 3, total: 12 }), 150)
+      setTimeout(() => emit('trainer_check_line_done', { ...ev, positions: 12, ms: 900 }), 900)
+      return { started: true }
+    },
     trainer_replies: (p) => family(p.family, p.color),
     trainer_choose: (p) => ({ ...family(p.family, p.color), reset: [] }),
     trainer_run: (p) => {

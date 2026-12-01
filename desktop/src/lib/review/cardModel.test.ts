@@ -42,9 +42,9 @@ describe('the card on the board (EXPLAIN-1, BOARD-2)', () => {
   })
 })
 
-describe('POS-2 C: the plan line on the card', () => {
+describe('POS-2 C / EXPLAIN-3 D: the plan line (the engine panel)', () => {
   const plan = { rule: 'P', feature: 'passed', text: "The engine's line pushes the passed b-pawn (b5).", ucis: ['b4b5'], line: '23.b5', depth: 14, at: 0, target: 'b4' }
-  it('is read from the card only when core/card.py sent one (POS_PLANS on)', () => {
+  it('is read from the explain_move result only when the sidecar sent one (POS_PLANS on)', () => {
     expect(planOf({ sentence: 'x', plan })).toEqual(plan)
     expect(planOf({ sentence: 'x' })).toBeNull()
     expect(planOf({ sentence: 'x', plan: null })).toBeNull()
@@ -78,5 +78,17 @@ describe('EXPLAIN-2 D: the evidence trail', () => {
     const marks = whyMarks(['e4'])
     expect(marks).toEqual([{ kind: 'square', sq: 'e4', color: 'blue' }])
     expect(legend(marks).map((l) => l.label)).toEqual(['what the explanation rests on'])
+  })
+})
+
+describe('arrows to what a piece attacks (EXPLAIN-4 D)', () => {
+  it('two arrows into one square stop short of its centre; a single arrow does not', () => {
+    const m = cardMarks([
+      { kind: 'arrow', from: 'b5', to: 'b2', color: 'red', dashed: false, field: 'attackers[0]', position: 'after', step: 0 },
+      { kind: 'arrow', from: 'g7', to: 'b2', color: 'red', dashed: false, field: 'attackers[1]', position: 'after', step: 0 },
+      { kind: 'arrow', from: 'd5', to: 'a8', color: 'red', dashed: false, field: 'tactic.targets[1]', position: 'after', step: 1 },
+    ] as never)
+    expect(m.map((x) => (x.kind === 'arrow' ? !!x.short : null))).toEqual([true, true, false])
+    expect(legend(m).map((l) => l.label)).toEqual(['the threat'])
   })
 })

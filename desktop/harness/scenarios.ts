@@ -27,18 +27,19 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         },
       }
     case 'plans': {
-      // POS-2 C: the cards of ?state=cards, each with the plan line core/card.py adds while POS_PLANS is on (a sample sentence
+      // EXPLAIN-3 D: the results of ?state=cards, each with the plan line the sidecar's explain_move adds while POS_PLANS is on
+      // (the top line's plan from the position after the move, for the engine panel; a sample sentence, the longest shape,
       // for the layout; the plan lines themselves are tested in Python and measured on the copy)
       const cards = scenarioHandlers(fx, 'cards')
       return {
         explain_move: (p, emit) => {
-          const r = cards.explain_move(p, emit) as { card?: Record<string, unknown> | null } | undefined
-          if (!r?.card) return r
+          const r = cards.explain_move(p, emit) as Record<string, unknown> | undefined
+          if (!r) return r
           const plan = {
-            rule: 'P', feature: 'passed', text: "The engine's line pushes the passed b-pawn (b5).", ucis: ['b4b5'],
-            line: '23.b5', depth: 14, at: 0, target: 'b4',
+            rule: 'P', feature: 'passed', text: "The engine's line pushes the passed d-pawn (d5), which also anchors the knight on e4.",
+            ucis: ['d4d5'], line: '23.d5', depth: 14, at: 0, target: 'd4', anchors: ['knight', 'e4'],
           }
-          return { ...r, card: { ...r.card, plan } }
+          return { ...r, plan }
         },
       }
     }

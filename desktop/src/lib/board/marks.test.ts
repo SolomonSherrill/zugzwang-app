@@ -122,3 +122,18 @@ describe('one geometry (B2)', () => {
     expect(m.size).toBe(2)
   })
 })
+
+describe('converging arrows (EXPLAIN-4 D)', () => {
+  it('a short arrow stops SHORT_TIP before the target centre, the way it comes in, its head smaller', () => {
+    const full = arrowGeometry('b5', 'b2', 'white')
+    const short = arrowGeometry('b5', 'b2', 'white', true)
+    expect(short.tip.x).toBeCloseTo(full.tip.x)
+    expect(full.tip.y - short.tip.y).toBeCloseTo(0.3)
+    const w = (g: typeof full) => Math.hypot(g.head[1].x - g.head[2].x, g.head[1].y - g.head[2].y)
+    expect(w(short) / w(full)).toBeCloseTo(0.75)
+    // a knight's L stops short along its last leg
+    const k = arrowGeometry('e3', 'c2', 'white', true)
+    const kf = arrowGeometry('e3', 'c2', 'white')
+    expect(Math.hypot(k.tip.x - kf.tip.x, k.tip.y - kf.tip.y)).toBeCloseTo(0.3)
+  })
+})

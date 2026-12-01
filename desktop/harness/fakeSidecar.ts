@@ -83,6 +83,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     client_error: () => ({ ok: true }),
     // the trainer's record writes (UI-BUILD-2 E3): acknowledged, nothing stored
     trainer_attempt: () => ({ ok: true }),
+    // OPEN-5 F1: the picked line's engine check; nothing to judge here (?state=trainer2 can make it run)
+    trainer_check_line: () => ({ started: false, checked: true }),
     // OPEN-2: the review schedule, in memory on a fixed day (?state=open2 seeds it; open2Harness.ts)
     ...open2Handlers(fx, opts.scenario),
     // TRAINER-2 F: the extended lines, progress and Train this opening from real data (?state=trainer2; trainer2Harness.ts)

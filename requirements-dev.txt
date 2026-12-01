@@ -1,3 +1,5 @@
 mypy==2.4.1
+# tools/gate.sh (POLISH-1 B2): the Python tests split across cores
+pytest-xdist==3.8.0
 # tools/make_icons.py (BETA-6, LOGO-2): the app icons drawn from the msbm10 glyph
 pillow==13.0.0

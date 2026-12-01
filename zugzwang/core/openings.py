@@ -10,8 +10,10 @@ OpeningsBook:
 from __future__ import annotations
 
 import csv
-import logging
+import hashlib
 import io
+import json
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -188,41 +190,104 @@ def _board_epd(board: chess.Board) -> str:
     return board.epd()
 
 
+#: POLISH-1 D: the final position of every ECO row, so a start does not replay 3,704 PGNs (1.3–1.6 s under cProfile,
+#: the sidecar's slowest step before it answers anything; review/scratch/polish1/boot_profile.out). Written by
+#: `tools/eco_index.py` from the TSVs; it carries their sha256 and is used only when that still matches (else the rows are
+#: replayed, as before). `tests/test_eco_index.py` holds it equal to the replay.
+ECO_INDEX_NAME = "index.json"
+#: one parse per process and ECO folder state: OpeningsBook() is built by the boot, the trainer and the workers
+_ECO_MEMO: dict[tuple[str, str], tuple[dict[str, tuple[str, str]], list[tuple[str, str, str, str]]]] = {}
+
+
+def eco_digest(eco_dir: Path) -> str:
+    """sha256 over the ECO TSVs, names and bytes, in name order: the index's key."""
+    h = hashlib.sha256()
+    for p in sorted(eco_dir.glob("*.tsv")):
+        h.update(p.name.encode() + b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _eco_index(eco_dir: Path, digest: str) -> dict[str, list[str | None]] | None:
+    """The committed index's final FENs per TSV (one per data row, None where the row is skipped), or None when it is
+    missing, unreadable or for other TSVs."""
+    try:
+        idx = json.loads((eco_dir / ECO_INDEX_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(idx, dict) or idx.get("sha256") != digest or not isinstance(idx.get("files"), dict):
+        logger.info("ECO index stale or missing: replaying the openings' PGNs")
+        return None
+    return idx["files"]
+
+
 def _load_eco(
     eco_dir: Path,
+    use_index: bool = True,
 ) -> tuple[dict[str, tuple[str, str]], list[tuple[str, str, str, str]]]:
+    digest = eco_digest(eco_dir)
+    key = (str(eco_dir.resolve()), digest)
+    if use_index and key in _ECO_MEMO:
+        m, e = _ECO_MEMO[key]
+        return dict(m), list(e)
+    index = _eco_index(eco_dir, digest) if use_index else None
     eco_map: dict[str, tuple[str, str]] = {}
     # (eco, name) → (starting_fen, starting_pgn); dedup by (eco, name) keeping last-seen
     entries_map: dict[tuple[str, str], tuple[str, str]] = {}
     for tsv_path in sorted(eco_dir.glob("*.tsv")):
         try:
-            _parse_tsv(tsv_path, eco_map, entries_map)
+            fens = index.get(tsv_path.name) if index is not None else None
+            _parse_tsv(tsv_path, eco_map, entries_map, fens)
         except Exception as exc:
             logger.warning("Could not parse ECO file %s: %s", tsv_path, exc)
     entries = [(eco, name, fen, pgn) for (eco, name), (fen, pgn) in entries_map.items()]
+    if use_index:
+        _ECO_MEMO[key] = (eco_map, entries)
+        return dict(eco_map), list(entries)
     return eco_map, entries
+
+
+def eco_row_fens(path: Path) -> list[str | None]:
+    """Every data row's final FEN by replaying its PGN (None where the row is skipped): what the index stores."""
+    out: list[str | None] = []
+    with path.open(newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            eco, name, pgn_text = (row.get(k, "").strip() for k in ("eco", "name", "pgn"))
+            board = _replay_pgn(pgn_text) if (eco and name and pgn_text) else None
+            out.append(board.fen() if board is not None else None)
+    return out
 
 
 def _parse_tsv(
     path: Path,
     out: dict[str, tuple[str, str]],
     entries_map: dict[tuple[str, str], tuple[str, str]],
+    fens: list[str | None] | None = None,
 ) -> None:
     with path.open(newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f, delimiter="\t")
-        for row in reader:
+        for i, row in enumerate(reader):
             eco = row.get("eco", "").strip()
             name = row.get("name", "").strip()
             pgn_text = row.get("pgn", "").strip()
             if not (eco and name and pgn_text):
                 continue
-            board = _replay_pgn(pgn_text)
-            if board is None:
-                continue
-            epd = _board_epd(board)
+            if fens is not None and i < len(fens):
+                fen = fens[i]
+                if fen is None:
+                    continue
+                # board.epd(): the FEN's first four fields (the en passant square only when a capture is legal, as fen())
+                epd = " ".join(fen.split(" ")[:4])
+            else:
+                board = _replay_pgn(pgn_text)
+                if board is None:
+                    continue
+                epd = _board_epd(board)
+                fen = board.fen()
             # Later rows (more specific lines) override earlier ones
             out[epd] = (eco, name)
-            entries_map[(eco, name)] = (board.fen(), pgn_text)
+            entries_map[(eco, name)] = (fen, pgn_text)
 
 
 def _replay_pgn(pgn_text: str) -> chess.Board | None:

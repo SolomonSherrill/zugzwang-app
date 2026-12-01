@@ -89,7 +89,7 @@
   let backend = $state<SidecarStatus>('starting')
   let play: PlayView | undefined = $state()
   // deep-link: an opening picked from Insights to train directly
-  let trainerOpening = $state<{ eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null } | null>(null)
+  let trainerOpening = $state<{ eco: string; name: string; family?: string; line?: { uci: string[]; fen: string; startFen?: string } | null } | null>(null)
   // OPEN-2: Home's Review button: the trainer opens on the review queue
   let trainerReview = $state(false)
 

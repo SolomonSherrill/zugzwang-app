@@ -6,7 +6,7 @@
   interface Props {
     onplayfen: (fen: string) => void
     /** deep-link from Insights: jump straight into this opening's family */
-    openingRequest?: { eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null } | null
+    openingRequest?: { eco: string; name: string; family?: string; line?: { uci: string[]; fen: string; startFen?: string } | null } | null
     /** fired once the request has been consumed, so the parent can clear it */
     onrequesthandled?: () => void
     /** the no-book state's action: the books are downloaded in Settings */
@@ -63,8 +63,13 @@
    *  a plain name match. Returns null when nothing lines up (→ show lobby). */
   function matchFamily(
     families: TrainerFamilySummary[],
-    req: { eco: string; name: string },
+    req: { eco: string; name: string; family?: string },
   ): TrainerFamilySummary | null {
+    // OPEN-3: a request that names its family (Analysis's "more", the family whose description it shows) opens that one
+    if (req.family) {
+      const named = families.find((f) => f.name === req.family)
+      if (named) return named
+    }
     const eco = (req.eco || '').toUpperCase().trim()
     const name = req.name.toLowerCase()
     const inRange = families.filter((f) => eco && f.ecoLo <= eco && eco <= f.ecoHi)
@@ -82,7 +87,7 @@
     return null
   }
 
-  async function resolve(req: { eco: string; name: string; line?: { uci: string[]; fen: string; startFen?: string } | null }) {
+  async function resolve(req: { eco: string; name: string; family?: string; line?: { uci: string[]; fen: string; startFen?: string } | null }) {
     try {
       const { families } = await api.trainerLobby()
       const match = matchFamily(families, req)

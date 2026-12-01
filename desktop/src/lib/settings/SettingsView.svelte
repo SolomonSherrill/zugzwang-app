@@ -6,7 +6,7 @@
    * foot in the same language. Every figure is read from sync_status, engine_status,
    * books_status or the last-sync stamps; a part with no data is not drawn.
    */
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { onDestroy, onMount } from 'svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -215,6 +215,7 @@
   }
 
   let off: (() => void) | null = null
+  const onEngineReady = () => void refreshEngine()
   onMount(() => {
     sidecar.on('sync_progress', onProgress)
     sidecar.on('sync_done', onDone)
@@ -224,6 +225,8 @@
     sidecar.on('sync_cancelled', onCancelled)
     void refreshSync()
     void refreshEngine()
+    // POLISH-1 D: the sidecar answers before Stockfish is up; its version is read again once `ready` says it is
+    sidecar.on('ready', onEngineReady)
     off = registerCommands('settings', () => [
       ...(canSync ? [{ id: 'settings-sync', group: 'Actions', label: 'Sync now', run: syncNow }] : []),
       { id: 'settings-engine', group: 'Actions', label: 'Use a different Stockfish binary', run: chooseEngine },
@@ -236,6 +239,7 @@
     sidecar.off('sync_warning', onWarning)
     sidecar.off('sync_finished', onFinished)
     sidecar.off('sync_cancelled', onCancelled)
+    sidecar.off('ready', onEngineReady)
     off?.()
   })
 
@@ -347,9 +351,16 @@
             action={{ label: 'Try again', run: refreshSync }}
           />
         {:else if !status}
-          <Skeleton rows={2} words="Still reading your games…" />
+          <!-- POLISH-1 D: the sync row as it will stand, its two lines placeholders -->
+          <div class="sync-row" data-testid="skeleton" data-section="sync" role="status" aria-busy="true" aria-label="Reading your games">
+            <div>
+              <div class="strong"><Placeholder w="240px" /></div>
+              <div class="sub"><Placeholder w="320px" /></div>
+            </div>
+            <Button variant="primary" disabled>Sync now</Button>
+          </div>
         {:else}
-          <div class="sync-row">
+          <div class="sync-row" data-section="sync">
             <div>
               <div class="strong">{waitingLine(status, sources)}</div>
               <div class="sub">{importedLine(status, sources, lastSynced)}</div>
@@ -399,7 +410,14 @@
             action={{ label: 'Try again', run: refreshEngine }}
           />
         {:else if !engine}
-          <Skeleton rows={2} words="Still looking for Stockfish…" />
+          <!-- POLISH-1 D: the engine row as it will stand -->
+          <div class="engine" data-section="engine" role="status" aria-busy="true" aria-label="Looking for Stockfish">
+            <div>
+              <div class="strong dotted"><span class="dot" aria-hidden="true"></span><Placeholder w="120px" /></div>
+              <div class="sub"><Placeholder w="200px" /></div>
+            </div>
+            <Button size="sm" disabled>Use a different binary</Button>
+          </div>
         {:else if !engine.ok}
           <EmptyState
             tone="error"
@@ -408,7 +426,7 @@
             action={{ label: picking ? 'Checking…' : 'Choose a Stockfish binary', run: chooseEngine, primary: true }}
           />
         {:else}
-          <div class="engine">
+          <div class="engine" data-section="engine">
             <div>
               <div class="strong dotted"><span class="dot win" aria-hidden="true"></span>{engineTitle(engine)}</div>
               <div class="sub" title={engine.path ?? ''}>{engineSource(engine)}</div>

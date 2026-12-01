@@ -1,0 +1,122 @@
+<script lang="ts">
+  /**
+   * POLISH-1 D: Review's Report tab while the game opens, as ReportTab draws it (its CSS for these parts copied): the
+   * headline and its line, the meta line, the chart's head and box (EvalChart's 380 x 134), the accuracy table's
+   * columns, Accuracy and the three phases, each value a placeholder. The moments list below is not drawn: it only
+   * grows the panel downwards.
+   */
+  import Placeholder from '../ui/Placeholder.svelte'
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
+
+  interface Props {
+    /** the meta line's height last time (it wraps with the game's details and the panel's width) */
+    metaH?: number | null
+  }
+  let { metaH = null }: Props = $props()
+  let mode = $state<'eval' | 'material'>('eval')
+</script>
+
+<div class="report" aria-hidden="true">
+  <div class="head">
+    <h1><Placeholder w="78%" /></h1>
+    <p class="sub"><Placeholder w="60%" /></p>
+    <div class="meta" style:height={metaH ? `${metaH}px` : undefined}><span><Placeholder w="64px" /></span><span><Placeholder w="80px" /></span><span><Placeholder w="56px" /></span><span><Placeholder w="60px" /></span></div>
+  </div>
+  <figure>
+    <div class="chart-head">
+      <SegmentedControl label="Chart" bind:value={mode} options={[{ value: 'eval', label: 'Eval' }, { value: 'material', label: 'Material' }]} />
+      <span class="hint">Click to jump</span>
+    </div>
+    <svg class="chart" viewBox="0 0 380 134" width="100%"><rect x="0" y="8" width="380" height="104" rx="3" fill="#1c1d21" /></svg>
+  </figure>
+  <div class="acc">
+    <div class="cols"><span></span><span><Placeholder w="36px" /></span><span><Placeholder w="36px" /></span></div>
+    <dl>
+      <div class="row top"><dt>Accuracy</dt><dd class="big"><Placeholder w="36px" /></dd><dd class="big"><Placeholder w="36px" /></dd></div>
+      {#each ['Opening', 'Middlegame', 'Endgame'] as label (label)}
+        <div class="row phase"><dt>{label}</dt><dd><Placeholder w="24px" /></dd><dd><Placeholder w="24px" /></dd></div>
+      {/each}
+    </dl>
+  </div>
+</div>
+
+<style>
+  /* ReportTab.svelte's, for the parts drawn here */
+  .report {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  h1 {
+    margin: 0;
+    font: var(--heading);
+    line-height: 1.4;
+  }
+  .sub {
+    margin: 2px 0 0;
+    color: var(--text-2);
+  }
+  .meta {
+    margin-top: 3px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  figure {
+    margin: 0;
+  }
+  .chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .hint {
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .chart {
+    display: block;
+  }
+  .cols,
+  .row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 60px 60px;
+  }
+  .cols {
+    padding-bottom: 4px;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .cols span {
+    text-align: right;
+  }
+  dl {
+    margin: 0;
+  }
+  dd {
+    margin: 0;
+    text-align: right;
+  }
+  .row {
+    padding: 4px 0;
+    align-items: baseline;
+  }
+  .row.top {
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+  }
+  .row.top dt {
+    font-weight: 500;
+  }
+  .row.phase dt {
+    color: var(--text-2);
+    padding-left: 12px;
+  }
+  .big {
+    font-size: 17px;
+    font-weight: 500;
+  }
+</style>

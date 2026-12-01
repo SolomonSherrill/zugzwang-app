@@ -31,6 +31,9 @@
     countLine, coverHeadline, levelText, itemText, itemParts, ifClean, openingQueue, type OpeningItem,
   } from './trainerModel'
   import CoverBar from './CoverBar.svelte'
+  import OpeningDescription from './OpeningDescription.svelte'
+  import { descriptionFor } from './descriptions'
+  import type { OpeningDescription as Description } from '../api'
 
   interface Props {
     family: TrainerFamilySummary
@@ -45,6 +48,19 @@
     onreviewnext?: () => void
   }
   let { family, onback, onplayfen, focusLine = null, review = null, onreviewnext = () => {} }: Props = $props()
+
+  // OPEN-3: the opening's description under its name, only once the owner has approved it (none: figures only)
+  let description = $state<Description | null>(null)
+  $effect(() => {
+    const name = family.name
+    let live = true
+    void descriptionFor(name).then((d) => {
+      if (live) description = d
+    })
+    return () => {
+      live = false
+    }
+  })
   /** the line from Analysis, when the family does not have it */
   let ownLine: TrainerLine | null = null
   let focused = false
@@ -97,6 +113,10 @@
   })
   const line = $derived<TrainerLine | null>(fam ? (fam.lines[selectedIdx] ?? null) : null)
   const LINES_SHOWN = 5
+  /** OPEN-5 D: two lines fewer before "N more lines" while a description shows above the progress: its two folded lines
+   *  (46 px with their gap) would push the options below the panel at 1440 x 940, in WebKit (the macOS app) by 11 px even
+   *  with one line fewer (decided by the run, for the owner to confirm) */
+  const linesShown = $derived(description && fam?.progress ? LINES_SHOWN - 2 : LINES_SHOWN)
 
   // ── run state ───────────────────────────────────────────────────────────
   type Phase = 'choose' | 'train' | 'done'
@@ -203,7 +223,71 @@
   })
 
   // ── a run ───────────────────────────────────────────────────────────────
-  function start() {
+  /** OPEN-5 F1 (owner, 2026-12-01): the picked line (Train this line, Learn this line, Train this opening's next line,
+   *  Again) is engine-checked first; Learn and Test wait for it, shown as being checked; the rest of the opening's check goes
+   *  on in the background as before. A line with nothing left to judge starts at once. */
+  let lineCheck = $state<{ key: string; done: number; total: number } | null>(null)
+  let lineWait: { key: string; resolve: () => void } | null = null
+  let pickGen = 0
+  const LINE_CHECK_MAX_MS = 180_000
+  async function start() {
+    if (!line || lineCheck) return
+    const gen = ++pickGen
+    await checkLineFirst(line, gen)
+    if (gen !== pickGen) return
+    run()
+  }
+  async function checkLineFirst(l: TrainerLine, gen: number) {
+    // a line sent from Analysis that the opening lacks, or one from a set-up position, is not one of its lines
+    if (!fam?.engine?.available || l.pgn === '' || l.startFen) return
+    const key = `${l.eco}|${l.name}`
+    const doneKey = `${color}|${key}`
+    lineDone.delete(doneKey)
+    let r: { started: boolean; running?: boolean } | null = null
+    try {
+      r = await api.trainerCheckLine(family.name, color, l.eco, l.name)
+    } catch {
+      return
+    }
+    if (gen !== pickGen || !(r.started || r.running)) return
+    if (lineDone.has(doneKey)) {
+      if (gen === pickGen) await refreshFamily()
+      return
+    }
+    lineCheck = { key, done: 0, total: 0 }
+    // never stuck: should its end not come (the sidecar restarted), the run starts after LINE_CHECK_MAX_MS (the longest wait
+    // measured was 48.8 s on a busy machine: review/scratch/open5/line_check.out)
+    await new Promise<void>((resolve) => {
+      const t = setTimeout(resolve, LINE_CHECK_MAX_MS)
+      lineWait = { key, resolve: () => (clearTimeout(t), resolve()) }
+    })
+    lineWait = null
+    lineCheck = null
+    // the judgements may change the line's moves (a move worse than an inaccuracy is passed over): read it again, the same
+    // line selected
+    if (gen === pickGen) await refreshFamily()
+  }
+  function cancelLineCheck() {
+    // also while the request is in flight (no wait set yet): its answer then finds pickGen moved on (checker F)
+    pickGen += 1
+    lineWait?.resolve()
+  }
+  const lineKey = (d: Record<string, unknown>) => `${d.eco}|${d.name}`
+  const onLineProgress = (d: Record<string, unknown>) => {
+    if (lineCheck && d.family === family.name && d.color === color && lineKey(d) === lineCheck.key)
+      lineCheck = { ...lineCheck, done: Number(d.done ?? 0), total: Number(d.total ?? 0) }
+  }
+  /** the lines whose check ended (an end can arrive before the request's own answer, in the same chunk: checker F) */
+  const lineDone = new Set<string>()
+  const onLineDone = (d: Record<string, unknown>) => {
+    if (d.family !== family.name) return
+    lineDone.add(`${d.color}|${lineKey(d)}`)
+    if (lineWait && d.color === color && lineKey(d) === lineWait.key) lineWait.resolve()
+  }
+  function checkingWords(c: { done: number; total: number }): string {
+    return `Checking this line with the engine${c.total ? `: ${c.done} of ${c.total} positions` : '…'}`
+  }
+  function run() {
     if (!line) return
     generation += 1
     const gen = generation
@@ -512,6 +596,7 @@
   }
 
   function change() {
+    cancelLineCheck()
     generation += 1
     for (const t of timeouts) clearTimeout(t)
     learn = null
@@ -580,6 +665,7 @@
   // ── TRAINER-2: colour, Replies, the user's own moves, the engine check ─────────────────────────────────────
   function setColor(c: Color) {
     if (c === color) return
+    cancelLineCheck()
     color = c
     selectedIdx = 0
     if (phase === 'choose') void refreshFamily()
@@ -668,11 +754,12 @@
   const queueNow = $derived(fam ? openingQueue(ownLines, color) : [])
   const upNext = $derived(fam && opening ? openingQueue(ownLines, color, new Set(opening.done)).slice(0, 2) : [])
   function trainOpening() {
+    if (lineCheck) return // a line is being checked: Enter and the command palette wait too (checker F)
     opening = { done: [], n: 0 }
     nextInOpening()
   }
   function nextInOpening() {
-    if (!fam || !opening) return
+    if (!fam || !opening || lineCheck) return
     const q = openingQueue(ownLines, color, new Set(opening.done))
     if (!q.length) {
       stopOpening()
@@ -691,13 +778,14 @@
     start()
   }
   function stopOpening() {
+    cancelLineCheck()
     opening = null
     openingItem = null
     change()
   }
 
   function nextLine() {
-    if (!fam) return
+    if (!fam || lineCheck) return
     selectedIdx = (selectedIdx + 1) % fam.lines.length
     void refreshFamily().then(start)
   }
@@ -720,6 +808,8 @@
   }
   let unregister: (() => void) | null = null
   onMount(() => {
+    sidecar.on('trainer_check_line_progress', onLineProgress)
+    sidecar.on('trainer_check_line_done', onLineDone)
     sidecar.on('trainer_check_progress', onCheckProgress)
     sidecar.on('trainer_check_done', onCheckDone)
     sidecar.on('explorer_progress', onExplorerProgress)
@@ -735,8 +825,11 @@
   })
   onDestroy(() => {
     generation += 1
+    cancelLineCheck()
     for (const t of timeouts) clearTimeout(t)
     unregister?.()
+    sidecar.off('trainer_check_line_progress', onLineProgress)
+    sidecar.off('trainer_check_line_done', onLineDone)
     sidecar.off('trainer_check_progress', onCheckProgress)
     sidecar.off('trainer_check_done', onCheckDone)
     sidecar.off('explorer_progress', onExplorerProgress)
@@ -862,15 +955,21 @@
         <div class="pad"><EmptyState sentence="Reading the family's lines from the book…" /></div>
       {:else if phase === 'choose'}
         <div class="scroll">
+          {#if description && !fam.progress}
+            <div class="sec desc"><OpeningDescription d={description} /></div>
+          {/if}
           {#if fam.progress}
             <!-- TRAINER-2 C (T2Opening): the opening's progress in this colour -->
             <div class="sec ophead" data-testid="opening-progress">
+              <!-- OPEN-5 D: the description under the opening's name line, folded to two lines, in this section (no section of
+                   its own: the options stay in view at 1440 x 940) -->
               <div class="otop"><span class="dim small">{family.name} · as {color === 'white' ? 'White' : 'Black'}</span>{#if fam.level}<span class="dim small">{levelText(fam.level)}</span>{/if}</div>
+              {#if description}<div class="desc in"><OpeningDescription d={description} /></div>{/if}
               <div class="headline" data-testid="cover-headline">{coverHeadline(fam.progress, fam.level?.installed ?? false)}</div>
               <CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={8} />
               <div class="cnt dim small"><span>{countLine(fam.progress)}</span>{#if fam.progress.coveredLearning > 0}<span>{pctText(fam.progress.coveredLearning)} being learned</span>{/if}</div>
               <!-- TRAINER-2 D (T2Opening): Train this opening picks the next line; Train this line stays below -->
-              <div class="trainop"><Button variant="primary" kbd="↵" disabled={!queueNow.length} onclick={trainOpening}>Train this opening</Button></div>
+              <div class="trainop"><Button variant="primary" kbd="↵" disabled={!queueNow.length || !!lineCheck} onclick={trainOpening}>Train this opening</Button></div>
               <div class="dim small next" data-testid="opening-next"
                 >{#if queueNow.length}{@const a = itemParts(queueNow[0], fam.lines, family.name, color)}Next: <span class="nm">{a.name}</span>, {a.rest}.{#if queueNow[1]}{@const b = itemParts(queueNow[1], fam.lines, family.name, color)}{' '}Then <span class="nm">{b.name}</span>, {b.rest}.{/if}{:else}Every line is learned or waiting for its date.{/if}</div
               >
@@ -886,11 +985,11 @@
             </div>
             {#if checking}<div class="dim small chk" data-testid="engine-check">Checking the lines with the engine{checking.total ? `: ${checking.done} of ${checking.total} positions` : '…'}</div>{/if}
             <ul class="lines">
-              {#each showAllLines || mistakesOnly ? listed : listed.slice(0, Math.max(LINES_SHOWN, selectedIdx + 1)) as { l, i } (l.eco + l.name)}
+              {#each showAllLines || mistakesOnly ? listed : listed.slice(0, Math.max(linesShown, selectedIdx + 1)) as { l, i } (l.eco + l.name)}
                 {@const s = scheduleOf(l)}
                 {@const badge = mistakeBadge(l)}
                 <li>
-                  <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} onclick={() => (selectedIdx = i)}>
+                  <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} onclick={() => { cancelLineCheck(); selectedIdx = i }}>
                     <span class="ln"><span class="lnn">{shortName(family.name, l.name)}</span>{#if badge}<span class="badge" data-testid="mistake-badge">{badge}</span>{/if}</span>
                     <span class="lt">{l.weight !== undefined ? pctText(l.weight) : lineTail(l.uci, l.startFen)}</span>
                     <span class="lw" class:due={s.state === 'due'} class:learned={s.state === 'learned'} data-state={s.state}
@@ -908,9 +1007,9 @@
                 {#if strongError}<span class="err">{strongError}</span>{/if}
               </div>
             {/if}
-            {#if fam.lines.length > LINES_SHOWN && !mistakesOnly}
+            {#if fam.lines.length > linesShown && !mistakesOnly}
               <button type="button" class="more" onclick={() => (showAllLines = !showAllLines)}
-                >{showAllLines ? 'Fewer lines' : `${fam.lines.length - Math.max(LINES_SHOWN, selectedIdx + 1)} more lines`}</button
+                >{showAllLines ? 'Fewer lines' : `${fam.lines.length - Math.max(linesShown, selectedIdx + 1)} more lines`}</button
               >
             {/if}
           </div>
@@ -979,7 +1078,10 @@
             </details>
           </div>
         </div>
-        <div class="foot right"><Button disabled={!line} onclick={() => { opening = null; openingItem = null; start() }}>{mode === 'learn' ? 'Learn this line' : 'Train this line'}</Button></div>
+        <div class="foot right">
+          {#if lineCheck}<span class="dim small chkline" data-testid="line-check" role="status">{checkingWords(lineCheck)}</span>{/if}
+          <Button disabled={!line || !!lineCheck} onclick={() => { opening = null; openingItem = null; start() }}>{lineCheck ? 'Checking…' : mode === 'learn' ? 'Learn this line' : 'Train this line'}</Button>
+        </div>
       {:else}
         <div class="scroll">
           <div class="sec sumrow">
@@ -1098,11 +1200,12 @@
             </div>
           {/if}
         </div>
+        {#if lineCheck}<div class="dim small chkline after" data-testid="line-check" role="status">{checkingWords(lineCheck)}</div>{/if}
         <div class="foot two" class:fit={!!opening}>
           {#if phase === 'done' && opening}
             <Button onclick={stopOpening}>Stop</Button>
             <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
-            {#if upNext.length}<Button variant="primary" onclick={nextInOpening}>Next line</Button>{:else}<Button variant="primary" onclick={stopOpening}>Done</Button>{/if}
+            {#if upNext.length}<Button variant="primary" disabled={!!lineCheck} onclick={nextInOpening}>Next line</Button>{:else}<Button variant="primary" onclick={stopOpening}>Done</Button>{/if}
           {:else if phase === 'done' && review}
             <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
             {#if review.index + 1 < review.queue.length}
@@ -1112,11 +1215,11 @@
             {/if}
           {:else if phase === 'done' && mode === 'learn'}
             <Button onclick={start}>Learn again</Button>
-            <Button onclick={nextLine}>Next line</Button>
+            <Button disabled={!!lineCheck} onclick={nextLine}>Next line</Button>
             <Button variant="primary" onclick={() => { mode = 'test'; start() }}>Test it now</Button>
           {:else if phase === 'done'}
             <Button onclick={start}>Again</Button>
-            <Button onclick={nextLine}>Next line</Button>
+            <Button disabled={!!lineCheck} onclick={nextLine}>Next line</Button>
             <Button variant="primary" onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
           {:else if learning}
             <Button onclick={opening ? stopOpening : change}>Stop</Button>
@@ -1315,6 +1418,16 @@
   }
   .ophead {
     padding-bottom: 12px;
+  }
+  .chkline {
+    margin-right: auto;
+    align-self: center;
+  }
+  .chkline.after {
+    padding: 8px 16px 0;
+  }
+  .desc.in {
+    margin: 6px 0 4px;
   }
   .sec.sel {
     padding-bottom: 10px;

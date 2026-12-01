@@ -1,4 +1,5 @@
-node_modules/
+# no trailing slash: the gate links node_modules to its package store (POLISH-1 B), and a symlink is not a folder
+node_modules
 .wrangler/
 .dev.vars
 *.key.json

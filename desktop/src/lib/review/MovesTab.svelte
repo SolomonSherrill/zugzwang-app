@@ -20,6 +20,7 @@
   import MoveCard from './MoveCard.svelte'
   import MoveGrid from './MoveGrid.svelte'
   import type { LineRow, LinesStatus } from './engineLines'
+  import type { CardPlan } from './cardModel'
   import type { VarLine } from './explore'
   import type { NodeId } from '../variations'
   import { QUALITIES, QUALITY } from '../ui/moveQuality'
@@ -33,7 +34,7 @@
     /** the main-line position (on a variation: the one it leaves from) */
     current: number
     /** the engine lines for the board's position (stored or live), and their state */
-    engine: { rows: LineRow[]; status: LinesStatus; depth: number | null; live: boolean; ply: number }
+    engine: { rows: LineRow[]; status: LinesStatus; depth: number | null; live: boolean; ply: number; plan?: CardPlan | null }
     playedCls: string | null
     /** the variations by the position they leave from, and the variation move on the board */
     lines: Map<number, VarLine[]>
@@ -203,6 +204,7 @@
       {playedCls}
       {onpick}
       heading={boardFen && onexplore ? paneSwitch : null}
+      plan={engine.plan ?? null}
     />
   {/if}
 

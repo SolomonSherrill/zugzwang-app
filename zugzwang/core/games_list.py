@@ -33,6 +33,7 @@ from datetime import datetime, tzinfo
 
 from .database import rated_from_pgn, standard_run_sql
 from .home_summary import bucket, headers, parse_time
+from .bulk import fetch_rows
 from .insights import _outcome
 
 SPEEDS = ("bullet", "blitz", "rapid", "classical", "daily")
@@ -166,9 +167,9 @@ def load_rows(conn) -> list[Row]:
             WHERE s.game_id = g.id AND s.completed_at IS NOT NULL
             ORDER BY {standard} DESC, s.id DESC LIMIT 1
         )
-        ORDER BY g.played_at DESC, g.id DESC
     """.replace("{standard}", standard_run_sql("s"))
-    return [Row(*tuple(r)) for r in conn.execute(sql)]
+    # POLISH-1 D: in one SQLite step (core/bulk.py), so a start's background threads do not hold every row up
+    return [Row(*r) for r in fetch_rows(conn, sql, order_by='"played_at" DESC, "id" DESC')]
 
 
 #: A Chess.com game link: /game/live/<id>, /game/daily/<id>, /live/game/<id>, /daily/game/<id>, /game/<id>, and the

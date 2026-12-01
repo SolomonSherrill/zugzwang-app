@@ -37,7 +37,18 @@ PLAN_RULES: tuple[str, ...] = ("P", "Wa", "Ka")
 TACTIC_WINDOW = 2
 #: The silencing conditions, in the order they are tested (the measurement counts the first that fires).
 SILENCE = ("the plan's move is a check or a mate", "the piece that moves was attacked",
-           "the move answers a threat", "the line holds a forcing gain or a mate")
+           "the move answers a threat", "the line holds a forcing gain or a mate",
+           # EXPLAIN-3 D (owner, 2026-12-01, his Q2: "the point of this is to threaten the knight as the bishop that protects
+           # it is pinned to the king"): a threat the plan's move creates is the move's point, not the plan
+           "the plan's move creates a threat",
+           # EXPLAIN-4 E (owner, 2026-12-01, "APPROVED (a)"; his Q8, Q16: "this sacrifices a pawn ... and it doesn't say why"; Q6:
+           # "discovered protection on the knight from the bishop on g7"; Q2: "to prevent the queen from going to h5"): the
+           # push's point is something else
+           "the push gives up material", "the push opens a line for another piece",
+           "the push takes a square an enemy piece wanted")
+#: EXPLAIN-4 E: how many plies of the stored line after the plan's move are read for any material the mover gives up (the
+#: pushed pawn itself is followed through the whole line: his Q16's falls five plies after the push).
+GIVE_UP_WINDOW = 4
 
 
 def quiet_line(board: chess.Board, line: Sequence[str], k: int = T.K) -> bool:
@@ -145,6 +156,197 @@ def tactical_moment(row: Mapping, pv: Sequence[str], at: int, *, ply: int | None
         for e in getattr(record, "events", []):
             if first <= e.ply <= last and e.kind == "AVAILABLE":
                 return SILENCE[3]
+    # 5. EXPLAIN-3 D: the plan's move creates a threat
+    if creates_threat(b, mv):
+        return SILENCE[4]
+    # 6-8. EXPLAIN-4 E: the push gives up material, opens a line for another piece, or takes a square an enemy piece wanted
+    if gives_up_material(b, mv, pv[at + 1:]):
+        return SILENCE[5]
+    if opens_line(b, mv):
+        return SILENCE[6]
+    if takes_square(b, mv):
+        return SILENCE[7]
+    return None
+
+
+def gives_up_material(b: chess.Board, mv: chess.Move, after_line: Sequence[str]) -> bool:
+    """EXPLAIN-4 E (his Q8, Q16): the move (the mover to move on *b*) gives up material:
+    (a) on the board after it, the other side has a capture netting at least a pawn (its static exchange, less the mover's
+        best capture back anywhere after it) that it did not have before the move (the mover passing);
+    (b) in the stored line after it (*after_line*, the rest of the line the panel shows), the pushed pawn (followed as it
+        moves on) is taken and the mover's material balance, once the mover has answered (or at the line's end), is a pawn
+        or more below what it was after the move (his Q16: the pawn falls five plies later);
+    (c) or within GIVE_UP_WINDOW plies of the line, the mover's balance falls that far once it has answered."""
+    from zugzwang.core.explain import see as legal_see
+    from zugzwang.core.pv_reading import balance
+    mover = b.turn
+
+    def net_best(board: chess.Board) -> float:
+        best = 0.0
+        for c in board.generate_legal_captures():
+            g = legal_see(board, c)
+            if g < 1:
+                continue
+            b2 = board.copy(stack=False)
+            b2.push(c)
+            back = max([0.0] + [legal_see(b2, d) for d in b2.generate_legal_captures()])
+            best = max(best, g - back)
+        return best
+    after = b.copy(stack=False)
+    after.push(mv)
+    if after.is_game_over():
+        return False
+    before_null = b.copy(stack=False)
+    before_null.turn = not mover
+    before_null.ep_square = None
+    had = net_best(before_null) if before_null.is_valid() and not b.is_check() else 0.0
+    now = net_best(after)
+    if now >= 1 and now > had:
+        return True
+    start = balance(after, mover)
+    bb = after.copy(stack=False)
+    pawn: int | None = mv.to_square if b.piece_type_at(mv.from_square) == chess.PAWN else None
+    taken_at: int | None = None
+    for i, u in enumerate(after_line):
+        m = chess.Move.from_uci(u)
+        if m not in bb.legal_moves:
+            break
+        if pawn is not None and taken_at is None:
+            if bb.turn == mover and m.from_square == pawn:
+                pawn = m.to_square
+            elif bb.turn != mover and m.to_square == pawn and bb.is_capture(m):
+                taken_at = i
+        bb.push(m)
+        answered = bb.turn != mover                      # the mover has just moved
+        if answered and i < GIVE_UP_WINDOW and balance(bb, mover) <= start - 1:
+            return True                                  # (c)
+        if taken_at is not None and (answered or i == len(after_line) - 1) and i > taken_at - 1:
+            if balance(bb, mover) <= start - 1:
+                return True                              # (b)
+            if answered:
+                pawn, taken_at = None, None              # taken back: an exchange
+    if taken_at is not None and balance(bb, mover) <= start - 1:
+        return True                                      # (b) the line ends after the pawn's capture
+    return False
+
+def opens_line(b: chess.Board, mv: chess.Move) -> bool:
+    """EXPLAIN-4 E (his Q6): the move opens a line for another piece of the mover's: after it a bishop, rook or queen of the
+    mover's sees through the square the move left, to a knight, bishop, rook or queen of the other side's (a discovered
+    attack), or to one of its own that the other side attacks (a discovered defence), which it did not see before."""
+    mover = b.turn
+    after = b.copy(stack=False)
+    after.push(mv)
+    sliders = (after.pieces(chess.BISHOP, mover) | after.pieces(chess.ROOK, mover) | after.pieces(chess.QUEEN, mover))
+    for s in sliders:
+        if s == mv.to_square:
+            continue
+        for x in after.attacks(s):
+            if mv.from_square not in chess.SquareSet.between(s, x) or x in b.attacks(s):
+                continue
+            p = after.piece_at(x)
+            if p is None or p.piece_type in (chess.PAWN, chess.KING):
+                continue
+            if p.color != mover or after.attackers(not mover, x):
+                return True
+    return False
+
+
+def takes_square(b: chess.Board, mv: chess.Move) -> bool:
+    """EXPLAIN-4 E (his Q2): the move takes a square an enemy piece wanted: after it the moved piece covers a square it did
+    not cover before, to which, on the board before the move (the mover passing), a piece of the other side's had a move
+    that created a threat (creates_threat, from the other side's view: a capture winning material, or a mate in one)."""
+    mover = b.turn
+    after = b.copy(stack=False)
+    after.push(mv)
+    new = set(after.attacks(mv.to_square)) - set(b.attacks(mv.from_square))
+    if not new or b.is_check():
+        return False
+    bn = b.copy(stack=False)
+    bn.turn = not mover
+    bn.ep_square = None
+    if not bn.is_valid():
+        return False
+    for m in bn.legal_moves:
+        if m.to_square in new and bn.piece_type_at(m.from_square) != chess.KING and (creates_threat(bn, m)
+                                                                                    or _sets_up_check(bn, m)):
+            return True
+    return False
+
+
+def _sets_up_check(b: chess.Board, m: chess.Move) -> bool:
+    """After *m* (the side to move on *b*), its piece would have a check next move (the other side passing) to a square
+    where it is not lost (static exchange >= 0): his Q2, Qh5 with Qh8+ to come."""
+    from zugzwang.core.explain import see as legal_see
+    a = b.copy(stack=False)
+    a.push(m)
+    if a.is_check():
+        return True
+    a.turn = not a.turn
+    a.ep_square = None
+    if not a.is_valid():
+        return False
+    for c in a.legal_moves:
+        if c.from_square != m.to_square or not a.gives_check(c):
+            continue
+        a2 = a.copy(stack=False)
+        a2.push(c)
+        if not any(r.to_square == c.to_square and legal_see(a2, r) > 0 for r in a2.generate_legal_captures()):
+            return True
+    return False
+
+
+def creates_threat(b: chess.Board, mv: chess.Move) -> bool:
+    """The move (the mover to move on *b*) creates a threat: after it, as if the other side passed, the mover has a capture
+    winning material by static exchange (a piece left underdefended, or whose defender is pinned: the exchange counts only
+    legal recaptures, core.explain.see, so a pinned defender does not defend: his Q2), or a mate in one, that it did not
+    have on *b* before the move."""
+    from zugzwang.core.explain import see as legal_see
+
+    def best(board: chess.Board) -> float:
+        return max([0.0] + [legal_see(board, m) for m in board.generate_legal_captures()])
+
+    def threat(board: chess.Board) -> float:
+        bb = board.copy(stack=False)
+        if bb.is_check():
+            return 0
+        for m in bb.legal_moves:
+            if bb.gives_check(m):
+                bb.push(m)
+                mate = bb.is_checkmate()
+                bb.pop()
+                if mate:
+                    return 99
+        return best(bb)
+    before = threat(b)
+    after = b.copy(stack=False)
+    after.push(mv)
+    if after.is_check():
+        return True
+    a2 = after.copy(stack=False)
+    a2.turn = not a2.turn
+    a2.ep_square = None
+    if not a2.is_valid():
+        return False
+    now = threat(a2)
+    return now >= 1 and now > before
+
+
+def anchors(b: chess.Board, mv: chess.Move) -> tuple[str, str] | None:
+    """EXPLAIN-3 D (owner, 2026-12-01, his Q3 and Q17): a pawn push that also anchors a piece: after it the pawn defends a
+    knight or bishop of its own side that no pawn of that side defended before. (piece name, square) or None."""
+    pc = b.piece_at(mv.from_square)
+    if pc is None or pc.piece_type != chess.PAWN:
+        return None
+    after = b.copy(stack=False)
+    after.push(mv)
+    side = pc.color
+    for s in after.attacks(mv.to_square):
+        q = after.piece_at(s)
+        if q is None or q.color != side or q.piece_type not in (chess.KNIGHT, chess.BISHOP):
+            continue
+        if any(b.piece_at(d) is not None and b.piece_at(d).piece_type == chess.PAWN for d in b.attackers(side, s)):
+            continue                      # a pawn already defended it
+        return chess.piece_name(q.piece_type), chess.square_name(s)
     return None
 
 
@@ -204,9 +406,19 @@ def plan_candidate(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, 
         why = tactical_moment(row, pv, at, ply=ply, record=record, window=window)
         if why is not None:
             return None, f"EXPLAIN-2 E: {why}"
-    return {"rule": rule, "feature": T.FEATURE_OF[rule], "text": T.sentence(rule, b, pv, ben, t, at),
+    text = T.sentence(rule, b, pv, ben, t, at)
+    anchored = None
+    if rule == "P":
+        bb = b.copy(stack=False)
+        for u in pv[:at]:
+            bb.push_uci(u)
+        anchored = anchors(bb, chess.Move.from_uci(pv[at]))
+        if anchored is not None:
+            # EXPLAIN-3 D, rule 2: the push also anchors a piece: say both (decided for the owner: both, never silent)
+            text = text[:-1] + f", which also anchors the {anchored[0]} on {anchored[1]}."
+    return {"rule": rule, "feature": T.FEATURE_OF[rule], "text": text,
             "ucis": pv[:at + 1], "line": T.numbered(b, pv, at), "depth": depth, "at": at,
-            "target": chess.square_name(t)}, ""
+            "target": chess.square_name(t), "anchors": list(anchored) if anchored else None}, ""
 
 
 def is_best(row: Mapping) -> bool:
@@ -251,4 +463,14 @@ def plan_for(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, final_
         return None
     if line != row.get("pv_uci"):
         rows = {**rows, ply: {**row, "pv_uci": line}}
+    return plan_candidate(rows, ply, depth=depth, final_lines=final_lines, record=record)[0]
+
+
+def plan_panel(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, final_lines=None, record=None) -> dict | None:
+    """EXPLAIN-3 D (owner, 2026-12-01): the plan line in Review's engine panel, beside the engine's top line from the position
+    before ply *ply*'s move, the line it describes: POS-2's gates and EXPLAIN-2 E's silence plus EXPLAIN-3's (a threat the
+    plan's move creates); no placement rule (EXPLAIN-2's "engine's best move only" is dropped: the panel's line is always
+    the engine's best). None where there is no stored row, no plan, or a silence holds."""
+    if ply not in rows:
+        return None
     return plan_candidate(rows, ply, depth=depth, final_lines=final_lines, record=record)[0]

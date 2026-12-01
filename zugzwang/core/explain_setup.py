@@ -9,8 +9,8 @@ evidence names; nothing here decides anything new:
 - when the tactic became possible is worded from the move ("from 20...Qg3 on"), never the next move number;
 - a threat in plain words ("White threatened Rxb3, winning the queen on b3"), never "if the other side had passed".
 
-The card's "set up by" sentence (`setup_sentence`) is shown only behind core/card.py's EXPLAIN_SETUP, off until the owner's
-read passes (review/reads/EXPLAIN-2-setup.md, 18 of 20).
+The card's set-up sentence (`setup_sentence`) is shown only behind core/card.py's EXPLAIN_SETUP: on since EXPLAIN-4 C for
+"allowed by" (the record holds no "set up by", timeline.ENABLED_ACTORS).
 """
 from __future__ import annotations
 
@@ -98,9 +98,17 @@ def _change(board: chess.Board, mv: chess.Move, rule: str, fact: str, mover: str
     pcs = re.findall(r"\b(pawn|knight|bishop|rook|queen|king)\b", fact)
     defender = chess.WHITE if beneficiary.lower() == "black" else chess.BLACK
     if rule == "P1.arrival":
-        return f"{mover} brought the {pcs[0]} to {sq[0]}, from where it goes to {sq[1]}"
+        # EXPLAIN-3 C round 1 (T027, T082): the arriving piece is the beneficiary's, whoever made the last move of a forced
+        # chain; a capture on arrival says so (T007)
+        who = beneficiary
+        s0 = chess.parse_square(sq[0])
+        if mv.to_square == s0 and board.is_capture(mv) and board.piece_at(s0) is not None:
+            return (f"{who} took the {NAMES[board.piece_at(s0).piece_type]} on {sq[0]} with the {pcs[0]}, from where it "
+                    f"goes to {sq[1]}")
+        return f"{who} brought the {pcs[0]} to {sq[0]}, from where it goes to {sq[1]}"
     if rule == "P3.target":
-        return f"{mover} put the {pcs[0]} on {sq[0]}, where the tactic hits it"
+        # the target is the side the tactic hits (T003's "White put the pawn" kept; a forced chain never misnames it)
+        return f"{side_name(defender)} put the {pcs[0]} on {sq[0]}, where the tactic hits it"
     if rule in ("P4.loose", "P4.landing", "P4.landing_line", "P4.outnumbered"):
         target = sq[0]
         g = _guard_words(board, mv, target, mover, defender)
@@ -189,36 +197,55 @@ def _board_before(board: chess.Board, moves: Sequence[str], i: int) -> chess.Boa
     return b
 
 
-def _gain_words(idea) -> str:
-    """What the idea wins: "mate", or its most valuable target taken ("wins the queen on b3"), else the material."""
-    if _g(idea, "mate"):
-        return "mates"
-    fen = _g(idea, "fen")
+def _mates_at_once(idea) -> bool:
+    """The tactic's first move is itself mate (EXPLAIN-4 B, his R3: else the sentence says "which leads to mate")."""
+    start = (_g(idea, "source") or {}).get("start") or {}
+    if start.get("kind") == "line" and start.get("line") and start.get("fen"):
+        fen, first = start["fen"], start["line"][0]
+    else:
+        fen, first = _g(idea, "fen"), (list(_g(idea, "line") or []) or [None])[0]
+    if not fen or not first:
+        return False
     b = chess.Board(fen)
-    line = list(_g(idea, "line") or []) + list(_g(idea, "follow_up") or [])
-    attacker = b.turn
-    best = None
-    for u in line:
-        mv = chess.Move.from_uci(u)
-        if mv not in b.legal_moves:
-            break
-        if b.turn == attacker and b.is_capture(mv) and not b.is_en_passant(mv):
-            pc = b.piece_at(mv.to_square)
-            if pc is not None and (best is None or _VALUE[pc.piece_type] > _VALUE[best[0].piece_type]):
-                best = (pc, mv.to_square)
-        b.push(mv)
-    if best is not None and _VALUE[best[0].piece_type] >= 3:
-        return f"wins the {NAMES[best[0].piece_type]}"
+    mv = chess.Move.from_uci(first)
+    if mv not in b.legal_moves:
+        return False
+    b.push(mv)
+    return b.is_checkmate()
+
+
+def _gain_words(idea) -> str:
+    """What the idea wins: "mates" (the tactic's first move mates) or "leads to mate" (it ends in mate later: EXPLAIN-4 B,
+    the owner's R3), or the piece the tactic wins ("wins the queen"), else the material. EXPLAIN-3 C round 1: read from the
+    tactic's own start line when it began earlier (T047, T089); the piece named is the first piece (a knight or more, never
+    one promoted in the line: T008) the attacker takes after the tactic's first move, or that move's own capture, not the most
+    valuable capture anywhere in the line (T077, T089) (timeline.named_gain). EXPLAIN-4 B (his R7): the piece the record
+    checked against every reply (the tactic's "wins", timeline.gain_holds) when it has one."""
+    if _g(idea, "mate"):
+        return "mates" if _mates_at_once(idea) else "leads to mate"
+    tac = (_g(idea, "source") or {}).get("tactic") or {}
+    if tac.get("wins"):
+        return f"wins the {tac['wins']}"
+    from zugzwang.core.timeline import named_gain
+    start = (_g(idea, "source") or {}).get("start") or {}
+    if start.get("kind") == "line" and start.get("line") and start.get("fen"):
+        fen, line = start["fen"], list(start["line"])
+    else:
+        fen = _g(idea, "fen")
+        line = list(_g(idea, "line") or []) + list(_g(idea, "follow_up") or [])
+    _at, got = named_gain(fen, line)
+    if got is not None:
+        return f"wins the {NAMES[got.piece_type]}"
     v = _g(idea, "value") or 0
     return f"wins {v:g} points of material"
 
 
-def tactic_words(idea) -> str:
-    """"Black's fork Bxc4, which wins the rook" / "White's Qxa7#, which mates": the theme only where it names a tactic in
-    plain words, the key move, and what the line wins (fix 4: plain words)."""
-    from zugzwang.core import coach as CO
-    t = CO.primary(_g(idea, "themes") or [])
-    name = TACTIC_NAMES.get(t) if t else None
+def tactic_words(idea, named: bool = True) -> str:
+    """"Black's fork Bxc4, which wins the rook" / "White's Qxa7#, which mates": the tactic's name as the board shows it
+    (EXPLAIN-3 C: timeline.tactic_of, stored on the idea as source["tactic"]: fork, skewer, pin, discovered attack or
+    check; never the theme tagger's), the key move, and what the line wins (fix 4: plain words)."""
+    tac = (_g(idea, "source") or {}).get("tactic") if named else None
+    name = tac["kind"] if tac and tac.get("kind") not in (None, "mate") else None
     fen = _g(idea, "fen")
     key = chess.Board(fen).san(chess.Move.from_uci(_g(idea, "line")[0]))
     start = (_g(idea, "source") or {}).get("start") or {}
@@ -240,7 +267,8 @@ def when_words(prev_fen: str | None, prev_uci: str | None, threat: bool, side: s
 
 def setup_sentence(event, idea) -> str:
     """The card's sentence for a SET_UP (behind EXPLAIN_SETUP): "This set up Black's fork Bxc4, which wins the rook." /
-    "This allowed White's Qxa7#, which mates." A contributing move "helped set up"."""
+    "This allowed White's Qxa7#, which mates." / "This allowed White's Qxg6+, which leads to mate." A contributing move
+    "helped set up"."""
     actor = _g(event, "actor")
     completes = bool(_g(event, "completes"))
     verb = ("set up" if completes else "helped set up") if actor == "set_up_by" else \

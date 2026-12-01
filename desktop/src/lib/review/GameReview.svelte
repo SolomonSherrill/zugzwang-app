@@ -5,7 +5,7 @@
    * overflow; the board filling its column between the player strips, with the eval bar and
    * the move navigator; a resizable split; the panel with the Report and Moves tabs.
    */
-  import { onDestroy, onMount } from 'svelte'
+  import { tick, onDestroy, onMount } from 'svelte'
   import { jobs, analysisStarted } from '../background/jobs.svelte'
   import { analysisFor, analysisText } from '../background/jobsModel'
   import { Chess, type Square } from 'chess.js'
@@ -21,7 +21,7 @@
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
   import { ThreatSearch } from '../board/threat.svelte'
-  import { cardMarks, legend, marksAt, samePlace, whyMarks } from './cardModel'
+  import { cardMarks, legend, marksAt, planOf, samePlace, whyMarks, type CardPlan } from './cardModel'
   import type { ExplainCard, ExplainResult } from '../api'
   import { MARK_HEX } from '../board/marks'
   import { storedEvalAt, toWhite } from './reviewModel'
@@ -32,6 +32,8 @@
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
+  import ReportSkeleton from './ReportSkeleton.svelte'
   import ScreenBoundary from '../shell/ScreenBoundary.svelte'
   import ReportTab from './ReportTab.svelte'
   import MovesTab from './MovesTab.svelte'
@@ -559,6 +561,27 @@
   let boardPx = $state(560)
   /** the eval bar (26 px) and its 10 px gap, beside the board */
   const BAR_W = 36
+  /** POLISH-1 D: the report's meta line height last time, for the skeleton (it wraps with the details and the width) */
+  const META_KEY = 'zugzwang.reviewMetaH'
+  const lastMetaH = (() => {
+    try {
+      const v = Number(globalThis.localStorage?.getItem(META_KEY))
+      return Number.isFinite(v) && v > 0 && v < 400 ? v : null
+    } catch {
+      return null
+    }
+  })()
+  $effect(() => {
+    if (!report || tab !== 'report') return
+    void tick().then(() => {
+      const h = (document.querySelector('[data-section=panel] .report .meta') as HTMLElement | null)?.offsetHeight
+      try {
+        if (h) globalThis.localStorage?.setItem(META_KEY, String(h))
+      } catch {
+        /* storage blocked */
+      }
+    })
+  })
   const hasBar = $derived(!!analysed && prefs.evalBar)
   onMount(() => {
     const ro = new ResizeObserver(() => {
@@ -651,13 +674,17 @@
     return { cp: e.cp, mate: e.mate === 0 ? null : e.mate, wp, depth: analysed.basis.depth ?? null }
   })
 
-  const engine = $derived.by((): { rows: ReturnType<typeof liveRows>; status: LinesStatus; depth: number | null; live: boolean; ply: number } => {
+  const engine = $derived.by((): { rows: ReturnType<typeof liveRows>; status: LinesStatus; depth: number | null; live: boolean; ply: number; plan?: CardPlan | null } => {
     const ply = onVar && varNode ? nodePly(tree, varNode.id) + 1 : cur
     const base = { rows: [], depth: null, live: false, ply }
     if (trying && (verdict === null || verdict.kind === 'judging'))
       return { ...base, status: { kind: 'note', text: 'Hidden while you try the move.' } }
     if (storedHere && game)
-      return { ...base, rows: storedRows(game, byPly, cur), status: { kind: 'lines' }, depth: analysed?.basis.depth ?? null }
+      return {
+        ...base, rows: storedRows(game, byPly, cur), status: { kind: 'lines' }, depth: analysed?.basis.depth ?? null,
+        // EXPLAIN-3 D: the top line's plan (POS_PLANS on only), from the result of the move that reached this position
+        plan: !onVar && ex && ex.ply === cur - 1 ? planOf(ex) : null,
+      }
     if (endHere) return { ...base, status: { kind: 'note', text: endHere } }
     if (!engineOk)
       return game?.analysis && !onVar
@@ -960,7 +987,7 @@
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Games</button>
       <span class="sep" aria-hidden="true">/</span>
-      <span class="title" title={game ? `${names.white} vs ${names.black}` : undefined}>{game ? `${names.white} vs ${names.black}` : ''}</span>
+      <span class="title" title={game ? `${names.white} vs ${names.black}` : undefined}>{#if game}{`${names.white} vs ${names.black}`}{:else if !loadError}<Placeholder w="150px" />{/if}</span>
     </div>
     {#if bgRun}
       <div class="bgrun" role="status" data-testid="review-analysing">
@@ -971,9 +998,10 @@
     <div class="actions">
       <Button kbd="F" onclick={flip}>Flip</Button>
       <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying} onclick={() => threat.toggle()}>Show threat</Button>
-      {#if onplayfrom && game}<PlayFromHere fen={boardFen} disabled={!engineOk} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
+      <!-- POLISH-1 D: drawn (disabled) while the game opens, so the buttons beside it do not move when it arrives -->
+      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
       <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} onclick={() => (depthMenu = !depthMenu)}
-        >{game?.analysis ? 'Analyse again' : 'Analyse'}
+        >{!game || game.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
       >
       <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => (overflow = !overflow)}>···</Button>
@@ -1002,7 +1030,7 @@
   <div class="body">
     <section class="board-col" aria-label="Board" bind:this={section}>
       {#if game}
-        <div class="col" style:width="{boardPx + (hasBar ? BAR_W : 0)}px">
+        <div class="col" style:width="{boardPx + (hasBar ? BAR_W : 0)}px" data-section="board-col">
           <div class="strip" class:barpad={hasBar}>
             <PlayerStrip
               name={ppl![top].name}
@@ -1071,8 +1099,26 @@
           {/if}
         </div>
       {:else if !loadError}
-        <!-- C10 (R9Loading): while the game opens, the board's own placeholder in its column -->
-        <div class="col skel" style:width="{boardPx}px"><Skeleton shape="board" words="" /></div>
+        <!-- C10 (R9Loading), POLISH-1 D: while the game opens, the column as it will stand: the two player strips, the
+             eval bar's place when the setting shows it, the board's own placeholder, the move buttons -->
+        {@const skBar = prefs.evalBar}
+        <div class="col skel" style:width="{boardPx + (skBar ? BAR_W : 0)}px" data-section="board-col" aria-hidden="true">
+          <div class="strip" class:barpad={skBar}><PlayerStrip name="" /></div>
+          <div class="row">
+            {#if skBar}<span class="bar-ph"></span>{/if}
+            <div class="board board-ph" style:width="{boardPx}px">
+              {#each Array(64) as _, i (i)}<span class:alt={(Math.floor(i / 8) + i) % 2 === 1}></span>{/each}
+            </div>
+          </div>
+          <div class="strip" class:barpad={skBar}><PlayerStrip name="" /></div>
+          <div class="nav" class:barpad={skBar}>
+            <div class="btns">
+              <button type="button" tabindex="-1" disabled>|‹</button><button type="button" tabindex="-1" disabled>‹</button
+              ><button type="button" tabindex="-1" disabled>›</button><button type="button" tabindex="-1" disabled>›|</button>
+            </div>
+            <div class="where"><span><Placeholder w="64px" /></span></div>
+          </div>
+        </div>
       {/if}
     </section>
 
@@ -1115,7 +1161,10 @@
           <EmptyState tone="error" sentence="This game could not be opened." sub={loadError} action={{ label: 'Back to games', run: onback }} />
         </div>
       {:else if !game || !report}
-        <Skeleton words="Still opening this game…" rows={4} />
+        <!-- POLISH-1 D: the Report tab as it will stand (ReportSkeleton); the Moves tab keeps the list placeholder -->
+        <div class="scroll pad" data-testid="skeleton" role="status" aria-busy="true" aria-label="Opening this game" data-section="panel">
+          {#if tab === 'report'}<ReportSkeleton metaH={lastMetaH} />{:else}<Skeleton words="Still opening this game…" rows={4} />{/if}
+        </div>
       {:else if tab === 'moves'}
         <MovesTab
           {game}
@@ -1150,7 +1199,7 @@
           onexplore={(uci) => void playUcis([uci])}
         />
       {:else}
-        <div class="scroll pad">
+        <div class="scroll pad" data-section="panel">
           {#if onVar}
             <EmptyState
               sentence="You are on a variation from {branchLabel}."
@@ -1600,6 +1649,27 @@
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--border-control) transparent;
+  }
+  /* POLISH-1 D: the eval bar's place in the skeleton (EvalBar is 26 px, then the row's 10 px gap) */
+  /* the board's squares, edge to edge in the board's own box (Skeleton's board has padding) */
+  .board-ph {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    aspect-ratio: 1;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .board-ph span {
+    background: #202126;
+  }
+  .board-ph span.alt {
+    background: #2a2b30;
+  }
+  .bar-ph {
+    flex: none;
+    width: 26px;
+    border-radius: 3px;
+    background: #202126;
   }
   .pad {
     padding: 16px 20px 18px;

@@ -28,6 +28,10 @@ export interface ArrowMark {
   color: MarkColor
   /** a check: dashed */
   dashed?: boolean
+  /** EXPLAIN-4 D: one of several arrows to the same square: its tip stops SHORT_TIP short of the square's centre, on the
+   *  side it comes in by, its head SHORT_HEAD the size, so the heads of arrows converging on one piece stay apart (visual check
+   *  of M4: two heads merged) */
+  short?: boolean
 }
 export interface SquareMark {
   kind: 'square'
@@ -42,6 +46,11 @@ export const HEAD_HALF = 19.5 / 78
 export const START_OFFSET = 14 / 78
 export const DASH = 24 / 78
 export const GAP = 12 / 78
+/** EXPLAIN-4 D: how far short of the target square's centre a converging arrow's tip stops, and its head's scale. Its edge
+ *  (0.5) kept the heads apart but put them in the square before, read as pointing there (visual check, round 2); 0.3 keeps the
+ *  tip inside the target square, and a head at 0.75 of the size keeps two heads 45 degrees apart from overlapping. */
+export const SHORT_TIP = 0.3
+export const SHORT_HEAD = 0.75
 export const SQUARE_OPACITY = 0.42
 /** The mockups' opacities: grey 0.7, every other arrow 0.88. */
 export function arrowOpacity(c: MarkColor): number {
@@ -77,27 +86,32 @@ function toward(a: Pt, b: Pt, d: number): Pt {
   return { x: a.x + ((b.x - a.x) / len) * d, y: a.y + ((b.y - a.y) / len) * d }
 }
 
-function headAt(base: Pt, tip: Pt): [Pt, Pt, Pt] {
+function headAt(base: Pt, tip: Pt, scale = 1): [Pt, Pt, Pt] {
   const len = Math.hypot(tip.x - base.x, tip.y - base.y) || 1
   const nx = -(tip.y - base.y) / len
   const ny = (tip.x - base.x) / len
-  return [tip, { x: base.x + nx * HEAD_HALF, y: base.y + ny * HEAD_HALF }, { x: base.x - nx * HEAD_HALF, y: base.y - ny * HEAD_HALF }]
+  const h = HEAD_HALF * scale
+  return [tip, { x: base.x + nx * h, y: base.y + ny * h }, { x: base.x - nx * h, y: base.y - ny * h }]
 }
 
-/** An arrow from one square to another. A knight move is an L: along the leg that covers two squares first. */
-export function arrowGeometry(from: Key, to: Key, orientation: 'white' | 'black'): ArrowGeometry {
+/** An arrow from one square to another. A knight move is an L: along the leg that covers two squares first. `short`
+ *  (EXPLAIN-4 D): the tip stops SHORT_TIP before the target square's centre, on the way the arrow comes in, its head
+ *  SHORT_HEAD the size. */
+export function arrowGeometry(from: Key, to: Key, orientation: 'white' | 'black', short = false): ArrowGeometry {
   const a = center(from, orientation)
-  const tip = center(to, orientation)
+  const c = center(to, orientation)
   if (isKnightMove(from, to)) {
     const filesFirst = Math.abs(from.charCodeAt(0) - to.charCodeAt(0)) === 2
-    const elbow = filesFirst ? { x: tip.x, y: a.y } : { x: a.x, y: tip.y }
+    const elbow = filesFirst ? { x: c.x, y: a.y } : { x: a.x, y: c.y }
+    const tip = short ? toward(c, elbow, SHORT_TIP) : c
     const start = toward(a, elbow, START_OFFSET)
-    const base = toward(tip, elbow, HEAD_LEN)
-    return { shaft: [start, elbow, base], head: headAt(base, tip), tip, bent: true }
+    const base = toward(tip, elbow, HEAD_LEN * (short ? SHORT_HEAD : 1))
+    return { shaft: [start, elbow, base], head: headAt(base, tip, short ? SHORT_HEAD : 1), tip, bent: true }
   }
-  const start = toward(a, tip, START_OFFSET)
-  const base = toward(tip, a, HEAD_LEN)
-  return { shaft: [start, base], head: headAt(base, tip), tip, bent: false }
+  const tip = short ? toward(c, a, SHORT_TIP) : c
+  const start = toward(a, c, START_OFFSET)
+  const base = toward(tip, a, HEAD_LEN * (short ? SHORT_HEAD : 1))
+  return { shaft: [start, base], head: headAt(base, tip, short ? SHORT_HEAD : 1), tip, bent: false }
 }
 
 export function sameSquares(a: Mark, b: Mark): boolean {

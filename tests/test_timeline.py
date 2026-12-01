@@ -301,8 +301,35 @@ def test_the_record_follows_the_coach_refill(db, tmp_path, monkeypatch):
     assert not srv._coach_refill_running
 
 
-def test_allowed_by_is_left_out_by_default():
-    """EXPLAIN-2 B, owner decision 3 after round 3: "allowed by" (25/30) is below 0.90, left out; "set up by" (29/30) kept."""
-    assert TL.ENABLED_ACTORS == frozenset({TL.ACTOR_SET_UP_BY})
+def test_the_actors_kept(monkeypatch):
+    """EXPLAIN-3 C, owner decision 3 on the fresh sample: "allowed by" (28/30) kept; "set up by" under the real-tactics rule
+    (22/30, 24/30) left out. The credit itself is still computed: with both actors on, the fork's set-up is credited."""
+    assert TL.ENABLED_ACTORS == frozenset({TL.ACTOR_ALLOWED_BY})
     tl = TL.compute_run(plies_from(FORK_FEN, FORK), [], run=7, depth=14)
-    assert [(e.ply, e.actor) for e in tl.events if e.kind == "SET_UP"] == [(0, "set_up_by")]
+    assert [e.actor for e in tl.events if e.kind == "SET_UP" and e.actor == "set_up_by"] == []
+    monkeypatch.setattr(TL, "ENABLED_ACTORS", frozenset({TL.ACTOR_SET_UP_BY, TL.ACTOR_ALLOWED_BY}))
+    tl = TL.compute_run(plies_from(FORK_FEN, FORK), [], run=7, depth=14)
+    assert (0, "set_up_by") in [(e.ply, e.actor) for e in tl.events if e.kind == "SET_UP"]
+
+
+# ── EXPLAIN-3 C: only real tactics, named from the board (timeline.tactic_of) ──
+
+def test_tactic_of_names_the_shape():
+    # a knight fork of the king and the rook (Nc7+), the line taking the rook
+    assert TL.tactic_of("r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", ["b5c7", "e8d7", "c7a8"], False)["kind"] == "fork"
+    # a skewer: Bd4+ through the king on f6 to the rook on h8, which the bishop then takes
+    sk = TL.tactic_of("7r/8/5k2/8/8/4B3/8/4K3 w - - 0 1", ["e3d4", "f6e6", "d4h8"], False)
+    assert sk["kind"] == "skewer" and sk["targets"] == ["f6", "h8"]
+    # a mate is named by the line (it mates)
+    assert TL.tactic_of("6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1", ["a1a8"], True)["kind"] == "mate"
+
+
+def test_a_piece_left_hanging_is_no_tactic():
+    """Owner, 2026-12-01: "a piece simply left hanging is the opponent's blunder, not a set-up": a key move that wins a piece by
+    its own capture, a target the attacker could already take, or a forking piece taken back evenly, is no tactic."""
+    # Nxd5 takes an undefended knight: a plain capture, whatever the knight then attacks
+    assert TL.tactic_of("4k3/8/8/3n4/8/2N5/8/4K3 w - - 0 1", ["c3d5"], False) is None
+    # the fork's rook on a8 could already be taken by the bishop on g2: no fork
+    assert TL.tactic_of("r3k3/8/8/1N6/8/8/6B1/4K3 w - - 0 1", ["b5c7", "e8d7", "c7a8"], False) is None
+    # the forking knight on c7 is taken back by the queen on d8: no fork
+    assert TL.tactic_of("r2qk3/8/8/1N6/8/8/8/4K3 w - - 0 1", ["b5c7", "e8d7", "c7a8"], False) is None

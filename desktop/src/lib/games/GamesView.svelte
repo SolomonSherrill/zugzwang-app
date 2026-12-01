@@ -24,7 +24,7 @@
     type SyncWarningEvent,
   } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
@@ -84,6 +84,10 @@
   let scroller: HTMLElement | undefined = $state()
   let searchEl: HTMLInputElement | undefined = $state()
   let token = 0
+  /** POLISH-1 D: the skeleton's rows (more than a 940 px window shows) and R9Loading's words after 3 s */
+  const SKELETON_ROWS = 16
+  let slow = $state(false)
+  const slowTimer = setTimeout(() => (slow = page === null), 3000)
 
   async function load(mode: 'reset' | 'more' | 'refresh' | 'restore') {
     const my = ++token
@@ -374,6 +378,7 @@
     ])
   })
   onDestroy(() => {
+    clearTimeout(slowTimer)
     if (debounce) clearTimeout(debounce)
     off?.()
     sidecar.off('sync_progress', onProgress)
@@ -556,8 +561,15 @@
         </div>
       {/if}
 
+      {#if !page && !error}
+        <!-- POLISH-1 D: while the first page loads, the count line and the table as they will stand, each value a
+             placeholder in its place (R9Loading's words after 3 s, in the count's place) -->
+        <div class="countline" data-section="count">
+          <span>{#if slow}Still loading your games…{:else}<Placeholder w="190px" />{/if}</span>
+        </div>
+      {/if}
       {#if page}
-        <div class="countline">
+        <div class="countline" data-section="count">
           <span>{countText(page.total, page.all, filtered)}</span>
           {#if filtered && !gamesView.moreOpen}<button type="button" class="link quiet" onclick={clearFilters}>Clear filters</button>{/if}
           {#if pending > 0 && !running}
@@ -591,7 +603,33 @@
       {#if error && !page}
         <EmptyState tone="error" sentence="Your games could not be loaded." sub={error} action={{ label: 'Try again', run: () => void load('reset') }} />
       {:else if !page}
-        <Skeleton words="Still loading your games…" rows={10} />
+        <div class="table" data-testid="skeleton" data-section="table" role="status" aria-busy="true" aria-label="Loading your games">
+          <div class="zg head" aria-hidden="true">
+            <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span>
+            <span class="tc">Time</span><span class="src">Source</span><span class="r">Date</span><span></span>
+          </div>
+          <ul aria-hidden="true">
+            <li class="month">
+              <span class="mname"><Placeholder w="96px" /></span>
+              <span class="mrec"><Placeholder w="120px" /></span>
+            </li>
+            {#each Array(SKELETON_ROWS) as _, i (i)}
+              <li class="zg row ph-row">
+                <span class="res"><Placeholder w="44px" /></span>
+                <span class="stack players">
+                  <span class="pl el"><span class="sq white"></span><span class="el"><Placeholder w="{60 + ((i * 17) % 30)}%" /></span></span>
+                  <span class="pl el"><span class="sq black"></span><span class="el"><Placeholder w="{55 + ((i * 23) % 35)}%" /></span></span>
+                </span>
+                <span class="stack r"><span class="acc"><Placeholder w="28px" /></span><span class="acc"><Placeholder w="28px" /></span></span>
+                <span class="stack"><span class="el t2"><Placeholder w="{50 + ((i * 29) % 40)}%" /></span></span>
+                <span class="t2 tc"><Placeholder w="32px" /></span>
+                <span class="el muted src"><Placeholder w="56px" /></span>
+                <span class="r muted"><Placeholder w="44px" /></span>
+                <span></span>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {:else if page.all === 0}
         <EmptyState
           sentence="No games yet."
@@ -601,7 +639,7 @@
       {:else if page.total === 0}
         <EmptyState sentence="No games match these filters." sub={error} action={{ label: 'Clear filters', run: clearFilters }} />
       {:else}
-        <div class="table" class:dim={reloading}>
+        <div class="table" class:dim={reloading} data-section="table">
           <div class="zg head" aria-hidden="true">
             <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span>
             <span class="tc">Time</span><span class="src">Source</span><span class="r">Date</span><span></span>
@@ -1042,6 +1080,9 @@
   }
   .row:hover {
     background: var(--surface);
+  }
+  .row.ph-row:hover {
+    background: none;
   }
   .row.sel {
     background: var(--raised);

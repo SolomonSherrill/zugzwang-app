@@ -14,7 +14,9 @@ datas = [(str(ROOT / "zugzwang/assets/openings/eco"), "zugzwang/assets/openings/
          # first ran in a packaged build (friends_status failed without it)
          (str(ROOT / "zugzwang/assets/ratings"), "zugzwang/assets/ratings"),
          # ANALYSIS-1: the explorer's manifest (its files are downloaded on first use, like the books)
-         (str(ROOT / "zugzwang/assets/explorer"), "zugzwang/assets/explorer")]
+         (str(ROOT / "zugzwang/assets/explorer"), "zugzwang/assets/explorer"),
+         # OPEN-3: the opening descriptions (Wikipedia, CC BY-SA 4.0); only approved entries are shown
+         (str(ROOT / "zugzwang/assets/openings/descriptions.json"), "zugzwang/assets/openings")]
 version_file = ROOT / "build" / "build_info.json"
 if version_file.exists():
     datas.append((str(version_file), "zugzwang"))

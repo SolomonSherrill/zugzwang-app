@@ -8,6 +8,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+# POLISH-1 B3: the worktree's own Vite caches (vite.config.ts, vite.harness.config.ts)
+.vite
+.vite-harness
 dist
 dist-ssr
 *.local

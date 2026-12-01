@@ -82,6 +82,7 @@ from zugzwang.core.positions import legal_board
 from zugzwang.core.game_report import build_report, opening_exit, opening_sentence
 from zugzwang.core import review_extras as RX
 from zugzwang.core import home_summary as HS
+from zugzwang.core.bulk import fetch_rows
 from zugzwang.core import games_list as GL
 from zugzwang.core import puzzle_summary as PS
 from zugzwang.core.classification import PlyScore
@@ -2770,7 +2771,10 @@ class Server:
         # the engine would take the trainer down with a missing binary.
         self._openings = OpeningsBook()
         self._load_trainer_book()
-        self._start_engine(find_stockfish())
+        # POLISH-1 D: the engine starts while requests are answered; `ready` follows when it is up. Waiting for it here
+        # held every request of the app's start (Home's among them) for Stockfish's 1.2-1.3 s launch
+        # (review/scratch/polish1/boot_profile.out)
+        self._start_engine_in_background(find_stockfish())
         # ANALYSIS-2 B7: Your games read back (or built) in the background a few seconds after the start, so the explorer's
         # first open does not build it
         t = threading.Timer(5.0, lambda: self.post_call(self._explorer_games_refresh))
@@ -2908,6 +2912,25 @@ class Server:
             return False
         self._engine.start(str(sf_path))
         self._engine.ready.wait(timeout=15)
+        return self._announce_engine(sf_path)
+
+    def _start_engine_in_background(self, sf_path: Path | None) -> None:
+        """Boot's engine start (POLISH-1 D): the engine thread launches it, a waiter posts `_announce_engine` back to the
+        app thread when it is up (or after 15 s, as `_start_engine` waits), and the request loop runs meanwhile. A
+        request needing the engine queues on the engine thread behind its launch, as it did behind the boot."""
+        if sf_path is None:
+            self._start_engine(None)
+            return
+        self._engine.start(str(sf_path))
+        engine = self._engine
+
+        def wait() -> None:
+            engine.ready.wait(timeout=15)
+            self.post_call(lambda: self._announce_engine(sf_path))
+        threading.Thread(target=wait, name="engine-ready", daemon=True).start()
+
+    def _announce_engine(self, sf_path: Path) -> bool:
+        """The engine's outcome as `ready` (and the log line the launch check reads)."""
         ok = self._engine.error is None
         # The launch check (packaging/launch_check.py) and a tester's log both read this.
         if ok:
@@ -3559,6 +3582,8 @@ class Server:
         rows = {p: {**stored_ply_row(ma), "pv_uci": ma.pv_uci, "lines": ma.lines,
                     "hard_only_move": ma.hard_only_move}
                 for p, ma in by_ply.items()}
+        record = (self._timeline_record(run.id)
+                  if (card_mod.EXPLAIN_IDEAS or card_mod.POS_PLANS or card_mod.EXPLAIN_SETUP) else None)
         full = explain_ply_full(
             rows, ply,
             # A game whose side is unknown names both players (O5).
@@ -3589,10 +3614,23 @@ class Server:
             "card": build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
                                depth=run.depth, final_lines=run.final_lines,
                                extra=only_move_sentence(match),
-                               # EXPLAIN-2 C and E: the event record, read only while EXPLAIN_IDEAS or POS_PLANS is on
-                               record=self._timeline_record(run.id)
-                               if (card_mod.EXPLAIN_IDEAS or card_mod.POS_PLANS) else None),
+                               # EXPLAIN-2 C, EXPLAIN-3 C: the event record (read above only while EXPLAIN_IDEAS, POS_PLANS or
+                               # EXPLAIN_SETUP is on; the card itself uses it only with EXPLAIN_IDEAS or EXPLAIN_SETUP)
+                               record=record),
+            # EXPLAIN-3 D (owner, 2026-12-01): the plan line of the engine's top line from the position AFTER this move (the
+            # position the board shows with this move's card, ply + 1's stored best line), for Review's engine panel; only
+            # while POS_PLANS is on, and only with a stored event record (EXPLAIN-2 E's silence reads it)
+            "plan": self._panel_plan(rows, ply + 1, run, record) if card_mod.POS_PLANS else None,
         }
+
+    def _panel_plan(self, rows, ply: int, run, record):
+        """EXPLAIN-3 D: positional/plans.py plan_panel for the engine panel, or None (no record, no row, or silent)."""
+        if record is None or ply not in rows:
+            return None
+        if card_mod.POS_PLANS:
+            from zugzwang.positional.plans import plan_panel
+            return plan_panel(rows, ply, depth=run.depth, final_lines=run.final_lines, record=record)
+        return None
 
     def _timeline_record(self, run_id: int):
         """EXPLAIN-2 C and E: the run's stored event record (core/timeline.py), or None where none is stored yet."""
@@ -3691,17 +3729,24 @@ class Server:
         is for tests; the app sends none."""
         t = HS.parse_time(now) if now else None
         when = t or datetime.now(timezone.utc)
-        rows = self._db._conn.execute(
-            """SELECT g.id, g.played_at, g.player_color, g.result, g.termination, g.source,
-                      g.speed, g.pgn, g.opening_eco, g.opening_name,
-                      r.white_accuracy, r.black_accuracy, r.id IS NOT NULL
+        # POLISH-1 D: the PGN's header block only (what summarize reads, as games_list does), and every row in one SQLite
+        # step (core/bulk.py: a few thousand rows stepped one by one waited seconds on the GIL beside the start's
+        # background threads)
+        rows = fetch_rows(self._db._conn,
+            """SELECT g.id AS id, g.played_at AS played_at, g.player_color AS player_color, g.result AS result,
+                      g.termination AS termination, g.source AS source, g.speed AS speed,
+                      CASE WHEN instr(g.pgn, char(10) || char(10)) > 0
+                           THEN substr(g.pgn, 1, instr(g.pgn, char(10) || char(10)))
+                           ELSE g.pgn END AS head,
+                      g.opening_eco AS eco, g.opening_name AS name,
+                      r.white_accuracy AS wa, r.black_accuracy AS ba, r.id IS NOT NULL AS done
                FROM games g LEFT JOIN analysis_runs r
                  ON r.game_id = g.id AND r.completed_at IS NOT NULL
-                    AND """ + standard_run_sql()).fetchall()     # RUNS-DEPTH: depth-14 runs only
+                    AND """ + standard_run_sql())     # RUNS-DEPTH: depth-14 runs only
         out = HS.summarize(rows, when)
         try:
-            attempts = self._db._conn.execute(
-                "SELECT attempted_at, rating_before, rating_after FROM puzzle_attempts").fetchall()
+            attempts = fetch_rows(self._db._conn,
+                "SELECT attempted_at, rating_before, rating_after FROM puzzle_attempts")
             cur = self._db._conn.execute(
                 "SELECT rating FROM puzzle_rating ORDER BY id DESC LIMIT 1").fetchone()
         except sqlite3.OperationalError:
@@ -4814,9 +4859,26 @@ class Server:
             move = weighted_random_reply(reader, board)
         return {"uci": move.uci() if move else None}
 
+    def rpc_opening_family_at(self, fens: list[str]) -> dict:
+        """OPEN-3: the opening family the board is at or inside: the first of `fens` (the board's position, then each
+        position before it, back to the start) that is a named opening, as its family (the trainer's family_key)."""
+        from zugzwang.core.openings import family_key
+        for fen in fens[:400]:
+            found = self._openings.name_after(chess.Board(fen)) if self._openings else None
+            if found:
+                return {"opening": {"eco": found[0], "name": found[1],
+                                    "family": family_key(found[1], C.TRAINER_FAMILY_ALIASES)}}
+        return {"opening": None}
+
     def rpc_opening_at(self, fen: str) -> dict:
         found = self._openings.name_after(chess.Board(fen)) if self._openings else None
         return {"opening": {"eco": found[0], "name": found[1]} if found else None}
+
+    def rpc_opening_descriptions(self) -> dict:
+        """OPEN-3: the approved opening descriptions, by family (an unapproved entry is never sent)."""
+        from zugzwang.core import opening_descriptions
+        return {"entries": opening_descriptions.approved(), "licence": opening_descriptions.LICENCE,
+                "licenceUrl": opening_descriptions.LICENCE_URL}
 
     def rpc_trainer_attempt(self, eco: str, name: str, color: str) -> dict:
         self._db.record_trainer_attempt(eco, name, color)
@@ -5090,6 +5152,102 @@ class Server:
                 _emit("trainer_check_done", {"family": family, "color": color, "positions": len(new)})
             self.post_call(on_app)
         threading.Thread(target=run, name="trainer-check", daemon=True).start()
+        return {"started": True}
+
+    def _t2_resume_check(self, family: str, color: str, tries: int = 20) -> None:
+        """OPEN-5 F1: the opening's check, paused for a line's, goes on once no line of that opening and colour is being
+        checked and its paused job has stored what it judged; never over another check started meanwhile (another opening
+        or colour: that one goes on, and the paused one when its page next asks)."""
+        st = self._t2_state()
+        paused = st.get("paused")
+        if not paused or paused["key"] != (family, color):
+            return
+        if any(j.get("running") for (f, c, _e, _n), j in st.get("line_jobs", {}).items() if (f, c) == (family, color)):
+            return                                          # the last line's check to end resumes it
+        job = st.get("job")
+        if job is not None and job is not paused["job"] and job.get("running"):
+            st["paused"] = None                             # another check started meanwhile: leave it alone
+            return
+        if job is paused["job"] and job.get("running") and tries > 0:
+            threading.Timer(0.25, lambda: self.post_call(lambda: self._t2_resume_check(family, color, tries - 1))).start()
+            return
+        st["paused"] = None
+        try:
+            self.rpc_trainer_check(family, color)
+        except Exception:
+            logger.exception("trainer: the opening's check did not go on")
+
+    def rpc_trainer_check_line(self, family: str, color: str, eco: str, name: str) -> dict:
+        """OPEN-5 F1 (owner, 2026-12-01): the picked line's positions judged first; Learn and Test wait for
+        `trainer_check_line_done` (`trainer_check_line_progress` before it). Its own engine (Stockfish, one thread, depth 14,
+        as `trainer_check`); the opening's check for the same opening and colour pauses meanwhile and goes on after
+        (`_t2_resume_check`). Stored as the opening's are. Answers {"checked": true} at once when the line needs nothing, {"started": false, "reason"} with
+        no engine or no such line."""
+        from zugzwang.core import trainer_lines as TL
+        st = self._t2_state()
+        fam = self._t2_family(family)
+        sf = find_stockfish()
+        if sf is None:
+            return {"started": False, "reason": "no engine"}
+        jobs = st.setdefault("line_jobs", {})
+        jk = (family, color, eco, name)
+        if jobs.get(jk, {}).get("running"):
+            return {"started": False, "running": True}
+        src, _info = self._t2_sources(family)
+        choices = self._db.trainer_choices(family, color)
+        keep = self._t2_keep(fam, color)
+        col = chess.WHITE if color == "white" else chess.BLACK
+        key = (eco, name)
+
+        def the_line(ch) -> list:
+            return [L for L in TL.build(fam.names, col, src, ch, choices, keep)[0] if L.key == key or key in L.also]
+        checks = TL.Checks(dict(st["checks"].data))
+        if not the_line(checks):
+            return {"started": False, "reason": "no such line"}
+        if not TL.needed(the_line(checks), col, src, checks):
+            return {"started": False, "checked": True}
+        job = {"running": True, "done": 0, "total": 0}
+        jobs[jk] = job
+        ev = {"family": family, "color": color, "eco": eco, "name": name}
+        # the opening's own check pauses while the line is checked (its progress is kept: TL.Cancelled stores what it
+        # judged), so a position is searched once and the line has the engine to itself; it goes on after (checker F)
+        oj = st.get("job")
+        if oj and oj.get("running") and oj["family"] == family and oj["color"] == color:
+            oj["cancel"] = True
+            st["paused"] = {"key": (family, color), "job": oj}
+        resume = bool(st.get("paused") and st["paused"]["key"] == (family, color))
+
+        def run():
+            import chess.engine as CE
+            known = set(checks.data)
+            t0 = time.monotonic()
+            searched = 0
+            try:
+                eng = CE.SimpleEngine.popen_uci(str(sf))
+                try:
+                    eng.configure({"Threads": 1, "Hash": 64})
+
+                    def prog(d, t):
+                        job["done"], job["total"] = d, t
+                        _emit("trainer_check_line_progress", {**ev, "done": d, "total": t})
+                    searched = TL.fill(eng, the_line, col, src, checks, progress=prog)
+                finally:
+                    eng.quit()
+            except Exception:
+                logger.exception("trainer: the line's engine check failed")
+            ms = int((time.monotonic() - t0) * 1000)
+            new = {e: v for e, v in checks.data.items() if e not in known or v != st["checks"].data.get(e)}
+
+            def on_app():
+                job["running"] = False
+                if new:
+                    self._db.put_trainer_checks(new, TL.ENGINE_DEPTH)
+                    st["checks"].data.update(new)
+                _emit("trainer_check_line_done", {**ev, "positions": searched, "ms": ms})
+                if resume:
+                    self._t2_resume_check(family, color)
+            self.post_call(on_app)
+        threading.Thread(target=run, name="trainer-check-line", daemon=True).start()
         return {"started": True}
 
     def _t2_lobby(self, index, today) -> dict:

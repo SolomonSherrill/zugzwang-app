@@ -29,6 +29,16 @@ const only = process.env.ZUGZWANG_B6_ONLY ?? ''
 const shots = process.env.ZUGZWANG_B6_NOSHOTS !== '1'
 
 export async function settle(page: Page, maxMs = 6000): Promise<void> {
+  // POLISH-1 C: the app first, mounted and asking the fake sidecar: a log still at 0 for 600 ms used to count as settled,
+  // so under a gate's load a case was measured before the screen existed (longNames "home", "fgame-draw", "fgame-left",
+  // "friends-many": 0 names found; overlays "friends-one": the row to click not there yet)
+  await page
+    .waitForFunction(
+      () => ((window as unknown as { __harness?: { requestLog: unknown[] } }).__harness?.requestLog.length ?? 0) > 0 && !!document.querySelector('main.content *'),
+      undefined,
+      { timeout: 30_000 },
+    )
+    .catch(() => {})
   const t0 = Date.now()
   let last = -1
   let stableSince = Date.now()
@@ -40,6 +50,8 @@ export async function settle(page: Page, maxMs = 6000): Promise<void> {
     } else if (Date.now() - stableSince > 600) break
     await page.waitForTimeout(100)
   }
+  // and no loading placeholder left (POLISH-1 D: every skeleton is aria-busy)
+  await page.waitForFunction(() => !document.querySelector('main.content [aria-busy="true"]'), undefined, { timeout: 15_000 }).catch(() => {})
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -154,6 +166,8 @@ export async function runCase(browser: Browser, base: string, c: Case, size: { w
   if (c.overlays) {
     r.overlays = []
     for (const sel of c.overlays) {
+      // POLISH-1 C: the overlay shown before it is measured (review "More actions": the menu measured mid-opening under load)
+      await page.locator(sel).first().waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {})
       const t = await topmost(page, sel)
       r.overlays.push(t)
       r.failures.push(...t.failures)

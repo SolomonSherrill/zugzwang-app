@@ -29,6 +29,8 @@ OPENINGS_DIR = ASSETS_DIR / "openings"
 # past it (OPENING_DATA.md, "Step 2").
 BOOK_HORIZON_PLY = 24
 OPENINGS_ECO_DIR = OPENINGS_DIR / "eco"
+# OPEN-3: opening descriptions from Wikipedia, shown only once the owner approves them (core/opening_descriptions.py)
+OPENING_DESCRIPTIONS = OPENINGS_DIR / "descriptions.json"
 
 #: The Windows data folder's name: the beta build's Tauri identifier
 #: (desktop/src-tauri/tauri.beta.conf.json; fixed forever: testers' data and updates use it).

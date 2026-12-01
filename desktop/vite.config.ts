@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { defineConfig } from 'vite'
@@ -26,6 +27,12 @@ export default defineConfig(({ mode }) => ({
     /** The local updater proof only (BETA item 8; src/lib/build.ts). */
     __UPDATE_AUTOCONFIRM__: JSON.stringify(process.env.ZUGZWANG_UPDATE_AUTOCONFIRM === '1'),
   },
+  // POLISH-1 B3: this worktree's own dependency cache, not node_modules/.vite (node_modules may be one shared install)
+  cacheDir: resolve(here, '.vite'),
+  // POLISH-1 C: expect.poll waits for what it polls up to 10 s, not vitest's 1 s: under a gate's load a reply or a
+  // redraw took longer than 1 s (promotion.browser.test.ts's knight on a8, gate 69172a803758; open2.browser.test.ts's
+  // lobby, gate 10f9e166fe8c). A poll still ends at the first pass, so a quiet machine waits no longer than before.
+  test: { expect: { poll: { timeout: 10_000 } } },
   // Tauri dev settings
   clearScreen: false,
   server: {

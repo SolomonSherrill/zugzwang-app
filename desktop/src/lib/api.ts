@@ -169,6 +169,9 @@ export interface ExplainResult {
   // had nothing provable to say — the common and correct outcome.
   analysed: boolean
   ruleVersion?: number
+  /** EXPLAIN-3 D: the plan line of the engine's top line from the position after this move, for Review's engine panel;
+   *  only while the sidecar's POS_PLANS is on (null or absent otherwise) */
+  plan?: import('./review/cardModel').CardPlan | null
 }
 
 export type GameSpeed = 'bullet' | 'blitz' | 'rapid' | 'classical'
@@ -1157,6 +1160,25 @@ export interface LeaderboardResult {
 
 // ── opening trainer ──────────────────────────────────────────────────────────
 
+/** OPEN-3: an approved opening description (sidecar `opening_descriptions`): the text, its credit ("From Wikipedia" or
+ *  "Adapted from Wikipedia" when the owner edited it) and the link to the article's revision it came from. */
+export interface OpeningDescription {
+  family: string
+  text: string
+  /** "From Wikipedia" / "Adapted from Wikipedia"; a borrowed text names its article: "From Wikipedia's article on the
+   *  Danish Gambit" (OPEN-5) */
+  credit: string
+  adapted: boolean
+  url: string
+  title: string
+  licence: string
+  licenceUrl: string
+  /** OPEN-5: the approved short text, or the article's lead paragraph (reviewed on its own, then shown in its place) */
+  what?: 'short' | 'paragraph'
+  /** OPEN-5: a family without an article of its own: its parent's paragraph, or a section of a broader article */
+  borrowed?: 'parent' | 'section' | null
+}
+
 export interface TrainerFamilySummary {
   name: string
   ecoLo: string
@@ -1797,10 +1819,19 @@ export const api = {
   /** TRAINER-2 B1: the engine judges the opening's positions in the background (trainer_check_progress / _done) */
   trainerCheck: (family: string, color: Color) =>
     sidecar.request<{ started: boolean; running?: boolean; checked?: boolean; reason?: string }>('trainer_check', { family, color }),
+  /** OPEN-5 F1: the picked line's positions judged first (trainer_check_line_progress / _done); Learn and Test wait for it */
+  trainerCheckLine: (family: string, color: Color, eco: string, name: string) =>
+    sidecar.request<{ started: boolean; running?: boolean; checked?: boolean; reason?: string }>('trainer_check_line', { family, color, eco, name }),
   bookMoves: (fen: string, threshold: number) =>
     sidecar.request<{ accepted: string[] }>('book_moves', { fen, threshold }),
   bookReply: (fen: string, mode: string) =>
     sidecar.request<{ uci: string | null }>('book_reply', { fen, mode }),
+  /** OPEN-3: the opening descriptions the owner approved, by family (DESIGN.md "OPEN-3"); none until he has */
+  openingDescriptions: () =>
+    sidecar.request<{ entries: Record<string, OpeningDescription>; licence: string; licenceUrl: string }>('opening_descriptions', {}),
+  /** OPEN-3: the opening family the board is at or inside: the first named of fens (the board's, then each one before it) */
+  openingFamilyAt: (fens: string[]) =>
+    sidecar.request<{ opening: { eco: string; name: string; family: string } | null }>('opening_family_at', { fens }),
   openingAt: (fen: string) =>
     sidecar.request<{ opening: { eco: string; name: string } | null }>('opening_at', { fen }),
   trainerAttempt: (eco: string, name: string, color: Color) =>

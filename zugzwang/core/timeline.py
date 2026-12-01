@@ -33,7 +33,9 @@ from zugzwang.core.pv_reading import (
 #: 1 (TIMELINE-1 B, 2026-11-29): the first record.
 #: 2 (EXPLAIN-2 B, 2026-11-30): the owner's four set-up fixes (TIMELINE.md "The set-up fixes"): the credit to the right move
 #: (already there, forced moves, the completing move, the tactic's own start); the wording lives in core/explain_setup.py.
-TIMELINE_VERSION = 2
+#: 3 (EXPLAIN-3 C, 2026-12-01): only real tactics are set up or allowed, the tactic named; "allowed by" only.
+#: 4 (EXPLAIN-4 B, 2026-12-01): the gain an "allowed by" names holds against every reply (gain_holds; the owner's R7).
+TIMELINE_VERSION = 4
 
 KINDS = ("SET_UP", "AVAILABLE", "UNADDRESSED", "PARRIED", "EXPLOITED", "MISSED", "LAPSED")
 PRECONDITIONS = ("P1", "P2", "P3", "P4", "P5", "P6", "P7")
@@ -963,6 +965,8 @@ def compute_run(plies: Sequence, final_lines: Sequence[dict], *, run: int = 0, d
             sp = next((x for x in range(len(game.plies)) if game.plies[x].ply == trace["start"]["ply"]), None)
             if sp is not None:
                 idea.source["start"]["fen"] = game.plies[sp].fen_before
+        if trace.get("tactic") is not None:
+            idea.source["tactic"] = trace["tactic"]
         setup_notes.append({"idea": idea.key, **trace})
         engine_note = _engine_contained(game, a, idea.line, side, window)
         for r, mv in enumerate(moves):
@@ -1002,9 +1006,388 @@ def compute_run(plies: Sequence, final_lines: Sequence[dict], *, run: int = 0, d
     return Timeline(run, ideas, events, setup_notes)
 
 
+# ── EXPLAIN-3 C: only real tactics are set up or allowed, and the tactic is named (TIMELINE.md "EXPLAIN-3 C") ────────
+
+#: Owner, 2026-12-01 ("i like a"): only a fork, a pin, a skewer, a discovered attack or a mate counts as set up or
+#: allowed; a piece simply left hanging (the gain a plain capture) is the opponent's blunder: the record keeps the idea, no
+#: SET_UP names it.
+REAL_TACTICS_ONLY = True
+_TV = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
+_SLIDERS = (chess.BISHOP, chess.ROOK, chess.QUEEN)
+
+
+def _attacker_captures(start: chess.Board, line: Sequence[str]) -> list[tuple[int, int, int]]:
+    """(index in the line, from square, to square) of every capture the side to move on *start* makes in the line."""
+    b = start.copy(stack=False)
+    side = b.turn
+    out = []
+    for i, u in enumerate(line):
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            break
+        if b.turn == side and b.is_capture(mv):
+            out.append((i, mv.from_square, mv.to_square))
+        b.push(mv)
+    return out
+
+
+def _follow(start: chess.Board, line: Sequence[str], sq: int, upto: int) -> int | None:
+    """Where the piece on *sq* (after line[0]) stands before line[upto], following its own moves; None once captured."""
+    b = start.copy(stack=False)
+    cur: int | None = sq
+    for i, u in enumerate(line[:upto]):
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            return cur
+        if i > 0 and cur is not None:
+            if mv.from_square == cur:
+                cur = mv.to_square
+            elif mv.to_square == cur:
+                cur = None
+        b.push(mv)
+    return cur
+
+
+def _rays(b: chess.Board, sq: int) -> list[tuple[int, int | None]]:
+    """For the slider on *sq*: along each of its lines, the first piece it meets and the piece behind it (or None)."""
+    pc = b.piece_at(sq)
+    dirs = []
+    if pc.piece_type in (chess.ROOK, chess.QUEEN):
+        dirs += [(0, 1), (0, -1), (1, 0), (-1, 0)]
+    if pc.piece_type in (chess.BISHOP, chess.QUEEN):
+        dirs += [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+    out = []
+    for df, dr in dirs:
+        f, r = chess.square_file(sq), chess.square_rank(sq)
+        hit: list[int] = []
+        while len(hit) < 2:
+            f, r = f + df, r + dr
+            if not (0 <= f < 8 and 0 <= r < 8):
+                break
+            s = chess.square(f, r)
+            if b.piece_at(s) is not None:
+                hit.append(s)
+        if hit:
+            out.append((hit[0], hit[1] if len(hit) > 1 else None))
+    return out
+
+
+def tactic_of(fen: str, line: Sequence[str], mate: bool, static: bool = False) -> dict | None:
+    """The tactic the idea's line plays, as its key move (line[0]) shows it on the board *fen* (the attacker to move), or
+    None: {kind, key (SAN), square (the key move's), targets}. Kinds, the first that holds: "mate" (the idea mates);
+    "skewer" (the key move puts a slider on a line through a king or a more valuable piece to a piece behind it, which the
+    line then takes with that slider); "fork" (the piece that moves then attacks two or more of the other side's units, each
+    the king, worth more than it, or undefended, and the line takes one of them); "discovered check" / "discovered attack"
+    (the key move opens a line of another piece of the attacker's onto the king, or onto a piece of 3 or more that the line
+    takes); "pin" (after the key move a piece of the other side's stands pinned, to its king or to a more valuable piece,
+    and the line takes it). A plain capture of a piece left hanging is none of these. With *static*, the line after the
+    key move is not read (a one-move line: what the key move threatens on the board, for "already there")."""
+    start = chess.Board(fen)
+    if not line:
+        return None
+    k = chess.Move.from_uci(line[0])
+    if k not in start.legal_moves:
+        return None
+    attacker = start.turn
+    victim = not attacker
+    key_san = start.san(k)
+    after = start.copy(stack=False)
+    after.push(k)
+    caps = _attacker_captures(start, line)
+    later = [(i, f, t) for i, f, t in caps if i > 0]
+    def res(kind: str, targets) -> dict | None:
+        # EXPLAIN-3 C round 1/2 (owner: "a piece simply left hanging is the opponent's blunder"): a piece the tactic hits that
+        # the attacker can already win by a plain capture on this board (static exchange) makes it no tactic
+        if kind != "mate" and not static:
+            from zugzwang.core.explain import see as _see
+            for t in targets:
+                p = start.piece_at(t)
+                if p is None or p.piece_type == chess.KING:
+                    continue
+                if any(m.to_square == t and _see(start, m) >= C.PV_MATERIAL_THETA - 0.05
+                       for m in start.generate_legal_captures()):
+                    return None
+        return {"kind": kind, "key": key_san, "square": chess.square_name(k.to_square),
+                "targets": [chess.square_name(s) for s in targets]}
+    if mate:
+        return res("mate", [])
+    mover = after.piece_at(k.to_square)
+    if mover is None:
+        return None
+    from zugzwang.core.explain import see
+    # EXPLAIN-3 C round 1 (markers: "a plain capture of a hanging piece, not a fork"): a key move that wins a piece by its
+    # own capture (static exchange) is the plain capture, whatever it also attacks; and a key move whose piece the other
+    # side can take back evenly (or better) makes no tactic: the attack is answered by taking it
+    if not static and start.is_capture(k) and see(start, k) >= C.PV_MATERIAL_THETA - 0.05:
+        return None
+    if not after.is_checkmate() and any(see(after, r) >= 0 for r in after.legal_moves
+                                        if r.to_square == k.to_square and after.is_capture(r)):
+        return None
+
+    def taken_by_mover(t: int) -> bool:
+        return static or any(to == t and _follow(start, line, k.to_square, i) == f for i, f, to in later)
+
+    def taken(t: int) -> bool:
+        return static or any(to == t for _i, _f, to in later)
+    # skewer: the moved slider, through a king or a more valuable piece, to one behind it that it then takes
+    if mover.piece_type in _SLIDERS:
+        for u1, u2 in _rays(after, k.to_square):
+            p1, p2 = after.piece_at(u1), (after.piece_at(u2) if u2 is not None else None)
+            if p1.color != victim or p2 is None or p2.color != victim or p2.piece_type == chess.PAWN:
+                continue
+            if (p1.piece_type == chess.KING or _TV[p1.piece_type] > _TV[p2.piece_type]) and taken_by_mover(u2):
+                return res("skewer", [u1, u2])
+    # fork: two or more units attacked by the piece that moved, the line taking one of them
+    units = []
+    for t in after.attacks(k.to_square):
+        p = after.piece_at(t)
+        if p is None or p.color != victim:
+            continue
+        # round 2 (U028): a pawn is no unit of a fork
+        if p.piece_type == chess.PAWN:
+            continue
+        if p.piece_type == chess.KING or _TV[p.piece_type] > _TV[mover.piece_type] or not after.attackers(victim, t):
+            units.append(t)
+    if len(units) >= 2 and any(taken(t) for t in units if after.piece_at(t).piece_type != chess.KING):
+        return res("fork", units)
+    # discovered: another slider of the attacker's now sees through the key move's from-square
+    for s in after.pieces(chess.BISHOP, attacker) | after.pieces(chess.ROOK, attacker) | after.pieces(chess.QUEEN, attacker):
+        if s == k.to_square:
+            continue
+        for t in after.attacks(s):
+            p = after.piece_at(t)
+            if p is None or p.color != victim or k.from_square not in chess.SquareSet.between(s, t):
+                continue
+            if p.piece_type == chess.KING:
+                if later or static:
+                    return res("discovered check", [t])
+            elif _TV[p.piece_type] >= 3 and taken(t):
+                return res("discovered attack", [t])
+    # pin: a piece of the other side's pinned (to the king, or to a more valuable piece) that the line takes
+    for s in after.pieces(chess.BISHOP, attacker) | after.pieces(chess.ROOK, attacker) | after.pieces(chess.QUEEN, attacker):
+        for u1, u2 in _rays(after, s):
+            p1, p2 = after.piece_at(u1), (after.piece_at(u2) if u2 is not None else None)
+            if p1.color != victim or p2 is None or p2.color != victim or p1.piece_type in (chess.KING, chess.PAWN):
+                continue
+            # the key move uses the pin: it is the pinning move, or its piece attacks the pinned one (EXPLAIN-2's F001: a
+            # king's capture is no pin)
+            if mover.piece_type == chess.KING or not (s == k.to_square or u1 in after.attacks(k.to_square)):
+                continue
+            # round 1 (T002): a pinned piece with no defender is simply hanging, not lost to the pin
+            if not after.attackers(victim, u1):
+                continue
+            if (p2.piece_type == chess.KING or _TV[p2.piece_type] > _TV[p1.piece_type]) and taken(u1):
+                return res("pin", [u1, u2])
+    return None
+
+
+# ── EXPLAIN-4 B: the gain a set-up sentence names holds against every reply (TIMELINE.md "EXPLAIN-4 B") ──────────────
+
+#: Owner, 2026-12-01 (his R7 of review/reads/EXPLAIN-3-setup.md, 42.Kc7: "can't white save the rook with Kb6 following
+#: Rf7+?", checked and right): the gain an "allowed by" sentence names ("which wins the rook") was read from the engine's one
+#: line (43.Kc6), and 43.Kb6 or Kb8 keeps a7 guarded (a rook trade). The gain must hold ON THE BOARD against every reply, as
+#: explain_ideas' good_wins checks it (_against_every_reply); where it does not, no SET_UP names the tactic, unless a smaller
+#: piece the tactic hits still falls against every reply (the sentence then names that piece: tactic["wins"]).
+GAIN_EVERY_REPLY = True
+
+
+def named_gain(fen: str, line: Sequence[str]) -> tuple[int | None, chess.Piece | None]:
+    """The capture a set-up sentence names (explain_setup._gain_words' rule, kept in one place): the first piece of a knight
+    or more (never one promoted in the line) the attacker takes after the tactic's first move, else that move's own capture
+    of one; (its index in the line, the piece), or (None, None)."""
+    b = chess.Board(fen)
+    attacker = b.turn
+    first = later = None
+    promoted: set[int] = set()
+    for i, u in enumerate(line):
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            break
+        if b.turn == attacker and b.is_capture(mv) and not b.is_en_passant(mv) and mv.to_square not in promoted:
+            pc = b.piece_at(mv.to_square)
+            if pc is not None and _TV[pc.piece_type] >= 3:
+                if i == 0:
+                    first = (0, pc)
+                elif later is None:
+                    later = (i, pc)
+        promoted.discard(mv.from_square)
+        if mv.promotion:
+            promoted.add(mv.to_square)
+        b.push(mv)
+        if later is not None:
+            break
+    got = later or first
+    return got if got is not None else (None, None)
+
+
+def gain_holds(fen: str, line: Sequence[str], mate: bool, value: float, targets: Sequence[str] = ()) -> dict:
+    """Does the gain the sentence would name hold on the board against every reply? *fen* the tactic's first board (the
+    attacker to move), *line* its line. A mate is left to the stored line (no static count follows a mate; the engine's mate
+    score covers every defence). For material, the board where the victim makes its last choice before the named capture
+    (the move before it in the line; the board after the first move when the first move is the capture) is read with
+    explain_ideas' counts, reply by reply: against every reply that is not a check, the attacker takes THAT piece next move
+    and comes out ahead by at least min(PV_MATERIAL_THETA, its value less a pawn) (good_traps' bar: the Petrov's 5.Nc6+ wins
+    the queen for a knight), or takes something else worth at least its value less a pawn (a fork's victim choosing which
+    piece to give); his R7's skewer trades a rook for a rook (0) and fails both. Every earlier choice
+    of the victim's in the line must have been the only legal move, as a static count cannot follow a free choice (a reply
+    to check with other replies is one). Returns {ok, why, named, at, need, worst, wins}: *wins* the piece the sentence may name (the named
+    piece, or a smaller target of the tactic that still falls the same way), None when ok is False."""
+    from zugzwang.core.explain import see
+    from zugzwang.core.explain_ideas import _against_every_reply, _best_net
+    if mate:
+        return {"ok": True, "why": "mate (left to the stored line)", "wins": None}
+    b = chess.Board(fen)
+    attacker = b.turn
+    at, pc = named_gain(fen, line)
+    out: dict = {"ok": False, "named": _NAMES[pc.piece_type] if pc is not None else None, "at": at, "need": None,
+                 "worst": None, "wins": None, "why": ""}
+    check_at = 1 if at is None or at == 0 else at - 1          # the board before the victim's last choice
+    for i, u in enumerate(line[:check_at]):
+        mv = chess.Move.from_uci(u)
+        if mv not in b.legal_moves:
+            out["why"] = "the line is not legal on the board"
+            return out
+        # checker B (round 1): a reply to an earlier check with other replies is a free choice too (as PASS_KINDS rules for
+        # the credit); only the only legal move is forced
+        if b.turn != attacker and i >= 1 and b.legal_moves.count() != 1:
+            out["why"] = f"the victim's move {b.san(mv)} was a free choice before the gain (not forced)"
+            return out
+        b.push(mv)
+    if b.turn == attacker:
+        out["why"] = "the named capture does not follow a choice of the victim's"
+        return out
+    if at is None or at == 0:
+        # no piece taken after the first move: the material the line wins (or the first move's own capture) must stand
+        # against every reply, whatever is taken next
+        need = (max(C.PV_MATERIAL_THETA, value) if at is None else 0.0) - 0.05
+        worst, why = _against_every_reply(b)
+        out.update(need=round(need, 2), worst=None if worst is None else round(worst, 2))
+        if worst is None or worst < need:
+            out["why"] = why or "a reply wins the material back"
+            return out
+        out.update(ok=True, wins=out["named"])
+        return out
+
+    def falls(sq: int, p: chess.Piece) -> tuple[bool, float | None, float]:
+        """Against every reply that is not a check: the piece on *sq* (followed if it moves) is taken next move netting at
+        least min(PV_MATERIAL_THETA, its value less a pawn), or the attacker's best capture nets at least its value less a
+        pawn (a fork whose victim keeps this piece and gives another as big: his R11, R18). (ok, the least net, the bar)."""
+        need_t = min(C.PV_MATERIAL_THETA, _TV[p.piece_type] - 1) - 0.05
+        need_a = _TV[p.piece_type] - 1 - 0.05
+        least: float | None = None
+        for r in b.legal_moves:
+            if b.gives_check(r):
+                continue                        # left to the stored line, as _against_every_reply does
+            took = max(0.0, see(b, r)) if b.is_capture(r) else 0.0
+            b2 = b.copy(stack=False)
+            b2.push(r)
+            if b2.is_game_over():
+                return False, None, need_t
+            tgt = r.to_square if r.from_square == sq else sq
+            t_net = _best_net(b2, tgt) - took
+            a_net = _best_net(b2) - took
+            if t_net < need_t and a_net < need_a:
+                return False, max(t_net, a_net), need_t
+            got = t_net if t_net >= need_t else a_net
+            least = got if least is None else min(least, got)
+        return least is not None, least, need_t
+
+    cap = chess.Move.from_uci(line[at])
+    prev = chess.Move.from_uci(line[at - 1])
+    sq = prev.from_square if prev.to_square == cap.to_square else cap.to_square   # where it stands before the last choice
+    ok, worst, need = falls(sq, pc)
+    out.update(need=round(need, 2), worst=None if worst is None else round(worst, 2))
+    if ok:
+        out.update(ok=True, wins=out["named"])
+        return out
+    # what still holds: a smaller piece the tactic hits (one of its targets on its first board, standing there still) that
+    # falls the same way against every reply
+    for s in sorted(targets, key=lambda s: -_TV.get(getattr(b.piece_at(chess.parse_square(s)), "piece_type", 1), 0)):
+        p = b.piece_at(chess.parse_square(s))
+        if p is None or p.color == attacker or p.piece_type == chess.KING or _TV[p.piece_type] < 3 \
+                or _TV[p.piece_type] >= _TV[pc.piece_type]:
+            continue
+        if falls(chess.parse_square(s), p)[0]:
+            out.update(ok=True, wins=_NAMES[p.piece_type],
+                       why=f"the {out['named']} does not fall against every reply; the {_NAMES[p.piece_type]} does")
+            return out
+    out["why"] = (f"a reply saves the {out['named']}: after it the attacker nets only "
+                  f"{0 if worst is None else worst:g} next move")
+    return out
+
+def _real_targets(moves: list[dict], mate: bool) -> list[dict]:
+    """EXPLAIN-3 C round 1 (T003, T054: "the tactic does not need a pawn on b3 / on c6"): a pawn put where the line takes it
+    is no target a tactic is set up against; nor, for a mate, any piece but the king. Such atoms are dropped, and a move
+    left with none is not credited."""
+    out = []
+    for mv in moves:
+        keep = [(at, r) for at, r in zip(mv["atoms"], mv["rules"])
+                if not (r == "P3.target" and ("pawn" in at[1] or (mate and "king" not in at[1])))]
+        if keep:
+            out.append({**mv, "atoms": [a for a, _ in keep], "rules": [r for _, r in keep]})
+    return out
+
+
+def _leaves_material(game: "Game", k: int) -> bool:
+    """After ply k's move the other side has a capture winning material by static exchange."""
+    from zugzwang.core.explain import see
+    b = game.board(k).copy(stack=False)
+    b.push(game.move(k))
+    return any(see(b, m) >= 1 for m in b.generate_legal_captures())
+
+
+def same_tactic_before(game: "Game", k: int, line: Sequence[str], side: bool, mate: bool, tac: dict) -> str | None:
+    """EXPLAIN-3 C (EXPLAIN-2's marks: "the gain was already there", "with the king on e8, Bxc6+ by discovery already won
+    the queen"): on the board before ply k (the side to move there, a null move when it was the other side's turn), the
+    same piece already had a move making the same kind of tactic against the same target (read statically: what the move
+    threatens on the board). A mate is left to already_there's replay of the line (a mate is no static shape)."""
+    if mate or not tac.get("targets"):
+        return None
+    fen = _side_board(game.board(k), side)
+    if fen is None:
+        return None
+    b = chess.Board(fen)
+    key = chess.Move.from_uci(line[0])
+    targets = set(tac["targets"])
+    for m in b.legal_moves:
+        if m.from_square != key.from_square:
+            continue
+        t0 = tactic_of(fen, [m.uci()], False, static=True)
+        if t0 is not None and t0["kind"] == tac["kind"] and targets & set(t0["targets"]):
+            return f"the same {tac['kind']} ({t0['key']}) was already there before the move"
+    return None
+
+
+def allowed_not_ok(game: "Game", k: int, mv: dict, anchor: int) -> str | None:
+    """Why an "allowed by" credit is not kept (EXPLAIN-3 C), or None: only the move that completed it (the victim's move just
+    before the tactic became available, or the move that forced it), only a change to the victim's own pieces the tactic
+    needs (ALLOWED_RULES: a target put there, a guard taken or moved away)."""
+    last = k + len(mv.get("forced") or [])
+    if last < anchor - 1:
+        return "allowed by: not the move that completed it"
+    if not set(mv["rules"]) <= ALLOWED_RULES:
+        return "allowed by: the change is not a target or a guard of the side's own"
+    return None
+
+
+def tactic_for_idea(idea: "Idea") -> dict | None:
+    """tactic_of on the line the record credits: the tactic's own start when it began earlier (fix 1d), else the idea's."""
+    start = (idea.source or {}).get("start") or {}
+    if start.get("kind") == "line" and start.get("line") and start.get("fen"):
+        return tactic_of(start["fen"], start["line"], idea.mate)
+    return tactic_of(idea.fen, list(idea.anatomy), idea.mate)
+
+
 # ── EXPLAIN-2 B: the credit to the right move (TIMELINE.md "The set-up fixes") ─────────────────────────────
 
 FORCED_RECAPTURE, FORCED_CHECK, FORCED_ONLY = "recapture", "reply to check", "only move"
+FORCED_ONLY_LEGAL = "the only legal move"
+#: EXPLAIN-3 C (EXPLAIN-2's marks, round 1: "not forced: Kd7 or Qd8 avoid it", "25.f3 and 25.Kh3 both avoid mate"): the credit
+#: passes back only through moves that had no choice: a recapture, or the only legal move. A reply to a check with other
+#: replies, or the engine's only move, still gets no credit of its own, and the credit is not passed.
+PASS_KINDS = frozenset({FORCED_ONLY_LEGAL})
+#   round 1 on the fresh sample (setup_marks_round1.tsv, S3 12/30): a recapture was "not forced" where another capture, or
+#   declining, was legal and playable (T031, T035, T053, T075, T083, T084, T085): only the only legal move passes it now
 
 
 def _side_board(board: chess.Board, side: bool) -> str | None:
@@ -1097,10 +1480,10 @@ def forced_why(game: Game, k: int) -> str | None:
         pb, pm = game.board(k - 1), game.move(k - 1)
         if pb.is_capture(pm) and b.is_capture(mv) and mv.to_square == pm.to_square:
             return FORCED_RECAPTURE
+    if b.legal_moves.count() == 1:
+        return FORCED_ONLY_LEGAL           # EXPLAIN-3 C: told apart from the engine's only move (the credit passes back)
     if b.is_check():
         return FORCED_CHECK
-    if b.legal_moves.count() == 1:
-        return FORCED_ONLY
     from zugzwang.core.labelling import only_move_gap
     m = game.plies[k]
     try:
@@ -1117,13 +1500,23 @@ FORCED_CHAIN_MAX = 2
 #: 2026-11-30): a forced move's credit passed to the move that forced it, 12/30; the completing move named through
 #: P7.line_works, 11/30: both below 0.90, so left out. A forced move still gets no credit of its own (fix 1b's first half:
 #: the credit is not the forced move's), and the move that forced it is not credited in its place.
+#: EXPLAIN-3 C: passing the credit back through the only legal move measured 12/30 (round 1, recaptures too) and 22/30 (round 2,
+#: the only legal move alone) on the fresh sample (review/scratch/explain3/setup_marks_round*.tsv): below 0.90, left out again
+#: (decision 3); a forced move still gets no credit of its own.
 FORCED_PASS = False
 COMPLETING_P7 = False
 #: EXPLAIN-2 B, after round 2: the king is a P3 target only when the key move checks it (atoms_for)
 EXPLAIN2_NO_KING_TARGET = True
 #: Owner decision 3 after round 3 (review/scratch/explain2/setup_precision_report.out): "set up by" 29/30 kept; "allowed by"
 #: 25/30 (round 2: 24/30, round 1: 21/30) below 0.90, so left out: the record credits only the beneficiary's own moves.
-ENABLED_ACTORS: frozenset[str] = frozenset({ACTOR_SET_UP_BY})
+#: EXPLAIN-3 C (owner, 2026-12-01: only real tactics, named; review/scratch/explain3/setup_marks_round*.tsv, independent markers
+#: on games no EXPLAIN-2 round or read drew): "allowed by", tightened (allowed_not_ok: only the move that completed it, only a
+#: change to the side's own pieces the tactic needs, never where the same tactic was already there), 26/30 in round 1 and
+#: 28/30 in round 2 after round 1's fixes: kept. "Set up by" under the real-tactics rule, 22/30 and 24/30: below 0.90,
+#: left out (decision 3; EXPLAIN-2 had kept it at 29/30 before the owner's read failed it, 7 of 20).
+ENABLED_ACTORS: frozenset[str] = frozenset({ACTOR_ALLOWED_BY})
+#: The preconditions an "allowed by" may rest on: the victim's own move put a target there or took away a guard.
+ALLOWED_RULES = frozenset({"P3.target", "P4.loose", "P4.landing", "P4.landing_line", "P4.outnumbered"})
 
 
 def _label(m) -> str | None:
@@ -1215,8 +1608,8 @@ def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int =
        it (FORCED_PASS) is built and left out (owner decision 3);
     4. already there: a move before which the same gain was already available to the beneficiary gets no credit;
     5. the completing move named "allowed by" through P7.line_works (COMPLETING_P7) is built and left out (decision 3);
-    6. only the actors in ENABLED_ACTORS are kept ("set up by"; "allowed by" left out, decision 3); "completes" only on the
-       move just before the idea became available."""
+    6. only the actors in ENABLED_ACTORS are kept (EXPLAIN-3 C: "allowed by" only; "set up by" left out, decision 3);
+       "completes" only on the move just before the idea became available."""
     trace: dict = {"start": None, "forced": [], "already_there": [], "completing": None}
     value, mate = idea.value, idea.mate
     line = list(idea.anatomy)
@@ -1235,7 +1628,25 @@ def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int =
             drop_at = st["index"]          # the start's own credit only
     checks = _checks(start_board.fen() if start_board.turn == side else (_side_board(start_board, side) or ""), line) \
         if _side_board(start_board, side) else None
+    # EXPLAIN-3 C: only a real tactic is set up or allowed (owner, 2026-12-01)
+    sfen = _side_board(start_board, side)
+    tac = tactic_of(sfen, line, mate) if sfen else None
+    trace["tactic"] = tac
+    if REAL_TACTICS_ONLY and tac is None:
+        trace["not_a_tactic"] = True
+        return [], trace
+    # EXPLAIN-4 B (his R7): the gain the sentence names holds against every reply, or no SET_UP names the tactic
+    if GAIN_EVERY_REPLY and tac is not None and sfen:
+        held = gain_holds(sfen, line, mate, value, tac.get("targets") or ())
+        trace["gain"] = held
+        if not held["ok"]:
+            trace["gain_fails"] = True
+            return [], trace
+        if held.get("wins"):
+            tac = {**tac, "wins": held["wins"]}
+            trace["tactic"] = tac
     raw = setup_moves(game, a, start_board, line, side, window, enabled)
+    raw = _real_targets(raw, mate)
     raw_index = {mv["index"] for mv in raw}
     moves = [mv for mv in raw if mv["index"] != drop_at]
     # 3. forced moves pass their credit back to the move that forced them
@@ -1252,8 +1663,10 @@ def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int =
         if k == drop_at:
             trace["forced"].append({"from": mv["ply"], "to": None, "chain": chain, "note": "passed to the tactic's start"})
             continue
-        if chain and not FORCED_PASS:
-            trace["forced"].append({"from": mv["ply"], "to": None, "chain": chain, "note": "a forced move: no credit (FORCED_PASS off)"})
+        if chain and (not FORCED_PASS or any(c["why"] not in PASS_KINDS for c in chain)):
+            trace["forced"].append({"from": mv["ply"], "to": None, "chain": chain,
+                                    "note": "a forced move: no credit (FORCED_PASS off)" if not FORCED_PASS
+                                    else "a forced move: no credit (not a recapture or the only legal move)"})
             continue
         if chain:
             trace["forced"].append({"from": mv["ply"], "to": game.plies[k].ply, "chain": chain})
@@ -1274,6 +1687,13 @@ def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int =
     kept = {}
     for k, mv in by_index.items():
         why = already_there(game, k, line, side, value, mate, checks)
+        if why is None and tac is not None:
+            why = same_tactic_before(game, k, line, side, mate, tac)
+        if why is None and mv["actor"] == ACTOR_ALLOWED_BY:
+            why = allowed_not_ok(game, k, mv, a)
+            if why is not None:
+                trace.setdefault("allowed_dropped", []).append({"ply": mv["ply"], "why": why})
+                continue
         if why is not None:
             trace["already_there"].append({"ply": mv["ply"], "why": why})
             continue
@@ -1323,6 +1743,13 @@ def credit_setups(game: Game, idea: Idea, anchor: int, side: bool, window: int =
                 if key.to_square in b.attacks(m.from_square) or m.from_square == key.to_square:
                     trace["already_there"].append({"ply": mv["ply"], "why": "the piece already reached the key move's square"})
                     del kept[k]
+    # round 1 (T037, T073): a threat (a null-move idea) "set up" by a move that leaves material to be taken is no set-up:
+    # the threat exists only if the other side passes, and it takes instead
+    if idea.source.get("source") == "null":
+        for k in list(kept):
+            if kept[k]["actor"] == ACTOR_SET_UP_BY and _leaves_material(game, k):
+                trace["already_there"].append({"ply": kept[k]["ply"], "why": "a threat set up by a move that leaves material to take"})
+                del kept[k]
     out = [kept[k] for k in sorted(kept, reverse=True) if kept[k]["actor"] in ENABLED_ACTORS]
     # "completes" only for the move just before the idea became available (no later move was needed)
     for mv in out:

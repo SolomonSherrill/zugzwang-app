@@ -2,7 +2,7 @@
   /** Settings → About, at the foot (UI-BUILD-2 E1): what was "About this build" (BETA items 2,
    *  4, 6 and 8), in the redesign's language. Every build shows its version and licences; a beta
    *  build also shows where its log, flags and data live, each revealable, and the update check. */
-  import Skeleton from '../ui/Skeleton.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { onMount } from 'svelte'
   import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener'
   import Button from '../ui/Button.svelte'
@@ -14,14 +14,20 @@
   let error = $state<string | null>(null)
   let revealError = $state<string | null>(null)
   let licence = $state<{ name: string; text: string } | null>(null)
+  // OPEN-3: the opening descriptions the owner approved (none until he has; then the credit below shows)
+  let descriptions = $state<{ count: number; adapted: number; licenceUrl: string } | null>(null)
 
   async function load() {
-    try {
-      info = await api.appInfo()
+    // OPEN-5 F2: both asked at once and shown together, so the descriptions' credit does not push the section down after it
+    const [i, d] = await Promise.allSettled([api.appInfo(), api.openingDescriptions()])
+    if (d.status === 'fulfilled') {
+      const all = Object.values(d.value.entries)
+      descriptions = { count: all.length, adapted: all.filter((x) => x.adapted).length, licenceUrl: d.value.licenceUrl }
+    } else descriptions = null
+    if (i.status === 'fulfilled') {
+      info = i.value
       error = null
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e)
-    }
+    } else error = i.reason instanceof Error ? i.reason.message : String(i.reason)
   }
   async function reveal(path: string) {
     revealError = null
@@ -49,19 +55,20 @@
 
 {#if error && !info}
   <p class="quiet">The build's details could not be read: {error} <Button size="sm" variant="quiet" onclick={load}>Try again</Button></p>
-{:else if !info}
-  <Skeleton rows={2} words="Still reading the build's details…" />
 {:else}
-  <div class="strong">
-    Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}
+  <!-- OPEN-5 F2 (POLISH-1's rule for every screen, its decided item 14 undone): while the build's details are read, the
+       section's own layout, each value a placeholder in its place and the fixed words as they will stand -->
+  <div class="about" data-section="about" data-testid={info ? undefined : 'skeleton'} aria-busy={!info} aria-label={info ? undefined : "Reading the build's details"}>
+  <div class="strong" data-part="version">
+    {#if info}Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}{:else}<Placeholder w={BETA ? '250px' : '90px'} />{/if}
   </div>
-  <div class="sub">Classifier version {info.classifierVersion}, rules version {info.ruleVersion}</div>
+  <div class="sub" data-part="classifier">{#if info}Classifier version {info.classifierVersion}, rules version {info.ruleVersion}{:else}<Placeholder w="205px" />{/if}</div>
 
   {#if BETA}
     <dl class="files">
-      <div><dt>Log file</dt><dd title={info.logPath}>{info.logPath}</dd><Button size="sm" onclick={() => reveal(info!.logPath)}>Show in folder</Button></div>
-      <div><dt>Flags</dt><dd title={info.flagsPath}>{info.flagsPath}</dd><Button size="sm" onclick={() => reveal(info!.flagsDir)}>Show in folder</Button></div>
-      <div><dt>Data folder</dt><dd title={info.dataDir}>{info.dataDir}</dd><Button size="sm" onclick={() => reveal(info!.dbPath ?? info!.dataDir)}>Show in folder</Button></div>
+      <div><dt>Log file</dt><dd title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
+      <div><dt>Flags</dt><dd title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
+      <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
       <div>
         <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts.'}</dd>
         <Button size="sm" disabled={!updateState.checkNow} onclick={() => updateState.checkNow?.()}>Check now</Button>
@@ -93,6 +100,15 @@
     a Chess.com rating placed on Lichess's scale with the ChessGoals rating comparison (chessgoals.com/rating-comparison),
     a copy taken on 21 November 2026.
   </p>
+  {#if descriptions && descriptions.count > 0}
+    <p class="quiet" data-testid="about-descriptions">
+      Opening descriptions are from Wikipedia, the lead of each opening's article, trimmed (for an opening without an article
+      of its own, its parent opening's article or a section of a broader one, named in its credit){descriptions.adapted > 0
+        ? ', and some adapted (marked "Adapted from Wikipedia")'
+        : ''}; each links to the revision of the article it came from. They are under the Creative Commons
+      Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0).
+    </p>
+  {/if}
   {#if SHOW_FRIENDS}
     <p class="quiet">
       Friends' "≈" ratings convert Lichess ratings to Chess.com's scale with the ChessGoals rating comparison
@@ -106,13 +122,21 @@
     <Button size="sm" onclick={() => showLicence('sounds', 'sounds.txt')}>Sound licences</Button>
     <Button size="sm" onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds)</Button>
     <Button size="sm" onclick={() => showLicence('third', 'THIRD-PARTY.txt')}>All third-party software</Button>
-    <Button size="sm" variant="quiet" onclick={() => openUrl(info!.source)}>Source code</Button>
-    <Button size="sm" variant="quiet" onclick={() => openUrl(info!.stockfishSource)}>Stockfish 18 source</Button>
+    {#if descriptions && descriptions.count > 0}
+      <Button size="sm" variant="quiet" onclick={() => openUrl(descriptions!.licenceUrl)}>CC BY-SA 4.0 (opening descriptions)</Button>
+    {/if}
+    <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.source)}>Source code</Button>
+    <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.stockfishSource)}>Stockfish 18 source</Button>
   </div>
   {#if licence}<pre class="lic">{licence.text}</pre>{/if}
+  </div>
 {/if}
 
 <style>
+  /* the section body's own rhythm (SettingsView's .body), kept inside the wrapper */
+  .about {
+    display: contents;
+  }
   .strong {
     font-weight: 500;
   }

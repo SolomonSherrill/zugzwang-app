@@ -100,7 +100,7 @@
     return out
   })
   const arrows = $derived(
-    allMarks.flatMap((m) => (m.kind === 'arrow' && m.from !== m.to ? [{ m, g: arrowGeometry(m.from, m.to, orientation) }] : [])),
+    allMarks.flatMap((m) => (m.kind === 'arrow' && m.from !== m.to ? [{ m, g: arrowGeometry(m.from, m.to, orientation, !!m.short) }] : [])),
   )
   // a move clears the user's marks (B1)
   let marksFen: string | null = null
