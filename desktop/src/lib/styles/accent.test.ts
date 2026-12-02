@@ -5,7 +5,7 @@
  * mark palette), each listed here with its line's text.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -29,7 +29,7 @@ describe('OPEN-6 E: the accent only through its tokens', () => {
   it('no source file hard-codes #8B8FF8 outside the tokens and the board', () => {
     const hits: string[] = []
     for (const f of files(src)) {
-      const rel = relative(src, f)
+      const rel = relative(src, f).split(sep).join('/') // the listed paths are POSIX; Windows' are not (0.1.0-beta.24's CI)
       readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
         if (!ACCENT.test(line)) return
         const ok = ALLOWED.some(([file, re]) => file === rel && re.test(line))
