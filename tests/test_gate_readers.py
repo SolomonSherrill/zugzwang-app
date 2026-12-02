@@ -6,12 +6,16 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 GATE = Path(__file__).resolve().parents[1] / "tools" / "gate.sh"
-pytestmark = pytest.mark.skipif(not GATE.exists() or shutil.which("bash") is None, reason="no tools/gate.sh or no bash")
+# tools/gate.sh is the Mac's gate (bash and git); on Windows "bash" is WSL's or Git's, without the POSIX PATH it is given here
+# (0.1.0-beta.23's Windows CI failed here: OPEN-6 H)
+pytestmark = pytest.mark.skipif(sys.platform == "win32" or not GATE.exists() or shutil.which("bash") is None,
+                                reason="tools/gate.sh runs on the Mac; no tools/gate.sh, no bash, or Windows")
 
 SCRIPT = r'''
 ROOT=$1; shift
