@@ -62,6 +62,7 @@ class LiveStream:
         self._job: tuple[int, str, int] | None = None
         self._quit = False
         self._thread: threading.Thread | None = None
+        self._searching = False         # OPEN-6 D4: a live search is running (the trainer's background check yields)
 
     def request(self, fen: str, max_depth: int) -> int:
         """Search *fen* to *max_depth*, superseding what is in flight. Returns the request's generation."""
@@ -92,6 +93,11 @@ class LiveStream:
     def _bg_busy(self) -> bool:
         with self._lock:
             return self._quit or self._job is not None
+
+    def busy(self) -> bool:
+        """A live search is asked for or running (OPEN-6 D4: what the trainer's background check yields to)."""
+        with self._lock:
+            return self._job is not None or self._searching
 
     def shutdown(self) -> None:
         with self._lock:
@@ -144,17 +150,23 @@ class LiveStream:
         board = chess.Board(fen)
         if board.is_game_over():
             return
-        if self._engine is None:
-            self._engine = self._start_engine()
-        want = min(MULTIPV, board.legal_moves.count())
-        reported = 0
-        if self._live14 is not None:
-            self._live14.searching(fen)
+        with self._lock:
+            self._searching = True
         try:
-            self._stream(gen, fen, board, max_depth, want, reported)
-        finally:
+            if self._engine is None:
+                self._engine = self._start_engine()
+            want = min(MULTIPV, board.legal_moves.count())
+            reported = 0
             if self._live14 is not None:
-                self._live14.searching(None)
+                self._live14.searching(fen)
+            try:
+                self._stream(gen, fen, board, max_depth, want, reported)
+            finally:
+                if self._live14 is not None:
+                    self._live14.searching(None)
+        finally:
+            with self._lock:
+                self._searching = False
 
     def _stream(self, gen: int, fen: str, board: chess.Board, max_depth: int, want: int, reported: int) -> None:
         kept14 = False

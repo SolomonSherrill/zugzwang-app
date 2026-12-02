@@ -298,13 +298,19 @@
   // its origin (which replayed a slide animation after drag-and-drop)
   let sentFen: string | null = null
 
+  // EXPLAIN-5 F (owner, 2026-12-01: "when you check in play with stockfish it puts the red thing around your king"):
+  // chessground reads `check: true` as "its turnColor is in check", and while premoves are possible its turnColor is the
+  // user's (so the user can queue them), so a check the user gave marked the user's own king. The colour really in check
+  // is the side to move of the position given (`fen`), passed by name, never `true`, on every screen.
+  const checkColor = $derived<'white' | 'black' | false>(check ? (fen.split(' ')[1] === 'b' ? 'black' : 'white') : false)
+
   function config(): Config {
     return {
       fen: shownFen,
       orientation,
       turnColor: premoving && movableColor ? movableColor : turnColor,
       lastMove: lastMove ?? undefined,
-      check,
+      check: checkColor,
       // The last move is tinted per square colour (boardThemes.lastMoveClasses), so
       // chessground's own single-colour highlight is off.
       highlight: { lastMove: false, check: true, custom: squareClasses(mergeClasses(tintClasses, premoveSquares), allMarks) },

@@ -10,6 +10,8 @@ ROOT = Path(SPECPATH).resolve().parent
 ONEFILE = os.environ.get("ZUGZWANG_ONEFILE") == "1"
 
 datas = [(str(ROOT / "zugzwang/assets/openings/eco"), "zugzwang/assets/openings/eco"),
+         # MAIA-1B D: Maia-3's licence beside its port (zugzwang/maia/net.py, encode.py; AGPL-3.0)
+         (str(ROOT / "zugzwang/maia/LICENSE-AGPL-3.0"), "zugzwang/maia"),
          # the ChessGoals rating table Friends reads (FRIENDS-1 R2); missing until BETA-5 C, when Friends
          # first ran in a packaged build (friends_status failed without it)
          (str(ROOT / "zugzwang/assets/ratings"), "zugzwang/assets/ratings"),
@@ -70,7 +72,8 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=collect_submodules("zugzwang") + collect_submodules("chess") + zstd_imports,
+    # MAIA-1B D: numpy for Maia-3 (zugzwang/maia/), imported only when Maia is used, so named here
+    hiddenimports=collect_submodules("zugzwang") + collect_submodules("chess") + zstd_imports + ["numpy"],
     excludes=["tkinter", "test", "unittest", "pydoc_data", "pytest", "mypy"],
     noarchive=False,
 )

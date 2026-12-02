@@ -14,6 +14,7 @@ import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fak
 import { explorerHandlers } from './fakeExplorer'
 import { open2Handlers } from './open2Harness'
 import { trainer2Handlers } from './trainer2Harness'
+import { open6Fallback } from './open6Harness'
 
 export interface Fixtures {
   meta: Record<string, unknown> & { mainGameId: number; unanalysedGameId: number }
@@ -58,6 +59,14 @@ export const requestLog: { method: string; params: Record<string, unknown>; miss
 
 export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTransport {
   let judgeToken = 0
+  /** a method as the page would get it: the scenario's handler, the built-in one, or the fixture */
+  const callAny = async (m: string, p: Record<string, unknown>): Promise<unknown> => {
+    const h = opts.handlers?.[m] ?? builtin[m]
+    if (h) return h(p, () => {})
+    const key = fixtureKey(m, p)
+    if (key in fx.responses) return fx.responses[key]
+    throw new Error(`harness: no fixture for ${key}`)
+  }
   const live = analysisLive()
   const builtin: Record<string, Handler> = {
     // ANALYSIS-1: the analysis board's live lines and the explorer
@@ -89,6 +98,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     ...open2Handlers(fx, opts.scenario),
     // TRAINER-2 F: the extended lines, progress and Train this opening from real data (?state=trainer2; trainer2Harness.ts)
     ...trainer2Handlers(opts.scenario),
+    // OPEN-6 C: Openings' tabs worked out from the scenario's own lobby (?state=open6 records them: open6Harness.ts)
+    ...open6Fallback((m, p) => callAny(m, p)),
     // "Flag this" (beta builds): kept in memory, never written anywhere
     flag_item: (p) => {
       flagLog.push(p)

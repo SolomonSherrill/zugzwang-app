@@ -186,7 +186,8 @@ export function runSentence(
   errors: number,
   hints: number,
 ): string {
-  const next = after.state === 'due' ? 'due today' : `next due ${nextDue(after)}`
+  // OPEN-6 D2 (T3Train): when to review next shows with the result ("Clean: next review in 3 days (4 Dec)")
+  const next = after.state === 'due' ? 'due today' : `next review ${nextDue(after)}`
   if (mode === 'learn') {
     if (before.state === 'new') return 'Learning, due tomorrow: its first test shows whether it stuck.'
     return `${stateWord(after.state)}, ${next}. Learn never moves a line's date later.`

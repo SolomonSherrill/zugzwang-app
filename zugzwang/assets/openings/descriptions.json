@@ -9,9 +9,12 @@
    "original": "Alekhine's Defence (or the Alekhine Defence) is a chess opening that begins with the moves: 1. e4 Nf6. Black tempts White's pawns forward to form a broad pawn centre, with plans to undermine and attack the white structure later in the spirit of hypermodern defence theory.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "Alekhine's Defence (or the Alekhine Defence) is a chess opening that begins with the moves: 1. e4 Nf6. Black tempts White's pawns forward to form a broad pawn centre, with plans to undermine and attack the white structure later in the spirit of hypermodern defence theory. Grandmaster Nick de Firmian observes of Alekhine's Defence in MCO-15 (2008), \"The game immediately loses any sense of symmetry or balance, which makes the opening a good choice for aggressive fighting players.\"",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1379317262,
     "revisionTime": "2026-10-09T05:24:11Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Alekhine's_Defence&oldid=1379317262",
@@ -44,9 +47,12 @@
    "original": "The Amar Opening (also known as the Paris Opening, or the Drunken Knight Opening) is a chess opening defined by the move: 1. Nh3.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Amar Opening (also known as the Paris Opening, or the Drunken Knight Opening) is a chess opening defined by the move: 1. Nh3.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356875253,
     "revisionTime": "2026-05-30T11:00:03Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Amar_Opening&oldid=1356875253",
@@ -79,9 +85,12 @@
    "original": "The Barnes Opening (sometimes called Gedult's Opening) is a chess opening where White opens with: 1. f3.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Barnes Opening (sometimes called Gedult's Opening) is a chess opening where White opens with: 1. f3.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1379317465,
     "revisionTime": "2026-10-09T05:26:07Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Barnes_Opening&oldid=1379317465",
@@ -114,9 +123,12 @@
    "original": "The Benko Gambit (or Volga Gambit) is a chess opening characterised by the move 3...b5 in the Benoni Defence arising after: 1. d4 Nf6 2. c4 c5 3. d5 b5. Black sacrifices a pawn for enduring queenside pressure.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Benko Gambit (or Volga Gambit) is a chess opening characterised by the move 3...b5 in the Benoni Defence arising after: 1. d4 Nf6 2. c4 c5 3. d5 b5. Black sacrifices a pawn for enduring queenside pressure. White can accept or decline the gambit pawn.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1379317649,
     "revisionTime": "2026-10-09T05:28:24Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Benko_Gambit&oldid=1379317649",
@@ -143,7 +155,7 @@
   },
   "Benko Gambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Benko Gambit Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Benko Gambit",
@@ -151,7 +163,10 @@
    "original": "The Benko Gambit (or Volga Gambit) is a chess opening characterised by the move 3...b5 in the Benoni Defence arising after: 1. d4 Nf6 2. c4 c5 3. d5 b5. Black sacrifices a pawn for enduring queenside pressure. White can accept or decline the gambit pawn.",
    "parent": "Benko Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1379317649,
    "revisionTime": "2026-10-09T05:28:24Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Benko_Gambit&oldid=1379317649",
@@ -167,7 +182,7 @@
   },
   "Benko Gambit Declined": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Benko Gambit Declined",
    "kind": "parent",
    "label": "From Wikipedia's article on the Benko Gambit",
@@ -175,7 +190,10 @@
    "original": "The Benko Gambit (or Volga Gambit) is a chess opening characterised by the move 3...b5 in the Benoni Defence arising after: 1. d4 Nf6 2. c4 c5 3. d5 b5. Black sacrifices a pawn for enduring queenside pressure. White can accept or decline the gambit pawn.",
    "parent": "Benko Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1379317649,
    "revisionTime": "2026-10-09T05:28:24Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Benko_Gambit&oldid=1379317649",
@@ -197,9 +215,12 @@
    "original": "The Benoni Defense, or simply the Benoni, is a chess opening characterized by an early reply of ...c5 against White's opening move 1.d4. The original form of the Benoni, now known as the Old Benoni, is characterized by 1. d4 c5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Benoni Defense, or simply the Benoni, is a chess opening characterized by an early reply of ...c5 against White's opening move 1.d4. The original form of the Benoni, now known as the Old Benoni, is characterized by 1. d4 c5.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1367149699,
     "revisionTime": "2026-08-01T08:51:49Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Benoni_Defense&oldid=1367149699",
@@ -232,9 +253,12 @@
    "original": "Bird's Opening (or the Bird Opening, Stein Opening, or the Dutch Attack) is a chess opening beginning with the move: 1. f4. Named after 19th-century English player Henry Bird, Bird's Opening is a standard flank opening.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "Bird's Opening (or the Bird Opening, Stein Opening, or the Dutch Attack) is a chess opening beginning with the move: 1. f4. Named after 19th-century English player Henry Bird, Bird's Opening is a standard flank opening. White's strategic ideas involve control of the e5-square, offering good attacking chances at the expense of slightly weakening their own kingside. Black's most common response is 1...d5, but Black may also challenge White's plan to control e5 immediately by playing the risky From Gambit (1...e5).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382028236,
     "revisionTime": "2026-10-26T03:16:56Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Bird's_Opening&oldid=1382028236",
@@ -267,9 +291,12 @@
    "original": "The Bishop's Opening is a chess opening that begins with the moves: 1. e4 e5 2. Bc4. White attacks Black's f7-square and prevents Black from advancing the d-pawn to d5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Bishop's Opening is a chess opening that begins with the moves: 1. e4 e5 2. Bc4. White attacks Black's f7-square and prevents Black from advancing the d-pawn to d5. Black's most common reply is 2...Nf6, followed by 2...Nc6 and 2...Bc5. By ignoring the beginner's maxim \"develop knights before bishops\", White leaves the f-pawn unblocked, preserving the possibility of an f2–f4 push. This gives the Bishop's Opening an affinity with the King's Gambit and the Vienna Game, two openings that share this characteristic. The Bishop's Opening can transpose into either of these openings. Transpositions into the Giuoco Piano and the Two Knights Defense and other openings are also possible.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1380301426,
     "revisionTime": "2026-10-14T23:31:34Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Bishop's_Opening&oldid=1380301426",
@@ -302,9 +329,12 @@
    "original": "The Blackmar–Diemer Gambit (or BDG) is a chess opening characterized by the moves: 1. d4 d5 2. e4 dxe4 3. Nc3. White intends to follow up with f3, usually on the fourth move.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Blackmar–Diemer Gambit (or BDG) is a chess opening characterized by the moves: 1. d4 d5 2. e4 dxe4 3. Nc3. White intends to follow up with f3, usually on the fourth move. White obtains a tempo and a half-open f-file in return for a pawn, and as with most gambits, White aims to achieve rapid development and active posting of their pieces in order to rapidly build up an attack at the cost of the gambit pawn. It is one of the few gambits available to White after 1.d4. The gambit can also be reached from the Scandinavian Defense (1.e4 d5) if White plays 2.d4.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381541710,
     "revisionTime": "2026-10-23T05:16:55Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Blackmar%E2%80%93Diemer_Gambit&oldid=1381541710",
@@ -331,7 +361,7 @@
   },
   "Blackmar-Diemer Gambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Blackmar-Diemer Gambit Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Blackmar–Diemer Gambit",
@@ -339,7 +369,10 @@
    "original": "The Blackmar–Diemer Gambit (or BDG) is a chess opening characterized by the moves: 1. d4 d5 2. e4 dxe4 3. Nc3. White intends to follow up with f3, usually on the fourth move. White obtains a tempo and a half-open f-file in return for a pawn, and as with most gambits, White aims to achieve rapid development and active posting of their pieces in order to rapidly build up an attack at the cost of the gambit pawn. It is one of the few gambits available to White after 1.d4. The gambit can also be reached from the Scandinavian Defense (1.e4 d5) if White plays 2.d4.",
    "parent": "Blackmar-Diemer Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1381541710,
    "revisionTime": "2026-10-23T05:16:55Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Blackmar%E2%80%93Diemer_Gambit&oldid=1381541710",
@@ -355,7 +388,7 @@
   },
   "Blackmar-Diemer Gambit Declined": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Blackmar-Diemer Gambit Declined",
    "kind": "parent",
    "label": "From Wikipedia's article on the Blackmar–Diemer Gambit",
@@ -363,7 +396,10 @@
    "original": "The Blackmar–Diemer Gambit (or BDG) is a chess opening characterized by the moves: 1. d4 d5 2. e4 dxe4 3. Nc3. White intends to follow up with f3, usually on the fourth move. White obtains a tempo and a half-open f-file in return for a pawn, and as with most gambits, White aims to achieve rapid development and active posting of their pieces in order to rapidly build up an attack at the cost of the gambit pawn. It is one of the few gambits available to White after 1.d4. The gambit can also be reached from the Scandinavian Defense (1.e4 d5) if White plays 2.d4.",
    "parent": "Blackmar-Diemer Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1381541710,
    "revisionTime": "2026-10-23T05:16:55Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Blackmar%E2%80%93Diemer_Gambit&oldid=1381541710",
@@ -385,9 +421,12 @@
    "original": "The Blumenfeld Gambit, also known as the Blumenfeld Countergambit, is a chess opening beginning with the moves: 1. d4 Nf6 2. c4 c5 3. d5 e6 4. Nf3 b5. The gambit is a variation of the Benoni Defense.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Blumenfeld Gambit, also known as the Blumenfeld Countergambit, is a chess opening beginning with the moves: 1. d4 Nf6 2. c4 c5 3. d5 e6 4. Nf3 b5. The gambit is a variation of the Benoni Defense. Many other move orders are possible. The following common alternative move order occurs when White avoids the Nimzo-Indian Defence (2...e6 3.Nc3 Bb4) by playing 3.Nf3: 1. d4 Nf6 2. c4 e6 3. Nf3 c5 4. d5 b5.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1372118343,
     "revisionTime": "2026-08-30T12:01:57Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Blumenfeld_Gambit&oldid=1372118343",
@@ -414,7 +453,7 @@
   },
   "Blumenfeld Countergambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Blumenfeld Countergambit Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Blumenfeld Gambit",
@@ -422,7 +461,10 @@
    "original": "The Blumenfeld Gambit, also known as the Blumenfeld Countergambit, is a chess opening beginning with the moves: 1. d4 Nf6 2. c4 c5 3. d5 e6 4. Nf3 b5. The gambit is a variation of the Benoni Defense. Many other move orders are possible. The following common alternative move order occurs when White avoids the Nimzo-Indian Defence (2...e6 3.Nc3 Bb4) by playing 3.Nf3: 1. d4 Nf6 2. c4 e6 3. Nf3 c5 4. d5 b5.",
    "parent": "Blumenfeld Countergambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1372118343,
    "revisionTime": "2026-08-30T12:01:57Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Blumenfeld_Gambit&oldid=1372118343",
@@ -444,9 +486,12 @@
    "original": "The Bogo-Indian Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 e6 3. Nf3 Bb4+. The position after 1.d4 Nf6 2.c4 e6 is common.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Bogo-Indian Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 e6 3. Nf3 Bb4+. The position after 1.d4 Nf6 2.c4 e6 is common. The traditional move for White here is 3.Nc3, threatening to set up a big pawn centre with 4.e4. However, 3.Nf3 is often played instead as a way of avoiding the Nimzo-Indian Defence (which would follow after 3.Nc3 Bb4). After 3.Nf3, Black usually plays 3...b6 (the Queen's Indian Defence) or 3...d5 (transposing to the Queen's Gambit Declined), but can instead play 3...Bb4+, the Bogo-Indian Defence. Databases suggest that the Bogo-Indian is played approximately half as often as the Queen's Indian.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382050400,
     "revisionTime": "2026-10-26T07:34:34Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Bogo-Indian_Defence&oldid=1382050400",
@@ -479,9 +524,12 @@
    "original": "The Caro–Kann Defence is a chess opening beginning with the moves: 1. e4 c6. Black prepares to contest the centre with 2...d5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Caro–Kann Defence is a chess opening beginning with the moves: 1. e4 c6. Black prepares to contest the centre with 2...d5. It is a common defence against 1.e4. The Caro–Kann Defence reflects chess principles such as central control. The Caro–Kann is considered a positional opening, though there are still plenty of tactical variations.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1386923147,
     "revisionTime": "2026-11-21T13:05:31Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Caro%E2%80%93Kann_Defence&oldid=1386923147",
@@ -514,9 +562,12 @@
    "original": "The Catalan Opening is a chess opening where White plays d4 and c4 and fianchettoes the white bishop on g2. A common opening sequence is: 1. d4 Nf6 2. c4 e6 3. g3 although various other openings can transpose into the Catalan.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Catalan Opening is a chess opening where White plays d4 and c4 and fianchettoes the white bishop on g2. A common opening sequence is: 1. d4 Nf6 2. c4 e6 3. g3 although various other openings can transpose into the Catalan.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1384230999,
     "revisionTime": "2026-11-07T06:46:46Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Catalan_Opening&oldid=1384230999",
@@ -549,9 +600,12 @@
    "original": "The Center Game is a chess opening that begins with the moves: 1. e4 e5 2. d4. White strikes in the center, attacking Black's e-pawn and aiming to open lines for rapid development.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Center Game is a chess opening that begins with the moves: 1. e4 e5 2. d4. White strikes in the center, attacking Black's e-pawn and aiming to open lines for rapid development. The most common continuation is the exchange 2...exd4 3.Qxd4, which is also a narrower alternative definition of the Center Game. Black's usual response is 3...Nc6, which develops with a gain of tempo, as White must move the queen a second time. Alternatives to the main line include 3.c3, the Danish Gambit.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382026511,
     "revisionTime": "2026-10-26T03:04:22Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Center_Game&oldid=1382026511",
@@ -578,7 +632,7 @@
   },
   "Center Game Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Center Game Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Center Game",
@@ -586,7 +640,10 @@
    "original": "The Center Game is a chess opening that begins with the moves: 1. e4 e5 2. d4. White strikes in the center, attacking Black's e-pawn and aiming to open lines for rapid development. The most common continuation is the exchange 2...exd4 3.Qxd4, which is also a narrower alternative definition of the Center Game. Black's usual response is 3...Nc6, which develops with a gain of tempo, as White must move the queen a second time. Alternatives to the main line include 3.c3, the Danish Gambit.",
    "parent": "Center Game",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382026511,
    "revisionTime": "2026-10-26T03:04:22Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Center_Game&oldid=1382026511",
@@ -608,9 +665,12 @@
    "original": "The Colle System, also known as the Colle–Koltanowski System, is a chess opening system for White, popularised in the 1920s by the Belgian master Edgard Colle and further developed by George Koltanowski. The Colle is characterised by several moves.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Colle System, also known as the Colle–Koltanowski System, is a chess opening system for White, popularised in the 1920s by the Belgian master Edgard Colle and further developed by George Koltanowski. The Colle is characterised by several moves. White's center pawns are developed to d4 and e3, the king's knight is developed to f3, the king's bishop is developed to d3, and the queen bishop's pawn (c-pawn) is developed to c3. Common continuations include development of the queen's knight to d2 (Nbd2) and kingside castling (0-0). A major theme of the Colle System is the ambition to play a well-timed e4, where the square is defended by the bishop on d3, the knight on d2 (following Nbd2), and possibly the rook on e1 (following 0-0 and Re1). Although sometimes described as a specific sequence of moves, the Colle System is not a fixed line of play, but rather a system for White where the moves may be permuted at the player's discretion. When a game opens with most or all of the above moves, to the exclusion of moves which typify other openings, the game may be described as \"a Colle System\".",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356318765,
     "revisionTime": "2026-05-27T01:37:15Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Colle_System&oldid=1356318765",
@@ -643,9 +703,12 @@
    "original": "The Danish Gambit, known as the Nordisches Gambit in German and the Noords Gambiet in Dutch (both meaning Nordic Gambit), is a chess opening that begins with the moves: 1. e4 e5 2. d4 exd4 3. c3. White will sacrifice one or two pawns for the sake of rapid development and the attack.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Danish Gambit, known as the Nordisches Gambit in German and the Noords Gambiet in Dutch (both meaning Nordic Gambit), is a chess opening that begins with the moves: 1. e4 e5 2. d4 exd4 3. c3. White will sacrifice one or two pawns for the sake of rapid development and the attack. However, with care, Black can accept one or both pawns safely, or simply decline the gambit altogether with good chances.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1380544128,
     "revisionTime": "2026-10-16T11:02:57Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Danish_Gambit&oldid=1380544128",
@@ -672,7 +735,7 @@
   },
   "Danish Gambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Danish Gambit Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Danish Gambit",
@@ -680,7 +743,10 @@
    "original": "The Danish Gambit, known as the Nordisches Gambit in German and the Noords Gambiet in Dutch (both meaning Nordic Gambit), is a chess opening that begins with the moves: 1. e4 e5 2. d4 exd4 3. c3. White will sacrifice one or two pawns for the sake of rapid development and the attack. However, with care, Black can accept one or both pawns safely, or simply decline the gambit altogether with good chances.",
    "parent": "Danish Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1380544128,
    "revisionTime": "2026-10-16T11:02:57Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Danish_Gambit&oldid=1380544128",
@@ -696,7 +762,7 @@
   },
   "Danish Gambit Declined": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Danish Gambit Declined",
    "kind": "parent",
    "label": "From Wikipedia's article on the Danish Gambit",
@@ -704,7 +770,10 @@
    "original": "The Danish Gambit, known as the Nordisches Gambit in German and the Noords Gambiet in Dutch (both meaning Nordic Gambit), is a chess opening that begins with the moves: 1. e4 e5 2. d4 exd4 3. c3. White will sacrifice one or two pawns for the sake of rapid development and the attack. However, with care, Black can accept one or both pawns safely, or simply decline the gambit altogether with good chances.",
    "parent": "Danish Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1380544128,
    "revisionTime": "2026-10-16T11:02:57Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Danish_Gambit&oldid=1380544128",
@@ -726,9 +795,12 @@
    "original": "The Dutch Defence is a chess opening characterised by the moves: 1. d4 f5. Black's 1...f5 stakes a claim to the e4-square and envisions an attack in the middlegame on White's kingside; however, it also weakens Black's kingside to some extent, especially on the e8–h5 diagonal.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Dutch Defence is a chess opening characterised by the moves: 1. d4 f5. Black's 1...f5 stakes a claim to the e4-square and envisions an attack in the middlegame on White's kingside; however, it also weakens Black's kingside to some extent, especially on the e8–h5 diagonal. Like its 1.e4 counterpart, the Sicilian Defence, the Dutch is an aggressive and unbalancing opening, resulting in the lowest percentage of draws among the most common replies to 1.d4. Historically, White has tried many methods to exploit the kingside weaknesses, such as the Staunton Gambit (2.e4) and Korchnoi Attack (2.h3 and 3.g4).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356336101,
     "revisionTime": "2026-05-27T04:07:35Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Dutch_Defence&oldid=1356336101",
@@ -755,7 +827,7 @@
   },
   "East Indian Defense": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "East Indian Defense",
    "kind": "section",
    "label": "From Wikipedia's article on the Indian Defence",
@@ -763,7 +835,10 @@
    "original": "The East Indian Defence is similar to the King's Indian Defence, but with White avoiding c4. If White does play c4, the opening transposes. Commonly, White copies Black's kingside fianchetto plan with g3 and Bg2, or plays Bg5 (the Torre Attack), Bf4 (the London System), or Nbd2, intending to play e4.",
    "parent": null,
    "redirectedFrom": "East Indian Defense",
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382028523,
    "revisionTime": "2026-10-26T03:19:45Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Indian_Defence&oldid=1382028523",
@@ -785,9 +860,12 @@
    "original": "The Elephant Gambit (also called the Queen's Pawn Countergambit) is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 d5. White is able to capture either of Black's pawns, either by 3.exd5 or 3.Nxe5, with advantage.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Elephant Gambit (also called the Queen's Pawn Countergambit) is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 d5. White is able to capture either of Black's pawns, either by 3.exd5 or 3.Nxe5, with advantage. Though it sets some traps, Black can end up in a passive position with White having the initiative and more space, so it is considered unsound.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382025479,
     "revisionTime": "2026-10-26T02:56:33Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Elephant_Gambit&oldid=1382025479",
@@ -820,9 +898,12 @@
    "original": "The English Defence is a chess opening characterised by the moves: 1. d4 e6 2. c4 b6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The English Defence is a chess opening characterised by the moves: 1. d4 e6 2. c4 b6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1345294486,
     "revisionTime": "2026-03-25T10:56:43Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=English_Defence&oldid=1345294486",
@@ -855,9 +936,12 @@
    "original": "The English Opening is a chess opening that begins with the move: 1. c4. A flank opening, it is the fourth most popular and, according to various databases, one of the four most successful of White's twenty possible first moves.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The English Opening is a chess opening that begins with the move: 1. c4. A flank opening, it is the fourth most popular and, according to various databases, one of the four most successful of White's twenty possible first moves. White begins the fight for the centre by staking a claim to the d5-square from the wing, in hypermodern style. Although many lines of the English have a distinct character, the opening is often used as a transpositional device in much the same way, though to a lesser extent, as the Zukertort Opening (1.Nf3). In particular, transpositions to the King's Indian Defence and Queen's Gambit Declined are common, among others. This allows players to avoid certain responses to 1.d4 if they desire to, such as the Nimzo-Indian and Grünfeld. The opening is considered reliable and flexible.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1371350813,
     "revisionTime": "2026-08-26T01:27:45Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=English_Opening&oldid=1371350813",
@@ -890,9 +974,12 @@
    "original": "The Englund Gambit is a chess opening that starts with the moves: 1. d4 e5?! Black's idea is to avoid the traditional closed queen's pawn games and create an open game with tactical chances, but at the cost of a pawn.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Englund Gambit is a chess opening that starts with the moves: 1. d4 e5?! Black's idea is to avoid the traditional closed queen's pawn games and create an open game with tactical chances, but at the cost of a pawn. The gambit is considered weak; Boris Avrukh writes that 1...e5 \"seems to me the worst possible reply to White's first move\". It is almost never seen in top-level play, although Paul Keres once tried it. The gambit is occasionally seen in amateur games and in correspondence chess, and the 3...Qe7 version of the gambit was frequently used by Henri Grob.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382025129,
     "revisionTime": "2026-10-26T02:53:55Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Englund_Gambit&oldid=1382025129",
@@ -919,7 +1006,7 @@
   },
   "Englund Gambit Declined": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Englund Gambit Declined",
    "kind": "parent",
    "label": "From Wikipedia's article on the Englund Gambit",
@@ -927,7 +1014,10 @@
    "original": "The Englund Gambit is a chess opening that starts with the moves: 1. d4 e5?! Black's idea is to avoid the traditional closed queen's pawn games and create an open game with tactical chances, but at the cost of a pawn. The gambit is considered weak; Boris Avrukh writes that 1...e5 \"seems to me the worst possible reply to White's first move\". It is almost never seen in top-level play, although Paul Keres once tried it. The gambit is occasionally seen in amateur games and in correspondence chess, and the 3...Qe7 version of the gambit was frequently used by Henri Grob.",
    "parent": "Englund Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382025129,
    "revisionTime": "2026-10-26T02:53:55Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Englund_Gambit&oldid=1382025129",
@@ -949,9 +1039,12 @@
    "original": "The Four Knights Game is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. Nc3 Nf6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Four Knights Game is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. Nc3 Nf6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382024906,
     "revisionTime": "2026-10-26T02:52:15Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Four_Knights_Game&oldid=1382024906",
@@ -984,9 +1077,12 @@
    "original": "The French Defence is a chess opening characterised by the moves: 1. e4 e6. This is most commonly followed by 2.d4 d5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The French Defence is a chess opening characterised by the moves: 1. e4 e6. This is most commonly followed by 2.d4 d5. Black usually plays ...c5 soon after, attacking White's pawn centre and gaining space on the queenside. The French has a reputation for solidity and resilience, although some lines such as the Winawer Variation can lead to sharp complications. Black's position is often somewhat cramped in the early game; in particular, the pawn on e6 can impede the development of the bishop on c8, known by many players as the \"French bishop\".",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388984738,
     "revisionTime": "2026-12-01T05:50:34Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=French_Defence&oldid=1388984738",
@@ -1019,9 +1115,12 @@
    "original": "Grob's Attack, or the Grob Opening, is an unconventional chess opening in which White begins with the move: 1. g4. It is widely considered to be one of the worst possible first moves for White.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "Grob's Attack, or the Grob Opening, is an unconventional chess opening in which White begins with the move: 1. g4. It is widely considered to be one of the worst possible first moves for White. International Master (IM) John Watson writes, \"As far as I can tell, 1 g4 is competitive with 1 h4 for the honour of being White's worst first move. Against an informed or skilled opponent, it is simply masochistic.\"",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382952068,
     "revisionTime": "2026-10-31T04:31:45Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Grob's_Attack&oldid=1382952068",
@@ -1054,9 +1153,12 @@
    "original": "The Grünfeld Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black offers White the possibility of 4.cxd5, which may be followed by 4...Nxd5 and 5.e4, giving White an imposing central pawn duo.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Grünfeld Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 g6 3. Nc3 d5. Black offers White the possibility of 4.cxd5, which may be followed by 4...Nxd5 and 5.e4, giving White an imposing central pawn duo. If White does not take the d5-pawn, Black may eventually play ...dxc4, when a White response of e4 again leads to the same pawn structure. In classical opening theory this imposing pawn centre was held to give White a large advantage, but the hypermodern school, which was coming to the fore in the 1920s, held that a large pawn centre could be a liability rather than an asset. The Grünfeld is therefore a key hypermodern opening, showing in stark terms how a large pawn centre can either be a powerful battering ram or a target for attack.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388944178,
     "revisionTime": "2026-12-01T01:31:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Gr%C3%BCnfeld_Defence&oldid=1388944178",
@@ -1089,9 +1191,12 @@
    "original": "The Gunderam Defense, also known as the Brazilian Defense or the Câmara Defense if followed by moves ...g6, ...Bg7 and ...Nf6, creating the typical King's Indian formation, is a rarely played chess opening starting with the moves: 1. e4 e5 2. Nf3 Qe7.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Gunderam Defense, also known as the Brazilian Defense or the Câmara Defense if followed by moves ...g6, ...Bg7 and ...Nf6, creating the typical King's Indian formation, is a rarely played chess opening starting with the moves: 1. e4 e5 2. Nf3 Qe7.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1313803788,
     "revisionTime": "2025-09-28T06:24:53Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Gunderam_Defense&oldid=1313803788",
@@ -1124,9 +1229,12 @@
    "original": "The Franco-Indian Defence (also Horwitz Defence) is a chess opening defined by the moves: 1. d4 e6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Franco-Indian Defence (also Horwitz Defence) is a chess opening defined by the moves: 1. d4 e6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1299150578,
     "revisionTime": "2025-07-06T20:51:14Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Franco-Indian_Defence&oldid=1299150578",
@@ -1159,9 +1267,12 @@
    "original": "The King's Fianchetto Opening, also known as the Rat Opening, the Benko Opening, and the Hungarian Opening, is a chess opening characterized by the move: 1. g3. White's 1.g3 ranks as the fifth most popular opening move, but it is far less popular than 1.e4, 1.d4, 1.c4 and 1.Nf3.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The King's Fianchetto Opening, also known as the Rat Opening, the Benko Opening, and the Hungarian Opening, is a chess opening characterized by the move: 1. g3. White's 1.g3 ranks as the fifth most popular opening move, but it is far less popular than 1.e4, 1.d4, 1.c4 and 1.Nf3. It is usually followed by 2.Bg2, fianchettoing the bishop. Nick de Firmian writes that 1.g3 \"can, and usually does, transpose into almost any other opening in which White fianchettos his king's bishop\". Included among these are the Catalan Opening, the King's Indian Attack and some variations of the English Opening. For this reason, the Encyclopaedia of Chess Openings has no specific code devoted to 1.g3. The move itself is classified under A00, but the numerous transpositional possibilities can result in various ECO codes. Transposition by delayed fianchetto occurs in the Barcza Opening (1.Nf3 d5 2.g3 or 1.Nf3 Nf6 2.g3).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356318730,
     "revisionTime": "2026-05-27T01:37:03Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Fianchetto_Opening&oldid=1356318730",
@@ -1194,9 +1305,12 @@
    "original": "In chess, Indian Defence or Indian Game is a broad term for a group of openings characterised by the moves: 1. d4 Nf6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "In chess, Indian Defence or Indian Game is a broad term for a group of openings characterised by the moves: 1. d4 Nf6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382028523,
     "revisionTime": "2026-10-26T03:19:45Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Indian_Defence&oldid=1382028523",
@@ -1229,9 +1343,12 @@
    "original": "The Irish Gambit is a chess opening that begins with the following moves: 1. e4 e5 2. Nf3 Nc6 3. Nxe5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Irish Gambit is a chess opening that begins with the following moves: 1. e4 e5 2. Nf3 Nc6 3. Nxe5.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1359012072,
     "revisionTime": "2026-06-12T13:37:11Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Irish_Gambit&oldid=1359012072",
@@ -1264,9 +1381,12 @@
    "original": "The Italian Game is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 Nc6 3. Bc4. White develops the bishop to the active square c4 (the so-called \"Italian bishop\"), where it attacks Black's pawn on f7, protected only by the king.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Italian Game is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 Nc6 3. Bc4. White develops the bishop to the active square c4 (the so-called \"Italian bishop\"), where it attacks Black's pawn on f7, protected only by the king. Black usually responds with 3...Bc5 (the Giuoco Piano) or 3...Nf6 (the Two Knights Defense).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1386466646,
     "revisionTime": "2026-11-18T18:21:16Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Italian_Game&oldid=1386466646",
@@ -1299,9 +1419,12 @@
    "original": "The Keres Defence (also known as the Kangaroo Defence) is a chess opening characterised by the moves: 1. d4 e6 2. c4 Bb4+. The opening is named after Estonian grandmaster Paul Keres.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Keres Defence (also known as the Kangaroo Defence) is a chess opening characterised by the moves: 1. d4 e6 2. c4 Bb4+. The opening is named after Estonian grandmaster Paul Keres.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1313803806,
     "revisionTime": "2025-09-28T06:24:59Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Keres_Defence&oldid=1313803806",
@@ -1328,7 +1451,7 @@
   },
   "King's Gambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "King's Gambit Accepted",
    "kind": "section",
    "label": "From Wikipedia's article on the King's Gambit",
@@ -1336,7 +1459,10 @@
    "original": "After Black accepts the gambit, 3.Nf3 (the King's Knight's Gambit) is the most popular move, the main alternative being 3.Bc4, the Bishop's Gambit. It develops the knight and prevents 3...Qh4+. Black's two main approaches are to attempt to hold on to the pawn with ...g5, sometimes after preparing the move with ...h6, or to return the pawn with an early ...d5 in order to facilitate development. These two strategies can also be combined.",
    "parent": null,
    "redirectedFrom": "King's Gambit Accepted",
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382023287,
    "revisionTime": "2026-10-26T02:39:39Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Gambit&oldid=1382023287",
@@ -1352,7 +1478,7 @@
   },
   "King's Gambit Declined": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "King's Gambit Declined",
    "kind": "section",
    "label": "From Wikipedia's article on the King's Gambit",
@@ -1360,7 +1486,10 @@
    "original": "Black can decline the offered pawn, or offer a countergambit.",
    "parent": null,
    "redirectedFrom": "King's Gambit Declined",
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382023287,
    "revisionTime": "2026-10-26T02:39:39Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Gambit&oldid=1382023287",
@@ -1382,9 +1511,12 @@
    "original": "The King's Indian Attack (or KIA) is a chess opening system where White adopts the setup more commonly seen being played by Black in the King's Indian Defence.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The King's Indian Attack (or KIA) is a chess opening system where White adopts the setup more commonly seen being played by Black in the King's Indian Defence. The King's Indian Attack is characterised by the following moves: the central pawns are developed to e4 and d3, the knights are developed to d2 and f3, the king's bishop is fianchettoed at g2 following the g-pawn's move to g3, and White castles kingside.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1359425464,
     "revisionTime": "2026-06-15T05:56:19Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Indian_Attack&oldid=1359425464",
@@ -1417,9 +1549,12 @@
    "original": "The King's Indian Defence (or KID) is a common chess opening. It is defined by the following moves: 1. d4 Nf6 2. c4 g6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The King's Indian Defence (or KID) is a common chess opening. It is defined by the following moves: 1. d4 Nf6 2. c4 g6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1386910853,
     "revisionTime": "2026-11-21T10:31:27Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Indian_Defence&oldid=1386910853",
@@ -1452,9 +1587,12 @@
    "original": "The King's Pawn Game is any chess opening starting with the move: 1. e4. It is the most popular opening move in chess, followed by 1.d4, the Queen's Pawn Game.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The King's Pawn Game is any chess opening starting with the move: 1. e4. It is the most popular opening move in chess, followed by 1.d4, the Queen's Pawn Game.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381292295,
     "revisionTime": "2026-10-21T10:57:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Pawn_Game&oldid=1381292295",
@@ -1487,9 +1625,12 @@
    "original": "The King's Pawn Game is any chess opening starting with the move: 1. e4. It is the most popular opening move in chess, followed by 1.d4, the Queen's Pawn Game.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The King's Pawn Game is any chess opening starting with the move: 1. e4. It is the most popular opening move in chess, followed by 1.d4, the Queen's Pawn Game.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381292295,
     "revisionTime": "2026-10-21T10:57:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=King's_Pawn_Game&oldid=1381292295",
@@ -1522,9 +1663,12 @@
    "original": "The Latvian Gambit (or Greco Countergambit) is a chess opening characterised by the moves: 1. e4 e5 2. Nf3 f5?! It is one of the oldest chess openings, having been analysed in the 16th century by Giulio Cesare Polerio and the 17th century by Gioachino Greco, after whom it is sometimes named.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Latvian Gambit (or Greco Countergambit) is a chess opening characterised by the moves: 1. e4 e5 2. Nf3 f5?! It is one of the oldest chess openings, having been analysed in the 16th century by Giulio Cesare Polerio and the 17th century by Gioachino Greco, after whom it is sometimes named. The opening has the appearance of a King's Gambit with colours reversed. It is an aggressive but objectively dubious opening for Black which often leads to wild and tricky positions.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1377886597,
     "revisionTime": "2026-10-01T19:17:58Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Latvian_Gambit&oldid=1377886597",
@@ -1551,7 +1695,7 @@
   },
   "Latvian Gambit Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Latvian Gambit Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Latvian Gambit",
@@ -1559,7 +1703,10 @@
    "original": "The Latvian Gambit (or Greco Countergambit) is a chess opening characterised by the moves: 1. e4 e5 2. Nf3 f5?! It is one of the oldest chess openings, having been analysed in the 16th century by Giulio Cesare Polerio and the 17th century by Gioachino Greco, after whom it is sometimes named. The opening has the appearance of a King's Gambit with colours reversed. It is an aggressive but objectively dubious opening for Black which often leads to wild and tricky positions.",
    "parent": "Latvian Gambit",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1377886597,
    "revisionTime": "2026-10-01T19:17:58Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Latvian_Gambit&oldid=1377886597",
@@ -1581,9 +1728,12 @@
    "original": "The London System is an opening system in chess characterized by the moves (with any first move by Black): 1. d4 2. Bf4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The London System is an opening system in chess characterized by the moves (with any first move by Black): 1. d4 2. Bf4.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388740241,
     "revisionTime": "2026-11-29T21:40:23Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=London_System&oldid=1388740241",
@@ -1616,9 +1766,12 @@
    "original": "The Black Knights' Tango (also known as the Mexican Defense, Two Knights' Tango or Kevitz–Trajkovic Defense) is a chess opening beginning with the moves: 1. d4 Nf6 2. c4 Nc6. This position can also be reached by transposition, for example 1.c4 Nf6, 1.d4 Nc6, or 1.c4 Nc6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Black Knights' Tango (also known as the Mexican Defense, Two Knights' Tango or Kevitz–Trajkovic Defense) is a chess opening beginning with the moves: 1. d4 Nf6 2. c4 Nc6. This position can also be reached by transposition, for example 1.c4 Nf6, 1.d4 Nc6, or 1.c4 Nc6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356335828,
     "revisionTime": "2026-05-27T04:05:28Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Black_Knights'_Tango&oldid=1356335828",
@@ -1651,9 +1804,12 @@
    "original": "The Mieses Opening is a chess opening that begins with the move: 1. d3. The opening is named after the German-British grandmaster Jacques Mieses.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Mieses Opening is a chess opening that begins with the move: 1. d3. The opening is named after the German-British grandmaster Jacques Mieses. It is considered an irregular opening, so it is classified under the A00 code in the Encyclopaedia of Chess Openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356335787,
     "revisionTime": "2026-05-27T04:05:11Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Mieses_Opening&oldid=1356335787",
@@ -1686,9 +1842,12 @@
    "original": "The Bogoljubov–Mikenas Defense (also known as the Queen's Knight Defense, Nimzowitsch Queen Pawn Defense, or Lundin Defense) is a chess opening defined by the moves: 1. d4 Nc6. Unless the game transposes to another opening, the Encyclopedia of Chess Openings classifies the opening with the code A40.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Bogoljubov–Mikenas Defense (also known as the Queen's Knight Defense, Nimzowitsch Queen Pawn Defense, or Lundin Defense) is a chess opening defined by the moves: 1. d4 Nc6. Unless the game transposes to another opening, the Encyclopedia of Chess Openings classifies the opening with the code A40.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382027259,
     "revisionTime": "2026-10-26T03:09:40Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Bogoljubov%E2%80%93Mikenas_Defense&oldid=1382027259",
@@ -1721,9 +1880,12 @@
    "original": "The Modern Defense (also known as the Robatsch Defense) is a hypermodern chess opening which usually starts with the opening moves: 1. e4 g6. Black allows White to occupy the center with pawns on d4 and e4, then proceeds to attack and undermine this \"ideal\" center without attempting to occupy it.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Modern Defense (also known as the Robatsch Defense) is a hypermodern chess opening which usually starts with the opening moves: 1. e4 g6. Black allows White to occupy the center with pawns on d4 and e4, then proceeds to attack and undermine this \"ideal\" center without attempting to occupy it. The Modern Defense is closely related to the Pirc Defense, the primary difference being that in the Modern, Black delays developing the knight to f6. This delay of attacking White's pawn on e4 gives White the option of blunting the g7-bishop with c2–c3. There are numerous transpositional possibilities between the two openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382022817,
     "revisionTime": "2026-10-26T02:35:57Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Modern_Defense&oldid=1382022817",
@@ -1750,7 +1912,7 @@
   },
   "Neo-Grünfeld Defense": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Neo-Grünfeld Defense",
    "kind": "section",
    "label": "From Wikipedia's article on the Grünfeld Defence",
@@ -1758,7 +1920,10 @@
    "original": "Systems in which White delays the development Nc3 are known as the Neo-Grünfeld Defence; typical move orders are 1.d4 Nf6 2.g3 g6 3.c4 d5 or, more commonly, 1.d4 Nf6 2.c4 g6 3.g3 d5 (the latter is known as the Kemeri Variation).",
    "parent": null,
    "redirectedFrom": "Neo-Grünfeld Defence",
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1388944178,
    "revisionTime": "2026-12-01T01:31:54Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Gr%C3%BCnfeld_Defence&oldid=1388944178",
@@ -1780,9 +1945,12 @@
    "original": "The Nimzo-Indian Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Other move orders, such as 1.c4 e6 2.Nc3 Nf6 3.d4 Bb4, are also feasible.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Nimzo-Indian Defence is a chess opening characterised by the moves: 1. d4 Nf6 2. c4 e6 3. Nc3 Bb4. Other move orders, such as 1.c4 e6 2.Nc3 Nf6 3.d4 Bb4, are also feasible. In the Encyclopaedia of Chess Openings, the Nimzo-Indian is classified as E20–E59.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382022682,
     "revisionTime": "2026-10-26T02:34:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Nimzo-Indian_Defence&oldid=1382022682",
@@ -1815,9 +1983,12 @@
    "original": "The Nimzowitsch–Larsen Attack (also known as Larsen's Opening and Queen's Fianchetto Opening) is a chess opening that begins with the move: 1.b3. Frequently, it is reached by transposition, particularly with the move order 1.Nf3 and then 2.b3, as 1.Nf3 prevents Black from playing 1...e5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Nimzowitsch–Larsen Attack (also known as Larsen's Opening and Queen's Fianchetto Opening) is a chess opening that begins with the move: 1.b3. Frequently, it is reached by transposition, particularly with the move order 1.Nf3 and then 2.b3, as 1.Nf3 prevents Black from playing 1...e5. It is considered a flank opening. The move b3 prepares White's queen's bishop for fianchettoing with Bb2, where it will help control the central squares in hypermodern fashion and put pressure on Black's kingside.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1365456496,
     "revisionTime": "2026-07-22T14:52:17Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Nimzowitsch%E2%80%93Larsen_Attack&oldid=1365456496",
@@ -1850,9 +2021,12 @@
    "original": "The Nimzowitsch Defence is a somewhat uncommon chess opening characterised by the moves: 1. e4 Nc6. It is named after Aron Nimzowitsch.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Nimzowitsch Defence is a somewhat uncommon chess opening characterised by the moves: 1. e4 Nc6. It is named after Aron Nimzowitsch. Play usually continues 2.d4 d5 (the Scandinavian Variation) or 2.d4 e5 (the Kennedy Variation). White can also play 2.Nf3, offering a transposition to a more common opening if Black plays 2...e5. Black can refuse this, usually by playing 2...d5 or 2...d6 (the Williams Variation).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382022497,
     "revisionTime": "2026-10-26T02:33:37Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Nimzowitsch_Defence&oldid=1382022497",
@@ -1885,9 +2059,12 @@
    "original": "The Old Indian Defense is a chess opening defined by the moves: 1. d4 Nf6 2. c4 d6. This opening is distinguished from the King's Indian Defense in that Black develops their king's bishop on e7 rather than by fianchetto on g7.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Old Indian Defense is a chess opening defined by the moves: 1. d4 Nf6 2. c4 d6. This opening is distinguished from the King's Indian Defense in that Black develops their king's bishop on e7 rather than by fianchetto on g7. Mikhail Chigorin pioneered this defense late in his career.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356336374,
     "revisionTime": "2026-05-27T04:09:40Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Old_Indian_Defense&oldid=1356336374",
@@ -1920,9 +2097,12 @@
    "original": "Owen's Defence (also known as the Queen's Fianchetto Defence) is an uncommon chess opening defined by the moves: 1. e4 b6. Named after John Owen, this opening is also frequently reached with the move order 1.d4 b6 2.e4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "Owen's Defence (also known as the Queen's Fianchetto Defence) is an uncommon chess opening defined by the moves: 1. e4 b6. Named after John Owen, this opening is also frequently reached with the move order 1.d4 b6 2.e4. By playing 1...b6, Black prepares the fianchetto of the queen's bishop where it participates in the battle for the centre. The downside of this plan is that White can occupy the centre with pawns and gain a spatial advantage. Moreover, 1...b6 does not prepare kingside castling as 1...g6 does, and it is harder for Black to augment their pressure against the centre with ...f5, which weakens the kingside, than it is to play the corresponding move ...c5 after 1...g6. Owen's Defence accordingly has a dubious reputation.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1384648868,
     "revisionTime": "2026-11-09T09:38:01Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Owen's_Defence&oldid=1384648868",
@@ -1955,9 +2135,12 @@
    "original": "Petrov's Defence is a chess opening characterised by the following moves: 1. e4 e5 2. Nf3 Nf6. Although this symmetrical counterattacking response to 2.Nf3 has a long history, it was first popularised by Alexander Petrov, a Russian chess player in the mid-19th century.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "Petrov's Defence is a chess opening characterised by the following moves: 1. e4 e5 2. Nf3 Nf6. Although this symmetrical counterattacking response to 2.Nf3 has a long history, it was first popularised by Alexander Petrov, a Russian chess player in the mid-19th century. In recognition of the early investigations by the Russian masters Petrov and Carl Jaenisch, this opening is also called the Russian Game, which is the predominant name in some countries.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382022050,
     "revisionTime": "2026-10-26T02:30:13Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Petrov's_Defence&oldid=1382022050",
@@ -1990,9 +2173,12 @@
    "original": "The Philidor Defence (or Philidor's Defence) is a chess opening characterised by the moves: 1. e4 e5 2. Nf3 d6. The solid move 2...d6 defends Black's pawn on e5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Philidor Defence (or Philidor's Defence) is a chess opening characterised by the moves: 1. e4 e5 2. Nf3 d6. The solid move 2...d6 defends Black's pawn on e5. White's usual response is to immediately challenge Black in the centre with 3.d4. Black's most common reply is 3...exd4; 3...Nf6 and 3...Nd7 are the main alternatives. It is also frequently reached via other move orders, such as 1.e4 d6 2.d4 Nf6 3.Nc3 e5, where 4.Nf3 transposes. This order encourages White to play Nc3 early, but allows White to exchange queens early via 4.dxe5. 3...Nd7 and only then 4...e5 is another possibility avoiding the endgame but allowing White to avoid transposing in other ways.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382655750,
     "revisionTime": "2026-10-29T17:31:42Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Philidor_Defence&oldid=1382655750",
@@ -2025,9 +2211,12 @@
    "original": "The Pirc Defence is a chess opening beginning with the moves: 1. e4 d6 2. d4 Nf6 3. Nc3 g6. In hypermodern fashion, Black allows White to establish a centre with pawns on d4 and e4, but plans to undermine it later.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Pirc Defence is a chess opening beginning with the moves: 1. e4 d6 2. d4 Nf6 3. Nc3 g6. In hypermodern fashion, Black allows White to establish a centre with pawns on d4 and e4, but plans to undermine it later. This position can be reached by several move orders; the move sequence given above is the most common.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381326764,
     "revisionTime": "2026-10-21T17:08:40Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Pirc_Defence&oldid=1381326764",
@@ -2060,9 +2249,12 @@
    "original": "The Polish Defense is the name commonly given to one of several sequences of chess opening moves characterized by an early ...b5 by Black. The name \"Polish Defense\" is given by analogy to the Polish Opening, 1.b4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Polish Defense is the name commonly given to one of several sequences of chess opening moves characterized by an early ...b5 by Black. The name \"Polish Defense\" is given by analogy to the Polish Opening, 1.b4. The original line was 1. d4 b5 as played by Alexander Wagner, a Polish player and openings analyst, against Kuhn in the 1913 Swiss Correspondence Championship. Wagner published an analysis of the opening in Deutsches Wochenschach in 1914, when he was living in Stanislau, Galicia, Austria-Hungary (now Ivano-Frankivsk, Ukraine).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382021794,
     "revisionTime": "2026-10-26T02:28:18Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Polish_Defense&oldid=1382021794",
@@ -2095,9 +2287,12 @@
    "original": "The Sokolsky Opening, also known as the Orangutan Opening and the Polish Opening, is an uncommon chess opening that begins with the move: 1. b4. According to various databases, out of the twenty possible first moves for White, the move 1.b4 ranks ninth in popularity.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Sokolsky Opening, also known as the Orangutan Opening and the Polish Opening, is an uncommon chess opening that begins with the move: 1. b4. According to various databases, out of the twenty possible first moves for White, the move 1.b4 ranks ninth in popularity. It is considered an irregular opening, and along with several other uncommon first moves for White it is classified under the code A00 in the Encyclopaedia of Chess Openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1377932091,
     "revisionTime": "2026-10-02T00:55:37Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Sokolsky_Opening&oldid=1377932091",
@@ -2130,9 +2325,12 @@
    "original": "The Ponziani Opening is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. c3. It is one of the oldest chess openings, having been discussed in literature by 1497.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Ponziani Opening is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. c3. It is one of the oldest chess openings, having been discussed in literature by 1497. It was advocated by Howard Staunton, generally considered the world's strongest player from 1843 to 1851, in his 1847 book The Chess-Player's Handbook. For some decades, it was often called \"Staunton's Opening\" or the \"English Knight's Game\" as a result. Today, it is usually known by the name of Domenico Lorenzo Ponziani, whose main contribution to the opening was his introduction of the countergambit 3...f5!? in 1769.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382020755,
     "revisionTime": "2026-10-26T02:20:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Ponziani_Opening&oldid=1382020755",
@@ -2165,9 +2363,12 @@
    "original": "The Portuguese Opening is a chess opening that begins with the moves: 1. e4 e5 2. Bb5. The Portuguese is an uncommon opening.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Portuguese Opening is a chess opening that begins with the moves: 1. e4 e5 2. Bb5. The Portuguese is an uncommon opening. In contrast to the Ruy Lopez (1.e4 e5 2.Nf3 Nc6 3.Bb5), by delaying Nf3, White leaves the f-pawn free to move and retains the possibility of playing f2–f4. The trade-off is that White's lack of pressure on e5 leaves Black with a freer hand.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382020454,
     "revisionTime": "2026-10-26T02:18:36Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Portuguese_Opening&oldid=1382020454",
@@ -2200,9 +2401,12 @@
    "original": "The Queen's Gambit Accepted (QGA) is a chess opening beginning with the moves: 1. d4 d5 2. c4 dxc4. The Queen's Gambit Accepted is the third most popular option on Black's second move, after 2...e6 (the Queen's Gambit Declined) and 2...c6 (the Slav Defense).",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Queen's Gambit Accepted (QGA) is a chess opening beginning with the moves: 1. d4 d5 2. c4 dxc4. The Queen's Gambit Accepted is the third most popular option on Black's second move, after 2...e6 (the Queen's Gambit Declined) and 2...c6 (the Slav Defense). As Black's 2...dxc4 surrenders the centre, White will try to seize space in the centre and use it to launch an attack on Black's position. Black's game is not devoid of counterchances, however. If White's centre pawns can be held at bay, Black will try to weaken them to gain an advantage in the ensuing endgame by playing ...c5 and ...cxd4 at some stage. If White responds with exd4, the result will be an isolated pawn on d4 – which can also lead to a keen middlegame battle. If White recaptures with a piece at d4 instead, the centre will be liquidated and a fairly even game will usually ensue.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1378795157,
     "revisionTime": "2026-10-06T04:39:27Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Queen's_Gambit_Accepted&oldid=1378795157",
@@ -2235,9 +2439,12 @@
    "original": "The Queen's Gambit Declined (or QGD) is a chess opening, a primary line of the Queen's Gambit beginning with the moves: 1. d4 d5 2. c4 e6. Instead of taking the pawn offered by White on c4 (the Queen's Gambit Accepted), Black defends the d-pawn with 2...e6 (the \"Orthodox\" Queen's Gambit Declined).",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Queen's Gambit Declined (or QGD) is a chess opening, a primary line of the Queen's Gambit beginning with the moves: 1. d4 d5 2. c4 e6. Instead of taking the pawn offered by White on c4 (the Queen's Gambit Accepted), Black defends the d-pawn with 2...e6 (the \"Orthodox\" Queen's Gambit Declined). \"Queen's Gambit Declined\" usually refers to 2...e6; see \"Other second moves for Black\" for additional options that decline White's offered pawn.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382050090,
     "revisionTime": "2026-10-26T07:29:48Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Queen's_Gambit_Declined&oldid=1382050090",
@@ -2270,9 +2477,12 @@
    "original": "The Queen's Indian Defense (QID) is a chess opening defined by the moves: 1. d4 Nf6 2. c4 e6 3. Nf3 b6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Queen's Indian Defense (QID) is a chess opening defined by the moves: 1. d4 Nf6 2. c4 e6 3. Nf3 b6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382019483,
     "revisionTime": "2026-10-26T02:11:01Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Queen's_Indian_Defense&oldid=1382019483",
@@ -2305,9 +2515,12 @@
    "original": "The Queen's Pawn Game is any chess opening starting with the move: 1. d4. It is the second most popular opening move in chess after 1.e4, the King's Pawn Game.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Queen's Pawn Game is any chess opening starting with the move: 1. d4. It is the second most popular opening move in chess after 1.e4, the King's Pawn Game.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1363508269,
     "revisionTime": "2026-07-10T17:07:38Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Queen's_Pawn_Game&oldid=1363508269",
@@ -2340,9 +2553,12 @@
    "original": "The Queen's Pawn Game is any chess opening starting with the move: 1. d4. It is the second most popular opening move in chess after 1.e4, the King's Pawn Game.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Queen's Pawn Game is any chess opening starting with the move: 1. d4. It is the second most popular opening move in chess after 1.e4, the King's Pawn Game.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1363508269,
     "revisionTime": "2026-07-10T17:07:38Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Queen's_Pawn_Game&oldid=1363508269",
@@ -2375,9 +2591,12 @@
    "original": "The Richter–Veresov Attack (or Veresov Opening) is a chess opening that begins with the moves: 1. d4 d5 2. Nc3 Nf6 3. Bg5. It is also often reached by transposition, for example 1.d4 Nf6 2.Nc3 d5 3.Bg5 (the most common move order), 1.d4 Nf6 2.Bg5 d5 3.Nc3, or 1.Nc3 Nf6 2.d4 d5 3.Bg5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Richter–Veresov Attack (or Veresov Opening) is a chess opening that begins with the moves: 1. d4 d5 2. Nc3 Nf6 3. Bg5. It is also often reached by transposition, for example 1.d4 Nf6 2.Nc3 d5 3.Bg5 (the most common move order), 1.d4 Nf6 2.Bg5 d5 3.Nc3, or 1.Nc3 Nf6 2.d4 d5 3.Bg5.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382049687,
     "revisionTime": "2026-10-26T07:23:47Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Richter%E2%80%93Veresov_Attack&oldid=1382049687",
@@ -2410,9 +2629,12 @@
    "original": "The Modern Defense (also known as the Robatsch Defense) is a hypermodern chess opening which usually starts with the opening moves: 1. e4 g6. Black allows White to occupy the center with pawns on d4 and e4, then proceeds to attack and undermine this \"ideal\" center without attempting to occupy it.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Modern Defense (also known as the Robatsch Defense) is a hypermodern chess opening which usually starts with the opening moves: 1. e4 g6. Black allows White to occupy the center with pawns on d4 and e4, then proceeds to attack and undermine this \"ideal\" center without attempting to occupy it. The Modern Defense is closely related to the Pirc Defense, the primary difference being that in the Modern, Black delays developing the knight to f6. This delay of attacking White's pawn on e4 gives White the option of blunting the g7-bishop with c2–c3. There are numerous transpositional possibilities between the two openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382022817,
     "revisionTime": "2026-10-26T02:35:57Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Modern_Defense&oldid=1382022817",
@@ -2445,9 +2667,12 @@
    "original": "The Ruy Lopez, also called the Spanish Opening or Spanish Game, is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 Nc6 3. Bb5. White develops the bishop to the active square b5 (the so-called \"Spanish bishop\"), attacking the knight that defends Black's e-pawn.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Ruy Lopez, also called the Spanish Opening or Spanish Game, is a chess opening beginning with the moves: 1. e4 e5 2. Nf3 Nc6 3. Bb5. White develops the bishop to the active square b5 (the so-called \"Spanish bishop\"), attacking the knight that defends Black's e-pawn.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388669450,
     "revisionTime": "2026-11-29T09:28:17Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Ruy_Lopez&oldid=1388669450",
@@ -2480,9 +2705,12 @@
    "original": "The Réti Opening is a chess opening whose \"traditional\" or \"classic method\" begins with the moves: 1. Nf3 d5 2. c4. White attacks Black's pawn from the flank.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Réti Opening is a chess opening whose \"traditional\" or \"classic method\" begins with the moves: 1. Nf3 d5 2. c4. White attacks Black's pawn from the flank. If Black defends the pawn with 2...c6 or 2...e6, this transposes to the English Opening. Thus, the two main independent lines of the Réti begin with either Black pushing by with 2...d4, keeping the game closed, or capturing with 2...dxc4, opening the game. The former line resembles a Benoni Defense with the colors reversed. Similarly to Black in the Benoni, White usually fianchettoes the kingside bishop.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382019324,
     "revisionTime": "2026-10-26T02:09:47Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=R%C3%A9ti_Opening&oldid=1382019324",
@@ -2515,9 +2743,12 @@
    "original": "The Scandinavian Defense (or Center Counter Defense, or Center Counter Game) is a chess opening beginning with the moves: 1. e4 d5. This opening was featured in the first documented chess game with the modern queen and bishop moves, in the 15th century Catalan poem Scachs d'amor.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Scandinavian Defense (or Center Counter Defense, or Center Counter Game) is a chess opening beginning with the moves: 1. e4 d5. This opening was featured in the first documented chess game with the modern queen and bishop moves, in the 15th century Catalan poem Scachs d'amor. The goal of the Scandinavian is to prevent White from controlling the center of the board with pawns, effectively forcing an open game.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1383150160,
     "revisionTime": "2026-11-01T06:26:24Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Scandinavian_Defense&oldid=1383150160",
@@ -2550,9 +2781,12 @@
    "original": "The Scotch Game, or Scotch Opening, is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. d4. White strikes in the centre early with 3.d4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Scotch Game, or Scotch Opening, is a chess opening that begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. d4. White strikes in the centre early with 3.d4. Black almost always responds with 3...exd4. White's most common reply is 4.Nxd4, with the notable alternatives 4.Bc4 (the Scotch Gambit) and 4.c3 (the Göring Gambit).",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1383332845,
     "revisionTime": "2026-11-02T04:09:11Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Scotch_Game&oldid=1383332845",
@@ -2585,9 +2819,12 @@
    "original": "The Semi-Slav Defense is a variation of the Queen's Gambit Declined chess opening defined by the position reached after the moves: 1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6. The position may readily be reached by a number of different move orders.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Semi-Slav Defense is a variation of the Queen's Gambit Declined chess opening defined by the position reached after the moves: 1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6. The position may readily be reached by a number of different move orders. Black's supporting pawns resemble a mixture of the Orthodox Queen's Gambit Declined, e6, and the Slav Defense, c6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382050321,
     "revisionTime": "2026-10-26T07:33:16Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Semi-Slav_Defense&oldid=1382050321",
@@ -2614,7 +2851,7 @@
   },
   "Semi-Slav Defense Accepted": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Semi-Slav Defense Accepted",
    "kind": "parent",
    "label": "From Wikipedia's article on the Semi-Slav Defense",
@@ -2622,7 +2859,10 @@
    "original": "The Semi-Slav Defense is a variation of the Queen's Gambit Declined chess opening defined by the position reached after the moves: 1. d4 d5 2. c4 c6 3. Nf3 Nf6 4. Nc3 e6. The position may readily be reached by a number of different move orders. Black's supporting pawns resemble a mixture of the Orthodox Queen's Gambit Declined, e6, and the Slav Defense, c6.",
    "parent": "Semi-Slav Defense",
    "redirectedFrom": null,
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1382050321,
    "revisionTime": "2026-10-26T07:33:16Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Semi-Slav_Defense&oldid=1382050321",
@@ -2644,9 +2884,12 @@
    "original": "The Sicilian Defence is a chess opening that begins with the following moves: 1. e4 c5. 1...c5 is one of the most popular responses to White's first move 1.e4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Sicilian Defence is a chess opening that begins with the following moves: 1. e4 c5. 1...c5 is one of the most popular responses to White's first move 1.e4. Like 1...e5, the move contests control of the d4-square, but breaks symmetry immediately, often leading to dynamic and sharp positions.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388691162,
     "revisionTime": "2026-11-29T14:07:51Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Sicilian_Defence&oldid=1388691162",
@@ -2679,9 +2922,12 @@
    "original": "The Slav Defense is a chess opening that begins with the moves: 1. d4 d5 2. c4 c6. The Slav is one of the primary defenses to the Queen's Gambit.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Slav Defense is a chess opening that begins with the moves: 1. d4 d5 2. c4 c6. The Slav is one of the primary defenses to the Queen's Gambit. Although it was analyzed as early as 1590, it was not until the 1920s that it started to be explored extensively, although Steinitz played it in the 1886 World Championship. Many masters of Slavic descent helped develop the theory of the opening, including Semyon Alapin, Alexander Alekhine, Efim Bogoljubov, and Milan Vidmar.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381946452,
     "revisionTime": "2026-10-25T19:45:58Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Slav_Defense&oldid=1381946452",
@@ -2714,9 +2960,12 @@
    "original": "The Durkin Opening, also known as the Durkin Attack or the Sodium Attack, is a rarely-played chess opening that consists of the following move: 1. Na3. The Durkin Opening is named for Robert T. Durkin (1923–2014) of New Jersey.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Durkin Opening, also known as the Durkin Attack or the Sodium Attack, is a rarely-played chess opening that consists of the following move: 1. Na3. The Durkin Opening is named for Robert T. Durkin (1923–2014) of New Jersey. The name \"Sodium Attack\" comes from the algebraic notation 1.Na3, as Na is the chemical symbol for the element sodium. Similarly, the Amar Opening (1.Nh3) is sometimes referred to as the \"Ammonia Opening\". White may follow up by playing c4, e.g. 1...d5 2.c4 dxc4 3.Nxc4.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382025364,
     "revisionTime": "2026-10-26T02:55:37Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Durkin_Opening&oldid=1382025364",
@@ -2749,9 +2998,12 @@
    "original": "The St. George Defence (also known as the Baker's Defence, Birmingham Defence, or Basman Counterattack) is an unorthodox chess opening for Black. The opening begins with the moves: 1. e4 a6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The St. George Defence (also known as the Baker's Defence, Birmingham Defence, or Basman Counterattack) is an unorthodox chess opening for Black. The opening begins with the moves: 1. e4 a6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1380849628,
     "revisionTime": "2026-10-18T09:37:49Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=St._George_Defence&oldid=1380849628",
@@ -2784,9 +3036,12 @@
    "original": "The Tarrasch Defense is a chess opening characterized by the moves: 1. d4 d5 2. c4 e6 3. Nc3 c5. The Tarrasch is a variation of the Queen's Gambit Declined.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Tarrasch Defense is a chess opening characterized by the moves: 1. d4 d5 2. c4 e6 3. Nc3 c5. The Tarrasch is a variation of the Queen's Gambit Declined. Black's third move is an aggressive bid for central space. After White plays cxd5 and dxc5, Black will be left with an isolated pawn on d5. Such a pawn may be weak, since it can no longer be defended by other pawns, but it grants Black a foothold in the center, and Black's bishops will have unobstructed lines for development.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382050226,
     "revisionTime": "2026-10-26T07:31:35Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Tarrasch_Defense&oldid=1382050226",
@@ -2819,9 +3074,12 @@
    "original": "The Three Knights Game is a chess opening which most commonly begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. Nc3. In the Three Knights Game, Black chooses to break symmetry in order to avoid the main lines of what is often considered the drawish Four Knights Game after the usual 3...Nf6.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Three Knights Game is a chess opening which most commonly begins with the moves: 1. e4 e5 2. Nf3 Nc6 3. Nc3. In the Three Knights Game, Black chooses to break symmetry in order to avoid the main lines of what is often considered the drawish Four Knights Game after the usual 3...Nf6.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1381945658,
     "revisionTime": "2026-10-25T19:41:14Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Three_Knights_Game&oldid=1381945658",
@@ -2854,9 +3112,12 @@
    "original": "The Torre Attack is a chess opening characterized by the moves: 1. d4 Nf6 2. Nf3 e6 3. Bg5 or the Tartakower Variation in the Queen's Pawn Game: 2... d5 3. Bg5 or the Torre Attack in the East Indian Defence: 2... g6 3. Bg5 or the Torre Attack in the Indian Defence: 2... b6 3. Bg5.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Torre Attack is a chess opening characterized by the moves: 1. d4 Nf6 2. Nf3 e6 3. Bg5 or the Tartakower Variation in the Queen's Pawn Game: 2... d5 3. Bg5 or the Torre Attack in the East Indian Defence: 2... g6 3. Bg5 or the Torre Attack in the Indian Defence: 2... b6 3. Bg5.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1356336290,
     "revisionTime": "2026-05-27T04:09:08Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Torre_Attack&oldid=1356336290",
@@ -2889,9 +3150,12 @@
    "original": "The Trompowsky Attack is a chess opening that begins with the moves: 1. d4 Nf6 2. Bg5. White prepares to exchange the bishop for Black's knight, inflicting doubled pawns upon Black in the process.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Trompowsky Attack is a chess opening that begins with the moves: 1. d4 Nf6 2. Bg5. White prepares to exchange the bishop for Black's knight, inflicting doubled pawns upon Black in the process. This is not a lethal threat; Black can choose to fall in with White's plan.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1313803941,
     "revisionTime": "2025-09-28T06:25:54Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Trompowsky_Attack&oldid=1313803941",
@@ -2924,9 +3188,12 @@
    "original": "The Dunst Opening is a chess opening in which White opens with the move: 1. Nc3.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Dunst Opening is a chess opening in which White opens with the move: 1. Nc3.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1388136490,
     "revisionTime": "2026-11-26T19:30:14Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Dunst_Opening&oldid=1388136490",
@@ -2959,9 +3226,12 @@
    "original": "The Van 't Kruijs Opening is a chess opening defined by the move: 1. e3. It is named after the Dutch player Maarten van 't Kruijs (1813–1885) who won the sixth Dutch championship in 1878.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Van 't Kruijs Opening is a chess opening defined by the move: 1. e3. It is named after the Dutch player Maarten van 't Kruijs (1813–1885) who won the sixth Dutch championship in 1878. As this opening move is rarely played, it is considered an irregular opening and is classified under the A00 code in the Encyclopaedia of Chess Openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1382028102,
     "revisionTime": "2026-10-26T03:15:57Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Van_'t_Kruijs_Opening&oldid=1382028102",
@@ -2988,7 +3258,7 @@
   },
   "Vienna Gambit": {
    "adapted": false,
-   "approved": false,
+   "approved": true,
    "family": "Vienna Gambit",
    "kind": "section",
    "label": "From Wikipedia's article on the Vienna Game",
@@ -2996,7 +3266,10 @@
    "original": "With 3.f4, White sacrifices a pawn to gain control of the center, with a similar idea to the King's Gambit. The term \"Vienna Gambit\" traditionally applies to the move sequence 2...Nc6 3.f4. It is frequently used online to refer to the equivalent move in the Falkbeer Variation (2...Nf6 3.f4).",
    "parent": null,
    "redirectedFrom": "Vienna Gambit",
-   "review": null,
+   "review": {
+    "date": "2026-12-01",
+    "verdict": "approve"
+   },
    "revision": 1384243063,
    "revisionTime": "2026-11-07T08:13:02Z",
    "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Vienna_Game&oldid=1384243063",
@@ -3018,9 +3291,12 @@
    "original": "The Vienna Game is an opening in chess that begins with the moves: 1. e4 e5 2. Nc3. White develops the queen's knight instead of immediately committing to Nf3, White's most common second move.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Vienna Game is an opening in chess that begins with the moves: 1. e4 e5 2. Nc3. White develops the queen's knight instead of immediately committing to Nf3, White's most common second move. Black usually responds with either 2...Nf6 or 2...Nc6. The original idea behind the Vienna Game was to play a delayed King's Gambit with f4, but in modern play White often adopts a more quiet approach, such as by playing 3.Bc4 or 3.g3.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1384243063,
     "revisionTime": "2026-11-07T08:13:02Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Vienna_Game&oldid=1384243063",
@@ -3053,9 +3329,12 @@
    "original": "The Wade Defence is a chess opening characterised by the initial moves: 1. d4 d6 2. Nf3 Bg4. The position can also arise from the move order 1.Nf3 d6 2.d4 Bg4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Wade Defence is a chess opening characterised by the initial moves: 1. d4 d6 2. Nf3 Bg4. The position can also arise from the move order 1.Nf3 d6 2.d4 Bg4.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1378874772,
     "revisionTime": "2026-10-06T17:24:28Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Wade_Defence&oldid=1378874772",
@@ -3088,9 +3367,12 @@
    "original": "The Ware Opening, also known as Meadow Hay Opening, is an uncommon chess opening for White beginning with the move: 1. a4. It is named after Preston Ware, a U.S. chess player who often played uncommon openings.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Ware Opening, also known as Meadow Hay Opening, is an uncommon chess opening for White beginning with the move: 1. a4. It is named after Preston Ware, a U.S. chess player who often played uncommon openings. The Ware is considered an irregular opening; it is classified under the A00 code in the Encyclopaedia of Chess Openings.",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1369123960,
     "revisionTime": "2026-08-13T01:56:49Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Ware_Opening&oldid=1369123960",
@@ -3123,9 +3405,12 @@
    "original": "The Zukertort Opening is a chess opening named after Johannes Zukertort that begins with the move: 1. Nf3. A flank opening, it is the third most popular of the twenty legal opening moves White has, behind only 1.e4 and 1.d4.",
    "paragraph": {
     "adapted": false,
-    "approved": false,
+    "approved": true,
     "original": "The Zukertort Opening is a chess opening named after Johannes Zukertort that begins with the move: 1. Nf3. A flank opening, it is the third most popular of the twenty legal opening moves White has, behind only 1.e4 and 1.d4. Sometimes the name \"Réti Opening\" is used for the opening move 1.Nf3, although most sources define the Réti more narrowly as the sequence 1.Nf3 d5 2.c4, which happens to be the most common independent variation of the Zukertort. By playing 1.Nf3, White prevents Black from playing 1...e5, and keeps future move options open. It has been described by Edmar Mednis as a \"perfect and flexible opening\" and by others such as Aron Nimzowitsch as \"certainly the most solid move, whereas moves such as 1.e4 and 1.d4 are both 'committal' and 'compromising'.\"",
-    "review": null,
+    "review": {
+     "date": "2026-12-01",
+     "verdict": "approve"
+    },
     "revision": 1372877936,
     "revisionTime": "2026-09-02T19:14:10Z",
     "revisionUrl": "https://en.wikipedia.org/w/index.php?title=Zukertort_Opening&oldid=1372877936",

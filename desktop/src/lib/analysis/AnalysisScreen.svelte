@@ -1196,10 +1196,10 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: a text link */
     font: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--border-strong);
+    text-decoration-color: var(--yours-mid);
     text-underline-offset: 2px;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -101,22 +101,25 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
     await server?.close()
   })
 
-  it('the lobby: the due count with Review, each family\'s due count; the lines\' states and next due dates', async () => {
+  it('the lobby: the due count with Review (OPEN-6: Your repertoire\'s Due today); the lines\' states and next due dates', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await page.goto(base + '/?screen=trainer&state=open2')
-    await expect.poll(() => page.locator('[data-testid="lobby-due"]').innerText(), { timeout: 10_000 }).toMatch(/3 lines due/)
+    await expect.poll(() => page.getByTestId('due-today').innerText(), { timeout: 10_000 }).toMatch(/Due today\s+3 lines: Scandinavian Defense \(/)
     const row = page.getByRole('button', { name: /^Scandinavian Defense/ }).first()
-    expect(await row.locator('.st').innerText()).toBe('3 due · 2 learned · 2 learning')
     expect(await layout(page)).toEqual([])
     await row.click()
     await page.locator('.lines button').first().waitFor()
     await page.getByRole('button', { name: 'Black', exact: true }).click()
     const states = await page.locator('.lines .lw').allInnerTexts()
-    expect(states.map((s) => s.replace(/\s+/g, ' ').trim())).toEqual([
-      // TRAINER-2 (T2Opening): the state and its date on one line
-      'Due · since 28 Nov', 'Due · today', 'New', 'Learning · in 3 days', 'Learned · 15 Dec',
+    expect(states.slice(0, 5).map((s) => s.replace(/\s+/g, ' ').trim())).toEqual([
+      // OPEN-6 D1 (T3Opening): a row shows its state only when not new; Due with when; every line listed
+      'Due · since 28 Nov', 'Due · today', '', 'Learning', 'Learned',
     ])
-    expect(await page.getByTestId('line-schedule').innerText()).toBe('As Black: Due since 28 Nov')
+    expect(states.length).toBe(await page.locator('.lines li').count())
+    // the dates the line block said are in each row's tooltip
+    const titles = await page.locator('.lines button').evaluateAll((bs) => bs.slice(0, 5).map((b) => b.getAttribute('title')!.split('\n').at(-1)))
+    expect(titles).toEqual(['As Black: Due since 28 Nov', 'As Black: Due today', 'As Black: New: not learned or tested yet',
+      expect.stringMatching(/^As Black: Learning, next due in 3 days/), expect.stringMatching(/^As Black: Learned, next due on 15 Dec/)])
     expect(await layout(page)).toEqual([])
     await page.close()
   }, 60_000)
@@ -130,7 +133,6 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
     expect(await page.getByRole('button', { name: 'Popular moves', exact: true }).isDisabled()).toBe(true)
     // Start and Accept: Learn's own (TRAINER-2 B5: the Replies row is the opening's own, At your level / Main line; Replies
     // and Start are under More options, T2Opening drawing three options)
-    await page.locator('.more-opts summary').click()
     for (const b of ['Move 1', 'Line start', 'This line only'])
       expect(await page.getByRole('button', { name: b, exact: true }).isDisabled(), b).toBe(true)
     expect(await page.getByRole('button', { name: 'Move 1', exact: true }).getAttribute('aria-pressed')).toBe('true')
@@ -188,7 +190,7 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
       }
     }
     await page.getByText('Both passes done').waitFor()
-    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe("Learned, next due tomorrow. Learn never moves a line's date later.")
+    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe("Learned, next review tomorrow. Learn never moves a line's date later.")
     await page.close()
   }, 60_000)
 
@@ -215,7 +217,7 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
       await move(page, uci, true)
     }
     await page.getByText('Line finished').waitFor()
-    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe('Clean: next due on 15 Dec. Learned.')
+    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe('Clean: next review on 15 Dec. Learned.')
     const runs = (await sent(page, 'trainer_run')).map((r) => [r.mode, r.errors, r.hints, r.accept])
     expect(runs).toEqual([['test', 1, 0, 'line'], ['test', 0, 0, 'line']])
     await page.close()
@@ -240,7 +242,7 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
       await move(page, uci, true)
     }
     await page.getByText('Line finished').waitFor()
-    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe('Clean: next due on 8 Dec.')               // 3 days → 7
+    await expect.poll(() => page.getByTestId('run-schedule').innerText(), { timeout: 10_000 }).toBe('Clean: next review on 8 Dec.')               // 3 days → 7
     await page.getByRole('button', { name: 'Next due line' }).click()
     await expect.poll(() => page.locator('header .title').innerText(), { timeout: 10_000 }).toMatch(/^Review, 2 of 3: /)
     expect((await sent(page, 'trainer_run')).map((r) => [r.mode, r.name, r.color])).toEqual([
@@ -248,11 +250,9 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
     ])
     // after one review, in the same page (the fake schedule kept): the lobby and Home both count two, as trainer_due does
     await page.locator('header .back').click()
-    await expect.poll(() => page.locator('[data-testid="lobby-due"]').innerText(), { timeout: 10_000 }).toMatch(/\b2 lines due for review/)
-    const lobbyRow = await page.getByRole('button', { name: /^Scandinavian Defense/ }).first().locator('.st').innerText()
-    expect(lobbyRow).toBe('2 due · 2 learned · 3 learning')
+    await expect.poll(() => page.getByTestId('due-today').innerText(), { timeout: 10_000 }).toMatch(/Due today\s+2 lines: /)
     // the lobby's own Review: the queue again, oldest due first, the reviewed line gone
-    await page.locator('[data-testid="lobby-due"]').getByRole('button', { name: 'Review' }).click()
+    await page.getByTestId('due-today').getByRole('button', { name: 'Review' }).click()
     await expect.poll(() => page.locator('header .title').innerText(), { timeout: 10_000 }).toMatch(/^Review, 1 of 2: Scandinavian Defense, Main Line, Mieses Variation$/)
     await page.locator('button.item', { hasText: /^Home$/ }).click()
     await expect.poll(() => page.getByTestId('home-due').innerText(), { timeout: 10_000 }).toMatch(/\b2 lines due for review/)

@@ -547,7 +547,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--yours);                    /* OPEN-6 E: unread chat, waiting for you */
     pointer-events: none;
   }
   @media (min-width: 1800px) {
@@ -619,8 +619,8 @@
     box-sizing: border-box;
     padding: 0 4px;
     border-radius: 8px;
-    background: var(--border);
-    color: var(--text);
+    background: var(--yours-soft);               /* OPEN-6 E: unread messages, a count waiting for you */
+    color: var(--yours);
     font-size: 11px;
     display: flex;
     align-items: center;

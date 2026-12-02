@@ -45,8 +45,15 @@ export interface BookJob {
   done: number
   total: number
 }
+/** MAIA-1B D: a Maia model being downloaded (the sidecar's maia_progress); never while Maia's switch is off */
+export interface MaiaJob {
+  id: string
+  done: number
+  total: number
+}
 export interface Jobs {
   book?: BookJob | null
+  maia?: MaiaJob | null
   analysis: AnalysisJob | null
   sync: SyncJob | null
   coach: CoachJob | null
@@ -69,6 +76,8 @@ export interface JobsSnapshot {
   brilliant?: BrilliantJob | null
   /** absent from a sidecar older than BOARD-1 */
   book?: BookJob | null
+  /** absent from a sidecar older than MAIA-1B */
+  maia?: MaiaJob | null
   puzzles: { running: boolean; run: number; kind: 'lichess' | 'file' | null; progress: { bytes: number; totalBytes: number | null; imported: number } | null }
 }
 
@@ -88,6 +97,7 @@ export function fromSnapshot(j: Jobs, s: JobsSnapshot): Jobs {
   out.coach = s.coach && s.coach.total > s.coach.done ? { ...s.coach } : null
   out.brilliant = s.brilliant && s.brilliant.total > s.brilliant.done ? { ...s.brilliant } : null
   if ('book' in s) out.book = s.book ? { ...s.book } : null
+  if ('maia' in s) out.maia = s.maia ? { ...s.maia } : null
   const p = s.puzzles
   if (p.running && !j.endedPuzzles.includes(p.run) && (!j.puzzles || j.puzzles.run <= p.run))
     out.puzzles = { run: p.run, kind: p.kind, bytes: p.progress?.bytes ?? 0, totalBytes: p.progress?.totalBytes ?? null, imported: p.progress?.imported ?? 0, finishing: false }
@@ -143,6 +153,11 @@ export function applyEvent(j: Jobs, event: string, d: Record<string, unknown>): 
     case 'book_done':
     case 'book_error':
       return { ...j, book: null }
+    case 'maia_progress':
+      return { ...j, maia: { id: String(d.id ?? ''), done: num(d.done) ?? 0, total: num(d.total) ?? 0 } }
+    case 'maia_done':
+    case 'maia_error':
+      return { ...j, maia: null }
     case 'brilliant_progress': {
       const done = num(d.done) ?? 0
       const total = num(d.total) ?? 0
@@ -182,12 +197,13 @@ export const EVENTS = [
   'coach_progress',
   'brilliant_progress',
   'book_progress', 'book_done', 'book_error',
+  'maia_progress', 'maia_done', 'maia_error',
   'puzzle_import_progress', 'puzzle_import_finishing', 'puzzle_import_done', 'puzzle_import_cancelled', 'puzzle_import_error',
 ] as const
 
 export type JobTarget = { route: 'review'; gameId: number } | { route: 'games' } | { route: 'coach' } | { route: 'puzzles' } | { route: 'settings' }
 export interface JobLine {
-  key: 'analysis' | 'sync' | 'puzzles' | 'coach' | 'brilliant' | 'book'
+  key: 'analysis' | 'sync' | 'puzzles' | 'coach' | 'brilliant' | 'book' | 'maia'
   text: string
   /** 0..1, or null for no bar */
   fraction: number | null
@@ -229,6 +245,12 @@ export function bookText(b: BookJob): string {
   return b.total ? `Downloading the opening book: ${mb(b.done)} of ${mb(b.total)} MB` : 'Downloading the opening book…'
 }
 
+/** MAIA-1B D: "Downloading Maia (23M): 45 of 91 MB" */
+export function maiaText(m: MaiaJob): string {
+  const name = `Maia (${m.id.toUpperCase()})`
+  return m.total ? `Downloading ${name}: ${mb(m.done)} of ${mb(m.total)} MB` : `Downloading ${name}…`
+}
+
 /** BRIL-3 C: "Checking brilliant moves: 120 of 3,722 games"; BOARD-2 E1: "Brilliant checks paused while Review is open" */
 export function brilliantText(b: BrilliantJob): string {
   if (b.paused) return `Brilliant checks paused while ${b.paused} is open`
@@ -253,6 +275,7 @@ export function jobLines(j: Jobs): JobLine[] {
   }
   if (j.coach) out.push({ key: 'coach', text: coachText(j.coach), fraction: j.coach.total ? j.coach.done / j.coach.total : null, target: { route: 'coach' } })
   if (j.book) out.push({ key: 'book', text: bookText(j.book), fraction: j.book.total && j.book.phase !== 'backup' ? j.book.done / j.book.total : null, target: { route: 'settings' } })
+  if (j.maia) out.push({ key: 'maia', text: maiaText(j.maia), fraction: j.maia.total ? j.maia.done / j.maia.total : null, target: { route: 'settings' } })
   if (j.brilliant)
     out.push({ key: 'brilliant', text: brilliantText(j.brilliant), fraction: j.brilliant.total ? j.brilliant.done / j.brilliant.total : null, target: { route: 'games' } })
   return out

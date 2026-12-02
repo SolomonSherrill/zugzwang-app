@@ -35,7 +35,11 @@ from zugzwang.core.pv_reading import (
 #: (already there, forced moves, the completing move, the tactic's own start); the wording lives in core/explain_setup.py.
 #: 3 (EXPLAIN-3 C, 2026-12-01): only real tactics are set up or allowed, the tactic named; "allowed by" only.
 #: 4 (EXPLAIN-4 B, 2026-12-01): the gain an "allowed by" names holds against every reply (gain_holds; the owner's R7).
-TIMELINE_VERSION = 4
+#: 5 (EXPLAIN-5 C, 2026-12-01): no credit for a move before which the tactic already worked and which did not stop it: a mate
+#:   already forced there, or threatened there (the stored null-move threat, or a mate by checks on the board) and still
+#:   there after the move, or the same gain in that position's stored threat still won after it (already_there_e5;
+#:   EXPLAIN-4's A027).
+TIMELINE_VERSION = 5
 
 KINDS = ("SET_UP", "AVAILABLE", "UNADDRESSED", "PARRIED", "EXPLOITED", "MISSED", "LAPSED")
 PRECONDITIONS = ("P1", "P2", "P3", "P4", "P5", "P6", "P7")
@@ -221,6 +225,8 @@ class Game:
         self.final = list(final_lines or [])
         self.run = run
         self.depth = depth
+        #: index -> (null-move line, score, depth, stored moment): the stored threats (compute_run fills it)
+        self.nulls: dict = {}
         self.boards: list[chess.Board] = [chess.Board(m.fen_before) for m in self.plies]
         if self.plies:
             last = self.boards[-1].copy(stack=False)
@@ -766,6 +772,7 @@ def compute_run(plies: Sequence, final_lines: Sequence[dict], *, run: int = 0, d
             k = ply_index.get(mo.ply)
             if k is not None and k not in nulls:
                 nulls[k] = (list(mo.line), {}, C.ANALYSIS_STANDARD_DEPTH, mo)
+    game.nulls = nulls                     # EXPLAIN-5 C: already_there reads each position's stored threat
     def null_threat(i: int) -> None:
         """A threat found by a null-move search at ply i (the defender to move): PARRIED or UNADDRESSED."""
         line_n, score_n, d, stored = nulls[i]
@@ -1466,6 +1473,116 @@ def already_there(game: Game, k: int, line: Sequence[str], side: bool, value: fl
             g = max([0.0] + [see(bb, m) for m in bb.generate_legal_captures()])
             if g >= min(value, C.PV_MATERIAL_THETA) - 0.05:
                 return f"a capture winning {g} (static exchange) was already there for that side before the move"
+    if ALREADY_THERE_E5:
+        return already_there_e5(game, k, side, value, mate)
+    return None
+
+
+#: EXPLAIN-5 C (APPROVED 2026-12-01; EXPLAIN-4's A027): "allowed by" is silent when the tactic already worked in the position
+#: before the move and the move did not stop it (a move cannot allow what was already there; checker C round 1: a move that
+#: stopped one mate and walked into another did allow the new one). Undo: False.
+ALREADY_THERE_E5 = True
+#: The longest mate by checks looked for on the board (in the side's moves): A027's 44.Rb8+ Bc8 45.Rxc8+ Kd7 46.Qd8# is 3.
+CHECK_MATE_MOVES = 3
+
+
+def mate_by_checks(board: chess.Board, moves: int, first: str | None = None) -> list[str] | None:
+    """A forced mate in at most *moves* moves of the side to move on *board*, every one of its moves a check, against every
+    legal reply (a proof on the board, no evaluation): the line (its moves, the first reply each time), or None. With
+    *first*, only a mate whose first move is that move (UCI)."""
+    if moves <= 0:
+        return None
+    for m in list(board.legal_moves):
+        if (first is not None and m.uci() != first) or not board.gives_check(m):
+            continue
+        board.push(m)
+        try:
+            if board.is_checkmate():
+                return [m.uci()]
+            if moves == 1 or board.is_game_over():
+                continue
+            reply_first: list[str] | None = None
+            ok = True
+            for r in list(board.legal_moves):
+                board.push(r)
+                try:
+                    sub = mate_by_checks(board, moves - 1)
+                finally:
+                    board.pop()
+                if sub is None:
+                    ok = False
+                    break
+                if reply_first is None:
+                    reply_first = [r.uci()] + sub
+            if ok and reply_first is not None:
+                return [m.uci()] + reply_first
+        finally:
+            board.pop()
+    return None
+
+
+def _same_mate_after(game: Game, k: int, first: str) -> str | None:
+    """After ply k's move, the side to move still mates by force with *first* as its first move: the stored analysis of that
+    position (ply k+1) says so (its best line starts with *first*, its score a mate for the side to move), or a mate by checks
+    with that first move is on the board. The proof's description, or None."""
+    nxt = game.plies[k + 1] if k + 1 < len(game.plies) else None
+    if nxt is not None:
+        pv = CO._pv(nxt) or []
+        sm = getattr(nxt, "score_before_mate", None)
+        if pv and pv[0] == first and sm is not None and sm > 0:
+            return f"the stored line after it still mates with {first} (mate in {sm})"
+    still = mate_by_checks(game.board(k + 1).copy(stack=False), CHECK_MATE_MOVES, first=first)
+    if still is not None:
+        return f"a mate by checks after it ({' '.join(still)})"
+    return None
+
+
+def already_there_e5(game: Game, k: int, side: bool, value: float, mate: bool) -> str | None:
+    """EXPLAIN-5 C: why the tactic already worked for *side* in the position before ply k and the move did not stop it, or
+    None. Read, in order: (1) the stored score of that position: the side already mates by force (the mover's stored score
+    is a mate for the side: no move stops it); (2) the stored null-move threat there (the other side to move; coach.proven on
+    its line): a mate, or a gain as large as the idea's, whose line still works after the move: replayed on the board after
+    it (_same_mate_after: the side still mates by force with the threat's first move), or a gain still proven as large
+    replayed on the board after it; (3) on the board, the side to move there (a null move when it is the other's turn): a
+    mate by checks in at most CHECK_MATE_MOVES moves against every reply, still forced after the move with the same first
+    move (_same_mate_after)."""
+    if k < 0 or k >= len(game.plies):
+        return None
+    m = game.plies[k]
+    sm = getattr(m, "score_before_mate", None)
+    if sm is not None and sm != 0 and ((sm > 0) == (game.mover(k) == side)):
+        return "the stored score of the position before the move: that side already mated by force"
+    if game.mover(k) == side or k + 1 >= len(game.boards):
+        return None
+    after = game.board(k + 1)                       # the side to move after the move
+    nl = game.nulls.get(k) if game.nulls else None
+    if nl is not None:
+        line_n = list(nl[0])
+        nf = CO.null_fen(m.fen_before)
+        if nf is not None and line_n:
+            lr = read_line(nf, line_n, side, 0)
+            if CO.proven(lr):
+                mated = bool(lr.mate and lr.mated is not None and lr.mated != lr.attacker)
+                if mated:
+                    still = _same_mate_after(game, k, line_n[0])
+                    if still is not None:
+                        return (f"the stored threat of the position before the move, a mate ({' '.join(line_n[:7])}), and "
+                                f"still after it: {still}")
+                elif not mate:
+                    tr = CO.trimmed(lr)
+                    v, mt = forcing_value(nf, tr + follow_up(nf, line_n, tr))
+                    if mt or v >= value - 0.05:
+                        lr2 = read_line(after.fen(), line_n, side, 0)
+                        if CO.proven(lr2) and _attacker_gain(lr2) >= max(C.PV_MATERIAL_THETA, value - 0.05):
+                            return (f"the stored threat of the position before the move already won as much, and still does "
+                                    f"after it ({' '.join(line_n[:7])})")
+    fen = _side_board(game.board(k), side)
+    if fen is not None:
+        line = mate_by_checks(chess.Board(fen), CHECK_MATE_MOVES)
+        if line is not None:
+            still = _same_mate_after(game, k, line[0])
+            if still is not None:
+                return f"a mate by checks was already there on the board before the move ({' '.join(line)}), and still after it: {still}"
     return None
 
 

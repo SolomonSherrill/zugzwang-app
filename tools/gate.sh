@@ -38,9 +38,14 @@
 #   The summary keeps the order above whatever finishes first. Waiting gates queue first come, first served (.queue).
 #   THE LIGHT GATE: a branch whose diff against main (git merge-base HEAD main..HEAD) touches only documentation runs only
 #   scan and rpcmap. A path is documentation when it is a *.md outside the app's folders (zugzwang/ desktop/ sidecar/
-#   server/ release/ packaging/ tests/ tools/ legal/ scripts/ stockfish/), or a *.md or an image under review/, AND no test
-#   reads it (its path, or a top-level file's name in quotes, is not in tests/ or a desktop *.test.ts). Every other diff, an
-#   empty diff, a release/* branch, --full and GATE_FULL=1 run the full gate. The summary's second line says which ran and why.
+#   server/ release/ packaging/ tests/ tools/ legal/ scripts/ stockfish/), or a *.md or an image under review/. Every other
+#   diff, an empty diff, a release/* branch, --full and GATE_FULL=1 run the full gate. The summary's second line says which
+#   ran and why.
+#   OPEN-6 F (2026-12-01): THE TESTS THAT READ A CHANGED DOCUMENT RUN WITH THE LIGHT GATE. A test reads a document by its path,
+#   by a folder above it (the folder's path in quotes: test_public_scan.py's ROOT / "review" reads every review/**/*.md), or,
+#   for a top-level file, by its name or a pattern in quotes ("*.md"), in tests/ or a desktop *.test.ts. Those test files run
+#   as the python check (pytest FILES) and the vitest check (vitest run FILES), and the summary names them. (OPEN-5's report
+#   broke main's suite unseen: test_public_scan reads review/ by folder, so the light gate took the report for documentation.)
 #   GATE_MAIN_REF=<ref> compares with that ref instead of main (to gate an old commit as its branch was).
 #   --serial: the gate before POLISH-1, every check one after another (the fallback; also full).
 #   Packages: desktop/ and server/ node_modules are one install per lockfile in <main>/.work/npm-store/, reused by every
@@ -141,28 +146,51 @@ wanted() { case " $ONLY " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 # ── Which gate (POLISH-1 B4) ──────────────────────────────────────────────────────────────────────────────────────────
 is_doc() { # is_doc PATH: documentation by the light gate's rule (the header); 0 = documentation
-  local p=$1 n
+  local p=$1
   case "$p" in
     zugzwang/*|desktop/*|sidecar/*|server/*|release/*|packaging/*|tests/*|tools/*|legal/*|scripts/*|stockfish/*) return 1 ;;
-    review/*.md|review/*.png|review/*.jpg|review/*.jpeg|review/*.gif|review/*.svg|review/*.webp) ;;
+    review/*.md|review/*.png|review/*.jpg|review/*.jpeg|review/*.gif|review/*.svg|review/*.webp) return 0 ;;
     review/*) return 1 ;;
-    *.md) ;;
+    *.md) return 0 ;;
     *) return 1 ;;
   esac
-  # read by a test? then it is a fixture, not documentation: a path in a folder by its path, a top-level file by its
-  # name in quotes (a bare name would match every comment that cites it)
-  case "$p" in
-    */*)
-      grep -rqF -- "$p" "$ROOT/tests" 2>/dev/null && return 1
-      find "$ROOT/desktop/src" -name '*.test.ts' -print0 2>/dev/null | xargs -0 grep -qF -- "$p" 2>/dev/null && return 1 ;;
-    *)
-      grep -rqE -- "[\"']$p[\"']" "$ROOT/tests" 2>/dev/null && return 1
-      find "$ROOT/desktop/src" -name '*.test.ts' -print0 2>/dev/null | xargs -0 grep -qE -- "[\"']$p[\"']" 2>/dev/null && return 1 ;;
-  esac
-  return 0
+}
+test_files() { # the test files: tests/**/*.py and desktop/src/**/*.test.ts, relative to $ROOT
+  (cd "$ROOT" && { find tests -name '*.py' 2>/dev/null; find desktop/src -name '*.test.ts' 2>/dev/null; } | sort)
+}
+readers() { # readers PATH: the test files that read PATH (the header's OPEN-6 F rule), one per line, relative to $ROOT
+  local p=$1 d q b pat f ls='(glob|rglob|iterdir|walk|readdir|readdirSync|listdir|scandir)\('
+  (cd "$ROOT" && {
+    # its path or its file name in quotes ("review/FIXPLAN.md", ROOT / "review" / "FIXPLAN.md", "CLAUDE.md")
+    q=$(printf '%s' "$p" | sed 's/[].[*^$\/]/\\&/g'); b=$(basename "$p" | sed 's/[].[*^$\/]/\\&/g')
+    test_files | tr '\n' '\0' | xargs -0 grep -lE -- "[\"'](\./)?($q|$b)[\"']" 2>/dev/null
+    # a folder above it, listed (ROOT / "review").glob("**/*.md"): the folder in quotes on a line that lists files
+    d=$(dirname "$p")
+    while [ "$d" != "." ] && [ "$d" != "/" ]; do
+      q=$(printf '%s' "$d" | sed 's/[].[*^$\/]/\\&/g')
+      test_files | tr '\n' '\0' | xargs -0 grep -lE -- "[\"']$q/?[\"'].*$ls|$ls.*[\"']$q/?[\"']" 2>/dev/null
+      d=$(dirname "$d")
+    done
+    # a top-level file: a pattern in quotes ("*.md") that matches its name, on a line that lists files (ROOT.glob("*.md"))
+    case "$p" in
+      */*) ;;
+      *)
+        for f in $(test_files | tr '\n' '\0' | xargs -0 grep -lE -- "$ls[\"'][^\"'/ ]*[*][^\"'/ ]*[\"']" 2>/dev/null); do
+          # read one pattern a line, never word-split: an unquoted $(...) would expand "*.md" against the files on disk, and
+          # a deleted top-level document (no longer on disk) would then match nothing (checker F, OPEN-6)
+          grep -oE -- "$ls[\"'][^\"'/ ]*[*][^\"'/ ]*[\"']" "$f" | sed -E "s/^[a-zA-Z]+\\(//" | tr -d "\"'(" | sort -u |
+            while IFS= read -r pat; do
+              # shellcheck disable=SC2254
+              case "$p" in $pat) echo "$f"; break ;; esac
+            done
+        done ;;
+    esac
+  }) | sort -u
 }
 KIND=full
 WHY=""
+PY_READERS=""
+TS_READERS=""
 if [ -n "${GATE_ONLY:-}" ]; then KIND=subset; WHY="GATE_ONLY"
 elif [ "$SERIAL" = "1" ]; then KIND=serial; WHY="--serial: every check, one after another (the gate before POLISH-1)"
 elif [ "$FORCE_FULL" = "1" ]; then WHY="asked for (--full or GATE_FULL=1)"
@@ -179,6 +207,10 @@ else
       NOTDOC=""
       while IFS= read -r f; do [ -n "$f" ] && ! is_doc "$f" && { NOTDOC=$f; break; }; done <<< "$CHANGED"
       if [ -z "$NOTDOC" ]; then KIND=light; WHY="$NCH files changed since ${MB:0:12}, all documentation"
+        # OPEN-6 F: the tests that read those documents run too
+        READERS=$(while IFS= read -r f; do [ -n "$f" ] && readers "$f"; done <<< "$CHANGED" | sort -u)
+        PY_READERS=$(printf '%s\n' "$READERS" | grep -E '^tests/.*\.py$' | tr '\n' ' ' | sed 's/ $//')
+        TS_READERS=$(printf '%s\n' "$READERS" | grep -E '\.test\.ts$' | sed 's#^desktop/##' | tr '\n' ' ' | sed 's/ $//')
       else WHY="$NOTDOC is not documentation ($NCH files changed since ${MB:0:12})"; fi
     fi
   fi
@@ -191,7 +223,7 @@ ALL_PAR="python check cargo scan rpcmap server"
 ALL_SEQ="smoke e2e play"
 ALL_LAST="vitest"
 case "$KIND" in
-  light) ONLY="scan rpcmap" ;;
+  light) ONLY="scan rpcmap${PY_READERS:+ python}${TS_READERS:+ vitest}" ;;
   subset) ONLY=$GATE_ONLY ;;
   *) ONLY=$ALL ;;
 esac
@@ -199,7 +231,8 @@ esac
 say "gate $SHA ($(git log -1 --format=%s HEAD | cut -c1-70))"
 say "  $ROOT, branch $(git rev-parse --abbrev-ref HEAD), $(date -u +%Y-%m-%dT%H:%M:%SZ), base ${BASE:-none}"
 case "$KIND" in
-  light) say "  LIGHT gate (scan, rpcmap): $WHY" ;;
+  light) say "  LIGHT gate ($(echo $ONLY | sed 's/ /, /g')): $WHY"
+         [ -n "$PY_READERS$TS_READERS" ] && say "  the tests that read those documents (OPEN-6 F): $(echo $PY_READERS $(for t in $TS_READERS; do echo desktop/$t; done))" ;;
   full) say "  FULL gate (parallel): $WHY" ;;
   serial) say "  FULL gate (serial): $WHY" ;;
   subset) say "  SUBSET: $ONLY" ;;
@@ -251,7 +284,7 @@ packages() { # packages DIR (desktop or server): DIR/node_modules matching DIR/p
   if [ -L "$nm" ]; then rm "$nm"; elif [ -e "$nm" ]; then rm -rf "$nm"; fi
   ln -s "$st/node_modules" "$nm" && say "  setup: $1/node_modules -> $st/node_modules"
 }
-if [ "$KIND" != "light" ]; then
+if [ "$KIND" != "light" ] || [ -n "$TS_READERS" ]; then
   if wanted vitest || wanted check; then packages desktop; fi
   if [ -d "$ROOT/server" ] && { wanted server || wanted e2e || wanted play; }; then packages server; fi
 fi
@@ -271,6 +304,8 @@ line() { printf '%-4s  %-6s  %-66s %5ss\n' "$1" "$2" "$3" "$4"; }
 
 check_python() {
   if [ "$KIND" = "serial" ]; then run python "$ROOT" "$PY" -m pytest tests/ -q
+  # shellcheck disable=SC2086
+  elif [ "$KIND" = "light" ]; then run python "$ROOT" "$PY" -m pytest $PY_READERS -q
   else run python "$ROOT" "$PY" -m pytest tests/ -q -n "${GATE_PY_WORKERS:-6}"; fi
   L=$LOGS/python.log
   COUNTS=$(grep -E '^(=+ )?[0-9]+ (passed|failed|error)|^(=+ )?no tests ran' "$L" | tail -1 | sed -E 's/^=+ //; s/ =+$//; s/ in [0-9.]+s.*//')
@@ -294,7 +329,9 @@ check_smoke() {
 }
 
 check_vitest() {
-  run vitest "$ROOT/desktop" npm test
+  # shellcheck disable=SC2086
+  if [ "$KIND" = "light" ]; then run vitest "$ROOT/desktop" npx vitest run $TS_READERS
+  else run vitest "$ROOT/desktop" npm test; fi
   L=$LOGS/vitest.log
   F=$(grep -E '^ *Test Files ' "$L" | tail -1 | strip)
   T=$(grep -E '^ *Tests ' "$L" | tail -1 | strip)

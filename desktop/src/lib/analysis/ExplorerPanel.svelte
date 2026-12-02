@@ -415,7 +415,7 @@
   }
   .row.here {
     background: var(--raised);
-    box-shadow: inset 2px 0 0 var(--focus);
+    box-shadow: inset 2px 0 0 var(--border-strong);   /* OPEN-6 E: the game's move is data, not yours (was the focus token) */
   }
   .row.all {
     cursor: default;
@@ -440,8 +440,8 @@
     flex-shrink: 0;
     font-size: 10.5px;
     font-weight: 400;
-    color: var(--focus);
-    border: 1px solid #3d3f7a;
+    color: var(--text-2);
+    border: 1px solid var(--border-strong);
     border-radius: 4px;
     padding: 0 4px;
     margin-left: 4px;
@@ -455,7 +455,7 @@
     text-align: left;
     padding: 4px 8px 2px;
     font: var(--secondary);
-    color: var(--text-3);
+    color: var(--yours);                         /* OPEN-6 E: a text link ("N more") */
     cursor: pointer;
   }
   .more:hover {

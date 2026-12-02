@@ -15,7 +15,10 @@
   --text-2: #a1a1aa; /* Secondary text: descriptions, opponent figures, idle buttons. 7.6:1 on bg. */
   --text-3: #85858f; /* Muted labels, captions, move numbers. 5.2:1 on bg, 4.9:1 on surface; not on selected. */
   --disabled: #4a4b52; /* Zero counts, disabled controls, separators like '/'. Not for text anyone must read (2.2:1). */
-  --focus: #8b8ff8; /* Keyboard focus ring only, 2px with 1px offset. The one non-semantic hue. */
+  --focus: #8b8ff8; /* Keyboard focus ring, 2px with 1px offset. The one non-semantic hue. */
+  --yours: #8b8ff8; /* What is yours (OPEN-6, owner 2026-12-01): progress fills (learned), counts waiting for you, the active sidebar item, the selected tab and row, links. Never the board, move lists, quality labels, evals, charts or the primary button. */
+  --yours-mid: rgba(139,143,248,0.45); /* The lighter part of a progress fill: what is being learned. */
+  --yours-soft: rgba(139,143,248,0.16); /* The fill behind a count waiting for you (a sidebar badge). */
   --primary: #ededef; /* Fill of the one primary button per screen (New game, Start game, Try it). */
   --primary-ink: #101113; /* Text on primary. */
   --win: #4ade80; /* A won game, a rise, a new peak. Always beside a word (Won, +18). */

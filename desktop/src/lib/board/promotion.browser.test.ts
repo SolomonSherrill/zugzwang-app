@@ -342,7 +342,6 @@ describe.skipIf(!ready)(`the promotion picker (UI-BUILD-4 D) [${harnessBrowserNa
     await page.goto(base + '/?screen=trainer&state=promotion')
     await page.getByRole('button', { name: /^Promotion drill/ }).first().click()
     await page.getByRole('button', { name: 'White', exact: true }).click()
-    await page.locator('.more-opts summary').click()          // TRAINER-2: Start is under More options
     await page.getByRole('button', { name: 'Line start', exact: true }).click()
     await page.getByRole('button', { name: /Train this line/ }).click()
     await expect.poll(() => pieceOn(page, 'b7')).toBe('white pawn')

@@ -41,8 +41,14 @@ async function page(url: string): Promise<Page> {
 }
 /** the trainer's opening page for a family, from the lobby, its description shown */
 async function described(p: Page, family: RegExp) {
+  // OPEN-6: an opening not in Your repertoire is opened from Explore (found by its name there)
+  await p.getByTestId('repertoire').or(p.getByTestId('explore')).first().waitFor({ timeout: 15_000 })
+  if (!(await p.getByRole('button', { name: family }).count())) {
+    await p.getByTestId('tab-explore').click()
+    await p.getByRole('searchbox', { name: 'Find an opening' }).fill(family.source.replace(/^\^/, ''))
+  }
   await p.getByRole('button', { name: family }).first().click()
-  await p.locator('aside[aria-label="Trainer"] .scroll').first().waitFor({ timeout: 15_000 })
+  await p.locator('[data-testid="opening-progress"]').first().waitFor({ timeout: 15_000 })   // OPEN-6 D1: no outer scroll
   const d = p.locator('[data-testid="opening-description"]')
   await d.waitFor({ timeout: 10_000 })
   return d

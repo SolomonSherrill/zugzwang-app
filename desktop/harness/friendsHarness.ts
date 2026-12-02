@@ -254,8 +254,9 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
           const m = c.move({ from: String(msg.uci).slice(0, 2), to: String(msg.uci).slice(2, 4), promotion: String(msg.uci)[4] })
           push({ ...position([...sans, m.san]) })
           // BOARD-1 B4: ?state=fgame-premove, maxk answers 7. Nb3 with Be6, 7. Nf5 with Bxf5 and 8. f3 with Nbd7 after 700 ms, so a
-          // premove queued meanwhile is played (f3 after Be6) or cancelled (the knight on f5 is gone)
-          const reply = scenario === 'fgame-premove' ? ({ d4b3: 'Be6', d4f5: 'Bxf5', f2f3: 'Nbd7' } as Record<string, string>)[String(msg.uci)] : undefined
+          // premove queued meanwhile is played (f3 after Be6) or cancelled (the knight on f5 is gone); EXPLAIN-5 F: 7. Nd5 with Qa5+
+          // (a check on the user)
+          const reply = scenario === 'fgame-premove' ? ({ d4b3: 'Be6', d4f5: 'Bxf5', f2f3: 'Nbd7', c3d5: 'Qa5+' } as Record<string, string>)[String(msg.uci)] : undefined
           if (reply) setTimeout(() => push({ ...position([...sans, m.san, reply]) }), 700)
           break
         }

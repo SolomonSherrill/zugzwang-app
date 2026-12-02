@@ -45,7 +45,10 @@ SILENCE = ("the plan's move is a check or a mate", "the piece that moves was att
            # "discovered protection on the knight from the bishop on g7"; Q2: "to prevent the queen from going to h5"): the
            # push's point is something else
            "the push gives up material", "the push opens a line for another piece",
-           "the push takes a square an enemy piece wanted")
+           "the push takes a square an enemy piece wanted",
+           # EXPLAIN-5 B (owner, 2026-12-01, "i agree" to (b); his Q3 21.h3 "this move seems like it is to prevent the knight from
+           # getting to g4, otherwise why wouldn't they play h4?", Q13 27...a6 "why not a5?"): the passed-pawn sentence only
+           "the push is one square from the pawn's starting square")
 #: EXPLAIN-4 E: how many plies of the stored line after the plan's move are read for any material the mover gives up (the
 #: pushed pawn itself is followed through the whole line: his Q16's falls five plies after the push).
 GIVE_UP_WINDOW = 4
@@ -98,7 +101,7 @@ def _attacked(board: chess.Board, square: int) -> bool:
 
 
 def tactical_moment(row: Mapping, pv: Sequence[str], at: int, *, ply: int | None = None, record=None,
-                    window: int = TACTIC_WINDOW) -> str | None:
+                    window: int = TACTIC_WINDOW, rule: str | None = None) -> str | None:
     """Why the plan line is silent here (EXPLAIN-2 E, POSITIONAL.md "EXPLAIN-2 E"), or None: the first of SILENCE that
     holds. The plan's move is pv[at], from the position before the move (row's fen_before) along the stored line."""
     from zugzwang.core import coach as CO
@@ -166,7 +169,27 @@ def tactical_moment(row: Mapping, pv: Sequence[str], at: int, *, ply: int | None
         return SILENCE[6]
     if takes_square(b, mv):
         return SILENCE[7]
+    # 9. EXPLAIN-5 B: the passed-pawn sentence (rule P) on a push one square from the pawn's starting square
+    if rule == "P" and ONE_SQUARE_SILENT and one_square_from_start(b, mv):
+        return SILENCE[8]
     return None
+
+
+#: EXPLAIN-5 B (APPROVED 2026-12-01): the passed-pawn sentence is silent on a push one square from the pawn's starting square
+#: (h2-h3, a7-a6): such a push is usually room for the king or a square kept from a piece, not the passed pawn's advance.
+#: Undo: False.
+ONE_SQUARE_SILENT = True
+
+
+def one_square_from_start(b: chess.Board, mv: chess.Move) -> bool:
+    """The move (the side to move on *b*) pushes a pawn one square from its starting square, not capturing: a white pawn
+    from the second rank to the third, a black pawn from the seventh to the sixth (his Q3 h2-h3, Q13 a7-a6)."""
+    pc = b.piece_at(mv.from_square)
+    if pc is None or pc.piece_type != chess.PAWN or b.is_capture(mv):
+        return False
+    start = 1 if pc.color == chess.WHITE else 6
+    step = 8 if pc.color == chess.WHITE else -8
+    return chess.square_rank(mv.from_square) == start and mv.to_square == mv.from_square + step
 
 
 def gives_up_material(b: chess.Board, mv: chess.Move, after_line: Sequence[str]) -> bool:
@@ -403,7 +426,7 @@ def plan_candidate(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, 
         if why is not None:
             return None, f"next ply: the line's reply {why}"
     if moments:
-        why = tactical_moment(row, pv, at, ply=ply, record=record, window=window)
+        why = tactical_moment(row, pv, at, ply=ply, record=record, window=window, rule=rule)
         if why is not None:
             return None, f"EXPLAIN-2 E: {why}"
     text = T.sentence(rule, b, pv, ben, t, at)

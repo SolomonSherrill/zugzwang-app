@@ -58,7 +58,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
 
   it('Train this line: the line is checked, shown as being checked, then the run starts', async () => {
     const p = await rlPage('&linecheck=slow')
-    await p.getByRole('button', { name: 'Train this line' }).click()
+    await p.getByRole('button', { name: /^Train this line/ }).click()
     const st = p.locator('[data-testid="line-check"]')
     await st.waitFor({ timeout: 5_000 })
     expect(await st.innerText()).toMatch(/^Checking this line with the engine/)
@@ -77,7 +77,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
   it('Learn waits the same way', async () => {
     const p = await rlPage('&linecheck=slow')
     await p.getByRole('button', { name: 'Learn', exact: true }).click()
-    await p.getByRole('button', { name: 'Learn this line' }).click()
+    await p.getByRole('button', { name: /^Learn this line/ }).click()
     await p.locator('[data-testid="line-check"]').waitFor({ timeout: 5_000 })
     expect(await p.locator('[data-testid="learn-pass"], .pass').count()).toBe(0)
     await p.locator('[data-testid="line-check"]').waitFor({ state: 'detached', timeout: 5_000 })
@@ -96,7 +96,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
 
   it('while a line is checked: Enter does not start another, a colour change lets the wait go', async () => {
     const p = await rlPage('&linecheck=slow')
-    await p.getByRole('button', { name: 'Train this line' }).click()
+    await p.getByRole('button', { name: /^Train this line/ }).click()
     await p.locator('[data-testid="line-check"]').waitFor({ timeout: 5_000 })
     await p.keyboard.press('Enter')
     expect(await p.locator('[data-testid="opening-training"]').count()).toBe(0)
@@ -110,7 +110,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
 
   it('a line with nothing left to judge starts at once, no status shown', async () => {
     const p = await rlPage('')
-    await p.getByRole('button', { name: 'Train this line' }).click()
+    await p.getByRole('button', { name: /^Train this line/ }).click()
     await expect.poll(() => p.getByRole('button', { name: 'Hint' }).count(), { timeout: 5_000 }).toBe(1)
     expect((await sent(p, 'trainer_check_line')).length).toBe(1)
     await p.close()

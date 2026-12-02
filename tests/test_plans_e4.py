@@ -13,7 +13,8 @@ def mv(b: chess.Board, san: str) -> chess.Move:
 
 
 def test_the_new_conditions_are_listed_last():
-    assert PL.SILENCE[-3:] == ("the push gives up material", "the push opens a line for another piece",
+    # EXPLAIN-5 B's one-square silence comes after them
+    assert PL.SILENCE[5:8] == ("the push gives up material", "the push opens a line for another piece",
                                "the push takes a square an enemy piece wanted")
 
 

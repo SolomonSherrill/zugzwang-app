@@ -62,7 +62,10 @@ async function train(page: Page) {
   await page.locator('.lines button.on').waitFor({ timeout: 10_000 })
 }
 const selected = (page: Page) => page.locator('.lines button.on .ln').innerText()
-const selMoves = (page: Page) => page.locator('.sec.sel .dim').first().innerText()
+// OPEN-6 D1: the line block is gone; the selected row's tooltip holds what it said (a line from Analysis: its moves)
+const selMoves = async (page: Page) => ((await page.locator('.lines button.on').getAttribute('title')) ?? '').split('\n')[1]
+// OPEN-6 D2: the move list (Play's and Review's), read as one line of text
+const runMoves = async (page: Page) => (await page.getByTestId('trainer-moves').innerText()).replace(/\s+/g, ' ').trim()
 
 describe.skipIf(!ready)(`OPEN-2 E3/E4: the trainer receives Analysis's line [${harnessBrowserName}]`, () => {
   beforeAll(async () => {
@@ -90,7 +93,6 @@ describe.skipIf(!ready)(`OPEN-2 E3/E4: the trainer receives Analysis's line [${h
     expect(await selected(page)).toBe('Main Line')                 // the family has this line: it is selected
     expect(await selMoves(page)).toBe('1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5, 3 moves')
     expect(await page.getByRole('button', { name: 'This line only', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    await page.locator('.more-opts summary').click()                // TRAINER-2: Start is under More options
     expect(await page.getByRole('button', { name: 'Move 1', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await page.close()
   }, 60_000)
@@ -107,10 +109,10 @@ describe.skipIf(!ready)(`OPEN-2 E3/E4: the trainer receives Analysis's line [${h
     await page.getByRole('button', { name: /Train this line/ }).click()
     // as White: the line's 3... Qa5 is the opponent's, from the set-up position, then 4. d4 is yours
     await yourTurn(page)
-    expect((await page.locator('.moves').innerText()).trim()).toBe('3… Qa5')
+    expect(await runMoves(page)).toBe('3. … Qa5')
     await move(page, 'd2d4')
     await page.getByText('Line finished').waitFor()
-    expect((await page.locator('.moves').innerText()).trim()).toBe('3… Qa5 4. d4')
+    expect(await runMoves(page)).toBe('3. … Qa5 4. d4')
     await page.close()
   }, 60_000)
 
@@ -121,7 +123,6 @@ describe.skipIf(!ready)(`OPEN-2 E3/E4: the trainer receives Analysis's line [${h
     expect(await selected(page)).toBe('(from Analysis)')            // the family's name dropped, as for every line
     expect(await selMoves(page)).toBe('From the position set up in Analysis')
     expect(await page.getByRole('button', { name: 'Popular moves', exact: true }).getAttribute('aria-pressed')).toBe('true')
-    await page.locator('.more-opts summary').click()                // TRAINER-2: Start is under More options
     expect(await page.getByRole('button', { name: 'Line start', exact: true }).getAttribute('aria-pressed')).toBe('true')
     await page.close()
   }, 60_000)

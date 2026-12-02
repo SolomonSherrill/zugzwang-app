@@ -1008,14 +1008,11 @@
     background: transparent;
     border: 0;
     padding: 0;
-    color: var(--text);
+    color: var(--yours);                         /* OPEN-6 E: text links */
     font: var(--secondary);
     text-decoration: underline;
     text-underline-offset: 3px;
-    text-decoration-color: var(--disabled);
-  }
-  .link.quiet {
-    color: var(--text-2);
+    text-decoration-color: var(--yours-mid);
   }
   .table {
     /* a block: Tailwind's `table` utility would make it display: table, shrink-to-fit (BETA-4 C) */
@@ -1086,7 +1083,7 @@
   }
   .row.sel {
     background: var(--raised);
-    box-shadow: inset 2px 0 0 var(--focus);
+    box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E: the selected row (was the focus token) */
   }
   .row > :not(.open) {
     position: relative;

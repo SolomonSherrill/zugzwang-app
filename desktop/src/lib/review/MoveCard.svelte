@@ -168,7 +168,7 @@
     padding: 0;
     background: none;
     border: 0;
-    color: #8b8ff8;
+    color: var(--yours);                         /* OPEN-6 E: a text link (the token, not the hex) */
     font: var(--secondary);
     font-weight: 600;
     cursor: pointer;
@@ -245,13 +245,13 @@
   }
   /* the purple accent (DESIGN.md Round 8, 6) */
   .pri {
-    background: #8b8ff8;
+    background: var(--yours);                    /* OPEN-6 E: kept, by Round 8, 6 (the token, not the hex) */
     color: #0c0d0f;
     border: 0;
   }
   /* pressed while its line is on the board (S5, S6) */
   .pri.on {
-    background: #7b7bf0;
+    background: color-mix(in srgb, var(--yours) 88%, #000);
   }
   .sec {
     background: transparent;

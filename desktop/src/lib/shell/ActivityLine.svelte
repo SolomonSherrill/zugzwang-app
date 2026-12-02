@@ -105,7 +105,7 @@
     height: 10px;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 2px solid #8b8ff8;
+    border: 2px solid var(--text-2);             /* OPEN-6 E: a job's progress is not yours (was the accent) */
     border-right-color: transparent;
     animation: spin 0.9s linear infinite;
   }
@@ -136,7 +136,7 @@
   .bar span {
     display: block;
     height: 100%;
-    background: #8b8ff8;
+    background: var(--text-2);                   /* OPEN-6 E: as the ring */
     transition: width 120ms linear;
   }
 

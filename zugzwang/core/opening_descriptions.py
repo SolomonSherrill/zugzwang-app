@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -41,6 +42,66 @@ def credit(entry: dict, adapted: bool | None = None) -> str:
     if label and label.startswith("From Wikipedia"):
         return ("Adapted from" + label[len("From"):]) if a else label
     return "Adapted from Wikipedia" if a else "From Wikipedia"
+
+
+#: a SAN move as Wikipedia writes it in a lead ("e4", "Nf3", "exd5", "O-O", "Bb4+", "b5!?")
+_SAN = re.compile(r"^(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|O-O(?:-O)?)[+#]?[!?]*$")
+_MOVE_NO = re.compile(r"^\d+\.(?:\.\.)?$|^\d+\.{1,3}$|^\d+…$")
+_ABBREV = {"St.", "Dr.", "Mr.", "vs.", "e.g.", "i.e.", "c.", "ca.", "No.", "Jr.", "Sr."}
+
+
+def first_sentence_end(text: str) -> int | None:
+    """Where the text's first sentence ends (the index after its full stop), or None for one sentence. A full stop after a
+    move number ("1." or "3...") or a common abbreviation does not end a sentence."""
+    for m in re.finditer(r"[.!?][\"\u201d')]?(?=\s+[\"\u201c(]?[A-Z0-9])", text):
+        tok = text[:m.start() + 1].split()[-1] if text[:m.start() + 1].split() else ""
+        if _MOVE_NO.match(tok) or tok in _ABBREV or re.match(r"^\d+\.$", tok):
+            continue
+        return m.end()
+    return None
+
+
+#: the words a sentence that only names an opening and gives its moves is made of, besides the name and the moves ("The
+#: Ruy Lopez, also called the Spanish Opening, is a chess opening beginning with the moves: ..."); any other word ("named
+#: after Johannes Zukertort", "a variation of the Queen's Gambit Declined") says more, and the sentence stays
+_FILLER = frozenset("""a an the is are was it its this or and also called known as so-called sometimes chess opening openings
+defence defense game that which begins beginning begin starts start starting with move moves by characterised characterized
+following sequence of in after arises arising from position can be reached defined usually commonly typically one
+white black plays responds responding to reply replies played most initial any""".split())
+
+
+def _words(s: str) -> list[str]:
+    return [w for w in re.split(r"[^a-z0-9]+", s.lower().replace("\u2019", "'").replace("'s", "")) if w]
+
+
+def restates_moves(sentence: str, names: tuple[str, ...] = ()) -> bool:
+    """Whether a sentence only names the opening and gives its moves: it gives a numbered move list ("1. e4 Nf6"), and
+    with the moves, the opening's own names (*names*: the family and its article's title, as words) and the plain words
+    of such a sentence (`_FILLER`) taken out, nothing is left. The opening's other names count as its name: whatever is in
+    brackets ("(or Center Counter Defense)", "(QGA)") and an "also called ..." or "also known as ..." up to its comma."""
+    if not re.search(r"\b\d+\.(?:\.\.)?\s*\S", sentence):
+        return False
+    sentence = re.sub(r"\([^)]*\)", " ", sentence)
+    # "also known as the Rat Opening, the Benko Opening, and the Hungarian Opening, is ...": up to the verb it names
+    sentence = re.sub(r"\b(?:(?:also|sometimes|often)\s+)?(?:called|known\s+as)\b.*?(?=,?\s+(?:is|are|was)\b)", " ", sentence)
+    own = {w for n in names for w in _words(n)}
+    for tok in sentence.split():
+        bare = re.sub(r"^\d+\.(?:\.\.)?|^\d+…", "", tok.strip(".,;:()\"'\u201c\u201d"))
+        if not bare or _MOVE_NO.match(tok) or _SAN.match(bare) or re.fullmatch(r"\d+\.*", bare):
+            continue
+        if any(w not in own and w not in _FILLER for w in _words(bare)):
+            return False
+    return True
+
+
+def card_text(text: str, names: tuple[str, ...] = ()) -> str:
+    """OPEN-6 C (approved 2026-12-01): an Explore card's description skips a first sentence that only restates the name
+    and the moves (`restates_moves`); the full text stays on the opening's page. A text with nothing after such a sentence
+    keeps it (a card always shows its description's start)."""
+    end = first_sentence_end(text)
+    if end is None or not restates_moves(text[:end], names):
+        return text
+    return text[end:].strip() or text
 
 
 def shown(entry: dict) -> dict | None:
@@ -70,6 +131,7 @@ def shown(entry: dict) -> dict | None:
         "licenceUrl": LICENCE_URL,
         "what": what,
         "borrowed": kind,
+        "card": card_text(text, (entry["family"], entry.get("title") or "")),
     }
 
 

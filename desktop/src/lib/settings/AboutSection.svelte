@@ -10,6 +10,9 @@
   import { BETA, SHOW_FRIENDS } from '../build'
   import { updateState } from '../updateState.svelte'
 
+  /** MAIA-1B D: Maia-3's code at the commit Zugzwang's port follows (zugzwang/maia/net.py, encode.py) */
+  const MAIA3_SOURCE = 'https://github.com/CSSLab/maia3/tree/1e13597c42d4858b7cfd7cfdae01e297263364b2'
+
   let info = $state<AppInfo | null>(null)
   let error = $state<string | null>(null)
   let revealError = $state<string | null>(null)
@@ -109,6 +112,17 @@
       Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0).
     </p>
   {/if}
+  <p class="quiet" data-testid="about-maia">
+    Maia-3, a model of the moves people play at each rating, by the Computational Social Science Lab at the University of
+    Toronto (github.com/CSSLab/maia3): its code, ported to numpy in Zugzwang's source (zugzwang/maia/), is under the GNU
+    Affero General Public License, version 3 (AGPL-3.0). Its models are downloaded only when a feature needs one, from
+    Zugzwang's maia-v1 release: Maia-3 23M, whose model card says "CC BY 4.0 (paper); see repo for code/weights license"
+    (the repository's licence is AGPL-3.0), and Maia-3 79M, whose model card says "AGPLv3". It runs on numpy (BSD-3-Clause
+    and others). On Windows and Intel Macs numpy bundles OpenBLAS (BSD-3-Clause) with LAPACK (BSD-3-Clause-Open-MPI) and
+    the GCC runtime (GPL-3.0-or-later with the GCC Runtime Library Exception), and on Windows also mingw-w64's winpthreads
+    (MIT and BSD-3-Clause) and Microsoft's C++ runtime (msvcp140.dll, under Microsoft's redistribution terms); on Macs with
+    Apple silicon it uses Apple's Accelerate framework, part of macOS.
+  </p>
   {#if SHOW_FRIENDS}
     <p class="quiet">
       Friends' "≈" ratings convert Lichess ratings to Chess.com's scale with the ChessGoals rating comparison
@@ -116,17 +130,25 @@
       American Mathematical Society (SIL Open Font License 1.1).
     </p>
   {/if}
-  <div class="acts">
+  <!-- OPEN-6 F1: the licences on one row, the links (quiet) on their own, so no button wraps alone onto a line of its own
+       (one flex row of ten put "Maia-3 source" alone on the second line); harness/open6AboutShots.ts checks it at every width -->
+  <div class="rows">
+  <div class="acts" data-part="licences">
     <Button size="sm" onclick={() => showLicence('own', 'zugzwang-LICENSE.txt')}>Zugzwang licence</Button>
     <Button size="sm" onclick={() => showLicence('gpl', 'stockfish-COPYING.txt')}>Stockfish licence</Button>
     <Button size="sm" onclick={() => showLicence('sounds', 'sounds.txt')}>Sound licences</Button>
-    <Button size="sm" onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds)</Button>
+    <Button size="sm" onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds, Maia-3)</Button>
+    <Button size="sm" onclick={() => showLicence('numpy', 'numpy-LICENSE.txt')}>numpy licence</Button>
     <Button size="sm" onclick={() => showLicence('third', 'THIRD-PARTY.txt')}>All third-party software</Button>
+  </div>
+  <div class="acts" data-part="links">
     {#if descriptions && descriptions.count > 0}
       <Button size="sm" variant="quiet" onclick={() => openUrl(descriptions!.licenceUrl)}>CC BY-SA 4.0 (opening descriptions)</Button>
     {/if}
     <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.source)}>Source code</Button>
     <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.stockfishSource)}>Stockfish 18 source</Button>
+    <Button size="sm" variant="quiet" onclick={() => openUrl(MAIA3_SOURCE)}>Maia-3 source</Button>
+  </div>
   </div>
   {#if licence}<pre class="lic">{licence.text}</pre>{/if}
   </div>
@@ -182,6 +204,11 @@
   .acts {
     display: flex;
     flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
     gap: var(--space-2);
   }
   .lic {

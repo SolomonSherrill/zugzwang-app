@@ -104,3 +104,19 @@ describe('a book switch in the activity line (BOARD-1 C11)', () => {
     expect(_lines(j).find((x) => x.key === 'book')).toBeUndefined()
   })
 })
+
+import { maiaText } from './jobsModel'
+describe('a Maia model download in the activity line (MAIA-1B D)', () => {
+  it('shows MB of MB with a bar, and goes when the download ends', () => {
+    let j = _apply(_EMPTY, 'maia_progress', { id: '23m', done: 45_370_109, total: 90_740_218 })
+    const l = _lines(j).find((x) => x.key === 'maia')!
+    expect(l.text).toBe('Downloading Maia (23M): 45 of 91 MB')
+    expect(l.fraction).toBeCloseTo(0.5, 5)
+    expect(l.target).toEqual({ route: 'settings' })
+    expect(maiaText({ id: '79m', done: 0, total: 0 })).toBe('Downloading Maia (79M)…')
+    j = _apply(j, 'maia_error', { id: '23m', message: 'x' })
+    expect(_lines(j).find((x) => x.key === 'maia')).toBeUndefined()
+    j = _apply(_apply(j, 'maia_progress', { id: '23m', done: 1, total: 2 }), 'maia_done', { id: '23m' })
+    expect(j.maia).toBeNull()
+  })
+})

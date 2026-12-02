@@ -607,7 +607,7 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: a text link */
     font: inherit;
     cursor: pointer;
     text-decoration: underline;

@@ -31,7 +31,7 @@ interface Screen {
 export const SCREENS: Record<string, Screen> = {
   home: { url: '?screen=home', skeleton: '[data-testid="skeleton"]', loaded: '.home dl.figures dd.metric', extra: ['.home main', '.home dl.figures', '.home .pair', '.home .table'] },
   settings: { url: '?screen=settings', skeleton: '[aria-busy="true"]', loaded: '.engine .dot.win', extra: ['#s-engine', '#s-books, h2:has(+ p)'] },
-  trainer: { url: '?screen=trainer', skeleton: '[data-testid="skeleton"]', loaded: '.list button.row', extra: ['.list .row:nth-child(2)', '.list .row:nth-child(5)', '.fams main'] },
+  trainer: { url: '?screen=trainer', skeleton: '[data-testid="skeleton"]', loaded: '[data-testid="repertoire"], [data-testid="explore"]', extra: ['.fams main'] },   // OPEN-6: the tabs
   insights: { url: '?screen=insights', skeleton: '[data-testid="skeleton"]', loaded: 'dl.strip dd.metric', extra: ['section[aria-labelledby="acc-h"], [data-section=row1] .panel:nth-child(1)', '[data-section=row2] .panel:nth-child(1)', '[data-section=row2] .panel:nth-child(2)'] },
   review: { url: '?screen=review&game=main', skeleton: '[data-testid="skeleton"]', loaded: '.report .head', extra: ['[data-section=board-col] .strip', '[data-section=board-col] .board', '[data-section=board-col] .nav', 'aside .tabs', '[data-section=panel] h1', '[data-section=panel] .head .sub', '[data-section=panel] .head .meta', '[data-section=panel] figure', '[data-section=panel] .row.top', '[data-section=panel] .row.phase'] },
   // the first visible rows: a month header, then games (the loaded list runs past the window)

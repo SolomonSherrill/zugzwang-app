@@ -1076,7 +1076,7 @@
     border: 0;
     border-top: 1px solid var(--divider);
     background: transparent;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: a text link ("Show all N") */
     font: var(--secondary);
     text-align: left;
     cursor: pointer;

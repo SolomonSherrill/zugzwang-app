@@ -40,7 +40,19 @@ function replyMsFromUrl(): number | null {
   }
 }
 
+/** ?replies=SAN,SAN,… replaces the engine's scripted moves, in order (EXPLAIN-5 F: an engine move that checks the user) */
+function repliesFromUrl(): string[] | null {
+  try {
+    const v = new URLSearchParams(globalThis.location?.search ?? '').get('replies')
+    return v ? v.split(',') : null
+  } catch {
+    return null
+  }
+}
+
 export function playHandlers(o: FakePlayOptions): Record<string, Handler> {
+  const own = repliesFromUrl()
+  let replied = 0
   let board = new Chess()
   let you: 'white' | 'black' = 'white'
   let over = false
@@ -62,7 +74,7 @@ export function playHandlers(o: FakePlayOptions): Record<string, Handler> {
         emit('engine_error', { message: 'Stockfish stopped responding.' })
         return
       }
-      const want = REPLIES[board.history().length]
+      const want = own ? own[replied++] : REPLIES[board.history().length]
       const legal = board.moves()
       const san = want && legal.includes(want) ? want : legal[0]
       const mv = board.move(san)
@@ -83,6 +95,7 @@ export function playHandlers(o: FakePlayOptions): Record<string, Handler> {
   return {
     new_game: (p, emit) => {
       board = p.fen ? new Chess(String(p.fen)) : new Chess()
+      replied = 0
       you = p.color === 'black' ? 'black' : 'white'
       over = false
       const m = /^(\d+)\+(\d+)$/.exec(String(p.time_control ?? ''))

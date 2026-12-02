@@ -65,7 +65,6 @@ export const PROMOTION_SHOTS: Shot[] = [
     act: async (p) => {
       await p.getByRole('button', { name: /^Promotion drill/ }).first().click()
       await p.getByRole('button', { name: 'White', exact: true }).click()
-      await p.locator('.more-opts summary').click()          // TRAINER-2: Start is under More options
       await p.getByRole('button', { name: 'Line start', exact: true }).click()
       await p.getByRole('button', { name: /Train this line/ }).click()
       await p.waitForTimeout(600)

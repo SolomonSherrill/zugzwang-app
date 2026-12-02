@@ -31,6 +31,8 @@
     countLine, coverHeadline, levelText, itemText, itemParts, ifClean, openingQueue, type OpeningItem,
   } from './trainerModel'
   import CoverBar from './CoverBar.svelte'
+  import TrainerMoves from './TrainerMoves.svelte'
+  import { barTitle, coverParts, linesInfo, moveRows as rowsOf, nextParts, rowState, trainHeader } from './open6Model'
   import OpeningDescription from './OpeningDescription.svelte'
   import { descriptionFor } from './descriptions'
   import type { OpeningDescription as Description } from '../api'
@@ -46,8 +48,10 @@
      *  queue it belongs to and where it stands in it; with onreviewnext for the next due line */
     review?: { item: TrainerDueItem; index: number; queue: TrainerDueItem[] } | null
     onreviewnext?: () => void
+    /** OPEN-6 C: the colour it was opened in (a repertoire card's column, Explore's "Play as") */
+    startColor?: Color | null
   }
-  let { family, onback, onplayfen, focusLine = null, review = null, onreviewnext = () => {} }: Props = $props()
+  let { family, onback, onplayfen, focusLine = null, review = null, onreviewnext = () => {}, startColor = null }: Props = $props()
 
   // OPEN-3: the opening's description under its name, only once the owner has approved it (none: figures only)
   let description = $state<Description | null>(null)
@@ -75,7 +79,6 @@
   let fam = $state<TrainerFamily | null>(null)
   let loadError = $state<string | null>(null)
   let selectedIdx = $state(0)
-  let showAllLines = $state(false)
   let color = $state<Color>('white')
   /** the book modes' replies (Popular, weighted by the book); TRAINER-2 replaced the options' Replies row with the
    *  opening's own (lineReplies) */
@@ -89,7 +92,6 @@
   /** TRAINER-2 B8: only the lines with a common mistake */
   let mistakesOnly = $state(false)
   /** the options past Mode, Colour and Accept (T2Opening draws three): Replies and Start */
-  let moreOpts = $state(false)
   /** TRAINER-2 B4: what "Use this move instead" changed */
   let changedNote = $state<string | null>(null)
   /** Learn: the line's index of the user's move now (pass 1's notes read the steps around it) */
@@ -112,11 +114,6 @@
     if (accept === 'line') fromMove1 = true // the line ends where Line start begins
   })
   const line = $derived<TrainerLine | null>(fam ? (fam.lines[selectedIdx] ?? null) : null)
-  const LINES_SHOWN = 5
-  /** OPEN-5 D: two lines fewer before "N more lines" while a description shows above the progress: its two folded lines
-   *  (46 px with their gap) would push the options below the panel at 1440 x 940, in WebKit (the macOS app) by 11 px even
-   *  with one line fewer (decided by the run, for the owner to confirm) */
-  const linesShown = $derived(description && fam?.progress ? LINES_SHOWN - 2 : LINES_SHOWN)
 
   // ── run state ───────────────────────────────────────────────────────────
   type Phase = 'choose' | 'train' | 'done'
@@ -130,6 +127,11 @@
   let check = $state(false)
   let arrows = $state<Mark[]>([])
   let history = $state<string[]>([])
+  // OPEN-6 D2: the move list's marks (a wrong move tried, a hint shown) by the ply they were at, and the position looked at
+  let runMarks = $state<Record<number, { wrong?: string; hint?: boolean }>>({})
+  let viewPly = $state<number | null>(null)
+  let runStart = $state<string | undefined>(undefined)
+  const INFO_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v6M12 7.5v.01"></path></svg>'
   let feedback = $state<{ text: string; strong?: string; then?: string; tail?: string; kind: 'ok' | 'wrong' | 'info' } | null>(null)
   let right = $state(0)
   let yourMoves = $state(0)
@@ -173,6 +175,7 @@
     return map
   }
   function syncBoard() {
+    viewPly = null
     fen = chess.fen()
     check = chess.inCheck()
     dests = computeDests()
@@ -194,6 +197,44 @@
     return movesText(h.map((m) => m.lan), h[0]?.before)
   }
   const arrowFor = (uci: string): Mark => uciArrow(uci, 'green')
+
+  // ── OPEN-6 D2: the move list ──────────────────────────────────────────────────────────────────────────────
+  const moveRows = $derived(rowsOf(history, runStart, runMarks))
+  /** the position looked at (a move clicked in the list), or null: the live position */
+  const looked = $derived.by(() => {
+    if (viewPly === null || viewPly >= history.length) return null
+    const c = new Chess(runStart ?? START_FEN)
+    let last: [Key, Key] | null = null
+    for (const san of history.slice(0, viewPly)) {
+      const m = c.move(san)
+      last = [m.from as Key, m.to as Key]
+    }
+    return { fen: c.fen(), last }
+  })
+  /** a row's tooltip (OPEN-6 D1: what the line block said): its name, its other names, a line from Analysis's moves, its
+   *  schedule in this colour */
+  function rowTitle(l: TrainerLine, aka: string, s: TrainerSchedule): string {
+    const parts = [shortName(family.name, l.name)]
+    if (aka) parts.push(`Also known as: ${aka}`)
+    if (!l.steps || l.startFen)
+      parts.push(l.uci.length ? `${movesText(l.uci, l.startFen)}, ${l.startFen?.split(' ')[1] === 'b' ? Math.ceil((l.uci.length + 1) / 2) : fullMoves(l.uci.length)} moves` : 'From the position set up in Analysis')
+    parts.push(`As ${color === 'white' ? 'White' : 'Black'}: ${scheduleSentence(s)}`)
+    return parts.join('\n')
+  }
+  function lookAt(pos: number) {
+    viewPly = pos >= history.length ? null : pos
+  }
+  /** a wrong move or a hint at the position the user is to move in (the ply their move takes) */
+  function markHere(m: { wrong?: string; hint?: boolean }) {
+    const ply = history.length
+    const was = runMarks[ply] ?? {}
+    runMarks = { ...runMarks, [ply]: { wrong: was.wrong ?? m.wrong, hint: was.hint || m.hint } }
+  }
+  function resetMoves() {
+    runMarks = {}
+    viewPly = null
+    runStart = chess.fen()
+  }
 
   /** the position the line starts from: the standard start, or (OPEN-2 E3) the set-up position it was sent from */
   function toLineStart() {
@@ -271,6 +312,13 @@
     // also while the request is in flight (no wait set yet): its answer then finds pickGen moved on (checker F)
     pickGen += 1
     lineWait?.resolve()
+    // a Train this opening run still waiting for its line's check (or for the check's answer) is let go: its options go back
+    // (checker D, rounds 2 and 3); every caller ends the run anyway (stopOpening, a row, the colour, closing the screen)
+    if (opening) {
+      opening = null
+      openingItem = null
+      restoreOpts()
+    }
   }
   const lineKey = (d: Record<string, unknown>) => `${d.eco}|${d.name}`
   const onLineProgress = (d: Record<string, unknown>) => {
@@ -289,6 +337,9 @@
   }
   function run() {
     if (!line) return
+    // OPEN-6 C (approved 2026-12-01): an opening you start training joins your repertoire in that colour on its own (not
+    // one removed by hand); nothing waits on it
+    void api.repertoireJoin(family.name, color).catch(() => {})
     generation += 1
     const gen = generation
     for (const t of timeouts) clearTimeout(t)
@@ -320,6 +371,7 @@
     steerIdx = 0
     busy = true
     syncBoard()
+    resetMoves()
     if (fromMove1) {
       if (inSteering() && turnColor !== color) later(SETUP_DELAY, gen, () => advanceSteering(gen))
       else advanceSteering(gen)
@@ -344,6 +396,7 @@
     arrows = []
     busy = true
     syncBoard()
+    resetMoves()
     later(learn && learn.sideAt(0) !== color ? SETUP_DELAY : 0, gen, () => learnAdvance(gen))
   }
   function learnAdvance(gen: number) {
@@ -392,6 +445,7 @@
       return
     }
     learnErrors = run.errors
+    markHere({ wrong: sanOf(uci) })
     playSound('wrong')
     arrows = [arrowFor(want)]
     feedback = { text: 'is not the line. The line plays', strong: sanOf(uci), then: nextLabel(want), tail: ': play it.', kind: 'wrong' }
@@ -491,6 +545,7 @@
         errors += 1
         steerErrors += 1
         wrongThisPos = true
+        markHere({ wrong: sanOf(uci) })
         playSound('wrong')
         feedback = { text: 'is not the line. Try again.', strong: sanOf(uci), kind: 'wrong' }
         board?.sync()
@@ -507,6 +562,7 @@
     }
     errors += 1
     wrongThisPos = true
+    if (res.accepted.length) markHere({ wrong: sanOf(uci) })
     if (res.accepted.length) playSound('wrong')
     feedback = res.accepted.length
       ? { text: `is not a book move ${accept === 'popular' ? 'popular enough ' : ''}here. Try again.`, strong: sanOf(uci), kind: 'wrong' }
@@ -555,6 +611,7 @@
     if (inSteering()) shown = [steerLine[steerIdx]]
     else shown = (await api.bookMoves(chess.fen(), threshold())).accepted.slice(0, 4)
     arrows = shown.map(arrowFor)
+    markHere({ hint: true })
     if (!hintUsedThisPos) {
       hintsUsed += 1
       hintsShown += 1
@@ -613,12 +670,13 @@
   async function refreshFamily() {
     try {
       // TRAINER-2: the lines are per colour (the user's moves and the opponent's replies differ)
-      const want: Color | undefined = review && !reviewStarted ? review.item.color : colorLoaded ? color : undefined
+      const want: Color | undefined = review && !reviewStarted ? review.item.color : colorLoaded ? color : (startColor ?? undefined)
       const keyBefore = line ? `${line.eco}|${line.name}` : null
       const f = await api.trainerFamily(family.name, want)
       if (!colorLoaded) {
         colorLoaded = true
-        if (f.color && !focusLine && !review) color = f.color
+        if (startColor && !review) color = startColor
+        else if (f.color && !focusLine && !review) color = f.color
       }
       lineReplies = f.replies ?? 'level'
       if (keyBefore && focused) {
@@ -772,6 +830,8 @@
     selectedIdx = at
     opening = { done: [...opening.done, `${item.eco}|${item.name}`], n: opening.n + 1 }
     openingItem = item
+    // OPEN-6 D1: the line options are Train this line's; Train this opening sets its own and gives them back when it stops
+    savedOpts ??= { mode, accept, fromMove1 }
     mode = item.mode === 'learn' ? 'learn' : 'test'
     accept = 'line'
     fromMove1 = true
@@ -781,7 +841,15 @@
     cancelLineCheck()
     opening = null
     openingItem = null
+    restoreOpts()
     change()
+  }
+  /** what the line options were before Train this opening set its own */
+  let savedOpts: { mode: typeof mode; accept: typeof accept; fromMove1: boolean } | null = null
+  function restoreOpts() {
+    if (!savedOpts) return
+    ;({ mode, accept, fromMove1 } = savedOpts)
+    savedOpts = null
   }
 
   function nextLine() {
@@ -798,6 +866,11 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (e.key === 'f' || e.key === 'F') orientation = orientation === 'white' ? 'black' : 'white'
     else if ((e.key === 'h' || e.key === 'H') && phase === 'train') void hint()
+    else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && phase !== 'choose' && history.length) {
+      // OPEN-6 D2: ← looks back a move, → forward; at the last move the board is yours again
+      const at = viewPly ?? history.length
+      lookAt(e.key === 'ArrowLeft' ? Math.max(0, at - 1) : at + 1)
+    }
     else if (e.key === 'Enter' && phase === 'choose' && !ownsEnter(e.target as HTMLElement | null) && (queueNow.length || line)) {
       // TRAINER-2 D: Enter trains the opening (T2Opening's ↵); with nothing left in it, the line selected
       if (queueNow.length) trainOpening()
@@ -907,11 +980,10 @@
     <section class="left" bind:this={col} aria-label="Board">
       <div class="colw" style:width="{boardPx}px">
         <div class="above">
-          {#if learning}
-            <span class="strong">Learn</span><span class="dim">pass {pass} of 2, {pass === 1 ? 'shown' : 'from memory'}</span>
-          {:else if phase !== 'choose' && (review || openingItem?.mode === 'review')}
-            <span class="strong">Review</span><span class="dim">from memory</span>
-          {:else if phase === 'choose' && line?.steps && !line.startFen}
+          {#if phase !== 'choose'}
+            <!-- OPEN-6 D2: an "Opponent · Black" strip over the board, as in Play -->
+            <span class="you" data-testid="opponent-strip"><span class="av opp" aria-hidden="true"></span><span class="strong">Opponent</span><span class="dim">{color === 'white' ? 'Black' : 'White'}</span></span>
+          {:else if line?.steps && !line.startFen}
             <span class="strong">{lineName}</span><span class="dim">the line's end, move {totalMoves}</span>
           {:else}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="1.8" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z" /></svg>
@@ -921,14 +993,14 @@
         <div class="board" style:width="{boardPx}px" style:height="{boardPx}px">
           <Board
             bind:this={board}
-            {fen}
-            {lastMove}
+            fen={looked ? looked.fen : fen}
+            lastMove={looked ? looked.last : lastMove}
             {turnColor}
-            movableColor={yourTurn ? color : null}
-            dests={yourTurn ? dests : new Map()}
+            movableColor={yourTurn && !looked ? color : null}
+            dests={yourTurn && !looked ? dests : new Map()}
             {check}
             {orientation}
-            marks={arrows}
+            marks={looked ? [] : arrows}
             animationMs={ANIM}
             onmove={(o, d, p) => void onUserMove(o, d, p)}
           />
@@ -954,146 +1026,117 @@
       {:else if !fam}
         <div class="pad"><EmptyState sentence="Reading the family's lines from the book…" /></div>
       {:else if phase === 'choose'}
-        <div class="scroll">
-          {#if description && !fam.progress}
-            <div class="sec desc"><OpeningDescription d={description} /></div>
-          {/if}
-          {#if fam.progress}
-            <!-- TRAINER-2 C (T2Opening): the opening's progress in this colour -->
-            <div class="sec ophead" data-testid="opening-progress">
-              <!-- OPEN-5 D: the description under the opening's name line, folded to two lines, in this section (no section of
-                   its own: the options stay in view at 1440 x 940) -->
-              <div class="otop"><span class="dim small">{family.name} · as {color === 'white' ? 'White' : 'Black'}</span>{#if fam.level}<span class="dim small">{levelText(fam.level)}</span>{/if}</div>
-              {#if description}<div class="desc in"><OpeningDescription d={description} /></div>{/if}
-              <div class="headline" data-testid="cover-headline">{coverHeadline(fam.progress, fam.level?.installed ?? false)}</div>
-              <CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={8} />
-              <div class="cnt dim small"><span>{countLine(fam.progress)}</span>{#if fam.progress.coveredLearning > 0}<span>{pctText(fam.progress.coveredLearning)} being learned</span>{/if}</div>
-              <!-- TRAINER-2 D (T2Opening): Train this opening picks the next line; Train this line stays below -->
-              <div class="trainop"><Button variant="primary" kbd="↵" disabled={!queueNow.length || !!lineCheck} onclick={trainOpening}>Train this opening</Button></div>
-              <div class="dim small next" data-testid="opening-next"
-                >{#if queueNow.length}{@const a = itemParts(queueNow[0], fam.lines, family.name, color)}Next: <span class="nm">{a.name}</span>, {a.rest}.{#if queueNow[1]}{@const b = itemParts(queueNow[1], fam.lines, family.name, color)}{' '}Then <span class="nm">{b.name}</span>, {b.rest}.{/if}{:else}Every line is learned or waiting for its date.{/if}</div
-              >
-            </div>
-          {/if}
-          <div class="sec">
-            <div class="sh">
-              <span class="dim small">Lines, most played first</span>
-              <span class="shr">
-                {#if anyMistake}<button type="button" class="filt" aria-pressed={mistakesOnly} title="Only the lines whose most common reply at your level is a mistake" onclick={() => (mistakesOnly = !mistakesOnly)}>Common mistakes</button>{/if}
-                <span class="dim">{fam.lines.length}</span>
-              </span>
-            </div>
-            {#if checking}<div class="dim small chk" data-testid="engine-check">Checking the lines with the engine{checking.total ? `: ${checking.done} of ${checking.total} positions` : '…'}</div>{/if}
-            <ul class="lines">
-              {#each showAllLines || mistakesOnly ? listed : listed.slice(0, Math.max(linesShown, selectedIdx + 1)) as { l, i } (l.eco + l.name)}
-                {@const s = scheduleOf(l)}
-                {@const badge = mistakeBadge(l)}
-                <li>
-                  <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} onclick={() => { cancelLineCheck(); selectedIdx = i }}>
-                    <span class="ln"><span class="lnn">{shortName(family.name, l.name)}</span>{#if badge}<span class="badge" data-testid="mistake-badge">{badge}</span>{/if}</span>
-                    <span class="lt">{l.weight !== undefined ? pctText(l.weight) : lineTail(l.uci, l.startFen)}</span>
-                    <span class="lw" class:due={s.state === 'due'} class:learned={s.state === 'learned'} data-state={s.state}
-                      >{stateWord(s.state)}{#if dueWhen(s)}<span class="ld">{' · '}{dueWhen(s)}</span>{/if}</span
-                    >
-                  </button>
-                </li>
+        <!-- OPEN-6 D1 (T3Opening, P2's purple): the opening's name heads the panel with the colour switch beside it; its
+             description; the progress as one headline, the bar and one line; Train this opening with what is next. The
+             list of every line takes the rest of the panel and scrolls under its header; Line options and Train this line
+             (naming the selected row) under it, in view at every supported window (the list gives up the room first). -->
+        <div class="ohead" data-testid="opening-progress">
+          <div class="otop">
+            <h2 class="oname" data-testid="opening-name">{family.name}</h2>
+            <div class="seg sm" role="group" aria-label="Colour">
+              {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
+                <button type="button" aria-pressed={color === v} onclick={() => setColor(v as Color)}>{l}</button>
               {/each}
-            </ul>
-            {#if fam.strong?.wanted && !fam.strong.installed && fam.strong.missing.length}
-              <div class="strongdl dim small" data-testid="strong-download" title="Some lines stop early: strong players' games run out where your moves come from. Lichess 2000+ games extend them.">
-                Some lines stop early.
-                {#if strongJob}Downloading Lichess 2000+ games: {formatBytes(strongJob.done)} of {formatBytes(strongJob.total)}{:else}
-                  <button type="button" class="use" onclick={() => void getStrong()}>Get Lichess 2000+ games ({formatBytes(fam.strong.bytes)})</button>{/if}
-                {#if strongError}<span class="err">{strongError}</span>{/if}
-              </div>
-            {/if}
-            {#if fam.lines.length > linesShown && !mistakesOnly}
-              <button type="button" class="more" onclick={() => (showAllLines = !showAllLines)}
-                >{showAllLines ? 'Fewer lines' : `${fam.lines.length - Math.max(linesShown, selectedIdx + 1)} more lines`}</button
-              >
-            {/if}
+            </div>
           </div>
-          {#if line}
-            <div class="sec sel">
-              <div class="strong">{lineName}</div>
-              {#if line.steps && !line.startFen}
-                <div class="mvs" data-testid="line-moves"><span class="named">{parts.named}</span>{#if parts.rest}{' '}<span class="rest">{parts.rest}</span>{/if}</div>
-                <div class="dim small">{lineNote(line, color, lineReplies)}</div>
-                {#if line.also?.length}{@const aka = line.also.map((a) => shortName(family.name, a.name)).join(', ')}<div class="dim small one" title={aka}>Also known as: {aka}</div>{/if}
-              {:else}
-                <div class="dim">{line.uci.length ? `${movesText(line.uci, line.startFen)}, ${totalMoves} ${totalMoves === 1 ? 'move' : 'moves'}` : 'From the position set up in Analysis'}</div>
-              {/if}
-              <div class="dim small" data-testid="line-schedule">As {color === 'white' ? 'White' : 'Black'}: {scheduleSentence(scheduleNow)}</div>
-              {#if yourAlts.length}
-                <details class="yalts" data-testid="your-alternatives">
-                  <summary class="dim small">Your other good moves (strong players): at {yourAlts.slice(0, 2).map((x) => stepLabel(x.i, x.s.san)).join(', ')}{yourAlts.length > 2 ? ` and ${yourAlts.length - 2} more` : ''}</summary>
-                  {#each yourAlts as { s, i } (i)}
-                    <div class="ya">
-                      <span class="yam">{stepLabel(i, s.san)}{#if s.source === 'choice'}{' '}<span class="dim">your choice</span>{:else if s.share}{' '}<span class="dim">{pctText(s.share)}</span>{/if}</span>
-                      <span class="yao">
-                        {#each s.alts ?? [] as a (a.uci)}
-                          <button type="button" class="use" title="Use this move instead: the line is rebuilt from here and starts again as New" onclick={() => void useInstead(i, a.uci)}>{stepLabel(i, a.san)} {pctText(a.share)}</button>
-                        {/each}
-                        {#if s.source === 'choice'}<button type="button" class="use" onclick={() => void useInstead(i, null)}>Back to the main move</button>{/if}
-                      </span>
-                    </div>
-                  {/each}
-                </details>
-              {/if}
-              {#if changedNote}<div class="dim small" data-testid="changed-note">{changedNote}</div>{/if}
+          {#if description}<div class="desc in"><OpeningDescription d={description} /></div>{/if}
+          {#if fam.progress}
+            {@const cp = coverParts(fam.progress, fam.level?.installed ?? false)}
+            <div class="hrow">
+              <span class="headline" data-testid="cover-headline">{cp.head}</span><span class="dim">{cp.rest}</span>
+              {#if fam.level}<span class="info" role="img" data-testid="level-info" aria-label={levelText(fam.level)} title={levelText(fam.level)}>{@html INFO_SVG}</span>{/if}
+            </div>
+            <div class="bar" title={barTitle(fam.progress)}><CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={6} /></div>
+            <div class="cnt dim small" data-testid="opening-count">{countLine(fam.progress)}</div>
+            <div class="trainop">
+              <Button variant="primary" kbd="↵" disabled={!queueNow.length || !!lineCheck} onclick={trainOpening}>Train this opening</Button>
+              <span class="dim small next" data-testid="opening-next"
+                >{#if queueNow.length}{@const a = nextParts(queueNow[0], fam.lines, family.name, color)}Next: <span class="nm">{a.name}</span>{' '}({a.tag}){:else}Every line is learned or waiting for its date.{/if}</span
+              >
             </div>
           {/if}
-          <div class="sec opts">
+        </div>
+        <div class="lsec">
+          <div class="sh">
+            <span class="dim small shl">Lines, most played first <span class="info" role="img" data-testid="lines-info" aria-label={linesInfo(color, lineReplies)} title={linesInfo(color, lineReplies)}>{@html INFO_SVG}</span></span>
+            <span class="shr">
+              {#if anyMistake}<button type="button" class="filt" aria-pressed={mistakesOnly} title="Only the lines whose most common reply at your level is a mistake" onclick={() => (mistakesOnly = !mistakesOnly)}>Common mistakes</button>{/if}
+              <span class="dim">{fam.lines.length}</span>
+            </span>
+          </div>
+          {#if checking}<div class="dim small chk" data-testid="engine-check">Checking the lines with the engine{checking.total ? `: ${checking.done} of ${checking.total} positions` : '…'}</div>{/if}
+          <ul class="lines" data-testid="lines-list">
+            {#each listed as { l, i } (l.eco + l.name)}
+              {@const s = scheduleOf(l)}
+              {@const badge = mistakeBadge(l)}
+              {@const st = rowState(s)}
+              {@const aka = l.also?.length ? l.also.map((a) => shortName(family.name, a.name)).join(', ') : ''}
+              <li>
+                <button type="button" class:on={i === selectedIdx} aria-pressed={i === selectedIdx} data-state={s.state}
+                  title={rowTitle(l, aka, s)}
+                  onclick={() => { cancelLineCheck(); selectedIdx = i }}>
+                  <span class="ln"><span class="lnn">{shortName(family.name, l.name)}</span>{#if badge}<span class="badge" data-testid="mistake-badge">{badge}</span>{/if}</span>
+                  <span class="lw" class:due={s.state === 'due'}>{#if st}<span class="lws">{st.word}</span>{#if st.when}<span class="ld">{' · '}{st.when}</span>{/if}{/if}</span>
+                  <span class="lt">{l.weight !== undefined ? pctText(l.weight) : lineTail(l.uci, l.startFen)}</span>
+                </button>
+              </li>
+            {/each}
+          </ul>
+          {#if fam.strong?.wanted && !fam.strong.installed && fam.strong.missing.length}
+            <div class="strongdl dim small" data-testid="strong-download" title="Some lines stop early: strong players' games run out where your moves come from. Lichess 2000+ games extend them.">
+              Some lines stop early.
+              {#if strongJob}Downloading Lichess 2000+ games: {formatBytes(strongJob.done)} of {formatBytes(strongJob.total)}{:else}
+                <button type="button" class="use" onclick={() => void getStrong()}>Get Lichess 2000+ games ({formatBytes(fam.strong.bytes)})</button>{/if}
+              {#if strongError}<span class="err">{strongError}</span>{/if}
+            </div>
+          {/if}
+          {#if changedNote}<div class="dim small chg" data-testid="changed-note">{changedNote}</div>{/if}
+        </div>
+        <div class="lopts" data-testid="line-options">
+          <div class="dim small olh">Line options</div>
+          <div class="opts">
             <span class="ol">Mode</span>
             <div class="seg" role="group" aria-label="Mode">
               <button type="button" aria-pressed={mode === 'learn'} title="See the line, then play it back from memory; not scored" onclick={() => (mode = 'learn')}>Learn</button>
               <button type="button" aria-pressed={mode === 'test'} title="Play the line yourself; scored, and it moves the line's next review" onclick={() => (mode = 'test')}>Test</button>
             </div>
-            <span class="ol">Colour</span>
-            <div class="seg">
-              {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
-                <button type="button" aria-pressed={color === v} onclick={() => setColor(v as Color)}>{l}</button>
-              {/each}
-            </div>
             <span class="ol">Accept</span>
-            <div class="seg">
+            <div class="seg" role="group" aria-label="Accept">
               {#each ACCEPT_OPTIONS as o (o.value)}
                 <button type="button" aria-pressed={accept === o.value} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn takes only the line\'s own move' : undefined} onclick={() => (accept = o.value)}>{o.label}</button>
               {/each}
             </div>
-            <details class="more-opts" bind:open={moreOpts}>
-              <summary class="dim small">More options: Replies {lineReplies === 'level' ? 'at your level' : 'main line (strong players)'}, start from {fromMove1 || mode === 'learn' ? 'move 1' : 'the line start'}</summary>
-              <div class="opts2">
             <span class="ol">Replies</span>
             <div class="seg" role="group" aria-label="Replies">
-              <button type="button" aria-pressed={lineReplies === 'level'} title={fam.level?.installed ? `The most common replies in ${fam.level.label}` : 'The most common replies at your level, once "Your level" is downloaded in Analysis; until then, the strong players\' main line'} onclick={() => void setReplies('level')}>At your level</button>
-              <button type="button" aria-pressed={lineReplies === 'elite'} title="The strong players' main line (elite games)" onclick={() => void setReplies('elite')}>Main line (strong players)</button>
+              <button type="button" aria-pressed={lineReplies === 'level'} title={`For every line of this opening: ${fam.level?.installed ? `the most common replies in ${fam.level.label}` : 'the most common replies at your level, once "Your level" is downloaded in Analysis; until then, the strong players\' main line'}`} onclick={() => void setReplies('level')}>At your level</button>
+              <button type="button" aria-pressed={lineReplies === 'elite'} title="For every line of this opening: the strong players' main line (elite games)" onclick={() => void setReplies('elite')}>Main line (strong players)</button>
             </div>
             <span class="ol">Start</span>
-            <div class="seg">
+            <div class="seg" role="group" aria-label="Start">
               <button type="button" aria-pressed={fromMove1 || mode === 'learn'} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : undefined} onclick={() => (fromMove1 = true)}>Move 1</button>
               <button type="button" aria-pressed={!fromMove1 && mode !== 'learn'} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : accept === 'line' ? 'This line only ends where Line start begins' : undefined} onclick={() => (fromMove1 = false)}>Line start</button>
             </div>
-              </div>
-            </details>
           </div>
         </div>
-        <div class="foot right">
-          {#if lineCheck}<span class="dim small chkline" data-testid="line-check" role="status">{checkingWords(lineCheck)}</span>{/if}
-          <Button disabled={!line || !!lineCheck} onclick={() => { opening = null; openingItem = null; start() }}>{lineCheck ? 'Checking…' : mode === 'learn' ? 'Learn this line' : 'Train this line'}</Button>
+        <div class="tlwrap">
+          {#if lineCheck}<div class="dim small chkline" data-testid="line-check" role="status">{checkingWords(lineCheck)}</div>{/if}
+          <button type="button" class="tline" data-testid="train-line" disabled={!line || !!lineCheck} onclick={() => { opening = null; openingItem = null; start() }}
+            >{lineCheck ? 'Checking…' : mode === 'learn' ? 'Learn this line' : 'Train this line'}{#if line && !lineCheck}<span class="tln">{'\u00a0·\u00a0'}{lineName}</span>{/if}</button
+          >
         </div>
       {:else}
         <div class="scroll">
-          <div class="sec sumrow">
-            <div>
-              {#if opening && openingItem && fam}
-                <div class="strong" data-testid="opening-training">Training the {family.name}</div>
-                <div class="dim small">Line {opening.n}: {itemText(openingItem, fam.lines, family.name, color)}</div>
-              {:else}
-                <div class="strong">{lineName}</div>
-                <div class="dim small">{#if learning}As {color === 'white' ? 'White' : 'Black'}, learning the line: {pass === 1 ? 'pass 1 of 2, shown' : 'pass 2 of 2, from memory'}{:else}{review ? 'Review: ' : ''}{summaryLine(color, replies, accept, fromMove1)}{/if}</div>
-              {/if}
-            </div>
+          <!-- OPEN-6 D2 (T3Train): the header says what this is ("Reviewing the Ruy Lopez", "You're on the Berlin Defense · due
+               since 30 Nov"; Learning and Testing in the other modes); the Mode / Line / If clean row and the caption over the
+               board are gone -->
+          <div class="sec sumrow" data-testid="training-header">
+            {#if line}
+              {@const h = trainHeader(learning ? 'learn' : review || openingItem?.mode === 'review' ? 'review' : 'test', family.name, lineName, scheduleNow)}
+              <div class="thd">
+                <div class="strong" data-testid={opening && openingItem ? 'opening-training' : undefined}>{h.title}</div>
+                <div class="dim">You're on the <span class="nm">{h.name}</span>{#if h.state}<span class="tst">{' · '}{h.state}</span>{/if}</div>
+              </div>
+            {/if}
             <Button size="sm" onclick={opening ? stopOpening : change}>Change</Button>
           </div>
           {#if oppInfo && yourTurn && oppStep}
@@ -1125,7 +1168,14 @@
               {/if}
               <div class="heading">{yourTurn ? 'Your move' : busy ? (learning ? 'The line is playing…' : 'The book is replying…') : ''}</div>
             {/if}
-            <p class="moves">{history.length ? runMoves() : 'No moves yet.'}</p>
+            <!-- OPEN-6 D2: the moves played so far as Play and Review list them, ending at the opponent's last move; a click
+                 looks at that position, → or the last move comes back; a wrong move red with the line's move beside it, a
+                 hinted move "hint" -->
+            {#if history.length}
+              <TrainerMoves rows={moveRows} shown={viewPly ?? history.length} onselect={lookAt} />
+            {:else}
+              <p class="moves">No moves yet.</p>
+            {/if}
           </div>
           {#if yourStep && (yourStep.alts?.length ?? 0) > 0}
             <!-- TRAINER-2 B4 (T2Learn): the user's other good moves, from elite games, engine-checked -->
@@ -1154,12 +1204,7 @@
               <div><dt>Schedule</dt><dd>{stateWord(scheduleNow.state)}</dd></div>
             </dl>
           {:else if opening && openingItem}
-            <!-- TRAINER-2 D (T2Train): the mode, the line, what a clean run does -->
-            <dl class="sec score">
-              <div><dt>Mode</dt><dd>{openingItem.mode === 'review' ? 'Review' : 'Test'}</dd></div>
-              <div><dt>Line</dt><dd class="ell">{lineName}</dd></div>
-              <div><dt>If clean</dt><dd>{ifClean(scheduleNow)}</dd></div>
-            </dl>
+            <!-- OPEN-6 D2: the Mode / Line / If clean row is gone (the header says it; the next review shows with the result) -->
           {:else}
             <dl class="sec score">
               <div><dt>This run</dt><dd>{right} of {yourMoves} right</dd></div>
@@ -1370,6 +1415,10 @@
   .strong {
     font-weight: 500;
   }
+  .fb .strong {
+    color: var(--text);                          /* OPEN-6 D (T3Train): the move, bold, then what it was */
+    font-weight: 600;
+  }
   .dim {
     color: var(--text-2);
   }
@@ -1385,10 +1434,10 @@
   .lines button {
     width: 100%;
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) 52px minmax(0, 1fr);
-    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(46px, auto);
+    gap: 10px;
     align-items: center;
-    padding: 4px 8px;
+    padding: 6px 10px;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
@@ -1403,9 +1452,10 @@
   .lines button.on {
     background: var(--surface);
     border-color: var(--border-strong);
+    box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E (P2): the selected row, a 2 px bar on its left edge */
   }
   .ln {
-    font-weight: 500;
+    font-weight: 600;
     overflow: hidden;
     white-space: nowrap;
     display: flex;
@@ -1414,7 +1464,155 @@
   }
   .trainop {
     display: flex;
-    margin-top: 12px;
+    align-items: center;
+    gap: 12px;
+    margin-top: 14px;
+    min-width: 0;
+  }
+  .trainop :global(button) {
+    flex: none;
+  }
+  /* OPEN-6 D1 (T3Opening): the panel's parts; only the list scrolls */
+  .ohead {
+    flex: none;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+  }
+  .oname {
+    margin: 0;
+    font: var(--heading);
+    font-size: 16px;
+    font-weight: 700;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .seg.sm {
+    flex: none;
+  }
+  .seg.sm button {
+    flex: none;
+    padding: 3px 10px;
+  }
+  .hrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 12px 0 8px;
+    min-width: 0;
+  }
+  .hrow .headline {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .info {
+    display: inline-flex;
+    color: var(--text-3);
+    cursor: help;
+  }
+  .bar {
+    display: flex;
+  }
+  .lsec {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 12px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .lsec .sh {
+    padding: 0 8px;
+    flex: none;
+  }
+  .shl {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .lsec .lines {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-control, #2a2b30) transparent;
+  }
+  .lsec .strongdl,
+  .lsec .chg,
+  .lsec .chk {
+    flex: none;
+    padding: 0 8px;
+  }
+  .lopts {
+    flex: none;
+    padding: 12px 20px 0;
+  }
+  .olh {
+    margin: 0 0 8px;
+  }
+  .lopts .opts {
+    grid-template-columns: 68px minmax(0, 1fr);   /* T3Opening: the controls start 80 px in */
+    padding: 0;
+  }
+  .tlwrap {
+    flex: none;
+    padding: 12px 20px 16px;
+  }
+  .tline {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text);
+    font: var(--body-strong);
+    cursor: pointer;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tline:hover:not(:disabled) {
+    background: var(--surface);
+  }
+  .tline:disabled {
+    color: var(--disabled);
+    cursor: default;
+  }
+  .tln {
+    color: var(--text-2);
+    font-weight: 400;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tlwrap .chkline {
+    margin: 0 0 8px;
+  }
+  .thd {
+    min-width: 0;
+  }
+  .thd .strong {
+    font-weight: 600;                            /* T3Train: "Reviewing the Ruy Lopez" */
+  }
+  .thd .nm {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .tst {
+    color: var(--text-3);
+  }
+  .av.opp {
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    box-sizing: border-box;
   }
   .ophead {
     padding-bottom: 12px;
@@ -1427,7 +1625,12 @@
     padding: 8px 16px 0;
   }
   .desc.in {
-    margin: 6px 0 4px;
+    margin: 6px 0 0;
+  }
+  /* OPEN-6 D3: opened in full, the description scrolls past six lines, so the options and both buttons stay in view */
+  .desc.in :global(.desc-box[data-state='expanded']) {
+    max-height: 9em;
+    overflow-y: auto;
   }
   .sec.sel {
     padding-bottom: 10px;
@@ -1499,25 +1702,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .more-opts {
-    grid-column: 1 / -1;
-  }
-  .more-opts summary {
-    cursor: pointer;
-  }
-  .opts2 {
-    display: grid;
-    grid-template-columns: 76px minmax(0, 1fr);
-    gap: 8px 12px;
-    align-items: center;
-    margin-top: 8px;
-  }
-  .yalts summary {
-    cursor: pointer;
-    margin-top: 8px;
-  }
   .next {
-    margin-top: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .un {
     display: flex;
@@ -1585,21 +1774,6 @@
     color: var(--loss);
     margin-left: 6px;
   }
-  .mvs {
-    margin-top: 4px;
-    font: var(--secondary);
-    line-height: 1.6;
-  }
-  .mvs .named {
-    color: var(--text);
-    font-weight: 500;
-  }
-  .mvs .rest {
-    color: var(--text-3);
-  }
-  .yalts {
-    margin-top: 10px;
-  }
   .ya {
     display: flex;
     flex-wrap: wrap;
@@ -1651,16 +1825,16 @@
   }
   .lw {
     text-align: right;
-    color: var(--text-3);
+    color: var(--text-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .lw.learned {
-    color: var(--text-2);
+  .lw.due .lws {
+    color: var(--yours);                         /* OPEN-6 E (P2): "Due" waits for you */
+    font-weight: 600;
   }
-  .lw.due {
-    color: var(--text);
-    font-weight: 500;
+  .lt {
+    text-align: right;
   }
   .ld {
     color: var(--text-3);
@@ -1700,18 +1874,6 @@
     text-align: right;
     white-space: nowrap;
   }
-  .more {
-    margin-top: 6px;
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--text-2);
-    font: var(--secondary);
-    cursor: pointer;
-  }
-  .more:hover {
-    color: var(--text);
-  }
   .opts {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
@@ -1744,6 +1906,7 @@
   .seg button[aria-pressed='true'] {
     background: var(--border);
     color: var(--text);
+    font-weight: 600;
   }
   .seg button:disabled {
     color: var(--disabled);

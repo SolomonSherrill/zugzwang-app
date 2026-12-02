@@ -8,7 +8,7 @@ from zugzwang.core import timeline as TL
 
 
 def test_version_four():
-    assert TL.TIMELINE_VERSION == 4
+    assert TL.TIMELINE_VERSION >= 4          # 5 since EXPLAIN-5 C (tests/test_timeline_e5.py)
     assert TL.GAIN_EVERY_REPLY is True
 
 

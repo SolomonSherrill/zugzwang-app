@@ -39,6 +39,7 @@
   import { refresh as refreshJobs, start as startJobs } from './lib/background/jobs.svelte'
   import type { JobTarget } from './lib/background/jobsModel'
   import { dueCount, refreshPractice, startPractice } from './lib/coach/practiceState.svelte'
+  import { startIdleChecks } from './lib/trainer/idleChecks'
 
   type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
 
@@ -186,6 +187,18 @@
   onMount(() => {
     startSound()
     if (SHOW_FRIENDS) startFriends()
+  })
+  // OPEN-6 D4: while the app is idle, the repertoire's openings are engine-checked in the background
+  $effect(() => {
+    if (!SHOW_TRAINER || backend !== 'up') return
+    return startIdleChecks({
+      send: (idle) => api.trainerBackground(idle),
+      onDone: (fn) => {
+        const h = (d: Record<string, unknown>) => fn(d as { yielded?: string | null })
+        sidecar.on('trainer_background_done', h)
+        return () => sidecar.off('trainer_background_done', h)
+      },
+    })
   })
   // FRIENDS-2: the live connection once signed in; a game that starts opens Play
   liveHooks.ongamestart = () => navTo('play')

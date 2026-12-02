@@ -1,7 +1,7 @@
 <script lang="ts">
   import TrainerFamilies from '../trainer/TrainerFamilies.svelte'
   import TrainerLine from '../trainer/TrainerLine.svelte'
-  import { api, type TrainerDueItem, type TrainerFamilySummary } from '../api'
+  import { api, type Color, type TrainerDueItem, type TrainerFamilySummary } from '../api'
 
   interface Props {
     onplayfen: (fen: string) => void
@@ -55,6 +55,8 @@
   })
 
   let family = $state<TrainerFamilySummary | null>(null)
+  /** OPEN-6 C: the colour the opening was opened in from Openings' tabs */
+  let startColor = $state<Color | null>(null)
   /** ANALYSIS-2 B7: the exact line from Analysis, for the family it belongs to */
   let focusLine = $state<{ uci: string[]; eco: string; name: string; fen: string; startFen?: string } | null>(null)
 
@@ -93,7 +95,10 @@
       const match = matchFamily(families, req)
       // the line only with the family it belongs to (none matched: the lobby, and no line carried into another family)
       focusLine = match && req.line ? { ...req.line, eco: req.eco, name: req.name } : null
-      if (match) family = match
+      if (match) {
+        startColor = null
+        family = match
+      }
     } catch {
       // fall through to the lobby on any error
     }
@@ -123,13 +128,14 @@
   {/key}
 {:else if family}
   {#key family.name}
-    <TrainerLine {family} {focusLine} onback={() => {
+    <TrainerLine {family} {focusLine} {startColor} onback={() => {
       family = null
       focusLine = null
+      startColor = null
     }} {onplayfen} />
   {/key}
 {:else}
-  <TrainerFamilies onselect={(f) => (family = f)} {onsettings} onreview={() => void startReview()} />
+  <TrainerFamilies onselect={(f, c) => ((startColor = c ?? null), (family = f))} {onsettings} onreview={() => void startReview()} />
   {#if reviewError}<p class="err" role="alert">Review could not start: {reviewError}</p>{/if}
 {/if}
 

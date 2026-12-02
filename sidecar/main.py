@@ -1917,7 +1917,11 @@ _DEFERRED_METHODS = {"insights", "check_usernames", "puzzle_check_update",
                      "friends_unlink", "friends_delete_account", "friends_profile",
                      # FRIENDS-2: challenges, rematches
                      "friends_challenge", "friends_challenge_answer", "friends_challenge_cancel",
-                     "friends_rematch", "friends_ratings"}
+                     "friends_rematch", "friends_ratings",
+                     # MAIA-1B D: Maia's predictions answer from Maia's own thread
+                     "maia_predict",
+                     # OPEN-6 C: the repertoire and Explore read the user's games on a thread of their own
+                     "repertoire", "openings_explore"}
 
 
 class RelabelRunner:
@@ -2159,6 +2163,62 @@ class TrainerBookRunner:
         self._cancel = True
 
 
+class MaiaDownloadRunner:
+    """MAIA-1B D: one Maia model download at a time on its own thread (`zugzwang.maia.models.download`: the books'
+    pattern, resumable), with `maia_progress` events ({id, done, total}, once per percent), then `maia_done` ({id}) or
+    `maia_error` ({id, message}). Made only with Maia's switch on."""
+
+    def __init__(self) -> None:
+        self._cancel = False
+        self._thread: threading.Thread | None = None
+        self.job: dict | None = None
+        self.last: dict | None = None
+
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start(self, model_id: str) -> None:
+        from zugzwang.maia import models
+        models.spec(model_id)
+        if self.running():
+            raise RuntimeError("A Maia model is already being downloaded.")
+        self._cancel = False
+        self.job = {"id": model_id, "done": 0, "total": 0}
+        self._thread = threading.Thread(target=self._run, args=(model_id,), name="maia-download", daemon=True)
+        self._thread.start()
+
+    def cancel(self) -> None:
+        self._cancel = True
+
+    def _run(self, model_id: str) -> None:
+        from zugzwang.maia import models
+        m = models.spec(model_id)
+        last = {"pct": -1}
+
+        def progress(got: int, total: int) -> None:
+            pct = got * 100 // total
+            if pct != last["pct"]:
+                last["pct"] = pct
+                self.job = {"id": m.id, "done": got, "total": total}
+                _emit("maia_progress", dict(self.job))
+
+        try:
+            models.download(m, progress=progress, cancelled=lambda: self._cancel)
+        except Exception as exc:
+            logger.warning("maia: download of %s stopped: %s", model_id, exc)
+            self.job = None
+            self.last = {"id": model_id, "ok": False, "message": str(exc)}
+            _emit("maia_error", {"id": model_id, "message": str(exc)})
+            return
+        logger.info("maia: %s downloaded", m.id)
+        self.job = None
+        self.last = {"id": model_id, "ok": True}
+        _emit("maia_done", {"id": model_id})
+
+    def shutdown(self) -> None:
+        self._cancel = True
+
+
 class Server:
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
@@ -2176,6 +2236,10 @@ class Server:
     #: COACH-2 D: the coach's reading for background_jobs (None: not reading); a class default as well, for a
     #: Server built without __init__ (the tests' object.__new__)
     _coach_reading: dict | None = None
+
+    #: MAIA-1B D: Maia's runtime and its download, made on the first Maia request with the switch on (never otherwise)
+    _maia_rt = None
+    _maia_dl = None
 
     @property
     def _analysis_jobs(self) -> dict[int, dict]:
@@ -2257,6 +2321,10 @@ class Server:
         self._relabel.shutdown()
         self._books.shutdown()
         self._trainer_book.shutdown()
+        if self._maia_dl is not None:
+            self._maia_dl.shutdown()
+        if self._maia_rt is not None:
+            self._maia_rt.shutdown()
         if self._default_timer is not None:
             self._default_timer.cancel()
         self._friends.shutdown()
@@ -3260,6 +3328,111 @@ class Server:
             return {"cancelled": True}
         return {"cancelled": False}
 
+    # ── Maia (MAIA-1B D; MAIA.md): behind a switch, off ────────────────────────
+    # With the switch off (zugzwang.maia.enabled()), each method answers that Maia is off before anything else: no model,
+    # download or runtime is made and numpy is never imported. Nothing about Maia's use is sent anywhere.
+
+    @staticmethod
+    def _maia_on() -> bool:
+        from zugzwang import maia
+        return maia.enabled()
+
+    def _maia_runtime(self):
+        if self._maia_rt is None:
+            import os as _os
+
+            from zugzwang.maia.runtime import BATCH, PRIORITY, THREADS, Runtime
+            # the speed runs only (tools/maia1): the thread count, batch and priority measured against the chosen ones
+            env = _os.environ
+            self._maia_rt = Runtime(threads=int(env.get("ZUGZWANG_MAIA_THREADS") or THREADS),
+                                    batch=int(env.get("ZUGZWANG_MAIA_BATCH") or BATCH),
+                                    priority=env.get("ZUGZWANG_MAIA_PRIORITY", PRIORITY))
+        return self._maia_rt
+
+    def rpc_maia_status(self) -> dict:
+        """The models (downloaded or not), the one in memory, a download in flight; {"enabled": false} when off."""
+        if not self._maia_on():
+            return {"enabled": False}
+        from zugzwang.maia import models
+        if self._maia_dl is None:
+            self._maia_dl = MaiaDownloadRunner()
+        return {
+            "enabled": True,
+            "models": [{"id": m.id, "label": m.label, "bytes": m.bytes, "sha256": m.sha256, "url": m.url,
+                        "default": m.default, "licence": m.licence, "installed": models.installed(m)}
+                       for m in models.MANIFEST],
+            "defaultId": models.DEFAULT_ID,
+            "runtime": self._maia_rt.status() if self._maia_rt is not None else None,
+            "job": dict(self._maia_dl.job) if self._maia_dl.running() and self._maia_dl.job else None,
+            "last": self._maia_dl.last,
+        }
+
+    def rpc_maia_download(self, id: str | None = None) -> dict:
+        """Download (resuming any part) and verify model *id* (default: 23M); progress as maia_progress events."""
+        if not self._maia_on():
+            raise RuntimeError("Maia is off in this build.")
+        from zugzwang.maia import models
+        m = models.spec(id or models.DEFAULT_ID)
+        if models.installed(m):
+            return {"started": False, "id": m.id, "installed": True}
+        if self._maia_dl is None:
+            self._maia_dl = MaiaDownloadRunner()
+        self._maia_dl.start(m.id)
+        return {"started": True, "id": m.id}
+
+    def rpc_maia_cancel(self) -> dict:
+        """Stops a download; its part stays, and the next download resumes it."""
+        if not self._maia_on():
+            return {"cancelled": False}
+        if self._maia_dl is not None and self._maia_dl.running():
+            self._maia_dl.cancel()
+            return {"cancelled": True}
+        return {"cancelled": False}
+
+    def rpc_maia_remove(self, id: str) -> dict:
+        """Deletes model *id* (and any part of it), unloading it first if it is in memory."""
+        if not self._maia_on():
+            raise RuntimeError("Maia is off in this build.")
+        from zugzwang.maia import models
+        m = models.spec(id)
+        if self._maia_dl is not None and self._maia_dl.running() and self._maia_dl.job \
+                and self._maia_dl.job["id"] == m.id:
+            raise RuntimeError("This model is being downloaded; cancel the download first.")
+        if self._maia_rt is not None and self._maia_rt.model_id == m.id:
+            self._maia_rt.unload_now()
+        models.remove(m)
+        return {"removed": m.id}
+
+    def rpc_maia_unload(self) -> dict:
+        """Frees the model now (a feature that is done with Maia), instead of after the idle time."""
+        if not self._maia_on() or self._maia_rt is None:
+            return {"unloaded": False}
+        self._maia_rt.unload_now()
+        return {"unloaded": True, "runtime": self._maia_rt.status()}
+
+    def rpc_maia_predict(self, req_id, moves: list | None = None, start_fen: str | None = None,
+                         plies: list | None = None, white_elo: int = 1500, black_elo: int = 1500,
+                         model: str | None = None, value: bool = False, top: int | None = None) -> None:
+        """Maia's move probabilities (deferred: replies from Maia's thread). The game is *moves* (UCI) from *start_fen*
+        (default the standard start); *plies* are the positions asked for (index i = before move i; default: after the
+        last move); each side plays at its rating (Maia's own rating is the side to move's). Loads *model* (default
+        23M) on first use; unloads it after the idle time. Replies {"model", "positions": [{"ply", "fen", "moves":
+        [[uci, p], ...] most likely first, "value"?: [loss, draw, win] for the side to move}]}."""
+        if not self._maia_on():
+            _reply_error(req_id, "Maia is off in this build.")
+            return
+        from zugzwang.maia import models
+        try:
+            m = models.spec(model or models.DEFAULT_ID)
+            rt = self._maia_runtime()
+        except Exception as exc:
+            _reply_error(req_id, str(exc))
+            return
+        rt.predict(model=m.id, start_fen=start_fen, moves=list(moves or []), plies=plies, white_elo=white_elo,
+                   black_elo=black_elo, value=value, top=top,
+                   on_done=lambda rows: _reply(req_id, {"model": m.id, "positions": rows}),
+                   on_error=lambda exc: _reply_error(req_id, str(exc)))
+
     def rpc_relabel_status(self) -> dict:
         """Relabel on update (BETA item 5): idle | manual | running | done | error."""
         return self._relabel.status()
@@ -4061,6 +4234,9 @@ class Server:
             # BOARD-1 C11: a book being installed or switched (download, backup, relabel), for the activity line
             "book": dict(self._books.job) if getattr(self, "_books", None) and self._books.running() and self._books.job
             else None,
+            # MAIA-1B D: a Maia model being downloaded (never with Maia's switch off: nothing starts one)
+            "maia": dict(self._maia_dl.job) if self._maia_dl is not None and self._maia_dl.running() and self._maia_dl.job
+            else None,
         }
 
     def rpc_check_usernames(self, req_id, chesscom: str = "", lichess: str = "") -> None:
@@ -4440,8 +4616,12 @@ class Server:
         for fi in index:
             for eco, name, _fen, _pgn in fi.names:
                 where.setdefault((eco, name), fi)
+        # OPEN-6 (decided, for the owner to confirm): the lines of an opening removed from the repertoire keep their
+        # schedule but are not counted or queued (Home's card, Due today, Review) until it is saved again
+        removed = self._rp_removed()
         due = [(k, row) for k, row in self._db.all_line_schedules().items()
-               if row["schedule"].due_on <= today and (k[0], k[1]) in where]
+               if row["schedule"].due_on <= today and (k[0], k[1]) in where
+               and (where[(k[0], k[1])].name, k[2]) not in removed]
         built: dict[tuple[str, str], dict] = {}
         for (eco, name, color), _row in due:
             fi = where[(eco, name)]
@@ -4453,6 +4633,8 @@ class Server:
             if s.due_on > today or (eco, name) not in where:
                 continue
             fi = where[(eco, name)]
+            if (fi.name, color) in removed:
+                continue
             L = built.get((fi.name, color), {}).get((eco, name))
             if L is None:
                 continue                    # merged into another line's row by the build above
@@ -5300,6 +5482,347 @@ class Server:
             o.setdefault("lineCount", idx["counts"].get(fi.name))
         return {"families": out, "linesIndexed": idx["done"]}
 
+    # ── the repertoire and Explore (OPEN-6 C; DESIGN.md "OPEN-6"; core/repertoire.py) ─────────────────────────────
+
+    def _rp_state(self) -> dict:
+        st = getattr(self, "_rp_st", None)
+        if st is None:
+            st = {"games": None, "games_sig": None, "thread": None, "eco_rows": None, "sides": {}}
+            self._rp_st = st
+        return st
+
+    def _rp_eco_rows(self) -> list[tuple[str, str, str]]:
+        st = self._rp_state()
+        if st["eco_rows"] is None:
+            import csv
+            rows = []
+            for p in sorted(C.OPENINGS_ECO_DIR.glob("*.tsv")):
+                with p.open(newline="", encoding="utf-8") as f:
+                    for r in csv.DictReader(f, delimiter="\t"):
+                        rows.append(((r.get("eco") or "").strip(), (r.get("name") or "").strip(), (r.get("pgn") or "").strip()))
+            st["eco_rows"] = rows
+        return st["eco_rows"]
+
+    def _rp_side(self, fi) -> tuple[str, tuple[str, ...]]:
+        """Whose opening it is and its defining moves (repertoire.opening_side), once per family."""
+        from zugzwang.core import repertoire as RP
+        st = self._rp_state()
+        if fi.name not in st["sides"]:
+            st["sides"][fi.name] = RP.opening_side(fi.name, self._rp_eco_rows(), fi.names)
+        return st["sides"][fi.name]
+
+    def _rp_games_sig(self, today) -> tuple:
+        n, top = self._db._conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM games").fetchone()
+        return (int(n), int(top), today.isoformat())
+
+    def _rp_with_games(self, req_id, then) -> None:
+        """Run *then(games)* on the app thread with the user's games of the window (repertoire.load_games), read once per
+        database state and day on a thread of its own (a few seconds for thousands of games), so dispatch never waits."""
+        from zugzwang.core import repertoire as RP
+        st = self._rp_state()
+        today = _today()
+        sig = self._rp_games_sig(today) if self._db is not None else None
+
+        def answer(games):
+            try:
+                _reply(req_id, then(games))
+            except Exception as exc:
+                logger.exception("repertoire: the answer failed")
+                _reply_error(req_id, str(exc))
+        if self._db_path is None:
+            answer([])
+            return
+        if st["games_sig"] == sig and st["games"] is not None:
+            answer(st["games"])
+            return
+
+        def run(db=self._db_path):
+            try:
+                games = RP.load_games(db, today)
+            except Exception as exc:
+                logger.exception("repertoire: your games could not be read")
+                self.post_call(lambda: _reply_error(req_id, str(exc)))
+                return
+
+            def done():
+                st["games"], st["games_sig"] = games, sig
+                answer(games)
+            self.post_call(done)
+        threading.Thread(target=run, name="repertoire-games", daemon=True).start()
+
+    def _rp_join_trained(self, index) -> None:
+        """OPEN-6 (approved: an opening you start training joins on its own): every opening with a scheduled line joins
+        in that line's colour, unless it has a row already (an opening removed by hand stays out)."""
+        where = {}
+        for fi in index:
+            for eco, name, _f, _p in fi.names:
+                where.setdefault((eco, name), fi.name)
+        have = {(r["family"], r["color"]) for r in self._db.repertoire_rows()}
+        for (eco, name, color) in self._db.all_line_schedules():
+            fam = where.get((eco, name))
+            if fam and (fam, color) not in have:
+                self._db.repertoire_join(fam, color)
+                have.add((fam, color))
+
+    def _rp_removed(self) -> set[tuple[str, str]]:
+        return {(r["family"], r["color"]) for r in self._db.repertoire_rows() if not r["saved"]} if self._db else set()
+
+    def _rp_saved_card(self, fi, color: str, games, today) -> dict:
+        from zugzwang.core import repertoire as RP
+        side, moves = self._rp_side(fi)
+        lines, cov, _info = self._t2_build(fi, color)
+        prog = self._t2_progress(lines, cov, color, today)
+        nxt = None
+        for L in lines:
+            s = self._db.get_line_schedule(L.eco, L.name, color)
+            if s is not None and (nxt is None or s.due_on < nxt):
+                nxt = s.due_on
+        return {"family": fi.name, "color": color, "side": side, "uci": list(moves), "moves": RP.san_text(moves),
+                "progress": prog, "nextDue": nxt.isoformat() if nxt else None,
+                "games": RP.games_in(games, fi.name, color), "available": fi.available}
+
+    def _rp_gaps(self, games, color: str, saved_moves: list) -> dict:
+        from zugzwang.core import repertoire as RP
+        rows = []
+        for g in RP.not_covered(games, color, saved_moves):
+            name = None
+            if self._openings is not None:              # the opening the move starts (as Black: 1.e4's King's Pawn Game)
+                b = chess.Board()
+                for u in g.moves:
+                    b.push_uci(u)
+                found = self._openings.name_after(b)
+                name = found[1] if found else None
+            rows.append({"uci": list(g.moves), "move": RP.move_label(g.moves), "after": RP.after_label(g.moves),
+                         "opening": name, "games": g.games,
+                         "replies": [{"uci": u, "move": RP.move_label(g.moves + (u,)), "games": n}
+                                     for u, n in (RP.hint(g) if color == "black" else [])]})
+        return {"rows": rows[:RP.MAX_ROWS], "more": rows[RP.MAX_ROWS:]}
+
+    def rpc_repertoire(self, req_id) -> None:
+        """The Your repertoire tab: the saved openings by colour (each with TRAINER-2's progress, its next due date and
+        how many of the user's games it came up in), the lines due today (Review's queue), and Not covered yet per
+        colour. The user's games are read off the dispatch thread (`_rp_with_games`)."""
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
+        if self._db is not None and index:
+            self._rp_join_trained(index)
+        by = {fi.name: fi for fi in index}
+
+        def then(games) -> dict:
+            from zugzwang.core import repertoire as RP
+            today = _today()
+            rows = [r for r in self._db.repertoire_rows() if r["saved"] and r["family"] in by] if self._db else []
+            saved = {"white": [], "black": []}
+            for r in rows:
+                saved[r["color"]].append({**self._rp_saved_card(by[r["family"]], r["color"], games, today),
+                                          "how": r["how"], "addedAt": r["added_at"]})
+            gaps = {c: self._rp_gaps(games, c, [s["uci"] for s in saved[c] if s["uci"]]) for c in ("white", "black")}
+            queue = self._due_queue(today) if index else []
+            return {"today": today.isoformat(), "saved": saved, "notCovered": gaps,
+                    "due": {"count": len(queue), "lines": [{"family": q["family"], "name": q["name"], "eco": q["eco"],
+                                                            "color": q["color"]} for q in queue]},
+                    "games": {c: sum(1 for g in games if g.color == c) for c in ("white", "black")},
+                    "window": {"days": RP.WINDOW_DAYS, "minGames": RP.MIN_GAMES, "maxRows": RP.MAX_ROWS}}
+        self._rp_with_games(req_id, then)
+
+    def rpc_openings_explore(self, req_id) -> None:
+        """The Explore tab: every opening with whose it is, its defining moves, its line count, the "Your level" files'
+        games at its defining move (None while they are not downloaded), the user's games with it per colour, and whether
+        it is saved per colour. The scores are worked out on the screen from these counts (repertoire.side_score)."""
+        from zugzwang.core import explorer as E
+        from zugzwang.core import repertoire as RP
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
+        place = self._t2_place()
+        lib = self._explorer()["lib"]
+        files = [lib.get(E.spec(f)) for f in place["files"]]
+        installed = all(files)
+        lobby = self._t2_lobby(index, _today()) if index else {"families": {}}
+        rows = self._db.repertoire_rows() if self._db else []
+        saved = {(r["family"], r["color"]) for r in rows if r["saved"]}
+
+        def then(games) -> dict:
+            fams = []
+            for fi in index:
+                side, moves = self._rp_side(fi)
+                level = RP.level_counts(files, moves) if installed else None
+                fams.append({
+                    "name": fi.name, "ecoLo": fi.eco_lo, "ecoHi": fi.eco_hi, "firstMove": fi.first_move,
+                    "popularity": fi.total_weight, "available": fi.available, "side": side, "uci": list(moves),
+                    "moves": RP.san_text(moves), "lines": lobby["families"].get(fi.name, {}).get("lineCount"),
+                    "level": {"games": level[0], "white": level[1], "draws": level[2]} if level else None,
+                    "you": {c: dict(zip(("games", "wins", "draws"), RP.your_counts(games, fi.name, c)))
+                            for c in ("white", "black")},
+                    "saved": {c: (fi.name, c) in saved for c in ("white", "black")},
+                })
+            return {"families": fams, "levelInstalled": installed, "levelMissing": [f for f, x in zip(place["files"], files) if not x],
+                    "placement": {"label": place["label"], "source": place.get("source"), "speed": place["speed"],
+                                  "rating": place.get("lichessRating")},
+                    "youMin": RP.MIN_YOURS, "windowDays": RP.WINDOW_DAYS}
+        self._rp_with_games(req_id, then)
+
+    def rpc_repertoire_save(self, family: str, color: str) -> dict:
+        self._t2_family(family)
+        return {"saved": self._db.repertoire_save(family, color, how="saved")}
+
+    def rpc_repertoire_join(self, family: str, color: str) -> dict:
+        """Starting to train an opening: it joins the repertoire on its own (not if it was removed by hand)."""
+        self._t2_family(family)
+        return {"joined": self._db.repertoire_join(family, color)}
+
+    def rpc_repertoire_remove(self, family: str, color: str) -> dict:
+        return {"removed": self._db.repertoire_remove(family, color)}
+
+    def rpc_repertoire_change_color(self, family: str, color: str) -> dict:
+        return {"color": self._db.repertoire_change_color(family, color)}
+
+    # ── background checks while the app is idle (OPEN-6 D4; DESIGN.md "OPEN-6" D4) ──────────────────────────────
+    # The openings in the repertoire, or with any scheduled line, are judged by the trainer's own check (Stockfish, one
+    # thread, depth 14, stored as `trainer_check` stores) while the app is idle, so a picked line seldom waits. Idle is the
+    # webview's word (`trainer_background` idle=true: no input for a while; desktop/src/lib/trainer/idleChecks.ts); it
+    # yields at once (after the position being searched) to the webview's next input (idle=false), to game analysis or a
+    # sync, and to the trainer's own checks (an opening's or a picked line's).
+
+    def _bg_state(self) -> dict:
+        st = getattr(self, "_bg_st", None)
+        if st is None:
+            st = {"job": None, "done": set(), "idle": False, "runs": 0}
+            self._bg_st = st
+        return st
+
+    def _bg_targets(self) -> list[tuple[str, str]]:
+        """(family, colour) to check: the repertoire's saved openings first (oldest first), then every other opening with a
+        scheduled line, in that line's colour."""
+        index = self._trainer_ob.family_index() if self._trainer_ob else []
+        names = {fi.name for fi in index}
+        out: list[tuple[str, str]] = []
+        for r in self._db.repertoire_rows() if self._db else []:
+            if r["saved"] and r["family"] in names and (r["family"], r["color"]) not in out:
+                out.append((r["family"], r["color"]))
+        where: dict = {}
+        for fi in index:
+            for eco, name, _f, _p in fi.names:
+                where.setdefault((eco, name), fi.name)
+        for (eco, name, color) in (self._db.all_line_schedules() if self._db else {}):
+            fam = where.get((eco, name))
+            if fam and (fam, color) not in out:
+                out.append((fam, color))
+        return out
+
+    def _bg_busy(self) -> str | None:
+        """What the background check yields to, or None (read from its own thread: flags only, no database)."""
+        an = getattr(self, "_analysis", None)
+        if an is not None and getattr(an, "games_pending", 0):
+            return "analysis"
+        live = getattr(self, "_analysis_live", None)        # the Analysis board's live engine (Review's runner is not read)
+        if live is not None and live.busy():
+            return "analysis"
+        sync = getattr(self, "_sync", None)
+        if sync is not None and sync.running():
+            return "sync"
+        st = self._t2_state()
+        if (st.get("job") or {}).get("running") or any(j.get("running") for j in list(st.get("line_jobs", {}).values())):
+            return "trainer"
+        return None
+
+    def rpc_trainer_background(self, idle: bool) -> dict:
+        """OPEN-6 D4: idle=true starts the background check (when something is left to judge and nothing it yields to is
+        running); idle=false stops it after the position in hand. `trainer_background_progress` and
+        `trainer_background_done` follow."""
+        from zugzwang.core import trainer_lines as TL
+        bg = self._bg_state()
+        bg["idle"] = bool(idle)
+        job = bg["job"]
+        if not idle:
+            if job and job["running"]:
+                job["cancel"] = True
+                return {"yielded": True}
+            return {"yielded": False}
+        if job and job["running"]:
+            return {"started": False, "running": True}
+        sf = find_stockfish()
+        if sf is None:
+            return {"started": False, "reason": "no engine"}
+        busy = self._bg_busy()
+        if busy:
+            return {"started": False, "busy": busy}
+        st = self._t2_state()
+        # every opening's inputs read here, on the app thread (SQLite stays on it); the lines are built on the job's
+        plan = []
+        for fam_name, color in self._bg_targets():
+            try:
+                fam = self._t2_family(fam_name)
+                src, info = self._t2_sources(fam_name)
+            except Exception:
+                logger.exception("trainer: the background check could not read %s", fam_name)
+                continue
+            choices = self._db.trainer_choices(fam_name, color)
+            keep = self._t2_keep(fam, color)
+            sig = (fam_name, color, TL.LINES_VERSION, TL.choices_key(choices), tuple(sorted(keep)), info["levelInstalled"],
+                   info["strongInstalled"], info["eliteFrom"], info["replies"])
+            if sig not in bg["done"]:
+                plan.append((sig, fam, color, src, choices, keep))
+        if not plan:
+            return {"started": False, "checked": True}
+        job = {"running": True, "cancel": False, "family": None, "color": None, "searched": 0, "openings": len(plan)}
+        bg["job"] = job
+        bg["runs"] += 1
+        checks = TL.Checks(dict(st["checks"].data))
+
+        def stop_now() -> bool:
+            return bool(job["cancel"]) or self._bg_busy() is not None
+
+        def run():
+            import chess.engine as CE
+            known = set(checks.data)
+            finished: list = []
+            yielded = None
+            eng = None
+            t0 = time.monotonic()
+            try:
+                for sig, fam, color, src, choices, keep in plan:
+                    if stop_now():
+                        raise TL.Cancelled()
+                    col = chess.WHITE if color == "white" else chess.BLACK
+
+                    def lines(ch, fam=fam, col=col, src=src, choices=choices, keep=keep):
+                        return TL.build(fam.names, col, src, ch, choices, keep)[0]
+                    if TL.needed(lines(checks), col, src, checks):
+                        if eng is None:
+                            eng = CE.SimpleEngine.popen_uci(str(sf))
+                            eng.configure({"Threads": 1, "Hash": 64})
+                        job["family"], job["color"] = fam.name, color
+
+                        def prog(d, t, name=fam.name, color=color):
+                            _emit("trainer_background_progress", {"family": name, "color": color, "done": d, "total": t})
+                            if stop_now():
+                                raise TL.Cancelled()
+                        job["searched"] += TL.fill(eng, lines, col, src, checks, progress=prog)
+                    finished.append(sig)
+            except TL.Cancelled:
+                yielded = "input" if job["cancel"] else (self._bg_busy() or "input")
+            except Exception:
+                logger.exception("trainer: the background check failed")
+                yielded = "error"
+            finally:
+                if eng is not None:
+                    try:
+                        eng.quit()
+                    except Exception:
+                        pass
+            ms = int((time.monotonic() - t0) * 1000)
+            new = {e: v for e, v in checks.data.items() if e not in known or v != st["checks"].data.get(e)}
+
+            def on_app():
+                job["running"] = False
+                if new:
+                    self._db.put_trainer_checks(new, TL.ENGINE_DEPTH)
+                    st["checks"].data.update(new)
+                bg["done"].update(finished)
+                _emit("trainer_background_done", {"openings": len(finished), "of": len(plan), "positions": len(new),
+                                                  "yielded": yielded, "ms": ms})
+            self.post_call(on_app)
+        threading.Thread(target=run, name="trainer-background", daemon=True).start()
+        return {"started": True, "openings": len(plan)}
+
     # ── engine reply flow ─────────────────────────────────────────────────────
 
     def _request_engine_move(self) -> None:
@@ -5421,6 +5944,15 @@ def main() -> None:
         # asyncio threads don't block interpreter exit
         server.post_stop()
 
+    # MAIA-1B E: on Windows, with Maia's switch on, numpy is imported now, before the stdin thread starts reading. Loading
+    # its maths library initialises a C runtime that asks Windows about the standard handles, and that waits behind a
+    # pending read on the stdin pipe: imported later, the first prediction hung until the next request came
+    # (review/scratch/maia1/e_ci.md). With the switch off nothing of Maia's runs; elsewhere numpy stays loaded on first use.
+    if sys.platform == "win32":
+        from zugzwang import maia
+        if maia.enabled():
+            from zugzwang.maia.runtime import prepare
+            prepare()
     threading.Thread(target=read_stdin, name="stdin", daemon=True).start()
     server.run()
 

@@ -9,6 +9,7 @@
  *   ?latency=<ms>                                      delay every answer (loading states)
  *   ?descriptions=test                                 OPEN-3: a test bundle with a few descriptions approved (open3Harness.ts)
  *   ?descriptions=open5                                OPEN-5: the bundle as reviewed: a short text, a paragraph, an edit, a borrowed one
+ *   ?state=open6                                       OPEN-6 C: Openings' tabs as recorded on the 30 Nov copy (open6Harness.ts)
  *   ?cold=1                                            mount the app before the sidecar starts, as
  *                                                      the real app does (FIX-STARTUP; harness/coldStart.ts)
  *   ?spawnMs=<ms>                                      how long the spawn takes (with cold, the window
@@ -27,6 +28,7 @@ import { sidecar } from '../src/lib/api'
 import { fakeTransport, flagLog, requestLog, type Fixtures } from './fakeSidecar'
 import { scenarioHandlers, scenarioReady } from './scenarios'
 import { open3Handlers, open5Handlers } from './open3Harness'
+import { open6Handlers } from './open6Harness'
 import { jobsHandlers } from './jobsHarness'
 import { puzzleHandlers, type PuzzleFixtures } from './puzzlesHarness'
 import { gamesHandlers, type GamesFixtures } from './gamesHarness'
@@ -102,7 +104,7 @@ const withOpen5 = (hs: Parameters<typeof open5Handlers>[1]) => ({ ...hs, ...open
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')) }),
+    handlers: withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario) }),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

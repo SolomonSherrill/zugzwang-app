@@ -3,3 +3,12 @@ pytest>=9.0.0
 certifi>=2024.2.2
 cryptography>=44.0.0
 fsrs==6.3.3
+# MAIA-1B (MAIA.md): Maia-3's forward pass (zugzwang/maia/), numpy 2.5.5's cp315 wheels, the macOS ones pinned by URL and
+# sha256 (pip on the CI's macOS 15 would otherwise pick by the build machine's macOS):
+# - Apple silicon: the macOS 14 wheel, which uses Apple's Accelerate (2.2 times the speed of the OpenBLAS wheel on an M4,
+#   review/scratch/maia1/d_threads.out); Maia then needs macOS 14 there, and on macOS 11 to 13 its calls fail cleanly;
+# - Intel Macs: the macOS 10.15 wheel (OpenBLAS), so Maia runs on every macOS the app supports (11.0, tauri.beta.conf.json);
+# - Windows: the one wheel (OpenBLAS).
+numpy @ https://files.pythonhosted.org/packages/84/b7/de9e6d1ffbc33cc7bcf452c7924a7953daaf06bde559b73ebef93b7f85c6/numpy-2.5.5-cp315-cp315-macosx_14_0_arm64.whl#sha256=d0c7c0dfabdcb7cde080b7c9ef301c7533e90110198b39965141a903c7dddcf8 ; sys_platform == "darwin" and platform_machine == "arm64"
+numpy @ https://files.pythonhosted.org/packages/9c/61/8578c9fdbfb59ba2c4ee633102666937ce4e66f8c3de8bc700573c856af5/numpy-2.5.5-cp315-cp315-macosx_10_15_x86_64.whl#sha256=ad0c8b963f9281f2eb118e283eb61964c716c8e344ed8e8c309b49c586d41ed1 ; sys_platform == "darwin" and platform_machine == "x86_64"
+numpy==2.5.5 ; sys_platform != "darwin"

@@ -1635,7 +1635,7 @@
     cursor: pointer;
   }
   .tabs button[aria-selected='true'] {
-    border-bottom-color: var(--text);
+    border-bottom-color: var(--yours);           /* OPEN-6 E: the selected tab's underline */
     color: var(--text);
     font-weight: 500;
   }

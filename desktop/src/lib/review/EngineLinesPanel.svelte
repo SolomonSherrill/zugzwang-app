@@ -166,7 +166,7 @@
     padding: 2px 6px;
     background: none;
     border: 0;
-    color: var(--text-3);
+    color: var(--yours);                         /* OPEN-6 E: a text link ("More lines") */
     font: var(--secondary);
     cursor: pointer;
   }

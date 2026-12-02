@@ -27,10 +27,11 @@
     overflow: hidden;
     vertical-align: middle;
   }
+  /* OPEN-6 E (P1, P2): progress is yours: the learned part solid purple, the learning part lighter */
   .on {
-    background: var(--text);
+    background: var(--yours);
   }
   .lg {
-    background: var(--text-3);
+    background: var(--yours-mid);
   }
 </style>

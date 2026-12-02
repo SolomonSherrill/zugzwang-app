@@ -42,7 +42,7 @@ async function page(url: string): Promise<Page> {
 /** the trainer's opening page for a family, from the lobby */
 async function openingPage(p: Page, family: RegExp) {
   await p.getByRole('button', { name: family }).first().click()
-  await p.locator('aside[aria-label="Trainer"] .scroll').first().waitFor({ timeout: 15_000 })
+  await p.locator('[data-testid="opening-progress"]').first().waitFor({ timeout: 15_000 })   // OPEN-6 D1: no outer scroll
   await p.waitForTimeout(300)
 }
 

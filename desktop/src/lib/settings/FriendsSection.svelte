@@ -142,7 +142,7 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: text links */
     text-decoration: underline;
     font: inherit;
     cursor: pointer;

@@ -270,14 +270,13 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text);
+    color: var(--yours);                         /* OPEN-6 E: text links */
     text-decoration: underline;
     font: inherit;
     cursor: pointer;
   }
   .link.small {
     align-self: flex-start;
-    color: var(--text-2);
     font: var(--secondary);
   }
   .err {

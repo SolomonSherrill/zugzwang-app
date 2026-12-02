@@ -191,7 +191,7 @@
           <span class="grow">
             <span class="cap">Openings</span>
             {#if dueKnown}
-              <span class="what"><span class="n">{fmt(due)}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
+              <span class="what"><span class="n yours">{fmt(due)}</span> {due === 1 ? 'line' : 'lines'} due for review</span>
             {:else}
               <span class="what"><Placeholder w="180px" /></span>
             {/if}
@@ -460,6 +460,9 @@
     color: var(--text-2);
     font-weight: 400;
   }
+  .n.yours {
+    color: var(--yours);                         /* OPEN-6 E: lines due, waiting for you */
+  }
   .figures {
     margin: 0;
     display: grid;
@@ -540,9 +543,13 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: a text link */
     font: var(--secondary);
     cursor: pointer;
+  }
+  .link:disabled {
+    color: var(--disabled);
+    cursor: default;
   }
   .link:hover {
     color: var(--text);

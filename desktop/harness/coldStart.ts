@@ -40,7 +40,7 @@ export const COLD_SCREENS: ColdScreen[] = [
     loading: "Looking for Stockfish…|Reading the build's details…|Reading the opening books…|Reading your games…",
     loaded: '#s-engine',
   },
-  { name: 'openings', url: '?screen=trainer', loading: 'Loading the opening book…', loaded: '.list .row:not(.head)' },
+  { name: 'openings', url: '?screen=trainer', loading: 'Loading the opening book…', loaded: '[data-testid="repertoire"], [data-testid="explore"]' },   // OPEN-6: the tabs
   { name: 'review', url: '?screen=review&game=main', loading: 'Opening the game…', loaded: 'cg-board' },
 ]
 

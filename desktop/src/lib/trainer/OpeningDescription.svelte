@@ -107,10 +107,10 @@
   }
   .credit,
   .more {
-    color: var(--text-3);
+    color: var(--yours);                         /* OPEN-6 E (P2): text links */
     font: var(--secondary);
     text-decoration: underline;
-    text-decoration-color: var(--border-strong);
+    text-decoration-color: var(--yours-mid);
     text-underline-offset: 2px;
   }
   .tail .credit,

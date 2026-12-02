@@ -152,6 +152,7 @@
   }
   button.fr[aria-checked='true'] {
     background: var(--border);
+    box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E: the selected row */
   }
   .fr.off {
     color: var(--disabled);
@@ -192,7 +193,7 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text);
+    color: var(--yours);                         /* OPEN-6 E: a text link */
     text-decoration: underline;
     font: inherit;
     cursor: pointer;

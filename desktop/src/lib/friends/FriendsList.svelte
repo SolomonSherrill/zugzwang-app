@@ -78,7 +78,7 @@
 
   {#if requests.length}
     <section class="panel" aria-labelledby="req-h">
-      <div class="phead bordered"><h2 id="req-h">Requests <span class="count">{requests.length}</span></h2></div>
+      <div class="phead bordered"><h2 id="req-h">Requests <span class="count yours">{requests.length}</span></h2></div>
       <ul>
         {#each requests as r, i (r.dir + r.id)}
           <li class="req" class:first={i === 0}>
@@ -282,6 +282,9 @@
     color: var(--text-3);
     font-weight: 400;
   }
+  .count.yours {
+    color: var(--yours);                         /* OPEN-6 E: requests, waiting for you */
+  }
   .muted,
   .when {
     font: var(--secondary);
@@ -394,7 +397,7 @@
     background: none;
     border: 0;
     padding: 0 4px;
-    color: var(--text-2);
+    color: var(--yours);                         /* OPEN-6 E: a text link */
     text-decoration: underline;
     font: inherit;
     cursor: pointer;

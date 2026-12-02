@@ -119,7 +119,7 @@
           <p class="quiet pq">Reading your practice…</p>
         {:else}
           <div class="pbody">
-            <div class="pdue"><b>{ps.due.toLocaleString('en-GB')}</b><span>{dueLine(ps)}</span></div>
+            <div class="pdue"><b class:due={ps.due > 0}>{ps.due.toLocaleString('en-GB')}</b><span>{dueLine(ps)}</span></div>
             <dl>
               <div><dt>Find the move</dt><dd>{ps.find}</dd></div>
               <div><dt>Spot the threat</dt><dd>{ps.threat}</dd></div>
@@ -247,6 +247,10 @@
     color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
+  }
+  .link,
+  .more {
+    color: var(--yours);                         /* OPEN-6 E: text links ("Show all", "Show N more") */
   }
   .link:hover,
   .more:hover {
@@ -405,6 +409,9 @@
     color: var(--text);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
+  }
+  .pdue b.due {
+    color: var(--yours);                         /* OPEN-6 E: positions due, waiting for you */
   }
   dl {
     margin: 0;

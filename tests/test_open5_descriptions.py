@@ -1,5 +1,5 @@
-"""OPEN-5 C (DESIGN.md "OPEN-5"): the lead paragraphs and the 44's borrowed texts in the descriptions' bundle, all unapproved
-until the owner reviews them; the approved short texts keep showing."""
+"""OPEN-5 C (DESIGN.md "OPEN-5"): the lead paragraphs and the 44's borrowed texts in the descriptions' bundle, unapproved until
+the owner reviewed them; OPEN-6 B (DESIGN.md "OPEN-6"): his approval of all 95 as fetched, no edits, 2026-12-01, applied."""
 
 from __future__ import annotations
 
@@ -28,20 +28,22 @@ def _bundle() -> dict:
     return json.loads(C.OPENING_DESCRIPTIONS.read_text(encoding="utf-8"))
 
 
-def test_every_short_text_has_its_paragraph_from_the_same_revision_unapproved():
+def test_every_short_text_has_its_paragraph_from_the_same_revision_approved():
     entries = [e for e in _bundle()["entries"].values() if e.get("sentences")]
     assert len(entries) == 79
     for e in entries:
         p = e["paragraph"]
         assert p["revision"] == e["revision"] and p["revisionUrl"] == e["revisionUrl"], e["family"]
-        assert p["approved"] is False and p["adapted"] is False and p["review"] is None, e["family"]
+        # OPEN-6 B: approved as fetched, no edits (owner, 2026-12-01)
+        assert p["approved"] is True and p["adapted"] is False, e["family"]
+        assert p["review"] == {"verdict": "approve", "date": "2026-12-01"}, e["family"]
         assert p["text"] == p["original"] and p["trimmed"] is True
         # the paragraph holds the approved short text whole, from its start
         assert p["original"].startswith(e["original"]), e["family"]
         assert p["original"][-1] in ".!?\"\u201d)", e["family"]
 
 
-def test_the_44_parents_and_sections_unapproved_the_rest_none():
+def test_the_44_parents_and_sections_approved_the_rest_none():
     b = _bundle()
     parents = {f: e for f, e in b["entries"].items() if e.get("kind") == "parent"}
     sections = {f: e for f, e in b["entries"].items() if e.get("kind") == "section"}
@@ -54,17 +56,26 @@ def test_the_44_parents_and_sections_unapproved_the_rest_none():
     for f, e in sections.items():
         assert e["section"] and e["sectionAnchor"] and e["label"].startswith("From Wikipedia's article on ")
     for e in list(parents.values()) + list(sections.values()):
-        assert e["approved"] is False and e["sentences"] is None and "paragraph" not in e
+        assert e["sentences"] is None and "paragraph" not in e
+        # OPEN-6 B: approved as fetched, no edits (owner, 2026-12-01)
+        assert e["approved"] is True and e["adapted"] is False and e["text"] == e["original"], e["family"]
+        assert e["review"] == {"verdict": "approve", "date": "2026-12-01"}, e["family"]
     assert b["entries"]["Danish Gambit Accepted"]["label"] == "From Wikipedia's article on the Danish Gambit"
 
 
-def test_nothing_new_shows_until_reviewed():
-    """The loader shows the 79 approved short texts and nothing of the new texts."""
+def test_after_the_owners_review_every_entry_shows_its_paragraph():
+    """OPEN-6 B: the loader shows all 95: the 79 as their lead paragraph, the 16 borrowed texts with their labels; the 28
+    families without an entry show nothing."""
     got = od.approved(C.OPENING_DESCRIPTIONS)
     b = _bundle()
-    assert set(got) == {f for f, e in b["entries"].items() if e.get("sentences")}
+    assert set(got) == set(b["entries"]) and len(got) == 95
     for f, s in got.items():
-        assert s["text"] == b["entries"][f]["original"]
+        e = b["entries"][f]
+        if e.get("sentences"):
+            assert s["text"] == e["paragraph"]["original"] and s["what"] == "paragraph" and s["credit"] == "From Wikipedia"
+        else:
+            assert s["text"] == e["original"] and s["borrowed"] in ("parent", "section") and s["credit"] == e["label"]
+    assert not set(got) & set(b["none"])
 
 
 def test_label_takes_the_but_not_before_a_persons_name():

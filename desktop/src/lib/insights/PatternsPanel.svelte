@@ -111,6 +111,10 @@
   .link {
     margin-top: 12px;
   }
+  .link,
+  .more {
+    color: var(--yours);                         /* OPEN-6 E: text links (the card's list, "Show N more") */
+  }
   .link .n {
     color: var(--text);
     font-variant-numeric: tabular-nums;

@@ -137,6 +137,7 @@
   }
   .link {
     text-decoration: underline;
+    color: var(--yours);                         /* OPEN-6 E: a text link */
   }
   .saved {
     color: var(--text-muted);

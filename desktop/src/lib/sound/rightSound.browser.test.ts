@@ -112,7 +112,6 @@ describe.skipIf(!ready)(`the "right" sound only on the last correct move (FIX-B1
     await page.getByRole('button', { name: /^Sound drill/ }).first().click()
     await page.getByRole('button', { name: 'White', exact: true }).click()
     await page.getByRole('button', { name: 'Popular moves', exact: true }).click()
-    await page.locator('.more-opts summary').click()          // TRAINER-2: Start is under More options
     await page.getByRole('button', { name: 'Line start', exact: true }).click()
     await page.getByRole('button', { name: /Train this line/ }).click()
     await page.waitForTimeout(400)

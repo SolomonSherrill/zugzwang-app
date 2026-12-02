@@ -34,7 +34,7 @@ async function measure(page: import('playwright').Page) {
     const out: Record<string, { y: number; h: number; x: number } | null> = {
       version: rel(sec.querySelector('[data-part=version]')),
       classifier: rel(sec.querySelector('[data-part=classifier]')),
-      buttons: rel(sec.querySelector('.acts')),
+      buttons: rel(sec.querySelector('.rows') ?? sec.querySelector('.acts')),
     }
     sec.querySelectorAll('p.quiet').forEach((p, i) => (out[`paragraph ${i + 1}`] = rel(p)))
     return out

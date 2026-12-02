@@ -1177,6 +1177,8 @@ export interface OpeningDescription {
   what?: 'short' | 'paragraph'
   /** OPEN-5: a family without an article of its own: its parent's paragraph, or a section of a broader article */
   borrowed?: 'parent' | 'section' | null
+  /** OPEN-6 C: an Explore card's text: from the second sentence when the first only restates the name and the moves */
+  card?: string
 }
 
 export interface TrainerFamilySummary {
@@ -1332,6 +1334,72 @@ export interface TrainerFamily {
   reset?: { eco: string; name: string }[]
 }
 
+// ── OPEN-6 C: your repertoire and Explore (DESIGN.md "OPEN-6"; zugzwang/core/repertoire.py) ───────────────────
+
+/** A saved opening's card (Your repertoire). */
+export interface RepertoireCard {
+  family: string
+  color: Color
+  /** whose opening it is (the side that chooses it) and its defining moves (UCI, and as text) */
+  side: Color
+  uci: string[]
+  moves: string
+  progress: TrainerProgress
+  /** the earliest due date of its lines in this colour (YYYY-MM-DD), null when none is scheduled */
+  nextDue: string | null
+  /** "in N of your games" (the last 12 months) */
+  games: number
+  available: boolean
+  how: 'saved' | 'trained'
+  addedAt: string
+}
+/** A move of the opponent's nothing saved answers (Not covered yet). */
+export interface RepertoireGap {
+  uci: string[]
+  /** "1…d5", "1.e4" */
+  move: string
+  /** "after 1.e4 e5 2.Nf3", null for a first move */
+  after: string | null
+  /** the opening the move starts (as White), null as Black */
+  opening: string | null
+  games: number
+  /** as Black: your usual replies there */
+  replies: { uci: string; move: string; games: number }[]
+}
+export interface RepertoirePayload {
+  today: string
+  saved: { white: RepertoireCard[]; black: RepertoireCard[] }
+  notCovered: Record<Color, { rows: RepertoireGap[]; more: RepertoireGap[] }>
+  due: { count: number; lines: { family: string; name: string; eco: string; color: Color }[] }
+  games: { white: number; black: number }
+  window: { days: number; minGames: number; maxRows: number }
+}
+/** An opening in Explore: the counts its scores are worked out from. */
+export interface ExploreOpening {
+  name: string
+  ecoLo: string
+  ecoHi: string
+  firstMove: 'e4' | 'd4' | 'other'
+  popularity: number
+  available: boolean
+  side: Color
+  uci: string[]
+  moves: string
+  lines: number | null
+  /** the "Your level" files' games at its defining move (null: not downloaded) */
+  level: { games: number; white: number; draws: number } | null
+  you: Record<Color, { games: number; wins: number; draws: number }>
+  saved: Record<Color, boolean>
+}
+export interface ExplorePayload {
+  families: ExploreOpening[]
+  levelInstalled: boolean
+  levelMissing: string[]
+  placement: { label: string; source?: string; speed: string; rating?: number | null }
+  youMin: number
+  windowDays: number
+}
+
 /** TRAINER-2 B5: whose replies an opening's lines follow. */
 export type TrainerReplies = 'level' | 'elite'
 
@@ -1411,6 +1479,36 @@ export interface BookJob {
   phase: 'download' | 'backup' | 'relabel'
   done: number
   total: number
+}
+
+/** MAIA-1B D: Maia-3, behind a switch (off): {enabled: false} until a feature turns it on (COACH-3) */
+export interface MaiaModel {
+  id: string
+  label: string
+  bytes: number
+  sha256: string
+  url: string
+  default: boolean
+  licence: string
+  installed: boolean
+}
+export type MaiaStatus =
+  | { enabled: false }
+  | {
+      enabled: true
+      models: MaiaModel[]
+      defaultId: string
+      runtime: { loaded: string | null; loadSeconds: number | null; bytes: number | null; threads: number; idleSeconds: number } | null
+      job: { id: string; done: number; total: number } | null
+      last: { id: string; ok: boolean; message?: string } | null
+    }
+/** one position's prediction: the legal moves most likely first, each [uci, probability] */
+export interface MaiaPosition {
+  ply: number
+  fen: string
+  moves: [string, number][]
+  /** [loss, draw, win] for the side to move, when asked */
+  value?: [number, number, number] | null
 }
 
 export interface BooksStatus {
@@ -1531,6 +1629,37 @@ export const api = {
   /** Download (if needed), verify and switch to a book; progress arrives as book_progress. */
   bookUse: (id: string) => sidecar.request<{ started: boolean }>('book_use', { id }),
   bookCancel: () => sidecar.request<{ cancelled: boolean }>('book_cancel'),
+  /** MAIA-1B D: Maia-3 (off until COACH-3). Status, a download (progress as maia_progress), cancel, remove, unload. */
+  maiaStatus: () => sidecar.request<MaiaStatus>('maia_status'),
+  maiaDownload: (id?: string) => sidecar.request<{ started: boolean; id: string; installed?: boolean }>('maia_download', { id }),
+  maiaCancel: () => sidecar.request<{ cancelled: boolean }>('maia_cancel'),
+  maiaRemove: (id: string) => sidecar.request<{ removed: string }>('maia_remove', { id }),
+  maiaUnload: () => sidecar.request<{ unloaded: boolean }>('maia_unload'),
+  /** Maia's move probabilities at the positions `plies` (index i = before move i; default: after the last move) of
+   *  the game `moves` (UCI) from `startFen`, each side at its rating. Loads the model on first use. */
+  maiaPredict: (p: {
+    moves: string[]
+    startFen?: string | null
+    plies?: number[]
+    whiteElo: number
+    blackElo: number
+    model?: string
+    value?: boolean
+    top?: number
+  }) =>
+    sidecar.request<{ model: string; positions: MaiaPosition[] }>(
+      'maia_predict',
+      {
+        moves: p.moves,
+        start_fen: p.startFen ?? null,
+        plies: p.plies,
+        white_elo: p.whiteElo,
+        black_elo: p.blackElo,
+        model: p.model,
+        value: p.value ?? false,
+        top: p.top,
+      },
+    ),
   /** BOOK1 (FIX-B10): put this install on the default book (the elite book) once; asked at every start. */
   bookDefault: () =>
     sidecar.request<{ started: boolean; done?: boolean; waiting?: string; id?: string }>('book_default'),
@@ -1784,6 +1913,16 @@ export const api = {
       linesIndexed?: boolean
     }>('trainer_lobby'),
   /** OPEN-2: the lines due for review, oldest due first */
+  /** OPEN-6 C: Your repertoire (the saved openings, Due today, Not covered yet) and Explore (the openings with their counts) */
+  repertoire: () => sidecar.request<RepertoirePayload>('repertoire'),
+  openingsExplore: () => sidecar.request<ExplorePayload>('openings_explore'),
+  repertoireSave: (family: string, color: Color) => sidecar.request<{ saved: boolean }>('repertoire_save', { family, color }),
+  /** starting to train an opening: it joins on its own (not when it was removed by hand) */
+  repertoireJoin: (family: string, color: Color) => sidecar.request<{ joined: boolean }>('repertoire_join', { family, color }),
+  repertoireRemove: (family: string, color: Color) =>
+    sidecar.request<{ removed: boolean }>('repertoire_remove', { family, color }),
+  repertoireChangeColor: (family: string, color: Color) =>
+    sidecar.request<{ color: Color }>('repertoire_change_color', { family, color }),
   trainerDue: () =>
     sidecar.request<{ today: string; count: number; queue: TrainerDueItem[] }>('trainer_due'),
   /** OPEN-2: a finished run (Learn after its second pass; Test or Review at its end): the schedule moves, the run is logged */
@@ -1819,6 +1958,10 @@ export const api = {
   /** TRAINER-2 B1: the engine judges the opening's positions in the background (trainer_check_progress / _done) */
   trainerCheck: (family: string, color: Color) =>
     sidecar.request<{ started: boolean; running?: boolean; checked?: boolean; reason?: string }>('trainer_check', { family, color }),
+  /** OPEN-6 D4: the background check while the app is idle (trainer_background_progress / _done); idle=false stops it */
+  trainerBackground: (idle: boolean) =>
+    sidecar.request<{ started?: boolean; running?: boolean; checked?: boolean; busy?: string; reason?: string; openings?: number; yielded?: boolean }>(
+      'trainer_background', { idle }),
   /** OPEN-5 F1: the picked line's positions judged first (trainer_check_line_progress / _done); Learn and Test wait for it */
   trainerCheckLine: (family: string, color: Color, eco: string, name: string) =>
     sidecar.request<{ started: boolean; running?: boolean; checked?: boolean; reason?: string }>('trainer_check_line', { family, color, eco, name }),

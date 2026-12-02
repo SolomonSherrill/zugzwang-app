@@ -25,6 +25,28 @@ Svelte — MIT — https://github.com/sveltejs/svelte
 Tauri and its plugins — Apache-2.0 OR MIT — https://github.com/tauri-apps/tauri
 Inter (via @fontsource/inter) — SIL Open Font License 1.1 — https://github.com/rsms/inter
 certifi — MPL-2.0 — https://github.com/certifi/python-certifi
+Maia-3 (MAIA-1B) — a model of the moves people play at each rating, by the Computational Social Science Lab,
+  University of Toronto. Its code: GNU Affero General Public License v3 (full text: agpl-3.0.txt), from
+  https://github.com/CSSLab/maia3/tree/1e13597c42d4858b7cfd7cfdae01e297263364b2; Zugzwang's numpy port of its
+  encoding and forward pass (zugzwang/maia/encode.py, net.py) is under the same licence, its source in Zugzwang's
+  repository. Its models are not in the installer: downloaded when a feature needs one, from
+  https://github.com/SolomonSherrill/zugzwang-app/releases/tag/maia-v1 (converted to numpy, unchanged in value; its
+  NOTICE names the sources and revisions):
+  Maia-3 23M (https://huggingface.co/UofTCSSLab/Maia3-23M) — its card: "CC BY 4.0 (paper); see repo for
+    code/weights license"; the repository's licence is AGPL-3.0
+  Maia-3 79M (https://huggingface.co/UofTCSSLab/Maia3-79M) — its card: "AGPLv3"
+numpy 2.5.5 — BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 — https://numpy.org (full text, with what it
+  bundles: numpy-LICENSE.txt). Its Windows and Intel macOS wheels (in the Windows and Intel Mac builds) bundle:
+  OpenBLAS — BSD-3-Clause — https://github.com/OpenMathLib/OpenBLAS
+  LAPACK (in OpenBLAS) — BSD-3-Clause-Open-MPI — https://netlib.org/lapack
+  the GCC runtime library (libgfortran, statically linked into OpenBLAS) — GPL-3.0-or-later WITH GCC-exception-3.1
+  and, in the Windows build only:
+  mingw-w64's winpthreads (linked into OpenBLAS's DLL) — MIT, parts BSD-3-Clause (Lockless Inc.) (full text:
+    winpthreads-COPYING.txt) — https://github.com/mingw-w64/mingw-w64/tree/master/mingw-w64-libraries/winpthreads
+  Microsoft's C++ runtime (numpy.libs\msvcp140-*.dll, added by delvewheel) — Microsoft Visual C++ Redistributable
+    terms — https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+  Its Apple-silicon wheel (in the Apple-silicon Mac build) bundles none of these: it uses Apple's Accelerate framework,
+  part of macOS (macOS 14 or later).
 Python — PSF License — https://docs.python.org/3/license.html
 PyInstaller bootloader — GPL-2.0-or-later with the bootloader exception — https://pyinstaller.org
 ECO opening names — lichess-org/chess-openings, CC0 — https://github.com/lichess-org/chess-openings

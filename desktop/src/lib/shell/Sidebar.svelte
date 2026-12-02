@@ -269,10 +269,15 @@
   .item.active {
     color: var(--text);
     background: var(--raised);
+    box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E (P1): where you are, a 2 px bar on its left edge */
+  }
+  .item.active svg {
+    color: var(--yours);                         /* and its icon */
   }
   .item.game.current {
     color: var(--text);
     background: var(--surface);
+    box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E: the selected row (the game open in Review) */
   }
   .item:focus-visible,
   .search:focus-visible {
@@ -340,10 +345,11 @@
     padding: 0 5px;
     box-sizing: border-box;
     border-radius: 9px;
-    background: var(--selected);
-    color: var(--text);
+    background: var(--yours-soft);               /* OPEN-6 E (P1): a count waiting for you */
+    color: var(--yours);
     font: var(--secondary);
     font-size: 11px;
+    font-weight: 600;                            /* P1: the count bold */
     display: inline-flex;
     align-items: center;
     justify-content: center;

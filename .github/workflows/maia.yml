@@ -1,0 +1,206 @@
+# MAIA-1B E (MAIA.md "MAIA-1B"): Maia-3 in the frozen app on every beta target, and its speed there. Builds and checks
+# only: no release, nothing signed, no secret used. By hand (workflow_dispatch) or on a maia-* tag; run once per change
+# that needs it (macOS minutes cost a multiple of Linux ones, BETA.md).
+#
+# Per target (macOS arm64, macOS x86_64, Windows x86_64), each runner's CPU recorded:
+#   1. the Maia tests (tests/maia1) on the runner's Python 3.15 and numpy wheel (requirements.txt pins the macOS ones);
+#   2. both models converted from Maia-3's pinned checkpoints on Hugging Face (tools/maia1/export.py --fetch, the
+#      checkpoints' sha256 checked); each must come out byte for byte the release's file (the manifest's sha256);
+#   3. the sidecar frozen and the app bundled as beta.yml does (no updater artifacts), the installer's size and numpy's
+#      size inside the frozen sidecar recorded;
+#   4. from the sidecar inside the built app (macOS: Zugzwang.app/Contents/Resources/sidecar; Windows: installed by the
+#      NSIS installer silently, then <install dir>\sidecar), with a temporary home folder: one prediction, then
+#      tools/maia1/speed.py for 23M and 79M (one position, median of 500 calls; batches of 64; the memory each adds);
+#   5. the figures uploaded (maia-<target>), and on macOS arm64 the frozen sidecar itself (maia-sidecar-<target>) so the
+#      same build can be measured on the owner's Mac.
+
+name: maia
+
+on:
+  push:
+    tags: ["maia-*"]
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "targets to run, by key (darwin-aarch64 darwin-x86_64 windows-x86_64); empty: all three"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.15"
+  NODE_VERSION: "24"
+
+jobs:
+  plan:
+    # the targets to run: all three on a tag; by hand, those named in "only" (so a fix for one target costs no macOS minutes)
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.m.outputs.include }}
+    steps:
+      - id: m
+        env:
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os
+          all_ = [
+              {"name": "macOS arm64", "os": "macos-15", "target": "darwin/arm64", "triple": "aarch64-apple-darwin",
+               "key": "darwin-aarch64", "two_builds": False},
+              {"name": "macOS x86_64", "os": "macos-15-intel", "target": "darwin/x86_64", "triple": "x86_64-apple-darwin",
+               "key": "darwin-x86_64", "two_builds": True},
+              {"name": "Windows x86_64", "os": "windows-2025", "target": "windows/x86_64",
+               "triple": "x86_64-pc-windows-msvc", "key": "windows-x86_64", "two_builds": True},
+          ]
+          only = (os.environ.get("ONLY") or "").split()
+          print("include=" + json.dumps([m for m in all_ if not only or m["key"] in only]))
+          EOF
+
+  maia:
+    needs: plan
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Python dependencies
+        run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+
+      - name: CPU and memory
+        run: |
+          mkdir -p maia-out
+          {
+            echo "runner: ${{ matrix.os }} (${{ matrix.name }})"
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              powershell -NoProfile -Command "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Format-List; (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory"
+            else
+              sysctl -n machdep.cpu.brand_string; sysctl -n hw.physicalcpu hw.logicalcpu hw.memsize
+            fi
+            python -c "import numpy; print('numpy', numpy.__version__, numpy.show_config(mode='dicts')['Build Dependencies']['blas'])"
+          } | tee maia-out/machine.txt
+
+      - name: Maia tests
+        run: python -m pytest tests/maia1 -q -p no:cacheprovider
+
+      - name: Models from Hugging Face, cached between runs
+        uses: actions/cache@v6
+        with:
+          path: .maia-hf
+          # the pinned checkpoints' sha256 (tools/maia1/export.py PINNED)
+          key: maia-hf-bce6cd1af5f0399ac7eed33fabb7a6a2ef6193662c2740f262bf93af7bfb3569-3fc6181d5db789b45a15305732148757ae74efa3e0028e81ba335b462dac45c2
+
+      - name: Convert both models; each must be the release's file byte for byte
+        run: |
+          python tools/maia1/export.py --fetch 23m .maia-hf | tee maia-out/export-23m.json
+          python tools/maia1/export.py --fetch 79m .maia-hf | tee maia-out/export-79m.json
+          python - <<'EOF'
+          import json
+          from zugzwang.maia import models
+          for m in models.MANIFEST:
+              got = json.load(open(f"maia-out/export-{m.id}.json"))
+              assert (got["bytes"], got["sha256"]) == (m.bytes, m.sha256), (m.id, got, m.bytes, m.sha256)
+              print(m.id, "identical to the release's file:", m.sha256)
+          EOF
+          mkdir -p .maia && mv .maia-hf/maia3-23m.npz .maia-hf/maia3-79m.npz .maia/
+
+      - name: Stockfish 18 (the bundle carries it)
+        run: |
+          python tools/get_stockfish.py --target ${{ matrix.target }} --tauri ${{ matrix.triple }}
+          if [ "${{ matrix.two_builds }}" = "true" ]; then
+            python tools/get_stockfish.py --target ${{ matrix.target }} --variant avx2 --tauri ${{ matrix.triple }}
+          fi
+
+      - name: Freeze the sidecar
+        run: |
+          python packaging/build_sidecar.py --beta --triple ${{ matrix.triple }}
+          d=build/sidecar-dist/zugzwang-sidecar
+          python - "$d" <<'EOF' | tee maia-out/frozen.txt
+          import os, sys
+          root = sys.argv[1]
+          def size(p):
+              if os.path.isfile(p):
+                  return os.path.getsize(p)
+              return sum(os.path.getsize(os.path.join(a, f)) for a, _, fs in os.walk(p) for f in fs)
+          print("frozen sidecar bytes", size(root))
+          for a, ds, _ in os.walk(root):
+              for x in ds:
+                  if x in ("numpy", "numpy.libs"):
+                      print(os.path.relpath(os.path.join(a, x), root), "bytes", size(os.path.join(a, x)))
+          EOF
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Frontend dependencies
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Bundle (as beta.yml, no updater artifacts)
+        working-directory: desktop
+        env:
+          CI: "true"
+        run: |
+          os=$([ "$RUNNER_OS" = "Windows" ] && echo windows || echo macos)
+          extra=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+          if [ "${{ matrix.two_builds }}" = "true" ]; then
+            extra+=(--config '{"bundle":{"externalBin":["binaries/stockfish","binaries/stockfish-avx2"]}}')
+          fi
+          npx tauri build --config src-tauri/tauri.beta.conf.json \
+            --config src-tauri/tauri.beta.$os.conf.json "${extra[@]}"
+
+      - name: Installer size
+        run: |
+          b=desktop/src-tauri/target/release/bundle
+          if [ "$RUNNER_OS" = "Windows" ]; then f=$(ls $b/nsis/*-setup.exe); else f=$(ls $b/dmg/*.dmg); fi
+          python -c "import os, sys; print(os.path.basename(sys.argv[1]), os.path.getsize(sys.argv[1]))" "$f" | tee maia-out/installer.txt
+
+      - name: Maia in the built app (one prediction, then speed and memory)
+        timeout-minutes: 30
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            installer=$(ls desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+            powershell -NoProfile -Command "Start-Process -FilePath '$(cygpath -w "$installer")' -ArgumentList '/S' -Wait"
+            app=$(dirname "$(find "$LOCALAPPDATA" -maxdepth 3 -name Zugzwang.exe | head -1)")
+            exe="$app/sidecar/zugzwang-sidecar.exe"
+          else
+            exe=desktop/src-tauri/target/release/bundle/macos/Zugzwang.app/Contents/Resources/sidecar/zugzwang-sidecar
+          fi
+          echo "the sidecar inside the built app: $exe"
+          python tools/maia1/frozen_check.py --sidecar "$exe" --models .maia | tee maia-out/frozen_check.txt
+          python tools/maia1/speed.py --sidecar "$exe" --models .maia --threads 1 --json maia-out/speed.json
+
+      - name: The frozen sidecar, for the owner's Mac (macOS arm64)
+        if: matrix.key == 'darwin-aarch64'
+        run: tar -C desktop/src-tauri/target/release/bundle/macos/Zugzwang.app/Contents/Resources -czf maia-out/sidecar-${{ matrix.key }}.tar.gz sidecar
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: maia-${{ matrix.key }}
+          path: maia-out/*
+          if-no-files-found: warn
