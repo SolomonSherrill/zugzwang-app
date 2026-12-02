@@ -5,7 +5,8 @@
   side is known.
 - **Win rate** uses Insights' own definitions (`insights._outcome`, `_wdl_record`): wins over
   decided-or-drawn games whose side is known, **leaving out games against Stockfish** (source
-  `local`; ruling 4 of 2026-11-20, third).
+  `local`; ruling 4 of 2026-11-20, third), against Humanlike (also `local`) and against Spar's coach (source `coach`,
+  COACH-3 ruling 2: out of Insights, so out of this figure too).
 - **Ratings** (ruling 10, 12): per platform and time control, the user's rating from the PGN
   headers of their own games (WhiteElo / BlackElo for their side, at the time of the game).
   A time control is listed only if played in the last `WINDOW_DAYS` days; its change is the
@@ -113,6 +114,10 @@ def puzzle_row(attempts: Sequence[tuple], current: float | None, now: datetime) 
             "series": [{"t": t.isoformat(), "rating": round(a)} for t, _b, a in window]}
 
 
+#: the sources of games played in the app (Play's Stockfish and Humanlike, Spar's coach): never in the win rate
+HERE = ("local", "coach")
+
+
 def summarize(rows: Sequence[tuple], now: datetime) -> dict:
     """rows: (id, played_at, player_color, result, termination, source, speed, pgn,
     opening_eco, opening_name, white_accuracy, black_accuracy, analysed), any order."""
@@ -127,7 +132,7 @@ def summarize(rows: Sequence[tuple], now: datetime) -> dict:
             a = wa if color == "white" else ba if color == "black" else None
             if a is not None:
                 accs.append(a)
-        if color in ("white", "black") and source != "local":    # ruling 4: not vs Stockfish
+        if color in ("white", "black") and source not in HERE:    # ruling 4: not vs Stockfish (nor Humanlike, nor the coach)
             o = _outcome(color, result)
             if o:
                 wdl[o] += 1
@@ -139,7 +144,9 @@ def summarize(rows: Sequence[tuple], now: datetime) -> dict:
          wa, ba, done) in latest:
         h = headers(pgn)
         opp_side = "black" if color == "white" else "white" if color == "black" else None
-        opponent = "Stockfish" if source == "local" else (h.get("Black" if color == "white" else "White") if opp_side else None)
+        named = h.get("Black" if color == "white" else "White") if opp_side else None
+        # COACH-3: a game played here names its opponent in the PGN (Humanlike, Coach); an older one is Stockfish's
+        opponent = ((named if named in ("Humanlike", "Coach") else "Stockfish") if source in HERE else named)
         recent.append({
             "id": gid, "playedAt": played_at, "playerColor": color,
             "outcome": _outcome(color, result) if color in ("white", "black") else None,

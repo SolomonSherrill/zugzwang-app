@@ -46,6 +46,7 @@
     type Source,
   } from './settingsModel'
   import BookSection from './BookSection.svelte'
+  import HumanlikeSection from './HumanlikeSection.svelte'
   import AppearanceSection from './AppearanceSection.svelte'
   import BoardPlaySection from './BoardPlaySection.svelte'
   import ReviewPrefsSection from './ReviewPrefsSection.svelte'
@@ -444,6 +445,14 @@
         {/if}
         {#if pickNote}<p class="quiet">{pickNote}</p>{/if}
       </div>
+    </section>
+
+    <section aria-labelledby="s-maia">
+      <div class="lead">
+        <h2 id="s-maia">Humanlike model</h2>
+        <p>Maia-3 plays the coach in Spar and Play's Humanlike opponent. Downloads from GitHub.</p>
+      </div>
+      <div class="body"><HumanlikeSection /></div>
     </section>
 
     <section aria-labelledby="s-book">

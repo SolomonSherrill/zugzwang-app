@@ -65,6 +65,9 @@
   const patterns = $derived(report.patterns?.items ?? [])
   // FIX-B7 (ruling HF1): a move that both missed a chance and dealt with a threat lists both; its moment shows the missed one
   const patternAt = $derived(patternsByPly(patterns))
+  // COACH-3 D: a Spar game marks what the coach set up, at the user's reply
+  const spar = $derived(report.spar ?? null)
+  const sparAt = $derived(new Set((spar?.moments ?? []).map((m) => m.replyPly)))
   const themeOf = (m: ReportMoment) => patternAt.get(m.ply) ?? (m.side !== you ? patternAt.get(m.ply + 1) : undefined) ?? null
   const kinds = $derived(new Map((extras?.errors ?? []).map((e) => [e.ply, e.kind])))
   // POS-2 D (POSITIONAL.md "POS-2", D): the slide line, in the report only while the sidecar's REPORT_SLIDE is on (off until
@@ -178,6 +181,25 @@
     </dl>
   </div>
 
+  {#if spar && spar.moments.length}
+    <section class="patterns spar" aria-label="Set up by the coach" data-testid="report-spar">
+      <div class="mh"><h2>Set up by the coach</h2><span>{spar.moments.length}</span></div>
+      <p class="say">{spar.summary}</p>
+      <ul>
+        {#each spar.moments as m (m.ply + ':' + m.item)}
+          <li data-testid="report-spar-moment">
+            <div class="pt">
+              <span class="pname" title={m.what}>{m.what}</span>
+              <span class="tag" class:missed={m.outcome === 'missed'}>{m.outcome === 'caught' ? 'Caught' : 'Missed'}</span>
+              <button type="button" class="pmove" onclick={() => onjump(m.replyPly)}>{m.label}</button>
+            </div>
+            {#if m.practice}<p class="hist added">Added to Practice</p>{/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   {#if patterns.length}
     <section class="patterns" aria-label="Your patterns in this game">
       <div class="mh"><h2>Your patterns in this game</h2><span>{patterns.length}</span></div>
@@ -187,6 +209,7 @@
             <div class="pt">
               <span class="pname" title={p.name}>{p.name}</span>
               {#if p.focus}<span class="tag">Focus</span>{/if}
+              {#if sparAt.has(p.ply)}<span class="tag" data-testid="set-up-by-coach">Set up by the coach</span>{/if}
               <button type="button" class="pmove" onclick={() => onjump(p.ply + 1)}>{p.move}</button>
             </div>
             <p class="say">{p.sentence}</p>

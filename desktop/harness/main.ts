@@ -6,6 +6,8 @@
  *   ?screen=review&game=promo, ?state=promotion        promotion positions (promotionHarness.ts)
  *   ?state=<scenario>                                  see fakeSidecar.ts (FIX-B7: report-throws, coach-throws-once)
  *   ?jobs=all|analysis                                 background jobs running (jobsHarness.ts, COACH-2 D)
+ *   ?maia=none|installed|both|unavailable|fail|off    COACH-3 C: the humanlike model's state (maiaHarness.ts)
+ *   ?spar=none|games|report|lost                       COACH-3 D/E: Spar's games, the report's marks, the end (sparHarness.ts)
  *   ?latency=<ms>                                      delay every answer (loading states)
  *   ?descriptions=test                                 OPEN-3: a test bundle with a few descriptions approved (open3Harness.ts)
  *   ?descriptions=open5                                OPEN-5: the bundle as reviewed: a short text, a paragraph, an edit, a borrowed one
@@ -27,6 +29,8 @@ import App from '../src/App.svelte'
 import { sidecar } from '../src/lib/api'
 import { fakeTransport, flagLog, requestLog, type Fixtures } from './fakeSidecar'
 import { scenarioHandlers, scenarioReady } from './scenarios'
+import { maiaHandlers } from './maiaHarness'
+import { sparHandlers } from './sparHarness'
 import { open3Handlers, open5Handlers } from './open3Harness'
 import { open6Handlers } from './open6Harness'
 import { jobsHandlers } from './jobsHarness'
@@ -101,10 +105,12 @@ function withLongNames(t: SidecarTransport): SidecarTransport {
 }
 /** OPEN-5 D: ?descriptions=open5 wraps the handlers chosen above (it adds a borrowed description's page to the lobby) */
 const withOpen5 = (hs: Parameters<typeof open5Handlers>[1]) => ({ ...hs, ...open5Handlers(q.get('descriptions'), hs, scenario) })
+/** COACH-3 D/E: Spar and Humanlike over the handlers chosen above (the model's state is maiaHarness's) */
+const withSpar = (hs: Parameters<typeof sparHandlers>[2]) => ({ ...hs, ...sparHandlers(q.get('spar'), fx.meta.mainGameId, hs) })
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario) }),
+    handlers: withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')) })),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

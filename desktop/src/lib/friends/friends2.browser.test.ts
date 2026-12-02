@@ -175,7 +175,7 @@ describe.skipIf(!ready)(`Games against friends (FRIENDS-2) [${harnessBrowserName
 
   it("Play's \"A friend\": the friends online to choose, the offline ones not; Send challenge with ↵", async () => {
     const page = await open('/?screen=play')
-    await page.getByRole('radiogroup', { name: 'Against' }).waitFor()
+    await page.getByRole('radiogroup', { name: 'Opponent' }).waitFor()
     await page.getByRole('radio', { name: 'A friend' }).click()
     await page.getByRole('heading', { name: 'New game against a friend' }).waitFor()
     const friends = page.getByRole('radiogroup', { name: 'Friend' })

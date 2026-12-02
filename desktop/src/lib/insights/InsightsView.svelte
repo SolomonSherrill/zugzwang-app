@@ -100,7 +100,7 @@
       { label: 'Accuracy', key: 'accuracy', value: s.accuracy === null ? '–' : s.accuracy.toFixed(1), sub: acc?.text ?? null,
         tone: acc ? (acc.delta > 0 ? 'win' : acc.delta < 0 ? 'loss' : null) : null },
       { label: 'Win rate', key: 'winRate', value: s.winRate === null ? '–' : s.winRate.toFixed(1), unit: s.winRate === null ? '' : '%',
-        sub: includeLocal ? 'Including Stockfish games' : 'Not counting Stockfish', tone: null },
+        sub: includeLocal ? 'Including games played here' : 'Not counting games played here', tone: null },
       { label: 'Games', key: 'games', value: fmtInt(s.games), sub: `${fmtInt(s.analysed)} analysed`, tone: null },
       { label: 'Blunders per game', key: 'blundersPerGame', value: s.blundersPerGame === null ? '–' : s.blundersPerGame.toFixed(2),
         sub: bl?.text ?? null, tone: bl ? (bl.delta < 0 ? 'win' : bl.delta > 0 ? 'loss' : null) : null },
@@ -204,7 +204,8 @@
     <label class="toggle">
       <input type="checkbox" role="switch" bind:checked={includeLocal} />
       <span class="sw" aria-hidden="true"><span></span></span>
-      Games vs Stockfish
+      <!-- COACH-3 E: games played here, against Stockfish or Humanlike (Spar's coach games are never counted) -->
+      <span title="Your games here against Stockfish and Humanlike. Spar games are never counted.">Games played here</span>
     </label>
     <button type="button" class="reset" disabled={!filtered} onclick={reset}>Reset</button>
   </div>

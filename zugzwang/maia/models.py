@@ -178,3 +178,10 @@ def verify(m: ModelSpec) -> None:
             h.update(chunk)
     if h.hexdigest() != m.sha256:
         raise MaiaError(f"{m.file}: sha256 {h.hexdigest()} is not the manifest's; remove it and download it again")
+
+
+def playing_id() -> str | None:
+    """COACH-3 C: the model that plays when more than one is installed: the larger one, which the user downloaded on
+    purpose (Settings → Humanlike model); None when none is installed."""
+    have = [m for m in MANIFEST if installed(m)]
+    return max(have, key=lambda m: m.bytes).id if have else None

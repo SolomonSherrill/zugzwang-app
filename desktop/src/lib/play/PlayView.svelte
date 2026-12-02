@@ -30,7 +30,14 @@
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import { CapturedLine, stripOf } from '../board/captured'
   import EmptyState from '../ui/EmptyState.svelte'
-  import { api, sidecar, type Color, type GameEndInfo, type EngineMoveEvent, type ReadyEvent } from '../api'
+  import { api, sidecar, type Color, type GameEndInfo, type EngineMoveEvent, type ReadyEvent, type NewGameResult, type SparEngine, type SparLevel } from '../api'
+  import { cancelDownload, ensureModel, jobLine, maia } from '../maia/maiaState.svelte'
+  import {
+    HUMANLIKE_SENTENCE, HUMAN_STRENGTHS, RATING_MAX, RATING_MIN, SPAR_COLORS, SPAR_SAVED, fallbackLine, humanlikeStrengthLine, momentRows,
+    ratingText, readHumanPrefs, sparSub, tcValue, type SparColor, type SparConfig,
+  } from '../spar/sparModel'
+  import { refreshMaia, firstGameLine } from '../maia/maiaState.svelte'
+  import type { SparSetup, StrengthOption } from '../api'
   import { accounts } from '../settings.svelte'
   import { commandMenu, registerCommands, type Command } from '../shell/commands.svelte'
   import { playState } from './playState.svelte'
@@ -42,7 +49,8 @@
     readPrefs, resultSentence, tcLabel, tcPgn, writePrefs, youStrip,
   } from './playModel'
 
-  type Phase = 'boot' | 'noengine' | 'setup' | 'playing' | 'thinking' | 'over' | 'error'
+  // 'preparing': a Spar or Humanlike game waits for the humanlike model (the first game's download)
+  type Phase = 'boot' | 'noengine' | 'setup' | 'preparing' | 'playing' | 'thinking' | 'over' | 'error'
   const PREFS_KEY = 'zugzwang-play-prefs'
   const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
   const NO_DESTS = new Map<Key, Key[]>()
@@ -58,10 +66,65 @@
     onfriends?: () => void
   }
   let { onreview, onsettings, active = false, onfriends }: Props = $props()
-  // FRIENDS-2 D (MinimalPlaySetup-friend.html): against Stockfish or a friend, once signed in to Friends
-  let against = $state<'stockfish' | 'friend'>('stockfish')
+  // FRIENDS-2 D (MinimalPlaySetup-friend.html): against Stockfish or a friend, once signed in to Friends; COACH-3 E
+  // (C3Play): or the Humanlike opponent (Maia), always
+  const HUMAN_KEY = 'zugzwang-humanlike-prefs'
+  const humanSaved = readHumanPrefs(globalThis.localStorage?.getItem(HUMAN_KEY) ?? null)
+  let against = $state<'stockfish' | 'humanlike' | 'friend'>(humanSaved.opponent)
   const friendsOn = $derived(SHOW_FRIENDS && !!friendsState.status?.signedIn)
   const vsFriend = $derived(friendsOn && against === 'friend')
+  const vsHuman = $derived(against === 'humanlike')
+  let humanColor = $state<SparColor>(humanSaved.color)
+  let humanOption = $state<StrengthOption>(humanSaved.option)
+  let humanRating = $state<number>(humanSaved.rating ?? 1500)
+  let humanSetup = $state<SparSetup | null>(null)
+  let humanRatingTouched = humanSaved.rating != null
+  // the panel's level and starts (his rating shows in his strip before the game too, with either opponent)
+  $effect(() => {
+    if (vsFriend || phase !== 'setup') return
+    const tc = tcPgn(PLAY_TIME_CONTROLS[tcIndex])
+    api
+      .sparSetup('humanlike', tc)
+      .then((s) => {
+        humanSetup = s
+        // Set a rating starts at where Equal would (Maia's label), until the user moves it
+        if (!humanRatingTouched) humanRating = s.plans.equal.label
+      })
+      .catch(() => (humanSetup = null))
+  })
+  $effect(() => {
+    if (vsHuman) void refreshMaia()
+  })
+  // where the choice is made (C): on a Mac that cannot run the model, or with it off, Stockfish plays Humanlike's games
+  const humanFallback = $derived(
+    maia.status && (!maia.status.enabled || !maia.status.available)
+      ? fallbackLine({
+          engine: 'stockfish',
+          model: null,
+          reason: maia.status.enabled ? (maia.status.reason ?? 'The humanlike model cannot run on this computer.') : 'The humanlike model is off in this build.',
+        })
+      : null,
+  )
+  function saveHuman() {
+    globalThis.localStorage?.setItem(
+      HUMAN_KEY,
+      JSON.stringify({ opponent: against === 'friend' ? 'stockfish' : against, color: humanColor, option: humanOption, rating: humanRatingTouched ? humanRating : null }),
+    )
+  }
+  /** C3Play's Start game against Humanlike: the model first (the first game downloads it), then the game. */
+  function startHuman() {
+    if (phase !== 'setup') return
+    saveHuman()
+    void startSpar({
+      opponent: 'humanlike',
+      color: humanColor,
+      tc: tcIndex,
+      option: humanOption,
+      aim: 'all',
+      aimTitle: null,
+      rating: humanOption === 'rating' ? humanRating : undefined,
+    })
+  }
   /** choose against whom, from outside (a friend's "Challenge" elsewhere lands here with a friend) */
   export function chooseFriend() {
     against = 'friend'
@@ -202,18 +265,81 @@
   }
 
   async function startGame(fenOverride?: string) {
-    if (phase === 'boot' || phase === 'noengine' || inGame) return
+    if (phase === 'boot' || phase === 'noengine' || phase === 'preparing' || inGame) return
     savePrefs()
     const tc = PLAY_TIME_CONTROLS[tcIndex]
     try {
       const res = await api.newGame(color, level, fenOverride, tcPgn(tc))
-      lostAt = null
-      gameColor = color
+      opp = null
+      begin(res, color, tcIndex, !!fenOverride)
+      // COACH-3 E: his rating in his strip against Stockfish too (the time control's, as Humanlike's strip reads it)
+      myLevel = null
+      const asked = tcPgn(tc)
+      api
+        .sparSetup('humanlike', asked)
+        .then((s) => {
+          if (!opp && hasGame && tcPgn(PLAY_TIME_CONTROLS[gameTc]) === asked) myLevel = s.level
+        })
+        .catch(() => {})
+    } catch (e) {
+      errorKind = 'start'
+      fail(e)
+    }
+  }
+
+  // ── COACH-3 D/E: a game against Spar's coach or the Humanlike opponent ───────────────────────────────────────────
+  interface OppGame {
+    cfg: SparConfig
+    strip: string
+    engine: SparEngine
+    you: SparLevel
+  }
+  let opp = $state<OppGame | null>(null)
+  let myLevel = $state<SparLevel | null>(null)
+  const isCoach = $derived(opp?.cfg.opponent === 'coach')
+  $effect(() => {
+    playState.spar = isCoach || (phase === 'preparing' && preparingCoach)
+  })
+  let preparingCoach = $state(false)
+  /** Play the coach (Spar, from the Coach page) or the Humanlike opponent: the model first (downloaded by the first
+   *  game; Stockfish plays, saying why, when it cannot be had), then the game. */
+  export async function startSpar(cfg: SparConfig) {
+    if (phase === 'boot' || phase === 'noengine' || phase === 'preparing' || inGame) return
+    if (phase === 'over' || phase === 'error') newGame()
+    preparingCoach = cfg.opponent === 'coach'
+    phase = 'preparing'
+    const got = await ensureModel()
+    if (phase !== 'preparing') return
+    try {
+      const res = await api.sparNewGame({
+        opponent: cfg.opponent,
+        color: cfg.color,
+        timeControl: tcValue(cfg.tc),
+        option: cfg.option,
+        aim: cfg.aim,
+        rating: cfg.rating,
+        fallbackReason: got.ok ? null : got.reason,
+      })
+      opp = { cfg, strip: res.opponent.strip, engine: res.opponent, you: res.you }
+      phase = 'setup'
+      begin(res, res.color, cfg.tc, false)
+    } catch (e) {
+      phase = 'setup'
+      errorKind = 'start'
+      fail(e)
+    }
+  }
+
+  /** A game the sidecar has started: the board, clocks and moves from its first position. */
+  function begin(res: NewGameResult, c: Color, tcI: number, fromPosition: boolean) {
+    const tc = PLAY_TIME_CONTROLS[tcI]
+    lostAt = null
+      gameColor = c
       gameLevel = level
-      gameTc = tcIndex
+      gameTc = tcI
       flipped = false
       opening = null
-      fromFen = !!fenOverride
+      fromFen = fromPosition
       endInfo = null
       sans = []
       lastMove = null
@@ -230,10 +356,6 @@
       switchClock(null, res.fen.split(' ')[1] === 'b' ? 'black' : 'white')
       lowTimeSaid = false
       playSound('start')
-    } catch (e) {
-      errorKind = 'start'
-      fail(e)
-    }
   }
 
   // D1: the low-time warning: one sound when your clock falls under the threshold (Settings → Board and play)
@@ -255,8 +377,8 @@
     confirmAction = null
     board?.cancelPremove()
     // Review opens when the game ends (ruling 15), if Play is on screen; a game that ends
-    // while you look elsewhere waits here with its result.
-    if (active) openReview()
+    // while you look elsewhere waits here with its result. A Spar game shows its end first (C3Over).
+    if (active && !isCoach) openReview()
   }
   function openReview() {
     if (!endInfo) return
@@ -268,6 +390,12 @@
   /** C7: a rematch against Stockfish, colours swapped, the same level and time control. */
   function rematch() {
     if (phase !== 'over') return
+    if (opp) {
+      const cfg = { ...opp.cfg, color: gameColor === 'white' ? ('black' as const) : ('white' as const) }
+      newGame()
+      void startSpar(cfg)
+      return
+    }
     color = gameColor === 'white' ? 'black' : 'white'
     level = gameLevel
     tcIndex = gameTc
@@ -286,8 +414,16 @@
     void startGame(f === START_FEN ? undefined : f)
   }
   /** Back to the new-game panel: the board returns to the start. */
+  /** C3Over's Play again: the same settings (a random colour drawn again) */
+  function playAgain() {
+    if (phase !== 'over' || !opp) return
+    const cfg = opp.cfg
+    newGame()
+    void startSpar(cfg)
+  }
   function newGame() {
     phase = 'setup'
+    opp = null
     drawNote = null
     endInfo = null
     errorText = ''
@@ -440,12 +576,13 @@
       flip()
     } else if (sc === 'play.focus' && started) {
       setPref('focusMode', !prefs.focusMode)
-    } else if (sc === 'play.threat' && inGame && !vsFriend) {
+    } else if (sc === 'play.threat' && inGame && !vsFriend && !isCoach) {
       threat.toggle()
     } else if (sc === 'play.start-game') {
       // ↵ is the panel's primary action; a focused button other than a choice keeps its own
       if (t && (t.tagName === 'A' || (t.tagName === 'BUTTON' && t.getAttribute('role') !== 'radio'))) return
-      if (phase === 'setup' && !vsFriend) void startGame()
+      if (phase === 'setup' && vsHuman) startHuman()
+      else if (phase === 'setup' && !vsFriend) void startGame()
       else if (phase === 'setup') return
       else if (phase === 'over') openReview()
       else return
@@ -462,12 +599,14 @@
   function provide(): Command[] {
     if (!active) return []
     const out: Command[] = []
-    if (phase === 'setup' && !vsFriend) out.push({ id: 'play-start', group: 'Actions', label: 'Start game', kbd: '↵', run: () => void startGame() })
+    if (phase === 'setup' && !vsFriend)
+      out.push({ id: 'play-start', group: 'Actions', label: 'Start game', kbd: '↵', run: () => (vsHuman ? startHuman() : void startGame()) })
     if (inGame) {
       out.push({ id: 'play-draw', group: 'Actions', label: 'Offer a draw', run: () => requestAction('draw') })
       out.push({ id: 'play-resign', group: 'Actions', label: 'Resign', run: () => requestAction('resign') })
     }
-    if (phase === 'over') out.push({ id: 'play-review', group: 'Actions', label: 'Open review', kbd: '↵', run: openReview })
+    if (phase === 'over') out.push({ id: 'play-review', group: 'Actions', label: isCoach ? 'Open the report' : 'Open review', kbd: '↵', run: openReview })
+    if (phase === 'over' && isCoach) out.push({ id: 'play-again', group: 'Actions', label: 'Play again', run: playAgain })
     out.push({ id: 'play-flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: flip })
     return out
   }
@@ -565,14 +704,30 @@
   })
 
   const strips = $derived.by(() => {
-    const engine = engineStrip(hasGame ? gameLevel : level)
+    const oppClock = opp && hasGame ? (isCoach ? "The coach's" : "Humanlike's") : null
+    // C3Play: with Humanlike chosen, its strip before the game too ("Humanlike ≈1200"; a set rating is Maia's setting)
+    const humanStrip =
+      humanOption === 'rating'
+        ? `Humanlike · Maia ${humanRating}`
+        : humanSetup?.plans[humanOption]?.shown != null
+          ? `Humanlike ≈${humanSetup.plans[humanOption].shown}`
+          : 'Humanlike'
+    // C3Over, C3Play: the name, then its strength muted ("Coach" "≈1200", "Humanlike" "· Maia 1500")
+    const named = (s: string) => {
+      const n = s.startsWith('Coach') ? 'Coach' : s.startsWith('Humanlike') ? 'Humanlike' : s
+      return { name: n, rating: s.slice(n.length).trim() || null, bare: true }
+    }
+    const engine: { name: string; rating: string | number | null; bare?: boolean } =
+      opp && hasGame ? named(opp.strip) : !hasGame && vsHuman ? named(humanStrip) : engineStrip(hasGame ? gameLevel : level)
     const me = youStrip(accounts)
+    // COACH-3: the user's rating in his strip against the coach or Humanlike (Stockfish games keep none)
+    const myRating = hasGame ? (opp ? ratingText(opp.you) : ratingText(myLevel)) : vsFriend ? null : ratingText(humanSetup?.level ?? null)
     // D1 Zen mode: no ratings or names while you play
     const zen = prefs.zen && inGame
     const strip = (side: Color) =>
       side === engineSide
-        ? { name: zen ? 'Opponent' : engine.name, rating: zen ? null : engine.rating, you: false, engine: true, note: null }
-        : { name: zen ? 'You' : me.name, rating: null, you: me.you, engine: false, note: phase === 'playing' ? 'Your move' : null }
+        ? { name: zen ? 'Opponent' : engine.name, rating: zen ? null : engine.rating, bare: engine.bare ?? false, you: false, engine: true, note: null, clockOf: oppClock }
+        : { name: zen ? 'You' : me.name, rating: zen ? null : myRating, bare: !!opp || (!hasGame && vsHuman), you: me.you, engine: false, note: phase === 'playing' ? 'Your move' : null, clockOf: null }
     return { top: strip(top), bottom: strip(bottom) }
   })
   // BOARD-2 C2: captured pieces and the lead from the moves played, following the board shown (arrow keys); hidden with
@@ -589,16 +744,16 @@
   <header>
     {#if hasGame}
       <div class="crumb">
-        <span class="back">Play</span>
+        <span class="back">{isCoach ? 'Coach' : 'Play'}</span>
         <span class="sep" aria-hidden="true">/</span>
-        <span class="title">{crumbTitle(gameLevel)}</span>
+        <span class="title">{isCoach ? 'Spar' : opp ? opp.strip : crumbTitle(gameLevel)}</span>
         <span class="ctc">{tcLabel(PLAY_TIME_CONTROLS[gameTc])}</span>
       </div>
     {:else}
       <h1>Play</h1>
     {/if}
     <span class="hbtns">
-      {#if inGame && !vsFriend}
+      {#if inGame && !vsFriend && !isCoach}
         <Button kbd="X" pressed={threat.on} onclick={() => threat.toggle()}>Show threat</Button>
       {/if}
       {#if started}
@@ -618,6 +773,8 @@
           you={strips.top.you}
           engine={strips.top.engine}
           note={strips.top.note}
+          clockOf={strips.top.clockOf}
+          bare={strips.top.bare}
           clock={clockFor(top)}
           active={running === top}
           captured={caps ? stripOf(caps, top) : null}
@@ -633,7 +790,7 @@
             check={viewCheck}
             {orientation}
             premovable={inGame && isLive}
-            marks={inGame && !vsFriend ? threat.marks(viewFen) : []}
+            marks={inGame && !vsFriend && !isCoach ? threat.marks(viewFen) : []}
             onpremovecancel={() => playSound('illegal')}
             gameOver={phase === 'over' && endInfo && isLive && asResult(endInfo.result) ? { result: asResult(endInfo.result)!, termination: endInfo.termination } : null}
             onmove={onUserMove}
@@ -646,6 +803,8 @@
           you={strips.bottom.you}
           engine={strips.bottom.engine}
           note={strips.bottom.note}
+          clockOf={strips.bottom.clockOf}
+          bare={strips.bottom.bare}
           clock={clockFor(bottom)}
           active={running === bottom}
           captured={caps ? stripOf(caps, bottom) : null}
@@ -671,12 +830,33 @@
         {:else}
           <div class="opening">
             <div class="oname">{openingTitle}</div>
-            <div class="osub">{openingSub(opening?.eco ?? null)}</div>
+            <div class="osub">{isCoach ? sparSub(opening?.eco ?? null, opp?.cfg.aimTitle ?? null) : openingSub(opening?.eco ?? null)}</div>
           </div>
           <PlayMoveList {rows} shown={currentPly} onselect={selectPly} />
           <div class="foot">
-            {#if phase === 'over' && endInfo}
+            {#if phase === 'over' && endInfo && isCoach}
               <p class="result" role="status">{resultSentence(endInfo, gameColor)}</p>
+              {#if endInfo.spar?.summary}
+                <div class="sparbox" data-testid="spar-end">
+                  <p class="sum">{endInfo.spar.summary}</p>
+                  {#if endInfo.spar.moments?.length}
+                    <ul aria-label="The coach's moments">
+                      {#each momentRows(endInfo.spar.moments) as r (r.key)}
+                        <li><span class="mv">{r.move}</span><span class="what" title={r.what}>{r.what}</span><span class="out" class:missed={!r.caught}>{r.outcome}</span></li>
+                      {/each}
+                    </ul>
+                  {/if}
+                </div>
+              {/if}
+              {#if endInfo.spar}<p class="sline" data-testid="spar-strength-line">{endInfo.spar.strengthLine}</p>{/if}
+              <div class="two">
+                <Button variant="primary" kbd="↵" onclick={openReview}>Open the report</Button>
+                <Button onclick={playAgain}>Play again</Button>
+              </div>
+              <p class="note">{SPAR_SAVED}</p>
+            {:else if phase === 'over' && endInfo}
+              <p class="result" role="status">{resultSentence(endInfo, gameColor)}</p>
+              {#if endInfo.spar}<p class="sline" data-testid="spar-strength-line">{endInfo.spar.strengthLine}</p>{/if}
               <Button variant="primary" kbd="↵" onclick={openReview}>Open review</Button>
               <Button onclick={rematch}>Rematch</Button>
               <Button onclick={newGame}>New game</Button>
@@ -690,34 +870,55 @@
                 >
               </div>
               {#if drawNote}<p class="note declined" role="status">{drawNote}</p>{/if}
-              <p class="note">No engine help while you play. Review opens when the game ends.</p>
+              {#if opp && fallbackLine(opp.engine)}<p class="note fallback" data-testid="spar-fallback">{fallbackLine(opp.engine)}</p>{/if}
+              {#if isCoach}
+                <p class="note">No hints while you play the coach. Its report opens from here when the game ends.</p>
+              {:else}
+                <p class="note">No engine help while you play. Review opens when the game ends.</p>
+              {/if}
             {/if}
           </div>
         {/if}
       </aside>
-    {:else if !started}
-      <aside aria-label="New game">
-        <div class="ptitle"><h2>{vsFriend ? 'New game against a friend' : 'New game against Stockfish'}</h2></div>
-        {#snippet againstSeg()}
-          {#if friendsOn}
-            <div>
-              <div id="vs-l" class="lbl">Against</div>
-              <div class="seg" role="radiogroup" aria-labelledby="vs-l">
-                {#each [['stockfish', 'Stockfish'], ['friend', 'A friend']] as [v, label] (v)}
-                  <button
-                    type="button"
-                    role="radio"
-                    aria-checked={against === v}
-                    tabindex={against === v ? 0 : -1}
-                    data-v={v === 'stockfish' ? 0 : 1}
-                    onclick={() => (against = v as 'stockfish' | 'friend')}
-                    onkeydown={(e) => radioKeys(e, [0, 1], against === 'stockfish' ? 0 : 1, (n) => (against = n === 0 ? 'stockfish' : 'friend'))}
-                    >{label}</button
-                  >
-                {/each}
-              </div>
+    {:else if phase === 'preparing'}
+      <aside aria-label="Preparing the game">
+        <div class="pad" data-testid="spar-preparing">
+          <EmptyState
+            sentence={jobLine(maia.job) ?? 'Getting the humanlike model ready…'}
+            sub="The first game downloads the humanlike model, once. Cancel it and Stockfish plays this game instead."
+            action={maia.job ? { label: 'Cancel the download', run: () => void cancelDownload() } : undefined}
+          />
+          {#if maia.job && maia.job.total}
+            <div class="bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax={maia.job.total} aria-valuenow={maia.job.done}>
+              <span style:width="{Math.round((100 * maia.job.done) / maia.job.total)}%"></span>
             </div>
           {/if}
+        </div>
+      </aside>
+    {:else if !started}
+      <aside aria-label="New game">
+        <div class="ptitle"><h2>{vsFriend ? 'New game against a friend' : vsHuman ? 'New game against Humanlike' : 'New game against Stockfish'}</h2></div>
+        {#snippet againstSeg()}
+          {@const OPPS = (friendsOn ? ['stockfish', 'humanlike', 'friend'] : ['stockfish', 'humanlike']) as ('stockfish' | 'humanlike' | 'friend')[]}
+          {@const LABELS = { stockfish: 'Stockfish', humanlike: 'Humanlike', friend: 'A friend' }}
+          <div>
+            <div id="vs-l" class="lbl">Opponent</div>
+            <div class="seg" role="radiogroup" aria-labelledby="vs-l">
+              {#each OPPS as v, i (v)}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={against === v}
+                  tabindex={against === v ? 0 : -1}
+                  data-v={i}
+                  onclick={() => (against = v)}
+                  onkeydown={(e) => radioKeys(e, OPPS.map((_, k) => k), Math.max(0, OPPS.indexOf(against)), (n) => (against = OPPS[n]))}
+                  >{LABELS[v]}</button
+                >
+              {/each}
+            </div>
+            {#if vsHuman}<p class="hint" data-testid="humanlike-sentence">{HUMANLIKE_SENTENCE}</p>{/if}
+          </div>
         {/snippet}
         {#if vsFriend}
           <FriendSetup active={active && phase === 'setup'} {onfriends} head={againstSeg} />
@@ -742,6 +943,63 @@
                 action={{ label: 'Dismiss', run: () => (lostAt = null) }}
               />
             {/if}
+            {#if vsHuman}
+            <div>
+              <div id="side-l" class="lbl">Play as</div>
+              <div class="seg" role="radiogroup" aria-labelledby="side-l">
+                {#each SPAR_COLORS as c, i (c.value)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={humanColor === c.value}
+                    tabindex={humanColor === c.value ? 0 : -1}
+                    data-v={i}
+                    onclick={() => (humanColor = c.value)}
+                    onkeydown={(e) => radioKeys(e, [0, 1, 2], SPAR_COLORS.findIndex((x) => x.value === humanColor), (v) => (humanColor = SPAR_COLORS[v].value))}
+                    >{#if c.value !== 'random'}<span class="sw {c.value}" aria-hidden="true"></span>{/if}{c.label}</button
+                  >
+                {/each}
+              </div>
+            </div>
+            <div>
+              <div id="hstr-l" class="lbl">Strength</div>
+              <div class="seg" role="radiogroup" aria-labelledby="hstr-l">
+                {#each HUMAN_STRENGTHS as s, i (s.value)}
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={humanOption === s.value}
+                    tabindex={humanOption === s.value ? 0 : -1}
+                    data-v={i}
+                    onclick={() => (humanOption = s.value)}
+                    onkeydown={(e) => radioKeys(e, [0, 1, 2], HUMAN_STRENGTHS.findIndex((x) => x.value === humanOption), (v) => (humanOption = HUMAN_STRENGTHS[v].value))}
+                    >{s.label}</button
+                  >
+                {/each}
+              </div>
+              {#if humanOption === 'rating'}
+                <div class="lblrow rate">
+                  <label class="lbl" for="hrate">Maia's setting</label>
+                  <span class="lv">{humanRating}</span>
+                </div>
+                <input
+                  id="hrate"
+                  class="slider"
+                  type="range"
+                  min={RATING_MIN}
+                  max={RATING_MAX}
+                  step="100"
+                  bind:value={humanRating}
+                  oninput={() => (humanRatingTouched = true)}
+                  aria-valuetext="Maia's setting {humanRating}"
+                  style:--pct="{((humanRating - RATING_MIN) / (RATING_MAX - RATING_MIN)) * 100}%"
+                />
+                <p class="hint" data-testid="humanlike-strength">Maia's own rating scale, the setting it plays at; it does not adjust.</p>
+              {:else}
+                <p class="hint" data-testid="humanlike-strength">{humanlikeStrengthLine(humanSetup?.plans[humanOption] ?? null, humanSetup?.level ?? null)}</p>
+              {/if}
+            </div>
+            {:else}
             <div>
               <div id="side-l" class="lbl">Play as</div>
               <div class="seg" role="radiogroup" aria-labelledby="side-l">
@@ -777,6 +1035,7 @@
               />
               <div class="ticks" aria-hidden="true"><span>0</span><span>5</span><span>10</span><span>15</span><span>20</span></div>
             </div>
+            {/if}
             <div>
               <div id="tc-l" class="lbl">Time control</div>
               <div class="tcs" role="radiogroup" aria-labelledby="tc-l">
@@ -801,8 +1060,12 @@
             </div>
           </div>
           <div class="start">
-            <button type="button" class="startbtn" onclick={() => startGame()}>Start game <Kbd keys="↵" plain /></button>
-            <p class="saved">Saved to your games when it finishes.</p>
+            <button type="button" class="startbtn" onclick={() => (vsHuman ? startHuman() : startGame())}>Start game <Kbd keys="↵" plain /></button>
+            {#if vsHuman && humanFallback}
+              <p class="saved fallback" data-testid="humanlike-fallback">{humanFallback}</p>
+            {:else}
+              <p class="saved">{(vsHuman && firstGameLine(maia.status)) || 'Saved to your games when it finishes.'}</p>
+            {/if}
           </div>
         {/if}
       </aside>
@@ -1152,6 +1415,77 @@
     color: var(--text-3);
     font: var(--secondary);
     text-align: center;
+  }
+  /* COACH-3 D: the Spar end (C3Over) */
+  .hint {
+    margin: 8px 0 0;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .lblrow.rate {
+    margin-top: 14px;
+  }
+  .sparbox {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+  }
+  .sum {
+    margin: 0;
+    font-weight: 600;
+  }
+  .sparbox ul {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .sparbox li {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 10px;
+    align-items: baseline;
+    padding: 6px 0;
+    border-top: 1px solid var(--divider);
+    font: var(--secondary);
+  }
+  .sparbox li span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mv {
+    color: var(--text-3);
+  }
+  .what {
+    color: var(--text);
+    font-weight: 500;
+  }
+  .out {
+    color: var(--win);
+  }
+  .out.missed {
+    color: var(--loss);
+  }
+  .sline {
+    margin: 0;
+    color: var(--text-2);
+    font: var(--secondary);
+  }
+  .note.fallback {
+    text-align: left;
+  }
+  .bar {
+    margin-top: 14px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: var(--text-2);
   }
   .result {
     margin: 0;

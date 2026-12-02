@@ -214,7 +214,7 @@
         <div>
           <dt>Win rate</dt>
           <dd class="metric">{#if !summary}<Placeholder w="72px" /><span class="pct ghost" aria-hidden="true">%</span>{:else if summary.winRate !== null}{summary.winRate.toFixed(1)}<span class="pct">%</span>{:else}–{/if}</dd>
-          <dd class="sub">Not counting Stockfish</dd>
+          <dd class="sub">Not counting games played here</dd>
         </div>
       </dl>
 

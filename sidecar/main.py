@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import io
 import json
+import random
 import re
 import logging
 import os
@@ -373,6 +374,15 @@ class EngineWorker:
             gen = self._generation
         self._jobs.put(("move", (fen, skill, gen, on_move)))
 
+    def request_custom(self, fn, on_result) -> None:
+        """COACH-3: run *fn(engine)* on this thread (Spar's coach, Play's Humanlike: Maia, then the engine's checks)
+        and pass what it returns to *on_result*, unless a newer request or a cancel came first. *fn* may configure the
+        engine; the next Play move re-applies its own level."""
+        with self._gen_lock:
+            self._generation += 1
+            gen = self._generation
+        self._jobs.put(("custom", (fn, gen, on_result)))
+
     def cancel(self) -> None:
         """Discard any in-flight or queued search result."""
         with self._gen_lock:
@@ -394,6 +404,8 @@ class EngineWorker:
                 self._init_engine(payload)
             elif kind == "move":
                 self._search(*payload)
+            elif kind == "custom":
+                self._custom(*payload)
 
     def _init_engine(self, path: str) -> None:
         self._quit_engine()          # a re-init would otherwise orphan the old process
@@ -459,6 +471,32 @@ class EngineWorker:
             stale = gen != self._generation
         if not stale and result.move is not None:
             on_move(result.move)
+
+    def _custom(self, fn, gen: int, on_result) -> None:
+        for attempt in (1, 2):
+            if self._engine is None:
+                self._fail(gen, self.error or "The engine is not running.")
+                return
+            self._configured_skill = None
+            try:
+                result = fn(self._engine)
+                break
+            except ENGINE_GONE as exc:
+                code = bury(self._engine)
+                self._engine = None
+                logger.error("live engine died (exit code %s) in the coach's move: %s", code, exc)
+                if attempt == 2 or not self._restart():
+                    self._fail(gen, "The engine stopped unexpectedly and could not be restarted, so it has not "
+                                    "moved. Start a new game to try again.")
+                    return
+            except Exception as exc:
+                logger.exception("the coach's move failed")
+                _emit("engine_error", {"message": str(exc)})
+                return
+        with self._gen_lock:
+            stale = gen != self._generation
+        if not stale:
+            on_result(result)
 
     def _restart(self) -> bool:
         """Reopen the engine on the path it was started with; the skill level is
@@ -1617,7 +1655,7 @@ def _coach_games(db: Database) -> list:
         out.append(coach_core.GameMoments(
             game_id=gid, key=str(ext) if ext else f"local-{gid}", played_at=played_at or "", colour=colour,
             opponent=opp, fens=db.run_fens(run_id), moments=coach_core.moments_from_json(js),
-            losses=db.run_losses(run_id), run_id=run_id))
+            losses=db.run_losses(run_id), run_id=run_id, source=source or ""))
     return out
 
 
@@ -1691,7 +1729,9 @@ class CoachRunner:
                     db = Database(self._db_path, read_only=True)
                 t0 = time.monotonic()
                 games = _coach_games(db)
-                overview = coach_core.build_overview(games, pending=pending)
+                # COACH-3 (decided for the owner): Spar's games are steered at his Focus, so they would bias it; they
+                # feed Practice (ruling 1) and the report's lines, not Focus or "Behind your focus"
+                overview = coach_core.build_overview([g for g in games if g.source != C.SPAR_SOURCE], pending=pending)
                 index = {g.game_id: g for g in games}
                 with self._lock:
                     self.latest = {"overview": overview, "index": index,
@@ -2293,6 +2333,7 @@ class Server:
         self._db: Database | None = None
         self._db_path: Path | None = None
         self._session: GameSession | None = None
+        self._spar = None                 # COACH-3: the OpponentGame while Spar's coach or Humanlike plays
         self._skill = SKILL_DEFAULT
         self._running = True
 
@@ -3356,8 +3397,14 @@ class Server:
         from zugzwang.maia import models
         if self._maia_dl is None:
             self._maia_dl = MaiaDownloadRunner()
+        from zugzwang import maia
+        av = maia.availability()
         return {
             "enabled": True,
+            # COACH-3 C: whether Maia runs on this machine (Apple silicon before macOS 14: no), and the model that plays
+            "available": av["available"],
+            "reason": av["reason"],
+            "plays": models.playing_id(),
             "models": [{"id": m.id, "label": m.label, "bytes": m.bytes, "sha256": m.sha256, "url": m.url,
                         "default": m.default, "licence": m.licence, "installed": models.installed(m)}
                        for m in models.MANIFEST],
@@ -3371,6 +3418,10 @@ class Server:
         """Download (resuming any part) and verify model *id* (default: 23M); progress as maia_progress events."""
         if not self._maia_on():
             raise RuntimeError("Maia is off in this build.")
+        from zugzwang import maia
+        av = maia.availability()
+        if not av["available"]:
+            raise RuntimeError(av["reason"])
         from zugzwang.maia import models
         m = models.spec(id or models.DEFAULT_ID)
         if models.installed(m):
@@ -3423,7 +3474,8 @@ class Server:
             return
         from zugzwang.maia import models
         try:
-            m = models.spec(model or models.DEFAULT_ID)
+            # COACH-3 C: by default the model that plays (the larger one when both are installed)
+            m = models.spec(model or models.playing_id() or models.DEFAULT_ID)
             rt = self._maia_runtime()
         except Exception as exc:
             _reply_error(req_id, str(exc))
@@ -3568,6 +3620,7 @@ class Server:
         (UI-BUILD-3 F): the user's as the frontend sends it with the move (rpc_user_move), the
         engine's measured here (_apply_engine_move)."""
         self._engine.cancel()
+        self._spar = None
         player_color = chess.WHITE if color == "white" else chess.BLACK
         self._skill = skill
         self._session = GameSession(
@@ -3594,6 +3647,9 @@ class Server:
         clock = (clock_ms / 1000.0 if isinstance(clock_ms, (int, float))
                  and not isinstance(clock_ms, bool) else None)
         end = session.push(move, clock)
+        sp = self._spar
+        if sp is not None and sp.pending is not None and sp.pending.reply is None:
+            sp.pending.reply = uci            # the moment's reply: judged when the coach's next search comes back
         if end is None:
             self._request_engine_move()
         return {"ok": True, "san": san, "fen": session.board.fen(),
@@ -3618,7 +3674,9 @@ class Server:
                 seen.add(b.fen())
             if last[0] not in seen:
                 last = None
-        verdict = draw_decision(session.board.fullmove_number, last)
+        from zugzwang.core import spar_game as SG
+        verdict = draw_decision(session.board.fullmove_number, last,
+                                SG.DRAW_NAMES[self._spar.opponent] if self._spar is not None else "Stockfish")
         if verdict is not None:
             return {"end": None, "declined": verdict}
         self._engine.cancel()
@@ -3648,6 +3706,206 @@ class Server:
             "playerColor": "white" if session.player_color == chess.WHITE else "black",
             "skill": session.skill_level,
         }
+
+    # ── Spar and Humanlike (COACH-3 D/E; core/spar.py, spar_game.py, spar_strength.py) ───────────────────────────────
+    # One OpponentGame while a game against Spar's coach or Play's Humanlike opponent runs (self._spar); a Play game
+    # against Stockfish has none. The move is worked out on the engine thread (Maia, then the engine's checks); the
+    # moments are judged on this thread when the coach's next search comes back.
+
+    def _user_level(self, speed: str):
+        from zugzwang.core import explorer as EX
+        from zugzwang.core import spar_strength as ST
+        try:
+            ratings = EX.user_ratings(self._db_path) if self._db_path is not None else []
+        except Exception:
+            logger.exception("ratings not read")
+            ratings = []
+        return ST.user_level(ratings, speed)
+
+    def _opponent_plans(self, opponent: str, level) -> dict:
+        from zugzwang.core import spar_strength as ST
+        scores = self._db.opponent_scores(opponent)
+        return {o: ST.plan(level, o, scores) for o in ST.OFFSETS}
+
+    def _spar_focus(self) -> list[dict]:
+        latest = self._coach.latest if self._coach is not None else None
+        if not latest:
+            return []
+        return [{"key": f["key"], "title": f["title"], "name": f["name"], "kind": f["kind"], "missed": f.get("missed"),
+                 "total": f.get("total"), "held": f.get("held")}
+                for f in latest["overview"]["focus"]]
+
+    @staticmethod
+    def _level_json(level) -> dict:
+        return {"lichess": level.lichess, "shown": level.shown, "approx": level.approx, "source": level.source,
+                "speed": level.speed, "platformSpeed": level.platform_speed, "sentence": level.sentence}
+
+    def rpc_spar_setup(self, time_control: str = "300+0", opponent: str = "coach") -> dict:
+        """Spar's card (and Play's Humanlike panel): the user's level at the time control, each option's start (≈N and
+        Maia's label), who would play (Maia, or Stockfish and why), the Focus items to aim at, the last games."""
+        from zugzwang.core import spar_strength as ST
+        from zugzwang.maia import choice as maia_choice
+        if opponent not in ("coach", "humanlike"):
+            raise ValueError(f"unknown opponent {opponent!r}")
+        speed = ST.speed_of_tc(time_control)
+        level = self._user_level(speed)
+        return {"level": self._level_json(level), "plans": self._opponent_plans(opponent, level),
+                "engine": maia_choice.choose(), "focus": self._spar_focus() if opponent == "coach" else [],
+                "games": self.rpc_spar_games(opponent=opponent, limit=5)["games"]}
+
+    def rpc_spar_games(self, opponent: str = "coach", limit: int = 20) -> dict:
+        """"Your Spar games" (and Play's Humanlike games): newest first, with the moments' count and the ≈N played at."""
+        out = []
+        for r in self._db.opponent_games(opponent, limit):
+            ms = json.loads(r["moments"] or "[]")
+            ms = [m for m in ms if m.get("outcome") in ("caught", "missed")]     # as the end counts them ("away": neither)
+            out.append({"gameId": r["game_id"], "playedAt": r["played_at"], "result": r["result"],
+                        "playerColor": r["player_color"], "score": r["score"], "shown": r["shown"], "label": r["label"],
+                        "option": r["option"], "engine": r["engine"], "aim": r["aim"], "speed": r["speed"],
+                        "moments": len(ms), "caught": sum(1 for m in ms if m.get("outcome") == "caught")})
+        return {"games": out}
+
+    def rpc_spar_new_game(self, opponent: str = "coach", color: str = "white", time_control: str = "300+0",
+                          option: str = "stronger", aim: str = "all", rating: int | None = None,
+                          fallback_reason: str | None = None) -> dict:
+        """A game against Spar's coach (*opponent* "coach": pointed at *aim*, "all" or a Focus item) or Play's Humanlike
+        opponent ("humanlike": plain Maia sampling; *option* "rating" plays Maia's label *rating*). *color* "random"
+        draws one. *fallback_reason*: the sentence saying why the model is not downloaded (the first game's download
+        failed or was refused), said when Stockfish plays instead."""
+        from zugzwang.core import spar as SP
+        from zugzwang.core import spar_game as SG
+        from zugzwang.core import spar_strength as ST
+        from zugzwang.maia import choice as maia_choice
+        if opponent not in ("coach", "humanlike"):
+            raise ValueError(f"unknown opponent {opponent!r}")
+        if option not in ("stronger", "equal", "rating") or (option == "rating" and (rating is None or opponent != "humanlike")):
+            raise ValueError(f"unknown strength {option!r}")
+        if color == "random":
+            color = random.choice(("white", "black"))
+        speed = ST.speed_of_tc(time_control)
+        level = self._user_level(speed)
+        plan = (SG.set_rating_plan(int(rating), level) if option == "rating"
+                else self._opponent_plans(opponent, level)[option])
+        who = maia_choice.choose()
+        if who["engine"] == "stockfish" and fallback_reason and who["reason"] == maia_choice.NOT_DOWNLOADED:
+            who["reason"] = fallback_reason           # the first game's download failed or was refused: why, said
+        items = self._spar_focus()
+        focus = [f["key"] for f in items]
+        aims = ([aim] if aim != "all" else (focus or list(SP.DEFAULT_AIMS))) if opponent == "coach" else []
+        # "All your weak spots" (ruling 1): each item by its miss rate and confidence; one item aimed: that one alone
+        weights = SP.aim_weights(items) if opponent == "coach" and aim == "all" and items else {}
+        self._engine.cancel()
+        player_color = chess.WHITE if color == "white" else chess.BLACK
+        self._session = GameSession(player_color, self._skill, openings=self._openings, time_control=time_control,
+                                    opponent=SG.NAMES[opponent])
+        self._session.set_opening_listener(lambda eco, name: _emit("opening", {"eco": eco, "name": name}))
+        self._spar = SG.OpponentGame(opponent=opponent, engine=who["engine"], model=who["model"], reason=who["reason"],
+                                     option=option, plan=plan, level=level, speed=speed,
+                                     aim=aim if opponent == "coach" else "all", aims=aims, weights=weights)
+        engine_to_move = not self._session.is_player_turn()
+        if engine_to_move:
+            self._request_engine_move()
+        return {"fen": self._session.board.fen(), "engineToMove": engine_to_move, "color": color,
+                "opponent": {"strip": self._spar.strip(), "shown": plan.get("shown"), "label": plan["label"],
+                             "engine": who["engine"], "model": who["model"], "reason": who["reason"]},
+                "you": self._level_json(level), "aims": aims}
+
+    def _spar_request(self) -> None:
+        from zugzwang.core import spar_game as SG
+        sp, session = self._spar, self._session
+        board = session.board
+        root = board.root()
+        start = None if root.fen() == chess.STARTING_FEN else root.fen()
+        predict = None
+        if sp.engine == "maia":
+            rt = self._maia_runtime()
+            predict = lambda **kw: rt.predict_sync(**kw)            # noqa: E731 (on the engine thread: Maia first)
+        job = SG.move_job(sp, board.fen(), start, [m.uci() for m in board.move_stack],
+                          session.player_color == chess.WHITE, predict)
+        self._engine_asked_at = time.monotonic()
+        self._engine.request_custom(job, lambda res: self.post_call(lambda: self._spar_apply(res)))
+
+    def _spar_apply(self, res: dict) -> None:
+        from zugzwang.core import spar as SP
+        sp, session = self._spar, self._session
+        if sp is None or session is None or session.over or res["fen"] != session.board.fen():
+            return
+        if res.get("maiaError"):
+            logger.warning("Maia did not answer (%s): this move is Stockfish's", res["maiaError"])
+        best = res["best"]
+        pending = sp.pending
+        if pending is not None and pending.reply is not None:
+            outcome = SP.judge(pending, pending.reply, [best.move, *best.line], best.cp)
+            if outcome is not None:
+                pending.outcome = outcome
+                sp.moments.append(pending)
+            sp.pending = None
+        self._engine.last_eval = (res["fen"], best.cp, None)
+        choice, cand = res["choice"], res["cand"]
+        move = chess.Move.from_uci(choice.move)
+        if move not in session.board.legal_moves:
+            return
+        before = session.board.fen()
+        ply = len(session.board.move_stack)
+        san = session.board.san(move)
+        after = session.board.copy()
+        after.push(move)
+        new = SP.moments_from(choice, cand, ply, before, after.fen(), san) if sp.point else []
+        self._apply_engine_move(move)
+        if new and not session.over and self._spar is sp:
+            sp.pending = new[0]
+
+    def _spar_finish(self, game_id: int, end) -> dict:
+        """The opponent's record, the missed moments into Practice, and the end panel's words."""
+        from zugzwang.core import practice as practice_core
+        from zugzwang.core import spar as SP
+        from zugzwang.core import spar_game as SG
+        from zugzwang.core import spar_strength as ST
+        sp, session = self._spar, self._session
+        user_white = session.player_color == chess.WHITE
+        score = SG.score_of(end.result, user_white)
+        moments = [m for m in sp.moments if m.outcome is not None]
+        self._db.save_opponent_game(
+            game_id=game_id, opponent=sp.opponent, engine=sp.engine, model=sp.model, label=sp.label,
+            target=sp.target, shown=sp.plan.get("shown"), option=sp.option, aim=sp.aim if sp.point else None,
+            speed=sp.speed, score=score, moments=[m.to_json() for m in moments], reason=sp.reason)
+        added = set()
+        if sp.point:
+            items = []
+            for m in moments:
+                if m.outcome != "missed":
+                    continue
+                kind, _, theme = m.item.partition(":")
+                reply_ply = m.ply + 1
+                if kind == "chance":
+                    items.append(practice_core.Item(
+                        id=0, source="game", kind="find", theme=theme, grp=m.item, fen=m.fen,
+                        answer_uci=m.line[0] if m.line else "", line_uci=list(m.line), played_uci=m.reply,
+                        game_id=game_id, game_key=f"local-{game_id}", ply=reply_ply, played_at=session.started_at,
+                        opponent=SG.NAMES[sp.opponent]))
+                else:
+                    after = chess.Board(m.fen)
+                    if m.reply:
+                        after.push_uci(m.reply)
+                    items.append(practice_core.Item(
+                        id=0, source="game", kind="threat", theme=theme, grp=m.item, fen=m.fen,
+                        answer_uci=m.answer or "", line_uci=list(m.line), played_uci=m.reply, opp_uci=m.move,
+                        opp_label=m.san and SG.moment_json(m)["label"], threat_fen=after.fen(), game_id=game_id,
+                        game_key=f"local-{game_id}", ply=reply_ply, played_at=session.started_at,
+                        opponent=SG.NAMES[sp.opponent]))
+                added.add(m.ply)
+            items = [it for it in items if it.answer_uci]
+            if items:
+                self._save_practice_items(items)
+        after_plan = (sp.plan if sp.option == "rating"
+                      else ST.plan(sp.level, sp.option, self._db.opponent_scores(sp.opponent)))
+        out = {"opponent": sp.opponent, "strengthLine": SG.strength_line(sp, after_plan),
+               "next": {"shown": after_plan.get("shown"), "label": after_plan["label"]}}
+        if sp.point:
+            out["summary"] = SP.summary_line(moments)
+            out["moments"] = [{**SG.moment_json(m), "practice": m.ply in added} for m in moments
+                              if m.outcome in ("caught", "missed")]
+        return out
 
     # ── games / review ────────────────────────────────────────────────────────
 
@@ -3835,11 +4093,14 @@ class Server:
         run = self._db.load_review_run(game_id, run_id)      # RUNS-DEPTH
         if run is None:
             op = opening_exit(pgn_moves, book)
-            return {
+            out = {
                 "analysed": False,
                 "opening": op,
                 "lines": [opening_sentence(op, rec.player_color, None)] if op else [],
             }
+            if (spar := self._spar_report(game_id)) is not None:   # COACH-3 D: only a Spar game's report has it
+                out["spar"] = spar
+            return out
         report = build_report(
             self._db.load_move_analyses(run.id),
             game_plies=len(nodes),
@@ -3858,7 +4119,36 @@ class Server:
         except Exception:
             logger.exception("coach patterns for game %s not built", game_id)
             report["patterns"] = None
+        if (spar := self._spar_report(game_id)) is not None:       # COACH-3 D: only a Spar game's report has it
+            report["spar"] = spar
         return report
+
+    def _spar_report(self, game_id: int) -> dict | None:
+        """COACH-3 D: a Spar game's report marks what the coach set up: its summary line and moments (each with the
+        user's reply ply, and whether Practice holds it). None for any other game."""
+        from zugzwang.core import spar as SP
+        from zugzwang.core import spar_game as SG
+        try:
+            rec = self._db.opponent_game(game_id)
+        except Exception:
+            logger.exception("the opponent's record for game %s not read", game_id)
+            return None
+        if rec is None or rec["opponent"] != "coach":
+            return None
+        ms = [SP.SparMoment(**d) for d in json.loads(rec["moments"] or "[]")]
+        ms = [m for m in ms if m.outcome in ("caught", "missed")]
+        try:
+            practised = self._db.practice_keys_for_game(f"local-{game_id}")
+        except Exception:
+            practised = set()
+        out = []
+        for m in ms:
+            kind = m.item.partition(":")[0]
+            d = SG.moment_json(m)
+            d["replyPly"] = m.ply + 1
+            d["practice"] = m.outcome == "missed" and (m.ply + 1, "find" if kind == "chance" else "threat") in practised
+            out.append(d)
+        return {"summary": SP.summary_line(ms), "moments": out}
 
     def rpc_review_extras(self, game_id: int, run_id: int | None = None) -> dict:
         """Read-only figures for the redesigned Review (UI-BUILD B3; core/review_extras.py):
@@ -5826,6 +6116,9 @@ class Server:
     # ── engine reply flow ─────────────────────────────────────────────────────
 
     def _request_engine_move(self) -> None:
+        if self._spar is not None:
+            self._spar_request()
+            return
         fen = self._session.board.fen()
         # The engine's thinking time is measured here, from the request to the move's arrival
         # on this thread (UI-BUILD-3 F); the frontend shows the clock it gets back.
@@ -5872,8 +6165,17 @@ class Server:
             final_fen=session.board.fen(),
             opening_eco=opening[0] if opening else None,
             opening_name=opening[1] if opening else None,
+            # COACH-3: a Spar game files under "Coach" (out of Insights, ruling 2); a Humanlike game is a game played
+            # here like one against Stockfish
+            source=C.SPAR_SOURCE if self._spar is not None and self._spar.opponent == "coach" else "local",
         )
-        return {"result": end.result, "termination": end.termination, "gameId": game_id}
+        out = {"result": end.result, "termination": end.termination, "gameId": game_id}
+        if self._spar is not None:
+            try:
+                out["spar"] = self._spar_finish(game_id, end)
+            except Exception:
+                logger.exception("the opponent's record was not saved")
+        return out
 
     def _require_session(self) -> GameSession:
         if self._session is None:

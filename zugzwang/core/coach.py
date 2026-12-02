@@ -667,6 +667,7 @@ class GameMoments:
     moments: list[Moment]
     losses: dict[int, float] = field(default_factory=dict)   # ply -> the move's win-probability loss (CF1)
     run_id: int = 0           # the standard run the moments were read from
+    source: str = ""          # games.source; COACH-3: Spar's ("coach") feed Practice but not Focus
 
 
 def build_overview(games: Sequence[GameMoments], *, pending: int = 0, behind_max: int = 200,

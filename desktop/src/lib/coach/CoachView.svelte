@@ -4,8 +4,8 @@
    * three items, what cost the user most in the last 12 months, each shown only when its place holds across the
    * games (COACH-2 ruling CF1; "Still learning your games" until one does), each with Practise (COACH-2 C: a session
    * of that item's positions); Practice (COACH-2 C: due today, by form, right first time this week, learned, Start
-   * practice; the session is PracticeSession); and "Behind your focus", the moments the counts are made of, each opening the game's report at the move. No Practice or
-   * Spar panel yet (COACH-2, COACH-3), and no placeholder for them. The overview is built by the sidecar off
+   * practice; the session is PracticeSession); and "Behind your focus", the moments the counts are made of, each opening the game's report at the move.
+   * COACH-3 D: Spar (SparCard: play the coach, aimed at the Focus; "Spar on it" on each Focus card), the game on Play. The overview is built by the sidecar off
    * its request thread (coach_overview, then coach_updated when a newer one is ready).
    */
   import { onMount } from 'svelte'
@@ -16,8 +16,11 @@
   import PracticeSession from './PracticeSession.svelte'
   import { practice, refreshPractice } from './practiceState.svelte'
   import { dueLine, percent } from './practiceModel'
+  import SparCard from './SparCard.svelte'
+  import type { SparConfig } from '../spar/sparModel'
 
-  let { onopen }: { onopen?: (gameId: number, ply: number) => void } = $props()
+  let { onopen, onspar }: { onopen?: (gameId: number, ply: number) => void; onspar?: (cfg: SparConfig) => void } = $props()
+  let spar: SparCard | undefined = $state()
 
   let data = $state<CoachOverview | null>(null)
   let error = $state<string | null>(null)
@@ -101,6 +104,7 @@
                 <p class="trend">{recentText(f)}</p>
                 <div class="acts">
                   <Button onclick={() => practise(f.key, `Practice: ${f.title}`)}>Practise</Button>
+                  {#if onspar}<Button onclick={() => spar?.aimAt(f.key)}>Spar on it</Button>{/if}
                   <Button pressed={showing === f.key} onclick={() => show(f.key)}>Show positions</Button>
                 </div>
               </article>
@@ -109,6 +113,15 @@
           {#if ready.pending > 0}<p class="quiet">Still reading {ready.pending.toLocaleString('en-GB')} of your games.</p>{/if}
         {/if}
       </section>
+
+      {#if onspar}
+        <SparCard
+          bind:this={spar}
+          focus={ready.focus.map((f) => ({ key: f.key, title: f.title, name: f.name, kind: f.kind }))}
+          onstart={onspar}
+          onopen={onopen ? (id) => onopen(id, 0) : undefined}
+        />
+      {/if}
 
       <section class="panel practice" aria-labelledby="coach-practice" data-testid="coach-practice">
         <div class="ph">

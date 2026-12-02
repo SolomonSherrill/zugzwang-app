@@ -20,10 +20,14 @@
     size?: 'md' | 'lg'
     /** a muted word in place of "You" ("Your move" on Play) */
     note?: string | null
+    /** COACH-3 D: whose clock the timer announces ("The coach's"); by default Stockfish's or yours */
+    clockOf?: string | null
+    /** COACH-3 F (C3Over, C3Play): the rating muted after the name without brackets ("Coach ≈1200") */
+    bare?: boolean
     /** BOARD-2 C2: the pieces this side took and its lead, beside the name (board/captured.ts stripOf); null: none shown */
     captured?: { glyphs: { kind: string; glyph: string; same: boolean }[]; lead: number } | null
   }
-  let { name, rating = null, you = false, clock = null, active = false, engine = false, size = 'md', note = null, captured = null }: Props =
+  let { name, rating = null, you = false, clock = null, active = false, engine = false, size = 'md', note = null, captured = null, clockOf = null, bare = false }: Props =
     $props()
   const capLabel = $derived(
     captured ? `Captured: ${captured.glyphs.length} ${captured.glyphs.length === 1 ? 'piece' : 'pieces'}${captured.lead > 0 ? `, ahead by ${captured.lead}` : ''}` : '',
@@ -31,7 +35,7 @@
   const initial = $derived((name.trim()[0] ?? '?').toUpperCase())
   // "You (You)" would repeat itself: a user with no account name is just "You"
   const youWord = $derived(you && name !== 'You')
-  const timerLabel = $derived(`${engine ? "Stockfish's" : 'Your'} clock, ${clock}${active ? ', running' : ''}`)
+  const timerLabel = $derived(`${clockOf ?? (engine ? "Stockfish's" : 'Your')} clock, ${clock}${active ? ', running' : ''}`)
 </script>
 
 <div class="strip" class:lg={size === 'lg'}>
@@ -52,7 +56,7 @@
       <span class="avatar" class:you={you || name === 'You'} aria-hidden="true">{initial}</span>
     {/if}
     <span class="name" title={name}
-      >{name}{#if rating != null && rating !== ''}{' '}<span class="rating">({rating})</span>{/if}</span
+      >{name}{#if rating != null && rating !== ''}{' '}<span class="rating" class:bare>{bare ? rating : `(${rating})`}</span>{/if}</span
     >
     {#if note}<span class="you-word">{note}</span>{:else if youWord}<span class="you-word">You</span>{/if}
     {#if captured && (captured.glyphs.length || captured.lead > 0)}
@@ -131,6 +135,9 @@
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .rating.bare {
+    margin-left: 6px;
   }
   .rating,
   .you-word {

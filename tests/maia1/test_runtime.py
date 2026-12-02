@@ -146,7 +146,8 @@ print(json.dumps(out))
 
 
 def test_switch_off_no_maia_code_runs_and_numpy_is_never_imported(tmp_path):
-    env = {k: v for k, v in __import__("os").environ.items() if k != "ZUGZWANG_MAIA"}
+    # COACH-3 C: the switch is on in every build; the environment turns it off to test the off path
+    env = {**{k: v for k, v in __import__("os").environ.items() if k != "ZUGZWANG_MAIA"}, "ZUGZWANG_MAIA": "0"}
     r = subprocess.run([sys.executable, "-c", SWITCH_OFF, str(ROOT)], capture_output=True, text=True, env=env,
                        timeout=120)
     assert r.returncode == 0, r.stderr

@@ -118,6 +118,14 @@ describe('strips', () => {
     const p = players(game({ source: 'local', skillLevel: 10, playerColor: 'white' }))
     expect(p.black).toEqual({ name: 'Stockfish', rating: 'Level 10', you: false })
   })
+  it('name Humanlike and the coach as the PGN does, with no level (COACH-3)', () => {
+    expect(players(game({ source: 'local', skillLevel: 10, playerColor: 'white', black: 'Humanlike', blackElo: null })).black).toEqual({
+      name: 'Humanlike', rating: null, you: false,
+    })
+    expect(players(game({ source: 'coach', skillLevel: 10, playerColor: 'white', black: 'Coach', blackElo: null })).black).toEqual({
+      name: 'Coach', rating: null, you: false,
+    })
+  })
 })
 
 describe('the report\'s patterns at one ply (FIX-B7, ruling HF1)', () => {

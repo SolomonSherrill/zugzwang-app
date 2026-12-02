@@ -48,7 +48,7 @@ class GamesQuery:
     result: str = "all"          # all | win | draw | loss
     color: str = "all"           # all | white | black
     speeds: Sequence[str] = field(default_factory=tuple)
-    source: str = "all"          # all | local | chesscom | lichess | imported | friends
+    source: str = "all"          # all | local | chesscom | lichess | imported | friends | coach
     rated: str = "all"           # all | rated | casual
     analysis: str = "all"        # all | analyzed | unanalyzed
     opening: str = ""
@@ -138,8 +138,11 @@ class Row:
 
     @property
     def opponent(self) -> str:
-        if self.source == "local":
-            return "Stockfish"
+        if self.source == "local":          # Play: Stockfish, or Humanlike (COACH-3 E), as the PGN names it
+            n = self.name("white" if self.player_color == "black" else "black")
+            return n if n in ("Stockfish", "Humanlike") else "Stockfish"
+        if self.source == "coach":          # Spar (COACH-3 D)
+            return "Coach"
         side = "white" if self.player_color == "black" else "black"
         return self.name(side) or "Unknown"
 

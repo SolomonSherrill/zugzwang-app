@@ -13,6 +13,7 @@
    *
    * At the very bottom, while anything runs in the background, the activity line (COACH-2 D, ruling CB1).
    */
+  import { hereOpponent } from '../spar/sparModel'
   import { onMount } from 'svelte'
   import type { GameSummary } from '../api'
   import { playState } from '../play/playState.svelte'
@@ -78,8 +79,8 @@
     return null
   }
   function opponent(g: GameSummary): string {
-    if (g.source === 'local') return 'Stockfish'
     const name = g.playerColor === 'black' ? g.white : g.black
+    return hereOpponent(g.source, name) ?? name ?? 'Unknown'
     return name ?? 'Unknown'
   }
   function when(iso: string): string {

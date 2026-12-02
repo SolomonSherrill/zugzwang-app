@@ -301,7 +301,7 @@ class GameRecord:
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;
@@ -656,6 +656,8 @@ class Database:
         self._migrate_v29()
         self._migrate_v30()
         self._migrate_v31()
+        # v31 is OPEN-6's (the repertoire); COACH-3 takes v32
+        self._migrate_v32()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -1220,6 +1222,68 @@ class Database:
         self.repertoire_remove(family, color)
         self.repertoire_save(family, other, how=row[0])
         return other
+
+    def _migrate_v32(self) -> None:
+        # COACH-3 D/E (COACH.md "COACH-3: the spec"): Spar's coach and Play's Humanlike opponent, per game: who played
+        # (Maia and its model, or the Stockfish fallback and why) and at what strength (Maia's label, the target on the
+        # Lichess scale, the ≈N shown), the user's score (the strength by results reads it), and Spar's moments (JSON).
+        # Additive, no backfill.
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS opponent_games (
+                game_id   INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+                opponent  TEXT    NOT NULL,         -- 'coach' | 'humanlike'
+                engine    TEXT    NOT NULL,         -- 'maia' | 'stockfish'
+                model     TEXT,
+                label     INTEGER,
+                target    INTEGER,
+                shown     INTEGER,
+                option    TEXT,                     -- 'stronger' | 'equal' | 'rating'
+                aim       TEXT,                     -- 'all' | a Focus item ('threat:hangingPiece'); Spar only
+                speed     TEXT,
+                score     REAL,                     -- the user's: 1, 0.5, 0; NULL when the game has no result
+                moments   TEXT    NOT NULL DEFAULT '[]',
+                reason    TEXT,                     -- why Stockfish played (the fallback), else NULL
+                at        TEXT    NOT NULL
+            )""")
+
+    def save_opponent_game(self, *, game_id: int, opponent: str, engine: str, model: str | None, label: int | None,
+                           target: int | None, shown: int | None, option: str | None, aim: str | None,
+                           speed: str | None, score: float | None, moments: list, reason: str | None) -> None:
+        """COACH-3: the opponent's record of one finished game (opponent_games)."""
+        import json as _json
+        self._conn.execute(
+            "INSERT OR REPLACE INTO opponent_games (game_id, opponent, engine, model, label, target, shown, option, aim,"
+            " speed, score, moments, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (game_id, opponent, engine, model, label, target, shown, option, aim, speed, score, _json.dumps(moments),
+             reason, datetime.now(timezone.utc).isoformat()))
+        self._conn.commit()
+
+    def opponent_scores(self, opponent: str) -> list[float]:
+        """The user's scores against *opponent*, oldest first (the strength by results)."""
+        return [float(r[0]) for r in self._conn.execute(
+            "SELECT score FROM opponent_games WHERE opponent = ? AND score IS NOT NULL"
+            " AND COALESCE(option, '') != 'rating' ORDER BY at, game_id",
+            (opponent,))]
+
+    def opponent_games(self, opponent: str, limit: int = 20) -> list[sqlite3.Row]:
+        """The latest games against *opponent*, newest first, with the game's own fields."""
+        prev = self._conn.row_factory
+        self._conn.row_factory = sqlite3.Row
+        try:
+            return self._conn.execute(
+                "SELECT o.*, g.played_at, g.result, g.player_color, g.termination, g.move_count"
+                " FROM opponent_games o JOIN games g ON g.id = o.game_id WHERE o.opponent = ?"
+                " ORDER BY o.at DESC, o.game_id DESC LIMIT ?", (opponent, limit)).fetchall()
+        finally:
+            self._conn.row_factory = prev
+
+    def opponent_game(self, game_id: int) -> sqlite3.Row | None:
+        prev = self._conn.row_factory
+        self._conn.row_factory = sqlite3.Row
+        try:
+            return self._conn.execute("SELECT * FROM opponent_games WHERE game_id = ?", (game_id,)).fetchone()
+        finally:
+            self._conn.row_factory = prev
 
     def map_trainer_progress_to_schedule(self, today: date) -> int:
         """Migration v29's mapping (`open_schedule.mapped`), also called by tests with a fixed day: a schedule row for
@@ -2017,6 +2081,10 @@ class Database:
         # an aggregate about the user (FIXPLAN O5). A no-op before the migration.
         clauses: list[str] = [self._owned_sql()]
         params: list = []
+        # COACH-3 (ruling 2): Coach games (Spar) are never in Insights, not even with the games played here
+        # included; nor are they counted among the games the screen leaves out ("games played here").
+        clauses.append("g.source != ?")
+        params.append(C.SPAR_SOURCE)
         if excluded_only:
             clauses.append(f"g.source NOT IN ({placeholders})")
             params += list(sources)

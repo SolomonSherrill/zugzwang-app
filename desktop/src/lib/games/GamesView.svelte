@@ -505,6 +505,7 @@
                 { value: 'lichess', label: 'Lichess' },
                 { value: 'local', label: 'Played here' },
                 { value: 'imported', label: 'Imported' },
+                { value: 'coach', label: 'Coach' },
               ]}
             />
           </div>

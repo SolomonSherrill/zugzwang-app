@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import PlayView from './lib/play/PlayView.svelte'
+  import { playState } from './lib/play/playState.svelte'
+  import type { SparConfig } from './lib/spar/sparModel'
   import GamesView from './lib/games/GamesView.svelte'
   import PositionPopover from './lib/games/PositionPopover.svelte'
   import TrainerScreen from './lib/screens/TrainerScreen.svelte'
@@ -166,6 +168,11 @@
     route = 'play'
     play?.startFrom(fen, side, level, tc)
   }
+  /** COACH-3 D: a Spar game, set on the Coach page, played on Play's board (the sidebar keeps Coach marked) */
+  function startSpar(cfg: SparConfig) {
+    route = 'play'
+    play?.startSpar(cfg)
+  }
   function navTo(r: Route) {
     if (r === 'analysis' && route !== 'analysis') analysisTarget = { fen: null, key: ++analysisKey }
     route = r
@@ -182,7 +189,17 @@
 
   // ── shell (UI-BUILD B1): the sidebar's active item, recent games on Review, ⌘K ──
   const sidebarActive = $derived<NavRoute | null>(
-    route === 'review' ? (reviewOrigin === 'friend' ? 'friends' : 'games') : route === 'friend' ? 'friends' : route === 'analysis' ? 'analysis' : (route as NavRoute),
+    route === 'review'
+      ? reviewOrigin === 'friend'
+        ? 'friends'
+        : 'games'
+      : route === 'friend'
+        ? 'friends'
+        : route === 'analysis'
+          ? 'analysis'
+          : route === 'play' && playState.spar && !live.activeId
+            ? 'coach'
+            : (route as NavRoute),
   )
   onMount(() => {
     startSound()
@@ -433,7 +450,7 @@
         </ScreenBoundary>
       {:else if route === 'coach'}
         <ScreenBoundary screen="coach">
-          <CoachView onopen={openReviewFromCoach} />
+          <CoachView onopen={openReviewFromCoach} onspar={startSpar} />
         </ScreenBoundary>
       {:else if route === 'insights'}
         <ScreenBoundary screen="insights">

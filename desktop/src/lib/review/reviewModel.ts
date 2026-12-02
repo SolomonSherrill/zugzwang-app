@@ -278,14 +278,15 @@ export interface PlayerInfo {
 }
 
 /** Ruling 6: "Name (rating)" with the rating at the time of the game, nothing if missing;
- *  a local game against Stockfish shows the engine's level instead. */
+ *  a local game against Stockfish shows the engine's level instead; Humanlike and Spar's Coach show their names. */
 export function players(game: GameDetail): Record<Side, PlayerInfo> {
   const local = game.source === 'local'
   const mk = (side: Side): PlayerInfo => {
     const you = game.playerColor === side
     const elo = side === 'white' ? game.whiteElo : game.blackElo
     const name = (side === 'white' ? game.white : game.black) || (side === 'white' ? 'White' : 'Black')
-    if (local && !you) return { name: 'Stockfish', rating: `Level ${game.skillLevel}`, you }
+    // COACH-3: Humanlike (Play) is named in the PGN, with no level
+    if (local && !you && name !== 'Humanlike') return { name: 'Stockfish', rating: `Level ${game.skillLevel}`, you }
     return { name, rating: elo && elo > 0 ? elo : null, you }
   }
   return { white: mk('white'), black: mk('black') }

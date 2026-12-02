@@ -194,6 +194,9 @@ export function opponentCell(g: Pick<GamesItem, 'source' | 'playerColor' | 'whit
   name: string
   detail: string | null
 } {
+  // COACH-3: Spar's coach, and Play's Humanlike opponent (a game played here whose PGN names it), have no level
+  if (g.source === 'coach') return { name: 'Coach', detail: null }
+  if (g.source === 'local' && humanlikeOpponent(g)) return { name: 'Humanlike', detail: null }
   if (g.source === 'local') {
     // A level from before the ladder was recorded is not today's level of that number (F5).
     return { name: 'Stockfish', detail: g.ladderVersion === null ? `Level ${g.skillLevel}, old scale` : `Level ${g.skillLevel}` }
@@ -243,14 +246,15 @@ export function playerLines(
   const line = (color: 'white' | 'black'): PlayerLine => {
     const you = g.playerColor === color
     const engine = g.source === 'local' && !!g.playerColor && !you
+    const named = !you && !!g.playerColor && (g.source === 'coach' || (g.source === 'local' && humanlikeOpponent(g)))
     const stored = (color === 'white' ? g.white : g.black)?.trim()
     const elo = ratingOf(g, color)
     const level = g.ladderVersion === null ? `Level ${g.skillLevel}, old scale` : `Level ${g.skillLevel}`
     const acc = g.analyzed ? (color === 'white' ? g.whiteAccuracy : g.blackAccuracy) : null
     return {
       color,
-      name: engine ? 'Stockfish' : stored || 'Unknown',
-      detail: engine ? `(${level})` : elo != null ? `(${elo})` : null,
+      name: named ? (g.source === 'coach' ? 'Coach' : 'Humanlike') : engine ? 'Stockfish' : stored || 'Unknown',
+      detail: named ? null : engine ? `(${level})` : elo != null ? `(${elo})` : null,
       you,
       nameTone: you ? 'dim' : 'bright',
       accuracy: accText(acc),
@@ -292,6 +296,13 @@ export const SOURCE_LABEL: Record<GameSource, string> = {
   local: 'Played here',
   imported: 'Imported',
   friends: 'Friends',
+  coach: 'Coach',
+}
+
+/** A game played here against Play's Humanlike opponent (COACH-3 E): the PGN names the other side "Humanlike". */
+export function humanlikeOpponent(g: Pick<GamesItem, 'playerColor' | 'white' | 'black'>): boolean {
+  const other = g.playerColor === 'black' ? g.white : g.black
+  return (other ?? '').trim() === 'Humanlike'
 }
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

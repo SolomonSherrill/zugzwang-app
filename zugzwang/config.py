@@ -486,6 +486,8 @@ SYNC_AUTO_ANALYSE_RECENT = 100
 # (excludes local games played against Stockfish, which would skew accuracy).
 # FRIENDS-2 (ruling G2): games against friends count, with the "friends" source.
 INSIGHTS_SOURCES = ("lichess", "chesscom", "imported", "friends")
+#: COACH-3: the games played against the coach in Spar (COACH.md ruling 2: kept in Games, never in Insights)
+SPAR_SOURCE = "coach"
 # An opening must have at least this many games before it appears in the
 # opening-performance breakdown.
 INSIGHTS_MIN_OPENING_GAMES = 5

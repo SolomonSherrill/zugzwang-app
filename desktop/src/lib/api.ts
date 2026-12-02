@@ -13,12 +13,100 @@ export const sidecar = new Sidecar()
 
 export type Color = 'white' | 'black'
 
-export type GameSource = 'local' | 'imported' | 'lichess' | 'chesscom' | 'friends'
+export type GameSource = 'local' | 'imported' | 'lichess' | 'chesscom' | 'friends' | 'coach'
 
 export interface GameEndInfo {
   result: string // '1-0' | '0-1' | '1/2-1/2' | '*'
   termination: string
   gameId: number
+  /** COACH-3 D/E: a game against Spar's coach or Play's Humanlike opponent: its strength line, and the coach's moments */
+  spar?: SparEnd
+}
+
+// ── COACH-3 D/E: Spar's coach and Play's Humanlike opponent (core/spar.py, spar_game.py, spar_strength.py) ──
+export type Opponent = 'coach' | 'humanlike'
+export type StrengthOption = 'stronger' | 'equal' | 'rating'
+/** the user's level at a time control: the rating shown ("your Chess.com blitz is 1034") and Maia's (Lichess) scale */
+export interface SparLevel {
+  lichess: number
+  shown: number | null
+  approx: boolean
+  source: 'chesscom' | 'lichess' | 'none'
+  speed: string
+  platformSpeed: string
+  sentence: string
+}
+/** one strength option's next game: ≈shown on the user's scale, Maia's label, games played and since the last move */
+export interface SparPlan {
+  target: number
+  label: number
+  shown: number | null
+  delta: number
+  since: number
+  games: number
+  lastMove: number
+}
+/** who plays: Maia (its model), or Stockfish and why */
+export interface SparEngine {
+  engine: 'maia' | 'stockfish'
+  model: string | null
+  reason: string | null
+}
+export interface SparFocusItem {
+  key: string
+  title: string
+  name: string
+  kind: 'threat' | 'chance'
+}
+export interface SparGame {
+  gameId: number
+  playedAt: string
+  result: string
+  playerColor: Color
+  score: number | null
+  shown: number | null
+  label: number
+  option: StrengthOption
+  engine: 'maia' | 'stockfish'
+  aim: string | null
+  speed: string
+  moments: number
+  caught: number
+}
+export interface SparSetup {
+  level: SparLevel
+  plans: Record<'stronger' | 'equal', SparPlan>
+  engine: SparEngine
+  focus: SparFocusItem[]
+  games: SparGame[]
+}
+export interface SparNewGameResult extends NewGameResult {
+  color: Color
+  opponent: { strip: string; shown: number | null; label: number } & SparEngine
+  you: SparLevel
+  aims: string[]
+}
+/** one moment the coach set up: its move, the item, what the user did ("caught" | "missed") */
+export interface SparMoment {
+  ply: number
+  move: string
+  san: string
+  item: string
+  theme: string
+  name: string
+  label: string
+  moveNumber: number | null
+  what: string
+  outcome: 'caught' | 'missed'
+  practice?: boolean
+}
+export interface SparEnd {
+  opponent: Opponent
+  strengthLine: string
+  next: { shown: number | null; label: number }
+  /** the coach only: "The coach set up N moments. You caught M." and the moments */
+  summary?: string
+  moments?: SparMoment[]
 }
 
 export interface MoveResult {
@@ -440,10 +528,17 @@ export interface ReportPattern {
   practice?: boolean
 }
 
+/** COACH-3 D: what the coach set up in a Spar game, as the report marks it ("Set up by the coach") */
+export interface ReportSpar {
+  summary: string
+  moments: (SparMoment & { replyPly: number })[]
+}
+
 export type GameReport =
-  | { analysed: false; opening: ReportOpening | null; lines: string[] }
+  | { analysed: false; opening: ReportOpening | null; lines: string[]; spar?: ReportSpar | null }
   | {
       analysed: true
+      spar?: ReportSpar | null
       /** COACH-1 C: null until the coach has read this game */
       patterns?: { items: ReportPattern[] } | null
       basis: {
@@ -1496,6 +1591,11 @@ export type MaiaStatus =
   | { enabled: false }
   | {
       enabled: true
+      /** COACH-3 C: false on a Mac with Apple silicon before macOS 14 (Spar and Humanlike play Stockfish there) */
+      available: boolean
+      reason: string | null
+      /** the model that plays: the larger when both are installed; null when none is */
+      plays: string | null
       models: MaiaModel[]
       defaultId: string
       runtime: { loaded: string | null; loadSeconds: number | null; bytes: number | null; threads: number; idleSeconds: number } | null
@@ -1635,6 +1735,29 @@ export const api = {
   maiaCancel: () => sidecar.request<{ cancelled: boolean }>('maia_cancel'),
   maiaRemove: (id: string) => sidecar.request<{ removed: string }>('maia_remove', { id }),
   maiaUnload: () => sidecar.request<{ unloaded: boolean }>('maia_unload'),
+  /** COACH-3 D/E: Spar's card and Play's Humanlike panel (the user's level, each option's start, who plays, the Focus
+   *  items, the last games); a game against either; the games played. */
+  sparSetup: (opponent: Opponent, timeControl: string) =>
+    sidecar.request<SparSetup>('spar_setup', { opponent, time_control: timeControl }),
+  sparGames: (opponent: Opponent, limit = 20) => sidecar.request<{ games: SparGame[] }>('spar_games', { opponent, limit }),
+  sparNewGame: (p: {
+    opponent: Opponent
+    color: Color | 'random'
+    timeControl: string
+    option: StrengthOption
+    aim?: string
+    rating?: number
+    fallbackReason?: string | null
+  }) =>
+    sidecar.request<SparNewGameResult>('spar_new_game', {
+      opponent: p.opponent,
+      color: p.color,
+      time_control: p.timeControl,
+      option: p.option,
+      aim: p.aim ?? 'all',
+      rating: p.rating ?? null,
+      fallback_reason: p.fallbackReason ?? null,
+    }),
   /** Maia's move probabilities at the positions `plies` (index i = before move i; default: after the last move) of
    *  the game `moves` (UCI) from `startFen`, each side at its rating. Loads the model on first use. */
   maiaPredict: (p: {

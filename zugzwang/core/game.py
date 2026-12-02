@@ -34,6 +34,7 @@ class GameSession:
         openings=None,              # OpeningsBook | None — optional to keep core Qt-free
         starting_fen: str | None = None,
         time_control: str | None = None,   # PGN TimeControl, "600+0" (seconds+increment)
+        opponent: str = "Stockfish",       # the PGN's name for the other side (COACH-3: "Coach", "Humanlike")
     ) -> None:
         self.player_color = player_color
         self.skill_level = skill_level
@@ -58,8 +59,8 @@ class GameSession:
             "Event":    "Zugzwang",
             "Site":     "Local",
             "Date":     datetime.now(timezone.utc).strftime("%Y.%m.%d"),
-            "White":    "You" if player_color == chess.WHITE else "Stockfish",
-            "Black":    "Stockfish" if player_color == chess.WHITE else "You",
+            "White":    "You" if player_color == chess.WHITE else opponent,
+            "Black":    opponent if player_color == chess.WHITE else "You",
             "WhiteElo": "?",
             "BlackElo": "?",
             "Result":   "*",
