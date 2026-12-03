@@ -5,7 +5,6 @@ No Qt dependencies — purely data/logic.
 
 from __future__ import annotations
 
-import io
 import re
 import math
 from dataclasses import dataclass

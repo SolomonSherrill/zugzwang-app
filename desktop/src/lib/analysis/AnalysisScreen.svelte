@@ -15,6 +15,7 @@
   import Board from '../Board.svelte'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
+  import { onATap } from '../board/aKey.svelte'
   import { ThreatSearch } from '../board/threat.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import { soundMove } from '../sound/boardMove'
@@ -572,7 +573,8 @@
         if (engineOk !== false) threat.toggle()
         break
       case 'analyse.arrow':
-        setPref('bestArrowAnalysis', !prefs.bestArrowAnalysis)
+        // FIX-1 G1: on a tap of A (no board press while it was held: that draws)
+        onATap(() => setPref('bestArrowAnalysis', !prefs.bestArrowAnalysis))
         break
       case 'analyse.escape':
         if (onVar) leaveVariation()
@@ -721,12 +723,6 @@
       </div>
 
       <aside style:flex-basis="{panelW}px" aria-label="Analysis">
-        <!-- ANALYSIS-2 B2: the move line, the label only, in its colour with its icon; nothing until it is known -->
-        <div class="moveline" data-testid="move-line" role="status">
-          {#if curMove && curLabel}<span class="ml" data-cls={curLabel} style:color="var(--q-{curLabel})"
-              ><MoveQualityIcon cls={curLabel} decorative />{curMove} {labelPhrase(curLabel)}</span
-            >{/if}
-        </div>
         <div class="sec" data-testid="analysis-engine">
           <EngineLinesPanel
             rows={engine.rows}
@@ -739,6 +735,13 @@
             paused={live.paused}
             onpick={(ucis) => void playUcis(ucis)}
           />
+        </div>
+        <!-- ANALYSIS-2 B2: the move line, the label only, in its colour with its icon; nothing until it is known. FIX-1 F6 (owner,
+             2026-12-02): between the engine lines and the explorer, in a small section of its own with the panel's divider -->
+        <div class="sec moveline" data-testid="move-line" role="status">
+          {#if curMove && curLabel}<span class="ml" data-cls={curLabel} style:color="var(--q-{curLabel})"
+              ><MoveQualityIcon cls={curLabel} decorative />{curMove} {labelPhrase(curLabel)}</span
+            >{/if}
         </div>
         <div class="sec" data-testid="analysis-explorer">
           <ExplorerPanel fen={boardFen} onplay={(uci) => void playUcis([uci])} ontrain={ontrain ? train : null} engineRows={engine.rows} />
@@ -844,9 +847,12 @@
 {/if}
 
 <style>
-  .moveline {
-    min-height: 22px;
-    padding: 10px 16px 0;
+  /* FIX-1 F6: a small section (the .sec divider below it), its height kept when empty so the explorer never jumps */
+  .sec.moveline {
+    min-height: 21px;
+    padding: 4px 16px;
+    display: flex;
+    align-items: center;
     font: var(--body-strong);
   }
   .ml {

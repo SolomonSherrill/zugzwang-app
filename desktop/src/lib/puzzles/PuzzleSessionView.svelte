@@ -92,10 +92,14 @@
   let gaveUp = $state(false)
   let usedHint = false
   let failing: Promise<void> | null = null
-  let ratingBefore: number | null = null
-  let solveStart = 0
-  let resultRecorded = false
-  let attemptSaved = false
+  /** W35 (FIX-1 F3): one puzzle's attempt, apart from the next puzzle's state. A save that finishes after the user moved
+   *  on (↵ while the rating was still on its way, or a sidecar busy with a sync) saves its own puzzle, once: before, it
+   *  read the next puzzle and marked that one saved, so neither attempt reached the database. */
+  interface Attempt { puzzle: PuzzleRecord; ratingBefore: number | null; solveStart: number; recorded: boolean; saved: boolean }
+  let cur: Attempt | null = null
+  /** what a save reads about how the puzzle went, taken when it ends (before any await) */
+  interface Flags { failed: boolean; usedHint: boolean; gaveUp: boolean; end: number }
+  const flagsNow = (): Flags => ({ failed, usedHint, gaveUp, end: performance.now() })
 
   let rating = $state(0)
   let startRating = $state<number | null>(null)
@@ -282,10 +286,7 @@
     failing = null
     gaveUp = false
     usedHint = false
-    resultRecorded = false
-    attemptSaved = false
-    ratingBefore = rating
-    solveStart = performance.now()
+    cur = { puzzle: p, ratingBefore: rating, solveStart: performance.now(), recorded: false, saved: false }
     note = null
     hintArrow = []
     setupPlayed = false
@@ -377,10 +378,12 @@
   function markFailed(): Promise<void> {
     if (failing) return failing
     failed = true
+    const a = cur
     failing = (async () => {
-      if (isRatedLike && puzzle) {
-        const res = await api.ratePuzzle(puzzle.rating, puzzle.ratingDeviation, 0.0)
+      if (isRatedLike && a) {
+        const res = await api.ratePuzzle(a.puzzle.rating, a.puzzle.ratingDeviation, 0.0)
         rating = res.rating
+        a.ratingBefore = res.before ?? a.ratingBefore // the rating its own update started from (W35)
       }
     })().catch(() => {})
     return failing
@@ -401,56 +404,60 @@
     })
   }
 
-  function recordResult(clean: boolean) {
-    if (!puzzle || resultRecorded) return
-    resultRecorded = true
+  function recordResult(a: Attempt | null, clean: boolean) {
+    if (!a || a.recorded) return
+    a.recorded = true
     results = [
       ...results,
       {
-        id: puzzle.id,
-        rating: puzzle.rating,
-        themes: puzzle.themes,
+        id: a.puzzle.id,
+        rating: a.puzzle.rating,
+        themes: a.puzzle.themes,
         clean,
-        change: isRatedLike && ratingBefore !== null ? Math.round(rating - ratingBefore) : null,
+        change: isRatedLike && a.ratingBefore !== null ? Math.round(rating - a.ratingBefore) : null,
       },
     ]
   }
 
-  async function saveAttempt(solved: boolean) {
-    if (!puzzle || attemptSaved) return
-    attemptSaved = true
+  async function saveAttempt(a: Attempt | null, solved: boolean, f: Flags) {
+    if (!a || a.saved) return
+    a.saved = true
     await api.savePuzzleAttempt({
-      puzzle_id: puzzle.id,
+      puzzle_id: a.puzzle.id,
       session_id: sessionId,
       mode: config.mode,
       solved,
-      failed: !solved || failed,
-      used_hint: usedHint,
-      gave_up: gaveUp,
-      solve_time_s: (performance.now() - solveStart) / 1000,
-      rating_before: ratingBefore,
-      rating_after: solved && !isRatedLike && !failed ? null : rating,
+      failed: !solved || f.failed,
+      used_hint: f.usedHint,
+      gave_up: f.gaveUp,
+      solve_time_s: (f.end - a.solveStart) / 1000,
+      rating_before: a.ratingBefore,
+      rating_after: solved && !isRatedLike && !f.failed ? null : rating,
     })
   }
 
   // ── completion / endings ────────────────────────────────────────────────
 
   async function complete() {
-    if (!puzzle) return
+    const a = cur
+    if (!puzzle || !a) return
+    const f = flagsNow()
     sstate = 'complete'
     note = null
     if (failing) await failing
-    if (isRatedLike && !failed) {
-      const res = await api.ratePuzzle(puzzle.rating, puzzle.ratingDeviation, 1.0)
+    if (isRatedLike && !f.failed) {
+      const res = await api.ratePuzzle(a.puzzle.rating, a.puzzle.ratingDeviation, 1.0)
       rating = res.rating
+      a.ratingBefore = res.before ?? a.ratingBefore // the rating its own update started from (W35: a late answer)
     }
     score += 1
     if (config.mode === 'survival') {
       difficultyOffset += PUZZLE_SURVIVAL_STEP
-      if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, puzzle.rating)
+      if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a.puzzle.rating)
     }
-    recordResult(!failed)
-    await saveAttempt(true)
+    recordResult(a, !f.failed)
+    await saveAttempt(a, true, f)
+    if (cur !== a) return // already moved on (W35): the next puzzle is its own
 
     if (config.mode === 'rush') {
       later(RUSH_NEXT_DELAY, () => !runOver && void loadNext())
@@ -476,14 +483,17 @@
   async function giveUp() {
     if (!puzzle || sstate !== 'awaiting') return
     gaveUp = true
-    await markFailed()
+    const a = cur
+    const marked = markFailed()
+    const f = flagsNow()
+    await marked
     if (config.mode === 'survival') {
-      await endSurvival()
+      await endSurvival(a, f)
       return
     }
     sstate = 'complete'
-    recordResult(false)
-    await saveAttempt(false)
+    recordResult(a, false)
+    await saveAttempt(a, false, f)
   }
 
   async function onViewSolution() {
@@ -494,14 +504,14 @@
     if (sstate === 'complete' || sstate === 'ended') viewSolution()
   }
 
-  async function endSurvival() {
+  async function endSurvival(a: Attempt | null = cur, f: Flags = flagsNow()) {
     if (runOver) return
     runOver = true
     sstate = 'ended'
-    lastRating = puzzle?.rating ?? null
-    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, puzzle?.rating ?? 0)
-    recordResult(false)
-    await saveAttempt(false)
+    lastRating = a?.puzzle.rating ?? null
+    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a?.puzzle.rating ?? 0)
+    recordResult(a, false)
+    await saveAttempt(a, false, f)
   }
 
   function onRushTick() {
@@ -607,9 +617,11 @@
     if (isRatedLike) {
       // E2: a rated puzzle already scored as a loss, then left unfinished, is saved as given
       // up, so its rating change is not lost from the record; the session is closed.
-      if (puzzle && failed && !attemptSaved) {
+      if (cur && failed && !cur.saved) {
         gaveUp = true
-        const save = () => saveAttempt(false).catch(() => {})
+        const a = cur
+        const f = flagsNow()
+        const save = () => saveAttempt(a, false, f).catch(() => {})
         void (failing ? failing.then(save) : save())
       }
       if (sessionId !== null) void api.updatePuzzleSession(sessionId, counts.solved).catch(() => {})

@@ -12,8 +12,10 @@ import io
 import queue
 import sqlite3
 import threading
+from tests.sidecar_patch import patch_sidecar
 
 import chess
+import chess.engine
 import chess.pgn
 import time
 import types
@@ -59,7 +61,7 @@ def server():
 def sent(monkeypatch):
     """Capture every protocol frame the sidecar would write to stdout."""
     frames = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: frames.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: frames.append(obj))
     return frames
 
 
@@ -374,11 +376,11 @@ def test_set_stockfish_path_rejects_a_non_engine(server, sent, tmp_path, monkeyp
     is not an engine passes every cheaper check there is.
     """
     monkeypatch.setattr(
-        sidecar.chess.engine.SimpleEngine, "popen_uci",
+        chess.engine.SimpleEngine, "popen_uci",
         staticmethod(lambda *a, **k: (_ for _ in ()).throw(OSError("not an engine"))),
     )
     persisted: list = []
-    monkeypatch.setattr(sidecar, "persist_path", lambda p: persisted.append(p))
+    patch_sidecar(monkeypatch, sidecar, "persist_path", lambda p: persisted.append(p))
     server._handle_request(
         {"id": 1, "method": "set_stockfish_path", "params": {"path": str(tmp_path / "vim")}}
     )
@@ -397,11 +399,11 @@ def test_set_stockfish_path_persists_and_restarts(server, sent, tmp_path, monkey
             FakeEngine.quit_calls += 1
 
     monkeypatch.setattr(
-        sidecar.chess.engine.SimpleEngine, "popen_uci",
+        chess.engine.SimpleEngine, "popen_uci",
         staticmethod(lambda *a, **k: FakeEngine()),
     )
     persisted: list = []
-    monkeypatch.setattr(sidecar, "persist_path", lambda p: persisted.append(p))
+    patch_sidecar(monkeypatch, sidecar, "persist_path", lambda p: persisted.append(p))
     started: list = []
     monkeypatch.setattr(server, "_start_engine", lambda p: started.append(p) or True)
 
@@ -449,9 +451,9 @@ def test_boot_loads_the_openings_book_even_with_no_engine(monkeypatch, sent, tmp
     """
     server = object.__new__(sidecar.Server)
     monkeypatch.setenv("ZUGZWANG_DB", str(tmp_path / "zz.db"))
-    monkeypatch.setattr(sidecar, "InsightsRunner", lambda p: "insights")
-    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: "book")
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: found)
+    patch_sidecar(monkeypatch, sidecar, "InsightsRunner", lambda p: "insights")
+    patch_sidecar(monkeypatch, sidecar, "OpeningsBook", lambda: "book")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: found)
 
     class FakeWorker:
         error = None
@@ -479,9 +481,9 @@ def test_boot_does_not_wait_for_the_engine(monkeypatch, sent, tmp_path):
     requests, Home's among them, for the engine's launch)."""
     server = object.__new__(sidecar.Server)
     monkeypatch.setenv("ZUGZWANG_DB", str(tmp_path / "zz.db"))
-    monkeypatch.setattr(sidecar, "InsightsRunner", lambda p: "insights")
-    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: "book")
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: Path("/opt/stockfish"))
+    patch_sidecar(monkeypatch, sidecar, "InsightsRunner", lambda p: "insights")
+    patch_sidecar(monkeypatch, sidecar, "OpeningsBook", lambda: "book")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: Path("/opt/stockfish"))
 
     class SlowWorker:
         error = None
@@ -547,8 +549,8 @@ def test_trainer_lobby_reports_whether_a_book_loaded(server, sent, tmp_path, has
 
 
 def test_engine_status_reports_what_would_be_used(server, sent, monkeypatch):
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: Path("/opt/sf"))
-    monkeypatch.setattr(sidecar, "stockfish_source", lambda p: "chosen")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: Path("/opt/sf"))
+    patch_sidecar(monkeypatch, sidecar, "stockfish_source", lambda p: "chosen")
     server._handle_request({"id": 1, "method": "engine_status"})
     # The running engine is not /opt/sf, so no name is claimed for it.
     assert sent[0]["result"] == {"ok": True, "path": str(Path("/opt/sf")),
@@ -556,15 +558,15 @@ def test_engine_status_reports_what_would_be_used(server, sent, monkeypatch):
 
 
 def test_engine_status_reports_absence(server, sent, monkeypatch):
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: None)
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: None)
     server._handle_request({"id": 1, "method": "engine_status"})
     assert sent[0]["result"] == {"ok": False, "path": None, "source": None, "name": None}
 
 
 def test_engine_status_names_the_running_engine(server, sent, monkeypatch):
     """Settings shows "Stockfish 18" from the engine's own UCI id, only for the binary running."""
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: Path("/opt/sf"))
-    monkeypatch.setattr(sidecar, "stockfish_source", lambda p: "bundled")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: Path("/opt/sf"))
+    patch_sidecar(monkeypatch, sidecar, "stockfish_source", lambda p: "bundled")
     server._engine = type("Worker", (), {"_path": str(Path("/opt/sf"))})()
     monkeypatch.setattr(server, "_live_engine_version", lambda: "Stockfish 18")
     server._handle_request({"id": 1, "method": "engine_status"})
@@ -590,7 +592,7 @@ def blocked_insights(monkeypatch):
         gate.wait(timeout=5)
         return {"ok": True}
 
-    monkeypatch.setattr(sidecar, "build_insights", fake)
+    patch_sidecar(monkeypatch, sidecar, "build_insights", fake)
     fake.gate, fake.entered, fake.calls = gate, entered, calls
     return fake
 
@@ -674,7 +676,7 @@ def test_insights_failure_replies_error_not_silence(insights_server, sent, monke
     def boom(db, **kwargs):
         raise RuntimeError("no games")
 
-    monkeypatch.setattr(sidecar, "build_insights", boom)
+    patch_sidecar(monkeypatch, sidecar, "build_insights", boom)
     insights_server._handle_request({"id": 3, "method": "insights", "params": {}})
 
     _wait_for(lambda: sent)
@@ -691,7 +693,7 @@ def test_worker_survives_a_failed_build(insights_server, sent, monkeypatch):
             raise RuntimeError("first fails")
         return {"ok": True}
 
-    monkeypatch.setattr(sidecar, "build_insights", flaky)
+    patch_sidecar(monkeypatch, sidecar, "build_insights", flaky)
     insights_server._handle_request({"id": 1, "method": "insights", "params": {}})
     _wait_for(lambda: sent)
     insights_server._handle_request({"id": 2, "method": "insights", "params": {}})
@@ -937,8 +939,8 @@ def test_a_superseded_search_emits_nothing(live, monkeypatch):
     """A stale score on screen is worse than a late one: the panel would be
     showing the evaluation of a position that is no longer on the board."""
     emitted = []
-    monkeypatch.setattr(sidecar, "_emit", lambda name, data: emitted.append((name, data)))
-    monkeypatch.setattr(sidecar, "analyze_position_multipv", lambda *a, **k: [])
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda name, data: emitted.append((name, data)))
+    patch_sidecar(monkeypatch, sidecar, "analyze_position_multipv", lambda *a, **k: [])
     live._engine = object()  # never used: the analysis call is patched out
 
     gen = live.analyze("fen-a")
@@ -949,9 +951,9 @@ def test_a_superseded_search_emits_nothing(live, monkeypatch):
 
 def test_the_current_search_does_emit(live, monkeypatch):
     emitted = []
-    monkeypatch.setattr(sidecar, "_emit", lambda name, data: emitted.append((name, data)))
-    monkeypatch.setattr(
-        sidecar, "analyze_position_multipv",
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda name, data: emitted.append((name, data)))
+    patch_sidecar(
+        monkeypatch, sidecar, "analyze_position_multipv",
         lambda *a, **k: [{"cp": 31, "mate": None, "uci": ["e2e4"], "san": ["e4"]}],
     )
     live._engine = object()
@@ -969,14 +971,14 @@ def test_a_cancelled_search_publishes_nothing_at_all(live, monkeypatch):
     the emit with that would publish a null score over a good one already on
     screen, so the generation check has to come first."""
     emitted = []
-    monkeypatch.setattr(sidecar, "_emit", lambda name, data: emitted.append((name, data)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda name, data: emitted.append((name, data)))
 
     def cancelled_mid_search(*a, **k):
         live.analyze("fen-b")  # the user steps on while the engine is searching
         assert k["is_cancelled"]()
         return []
 
-    monkeypatch.setattr(sidecar, "analyze_position_multipv", cancelled_mid_search)
+    patch_sidecar(monkeypatch, sidecar, "analyze_position_multipv", cancelled_mid_search)
     live._engine = object()
     live._do_fen(live.analyze("fen-a"), "fen-a")
     assert emitted == []
@@ -1067,7 +1069,7 @@ class _RecordingServer:
 
 def test_main_skips_bad_json_and_blank_lines(monkeypatch):
     rec = _RecordingServer()
-    monkeypatch.setattr(sidecar, "Server", lambda: rec)
+    patch_sidecar(monkeypatch, sidecar, "Server", lambda: rec)
     monkeypatch.setattr(sidecar.sys, "stdin", io.StringIO(
         '{"id": 1, "method": "ping"}\n'
         "not valid json {\n"
@@ -1219,7 +1221,7 @@ def test_a_timed_game_played_through_the_rpcs_saves_every_clock(server, sent, tm
     now = [1000.0]
     clock = types.SimpleNamespace(**{k: getattr(time, k) for k in dir(time) if not k.startswith("_")})
     clock.monotonic = lambda: now[0]
-    monkeypatch.setattr(sidecar, "time", clock)
+    patch_sidecar(monkeypatch, sidecar, "time", clock)
     server.rpc_new_game(color="white", skill=3, time_control="180+2")
     for uci, clock_ms, reply, think_s in [("e2e4", 181_000, "e7e5", 3.2),
                                           ("g1f3", 176_400, "b8c6", 10.0)]:
@@ -1286,7 +1288,7 @@ def test_check_usernames_replies_from_its_own_thread(server, sent, monkeypatch):
         calls.append(names)
         gate.wait(5)
         return {"chesscom": {"status": "found", "message": None}, "lichess": None}
-    monkeypatch.setattr(sidecar, "check_usernames", fake)
+    patch_sidecar(monkeypatch, sidecar, "check_usernames", fake)
     server._handle_request({"id": 4, "method": "check_usernames",
                             "params": {"chesscom": "alice", "lichess": ""}})
     server._handle_request({"id": 5, "method": "ping"})

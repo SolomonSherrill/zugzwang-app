@@ -14,10 +14,9 @@
     MARK_HEX,
     SQUARE_OPACITY,
     STROKE,
-    DASH,
-    GAP,
     arrowGeometry,
     arrowOpacity,
+    dashedShaft,
     headPoints,
     isDrawPress,
     isMac,
@@ -30,6 +29,7 @@
     type MarkColor,
   } from './board/marks'
   import { gameEndView, type GameOver } from './board/gameEnd'
+  import { aPress } from './board/aKey.svelte'
   import { applyQueued, premoveDests, premoveLegal, type Queued } from './board/premove'
   import { prefs, reducedMotion } from './prefs.svelte'
   import { animationMs as animMs } from './prefsModel'
@@ -118,15 +118,19 @@
     return el?.querySelector('cg-board')?.getBoundingClientRect() ?? null
   }
   function onPress(e: MouseEvent) {
+    // FIX-1 G1: the main button with A held draws as the right button does; any press on the board while A is held (the
+    // right button's too) makes A a drawing key, so its release does not toggle the best-move arrow (checker G, round 1)
+    const aHeld = aPress()
+    const draws = isDrawPress(e, mac) || (e.button === 0 && aHeld)
     // a right-click clears the premove queue (as on Chess.com), and draws nothing
-    if (isDrawPress(e, mac) && queue.length) {
+    if (draws && queue.length) {
       e.preventDefault()
       e.stopPropagation()
       queue = []
       sync()
       return
     }
-    if (!isDrawPress(e, mac)) {
+    if (!draws) {
       // a left-click anywhere on the board clears the user's marks, then goes on to chessground
       if (e.button === 0 && userMarks.length) userMarks = []
       return
@@ -470,15 +474,19 @@
           {#each arrows as a, i (i + a.m.from + a.m.to + a.m.color)}
             {@const hex = MARK_HEX[a.m.color]}
             {@const op = arrowOpacity(a.m.color)}
-            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={op}>
+            {@const ds = a.m.dashed ? dashedShaft(a.g) : null}
+            <!-- FIX-1 G3: a check's shaft dashed from its head back (marks.dashedShaft), and the check arrow opaque: its head lands
+                 on the king, whose stripes showed through the 0.88 as bands across it, and an opaque head on a 0.88 shaft left a
+                 seam at the base -->
+            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={ds ? 1 : op}>
               <path
-                d={shaftPath(a.g)}
+                d={ds ? ds.d : shaftPath(a.g)}
                 fill="none"
                 stroke={hex}
                 stroke-width={STROKE * 100}
                 stroke-linecap={a.m.dashed ? 'butt' : 'round'}
                 stroke-linejoin="round"
-                stroke-dasharray={a.m.dashed ? `${DASH * 100} ${GAP * 100}` : null}
+                stroke-dasharray={ds ? ds.dash : null}
               />
               <polygon points={headPoints(a.g)} fill={hex} />
             </g>

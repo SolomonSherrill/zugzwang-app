@@ -16,6 +16,14 @@ export function focusSub(f: CoachFocusItem): string {
   return f.kind === 'chance' ? 'Chances you had' : 'Threats against you'
 }
 
+/** A Behind-your-focus row's theme column: its item's title from the sidecar (FIX-1 B5: "Loose pieces you could have
+ *  won", "Forks you could have played", "Hanging pieces against you"); a row without one reads the threat form or the
+ *  chance form from its theme's name */
+export function rowTitle(r: Pick<CoachRow, 'kind' | 'theme' | 'title'>): string {
+  if (r.title) return r.title
+  return r.kind === 'threat' ? r.theme + ' against you' : r.theme + ' you could have played'
+}
+
 /** "Caught 4 of your last 5" */
 export function recentText(f: Pick<CoachFocusItem, 'recentCaught' | 'recentTotal'>): string {
   if (f.recentTotal === 0) return ''

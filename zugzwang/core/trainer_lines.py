@@ -672,13 +672,6 @@ def names_color(names: Sequence[tuple[str, str, str, str]]) -> chess.Color:
     return chess.WHITE if r == 0 or (r - 1) % 2 == 0 else chess.BLACK
 
 
-def default_color(lines: Sequence[Line]) -> chess.Color:
-    """The colour an opening is usually trained as: the side whose move ends its root (the Ruy Lopez's 3.Bb5: White;
-    the Sicilian's 1...c5: Black)."""
-    r = root_plies(lines)
-    return chess.WHITE if r == 0 or (r - 1) % 2 == 0 else chess.BLACK
-
-
 def needed(lines: Sequence[Line], color: chess.Color, sources: Sources, checks: Checks) -> list[tuple[str, list[str]]]:
     """The positions the engine has still to judge for these lines: (fen, moves): at the user's turns the most played
     candidates and the alternatives shown; at the opponent's the most common reply at the user's level; and, with the

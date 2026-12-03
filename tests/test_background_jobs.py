@@ -2,6 +2,7 @@
 id, so a status check made on the end never revives it (the stuck "Syncing: fetching your games…" card)."""
 import threading
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -25,7 +26,7 @@ class _NoDb:
 @pytest.fixture
 def events(monkeypatch):
     got = []
-    monkeypatch.setattr(sidecar, "_emit", lambda e, d: got.append((e, d)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda e, d: got.append((e, d)))
     return got
 
 
@@ -44,9 +45,9 @@ def test_the_sync_is_not_running_once_sync_finished_is_emitted(events, monkeypat
     runner = sidecar.SyncRunner(post)
     runner.on_finished = lambda: None
     monkeypatch.setattr(runner, "_sync_source", lambda *a, **k: (0, 0))
-    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
-    monkeypatch.setattr(sidecar, "Database", _NoDb)
-    real_emit = sidecar._emit
+    patch_sidecar(monkeypatch, sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
+    patch_sidecar(monkeypatch, sidecar, "Database", _NoDb)
+    real_emit = sidecar.common._emit
 
     def spy(e, d):
         real_emit(e, d)
@@ -54,7 +55,7 @@ def test_the_sync_is_not_running_once_sync_finished_is_emitted(events, monkeypat
             seen["running_at_finished"] = runner.running()
             seen["alive"] = runner._thread.is_alive()
             finished.set()
-    monkeypatch.setattr(sidecar, "_emit", spy)
+    patch_sidecar(monkeypatch, sidecar, "_emit", spy)
     runner.start(jobs=[("lichess", "someone")], usernames=["someone"], db_path=tmp_path / "z.db", depth=14)
     try:
         assert finished.wait(HANG), "no sync_finished"
@@ -73,8 +74,8 @@ def test_the_sync_is_not_running_once_sync_finished_is_emitted(events, monkeypat
 def test_every_run_has_its_own_id_on_status_and_events(events, monkeypatch, tmp_path):
     runner = sidecar.SyncRunner(lambda fn: None)
     monkeypatch.setattr(runner, "_sync_source", lambda *a, **k: (0, 0))
-    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
-    monkeypatch.setattr(sidecar, "Database", _NoDb)
+    patch_sidecar(monkeypatch, sidecar, "OpeningsBook", lambda: types.SimpleNamespace(close=lambda: None))
+    patch_sidecar(monkeypatch, sidecar, "Database", _NoDb)
     for want in (1, 2):
         runner.start(jobs=[("lichess", "someone")], usernames=["someone"], db_path=tmp_path / "z.db", depth=14)
         runner._thread.join(HANG)                    # returns when the run's thread ends
@@ -122,7 +123,7 @@ def test_a_puzzle_import_is_over_when_its_end_is_announced(events):
 
 def test_background_jobs_reports_a_game_analysis_until_its_end(events, monkeypatch, tmp_path):
     from zugzwang.core.database import Database
-    monkeypatch.setattr(sidecar, "_ma_dict", lambda ma: {})
+    patch_sidecar(monkeypatch, sidecar, "_ma_dict", lambda ma: {})
     server = object.__new__(sidecar.Server)
     server._db = Database(tmp_path / "z.db")
     server._sync = sidecar.SyncRunner(lambda fn: None)

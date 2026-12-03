@@ -35,6 +35,7 @@ import chess
 from zugzwang import config as C
 from zugzwang.core import themes as T
 from zugzwang.core.classification import win_prob
+from zugzwang.core.explain import see
 from zugzwang.core.pv_reading import (
     LineReading, _attacker_gain, _hold_index, carrier, consistent, decided, forcing_to_hold,
     read_line, read_ply)
@@ -43,7 +44,9 @@ from zugzwang.core.stats import benjamini_hochberg, normal_two_sided_p
 #: 2 (FIX-B8, ruling D9a, 2026-11-25): a threat parried only by moving the attacked piece away is no longer a catch.
 #: 3 (FIX-B11, owner 2026-11-29 23:48; COACH.md "FIX-B11"): every row recomputed once with reproducible null searches (one
 #: engine game identity per run) and with the fingerprint of its inputs (W32).
-COACH_VERSION = 3
+#: 4 (FIX-1 B, APPROVED 2026-12-02): a trade offer is not a loose-piece threat (`trade_offer`): a hanging-piece threat the
+#: user could answer by taking the attacking piece at least evenly is no moment. The stored null searches are reused.
+COACH_VERSION = 4
 
 #: The themes the coach counts: tactical motifs, of those that shipped (themes.SHIPPED).
 #: Mate lengths, the descriptive tags (castling, en passant, quiet or defensive moves) and the
@@ -215,6 +218,29 @@ def chance_at(plies: Sequence, final_lines: Sequence[dict], i: int) -> Moment | 
     return Moment(outcome="missed", **base)
 
 
+#: FIX-1 B: whether an allowed threat (missed) that stood before the user's move as a trade offer is dropped too. Decided
+#: for the owner to confirm (review/reports/FIX-1.md, "Decided for the owner"): no. The rule is for threats he answered
+#: (taking the attacker is not catching a loose-piece threat); when his move left the piece where the attacker took it,
+#: he lost material, a true "left a piece hanging" (e.g. 6...c6 leaving the b4 knight to Nxb4). True drops those too (and
+#: needs COACH_VERSION bumped): on the 2 Dec copy 95 more missed loose-piece threats, Hanging pieces against you 895 of 1720
+#: -> 805 of 1630 missed in the 12-month window, and 99 Practice items retired, not 4 (review/scratch/fix1/b_focus_allowed_on.out).
+TRADE_GUARD_ALLOWED = False
+
+
+def pre_existing_trade_offer(fen_before: str, line: Sequence[str], themes: Sequence[str]) -> bool:
+    """An allowed loose-piece threat that already stood before the user's move as a trade offer: on the board before it
+    (the user to move) the same capture was the opponent's threat (legal in the null position) and the user could take
+    the attacking piece at least evenly. The user declined the trade; FIX-1 B's rule makes it no moment."""
+    if "hangingPiece" not in themes or not line:
+        return False
+    nf = null_fen(fen_before)
+    if nf is None:
+        return False
+    if chess.Move.from_uci(line[0]) not in chess.Board(nf).legal_moves:
+        return False
+    return trade_offer(fen_before, line)
+
+
 def allowed_threat_at(plies: Sequence, final_lines: Sequence[dict], i: int) -> Moment | None:
     """Gate P with the played line as carrier: the user's move allowed the opponent's forcing win, read from
     ply N+1's stored line (the refutation)."""
@@ -238,10 +264,15 @@ def allowed_threat_at(plies: Sequence, final_lines: Sequence[dict], i: int) -> M
     if carrier(rd) is not rd.played or not proven(rd.played):
         return None
     line = trimmed(rd.played)
+    themes = line_themes(after.fen(), line, m.fen_before, m.played_uci)
+    if TRADE_GUARD_ALLOWED and pre_existing_trade_offer(m.fen_before, line, themes):
+        themes = [t for t in themes if t != "hangingPiece"]      # FIX-1 B: a trade offer before his move
+        if not themes:
+            return None
     return Moment(ply=m.ply, kind="threat", outcome="missed", fen=after.fen(), line=line,
                   played=m.played_uci, key_move=line[0], move_type=move_type(after.fen(), line[0]),
                   mate=rd.played.mate, gain=0.0 if rd.played.mate else round(_attacker_gain(rd.played), 1),
-                  themes=line_themes(after.fen(), line, m.fen_before, m.played_uci))
+                  themes=themes)
 
 
 def parried_threat_at(plies: Sequence, final_lines: Sequence[dict], i: int,
@@ -275,10 +306,50 @@ def parried_threat_at(plies: Sequence, final_lines: Sequence[dict], i: int,
     if moved_away(nf, line, m.played_uci):
         return None                                  # ruling D9a: moving the attacked piece away is not a catch
     setup = (plies[i - 1].fen_before, plies[i - 1].played_uci) if i > 0 else (None, None)
+    themes = line_themes(nf, line, *setup)
+    if is_trade_offer(themes, m.fen_before, line):
+        themes = trade_themes(themes, m.fen_before, line)
+        if not themes:
+            return None                              # FIX-1 B: a trade offer is not a loose-piece threat
     return Moment(ply=m.ply, kind="threat", outcome="caught", via="parried", fen=nf, line=line,
                   played=m.played_uci, key_move=line[0], move_type=move_type(nf, line[0]), mate=nl.mate,
                   gain=0.0 if nl.mate else round(_attacker_gain(nl), 1),
-                  themes=line_themes(nf, line, *setup))
+                  themes=themes)
+
+
+def trade_offer(fen: str, line: Sequence[str]) -> bool:
+    """FIX-1 B (APPROVED 2026-12-02, owner: "it counts an opportunity to just take your opponents piece as a loose piece"):
+    the threat whose line is *line* (its first move the attacking piece's capture) is a trade offer on *fen*, the board
+    with the threatened side to move, when that side can take the attacking piece and the exchange that follows is at
+    least even for it (static exchange, legal recaptures only: `explain.see` >= 0). Game 3761's 24...Qf6 (25.Qxf6 Bxf6)
+    and 27...Rxe8 (28.Rxe8+ Bxe8) are both."""
+    if not line:
+        return False
+    try:
+        key = chess.Move.from_uci(line[0])
+        board = chess.Board(fen)
+    except ValueError:
+        return False
+    attacker = key.from_square
+    for m in list(board.legal_moves):
+        if m.to_square == attacker and board.is_capture(m) and see(board, m) >= 0:
+            return True
+    return False
+
+
+def is_trade_offer(themes: Sequence[str], fen: str, line: Sequence[str]) -> bool:
+    """A loose-piece threat that is a trade offer (`trade_offer`)."""
+    return "hangingPiece" in themes and trade_offer(fen, line)
+
+
+def trade_themes(themes: Sequence[str], fen: str, line: Sequence[str]) -> list[str]:
+    """A threat's themes under FIX-1 B's rule: a trade offer is not a loose-piece threat, so `hangingPiece` is dropped
+    from them and the threat stands under its other themes (a mate in one that also hangs a piece stays a mate in one);
+    none left, no moment (the callers' test: a threat with no themes to begin with stays). The same rule in Spar (`spar.examine`, `spar.rejudged`) and in his games
+    (`parried_threat_at`)."""
+    if is_trade_offer(themes, fen, line):
+        return [t for t in themes if t != "hangingPiece"]
+    return list(themes)
 
 
 def moved_away(threat_fen: str, line: Sequence[str], played_uci: str) -> bool:
@@ -375,10 +446,6 @@ def _rr(clusters: Sequence[tuple[int, int, int, int]]) -> dict | None:
     hi = math.exp(math.log(rr) + Z95 * se)
     p = normal_two_sided_p(math.log(rr) / se) if se > 0 else 0.0
     return {"rr": rr, "lo": lo, "hi": hi, "p": p, "nx": nx, "yx": yx, "no": no, "yo": yo, "games": m}
-
-
-def group_key(kind: str, theme: str) -> str:
-    return f"{kind}:{theme}"
 
 
 def _test(games: Sequence[tuple[str, list[Moment]]], kind: str, theme: str) -> dict | None:
@@ -548,7 +615,7 @@ def cost_focus(games: Sequence["GameMoments"], *, now: datetime, limit: int = 3,
 PRIORITY = ("smotheredMate", "backRankMate", "mateIn1", "mateIn2", "knightFork", "fork", "discoveredAttack",
             "doubleCheck", "skewer", "pin", "hangingPiece", "trappedPiece", "deflection", "attraction",
             "capturingDefender", "clearance", "xRayAttack", "sacrifice", "promotion", "attackingF2F7")
-#: Plural names for a focus item's title ("Knight forks against you", "Your own discovered attacks").
+#: Plural names for a focus item's title ("Knight forks against you", "Discovered attacks you could have played").
 THEME_PLURALS = {
     "fork": "forks", "knightFork": "knight forks", "pin": "pins", "skewer": "skewers",
     "discoveredAttack": "discovered attacks", "doubleCheck": "double checks", "hangingPiece": "loose pieces",
@@ -646,10 +713,15 @@ def history_line(earlier: Sequence[str]) -> str | None:
 
 
 def item_title(kind: str, theme: str) -> str:
+    """A Focus item's title. FIX-1 B5 (APPROVED 2026-12-02): a chance reads "Loose pieces you could have won", the
+    others "<theme plural> you could have played" ("Forks you could have played"), in place of "Your own …"."""
     plural = theme_plural(kind, theme)
+    cap = f"{plural[0].upper()}{plural[1:]}"
     if kind == "threat":
-        return f"{plural[0].upper()}{plural[1:]} against you"
-    return f"Your own {plural}"
+        return f"{cap} against you"
+    if theme == "hangingPiece":
+        return f"{cap} you could have won"
+    return f"{cap} you could have played"
 
 
 def moments_from_json(text: str) -> list[Moment]:
@@ -693,7 +765,7 @@ def build_overview(games: Sequence[GameMoments], *, pending: int = 0, behind_max
                     rows.append({"gameId": g.game_id, "ply": mo.ply, "date": g.played_at,
                                  "opponent": g.opponent, "move": move_label(g.fens[mo.ply], mo.played),
                                  "theme": theme_name(kind, theme), "kind": kind, "outcome": mo.outcome,
-                                 "key": key})
+                                 "key": key, "title": item_title(kind, theme)})
         recent = outcomes[-5:]
         items.append({
             "key": key, "kind": kind, "theme": theme, "title": item_title(kind, theme),

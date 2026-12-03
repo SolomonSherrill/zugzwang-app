@@ -3,8 +3,9 @@ runs, and the end (the moments, the strength line). The sidecar holds one Oppone
 (`sidecar/main.py`, "Spar and Humanlike"); the choices are `spar.py`'s, the strength `spar_strength.py`'s.
 
 Who plays: Maia (`zugzwang.maia.choice`) when its model is installed and can run; else Stockfish (spar.py's fallback),
-with the reason said on screen. The coach points at the aimed items (`spar.choose`, never a gifted blunder); the Humanlike
-opponent samples Maia plainly, mistakes included (the spec, E: no cap; without Maia, Stockfish's fallback as the coach's).
+with the reason said on screen. The coach points at the aimed items (`spar.choose`) and otherwise plays Maia's own sample,
+blunders included (FIX-1 C1), listed apart at the end; the Humanlike opponent samples Maia plainly (the spec, E: no cap;
+without Maia, Stockfish's fallback as the coach's). Both take a person's time over a move (FIX-1 C3, core/movetime.py).
 The opponent's Maia rating is its label; the user's side gets his Lichess-scale level (Maia's "opponent" rating).
 """
 from __future__ import annotations
@@ -42,6 +43,9 @@ class OpponentGame:
     weights: dict[str, float] = field(default_factory=dict)   # each aimed item's (spar.aim_weights); empty: all 1
     moments: list[S.SparMoment] = field(default_factory=list)
     pending: S.SparMoment | None = None
+    blunders: list[S.OwnBlunder] = field(default_factory=list)          # FIX-1 C1: its own, judged
+    pending_blunder: S.OwnBlunder | None = None
+    ready: dict | None = None                         # FIX-1 C: the coach's search while it thinks (sidecar's _spar_think)
     rng: random.Random = field(default_factory=lambda: random.Random(int.from_bytes(os.urandom(8), "big")))
 
     @property
@@ -106,16 +110,24 @@ def move_job(og: OpponentGame, fen: str, start_fen: str | None, ucis: Sequence[s
             if own is not None and own not in {c.move for c in cands}:
                 S.searched(engine, board, cands, own)
         by = {c.move: c for c in cands}
+        legal = {m.uci() for m in board.legal_moves}
         if probs is not None and not point:
             # Humanlike: Maia's own sample over every legal move, mistakes included (no cap, no filter)
-            legal = {m.uci() for m in board.legal_moves}
             move = S.sample_plain(probs, legal, rng)
             choice = S.Choice(move=move, items=[], loss=by[move].loss if move in by else float("nan"), how="maia")
         else:
-            choice = S.choose(cands, probs, aims, rng, own=own, point=point, weights=weights)
+            choice = S.choose(cands, probs, aims, rng, own=own, point=point, weights=weights, legal=legal)
         best = min(cands, key=lambda c: c.loss)
+        if choice.move not in by and point:
+            # FIX-1 C1: Maia's sample outside the moves searched (under the cut-off): searched, so its loss and the
+            # punishing line are known (its own blunder, judged)
+            c = S.searched(engine, board, cands, choice.move)
+            if c is not None:
+                by[c.move] = c
+                choice.loss = c.loss
+        top = max(probs.values()) if probs else None
         return {"choice": choice, "cand": by.get(choice.move), "best": best, "fen": fen, "maiaError": maia_error,
-                "engine": "maia" if probs is not None else "stockfish"}
+                "engine": "maia" if probs is not None else "stockfish", "top": top}
 
     return job
 

@@ -70,7 +70,7 @@
   .bar span {
     display: block;
     height: 100%;
-    background: var(--text);
+    background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
     transition: width 120ms linear;
   }
   .act {

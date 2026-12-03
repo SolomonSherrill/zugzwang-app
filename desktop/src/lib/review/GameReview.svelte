@@ -20,6 +20,7 @@
   import { capturedAt, capturedSeries, stripOf } from '../board/captured'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
+  import { onATap } from '../board/aKey.svelte'
   import { ThreatSearch } from '../board/threat.svelte'
   import { cardMarks, legend, marksAt, planOf, samePlace, whyMarks, type CardPlan } from './cardModel'
   import type { ExplainCard, ExplainResult } from '../api'
@@ -38,6 +39,7 @@
   import ReportTab from './ReportTab.svelte'
   import MovesTab from './MovesTab.svelte'
   import DepthMenu from './DepthMenu.svelte'
+  import SharePgn from '../share/SharePgn.svelte'
   import {
     api,
     sidecar,
@@ -733,6 +735,18 @@
 
   // ── analysis (Analyse again, and the empty state's Analyse) ───────────────
   let depthMenu = $state(false)
+  /** FIX-1 D: the Share popover (Copy PGN, Save as .pgn) */
+  let sharing = $state(false)
+  let headerEl = $state<HTMLElement | null>(null)
+  /** FIX-1 D: a header popover's place, its right edge under its button's (the header's buttons vary: Play from here,
+   *  Analyse or Analyse again, Share), its top the depth menu's */
+  function under(test: (b: HTMLButtonElement) => boolean, fallback: number): string {
+    const b = [...(headerEl?.querySelectorAll<HTMLButtonElement>('.actions button') ?? [])].find(test)
+    const right = b && headerEl ? Math.round(headerEl.getBoundingClientRect().right - b.getBoundingClientRect().right) : fallback
+    return `top: 44px; right: ${right}px`
+  }
+  const isAgain = (b: HTMLButtonElement) => b.getAttribute('aria-haspopup') === 'dialog' && /^\s*Analyse/.test(b.textContent ?? '')
+  const isShare = (b: HTMLButtonElement) => b.getAttribute('aria-haspopup') === 'dialog' && (b.textContent ?? '').trim().startsWith('Share')
   let overflow = $state(false)
   let run = $state<{ state: 'running' | 'error'; done: number; total: number; depth: number; message?: string } | null>(null)
   let pendingRun: number | null = null
@@ -907,7 +921,8 @@
         if (engineOk && !trying) threat.toggle()
         break
       case 'review.arrow':
-        setPref('bestArrowReview', !prefs.bestArrowReview)
+        // FIX-1 G1: on a tap of A (no board press while it was held: that draws)
+        onATap(() => setPref('bestArrowReview', !prefs.bestArrowReview))
         break
       case 'review.blunder':
         nextBlunder()
@@ -983,7 +998,7 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="review">
-  <header>
+  <header bind:this={headerEl}>
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Games</button>
       <span class="sep" aria-hidden="true">/</span>
@@ -1000,14 +1015,23 @@
       <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying} onclick={() => threat.toggle()}>Show threat</Button>
       <!-- POLISH-1 D: drawn (disabled) while the game opens, so the buttons beside it do not move when it arrives -->
       {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
-      <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} onclick={() => (depthMenu = !depthMenu)}
+      <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} onclick={() => { sharing = false; depthMenu = !depthMenu }}
         >{!game || game.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
       >
-      <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => (overflow = !overflow)}>···</Button>
+      <!-- FIX-1 D: Copy PGN and Save as .pgn, the labels and explanations optional -->
+      <Button ariaHaspopup="dialog" ariaExpanded={sharing} pressed={sharing} disabled={!game} onclick={() => { overflow = false; depthMenu = false; sharing = !sharing }}
+        >Share
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
+      >
+      <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => { sharing = false; overflow = !overflow }}>···</Button>
     </div>
+    {#if sharing && game}
+      <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => (sharing = false)}></button>
+      <SharePgn {gameId} runId={game.analysis?.runId ?? null} style={under(isShare, 52)} onclose={() => (sharing = false)} />
+    {/if}
     {#if depthMenu && game}
-      <DepthMenu currentDepth={analysed?.basis.depth ?? null} plies={n} onanalyse={analyse} oncancel={() => (depthMenu = false)} />
+      <DepthMenu currentDepth={analysed?.basis.depth ?? null} plies={n} onanalyse={analyse} oncancel={() => (depthMenu = false)} style={under(isAgain, 116)} />
     {/if}
     {#if overflow}
       <div class="over" role="menu">
@@ -1278,6 +1302,15 @@
 </div>
 
 <style>
+  /* FIX-1 D: under the Share popover, so a click outside closes it (as a Games row's) */
+  .veil {
+    position: fixed;
+    inset: 0;
+    z-index: 29;
+    background: transparent;
+    border: 0;
+    cursor: default;
+  }
   .review {
     flex: 1;
     min-width: 0;
@@ -1357,7 +1390,7 @@
   .bgbar span {
     display: block;
     height: 100%;
-    background: var(--text-2);
+    background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
     transition: width 120ms linear;
   }
   .over {

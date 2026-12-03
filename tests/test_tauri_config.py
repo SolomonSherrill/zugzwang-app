@@ -70,3 +70,13 @@ def test_dev_interpreter_path_names_no_home_directory():
                  if isinstance(p, dict) and p["identifier"] == "shell:allow-spawn")
     (entry,) = [e for e in spawn["allow"] if e["name"] == "zugzwang-sidecar"]
     assert entry["cmd"] == "$HOME/zugzwang/.venv/bin/python"
+
+
+def test_windows_update_is_quiet_and_per_user():
+    """FIX-1 G2 (FIXPLAN FIX1-QUIET): the updater runs the NSIS setup with no window ("quiet": /S /UPDATE /R), which needs no
+    administrator only because the install is per-user; the setup relaunches the app after (/R). What it does on Windows is
+    windows-tests.yml's update-install job."""
+    beta = _beta("windows")
+    assert beta["plugins"]["updater"]["windows"]["installMode"] == "quiet"
+    assert beta["bundle"]["windows"]["nsis"]["installMode"] == "currentUser"
+    assert beta["bundle"]["targets"] == ["nsis"]

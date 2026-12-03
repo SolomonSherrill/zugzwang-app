@@ -47,24 +47,6 @@ def former_handles() -> dict[str, list[str]]:
     }
 
 
-def set_former_handles(current: str, former: list[str]) -> None:
-    """Record *former* as the old names of *current*, replacing any previous list."""
-    path = _settings_path()
-    try:
-        with path.open(encoding="utf-8") as fh:
-            data = json.load(fh)
-        if not isinstance(data, dict):
-            data = {}
-    except (FileNotFoundError, ValueError):
-        data = {}
-    table = data.get(_KEY) if isinstance(data.get(_KEY), dict) else {}
-    table[current.strip().lower()] = [f.strip().lower() for f in former if f.strip()]
-    data[_KEY] = table
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2)
-
-
 def expand(usernames: list[str], aliases: dict[str, list[str]] | None = None) -> list[str]:
     """*usernames* plus the former handles of each, de-duplicated, order kept."""
     table = former_handles() if aliases is None else aliases

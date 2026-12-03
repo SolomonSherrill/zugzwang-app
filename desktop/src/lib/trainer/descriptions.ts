@@ -22,8 +22,3 @@ export async function descriptionFor(family: string | null | undefined): Promise
   if (!family) return null
   return (await openingDescriptions())[family] ?? null
 }
-
-/** Tests: forget what was read. */
-export function forgetDescriptions(): void {
-  cache = null
-}

@@ -2,6 +2,7 @@
 moves against PyTorch's for the fixture's tiny Maia-3, loading on first use, unloading when idle, one model at a time,
 and the switch off (no Maia code path, numpy never imported)."""
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 import json
 import subprocess
@@ -128,7 +129,7 @@ import json, sys
 sys.path.insert(0, sys.argv[1])
 import sidecar.main as sm
 sent = []
-sm._send = sent.append
+sm.common._send = sent.append
 s = object.__new__(sm.Server)
 out = {"status": s.rpc_maia_status(), "cancel": s.rpc_maia_cancel(), "unload": s.rpc_maia_unload()}
 for name, call in (("download", lambda: s.rpc_maia_download("23m")), ("remove", lambda: s.rpc_maia_remove("23m"))):
@@ -164,7 +165,7 @@ def test_sidecar_methods_with_the_switch_on(tiny, monkeypatch):
     import sidecar.main as sm
     monkeypatch.setenv("ZUGZWANG_MAIA", "1")
     sent = []
-    monkeypatch.setattr(sm, "_send", sent.append)
+    patch_sidecar(monkeypatch, sm, "_send", sent.append)
     s = object.__new__(sm.Server)
     st = s.rpc_maia_status()
     assert st["enabled"] and [m["id"] for m in st["models"]] == ["23m", "79m"]

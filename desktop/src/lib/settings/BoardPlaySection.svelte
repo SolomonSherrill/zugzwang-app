@@ -56,7 +56,7 @@
   <div class="sw">
     <Switch
       label="Draw arrows and highlight squares"
-      sub="Right-drag for an arrow, right-click for a square; Ctrl (⌘ on a Mac) swaps their colours, Alt draws blue, Shift green. Drawing one again removes it; a click or a move clears them."
+      sub="Right-drag for an arrow, right-click for a square (or hold A and drag or click with the main button); Ctrl (⌘ on a Mac) swaps their colours, Alt draws blue, Shift green. Drawing one again removes it; a click or a move clears them."
       checked={prefs.drawing}
       onchange={(v) => setPref('drawing', v)}
     />

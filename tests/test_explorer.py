@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import sqlite3
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import chess.polyglot
@@ -250,7 +251,7 @@ def test_user_ratings_from_the_database(db):
 @pytest.fixture
 def sent(monkeypatch):
     frames = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: frames.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: frames.append(obj))
     return frames
 
 

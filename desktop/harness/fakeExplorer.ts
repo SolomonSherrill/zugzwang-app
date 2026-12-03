@@ -3,7 +3,8 @@
  * explorer_cancel over constructed figures. At the position after 1.e4 e5 2.Nf3 Nc6 3.Bb5 a6 4.Ba4 Nf6 it answers the
  * figures the mockups draw (A1Explore: the elite file built by ANALYSIS-1 B; A1ReviewExplorer: 58 games of a user's,
  * either colour); elsewhere, deterministic made-up counts over the legal moves. Scenarios: `explorer-missing` (no file
- * downloaded: the download offer, then a download that completes), `explorer-games-pending` (Your games being indexed).
+ * downloaded: the download offer, then a download that completes), `explorer-download-held` (the same, its download held at
+ * half way, for FIX-1 F7's colour check), `explorer-games-pending` (Your games being indexed).
  */
 import { Chess } from 'chess.js'
 
@@ -71,7 +72,7 @@ export function explorerHandlers(scenario: string | undefined) {
   const installed = new Set<string>()
   const files = [{ id: 'elite', kind: 'elite', band: null, speed: null, bytes: 22875339 }]
   for (const sp of SPEEDS) for (let b = 0; b <= 11; b++) files.push({ id: `level-${sp}-${b}`, kind: 'level', band: b as never, speed: sp as never, bytes: 30_000_000 })
-  if (scenario !== 'explorer-missing') for (const f of files) installed.add(f.id)
+  if (scenario !== 'explorer-missing' && scenario !== 'explorer-download-held') for (const f of files) installed.add(f.id)
   let gamesReady = scenario !== 'explorer-games-pending'
   const status = (p: Record<string, unknown>) => ({
     files: files.map((f) => ({ ...f, installed: installed.has(f.id) })),
@@ -105,10 +106,11 @@ export function explorerHandlers(scenario: string | undefined) {
       const ids = (p.ids as string[]).filter((id) => !installed.has(id))
       const total = ids.length * 1_000_000
       setTimeout(() => emit('explorer_progress', { ids, done: total / 2, total }), 50)
-      setTimeout(() => {
-        for (const id of ids) installed.add(id)
-        emit('explorer_done', { ids })
-      }, 150)
+      if (scenario !== 'explorer-download-held')
+        setTimeout(() => {
+          for (const id of ids) installed.add(id)
+          emit('explorer_done', { ids })
+        }, 150)
       return { started: ids.length > 0, total }
     },
     explorer_cancel: () => ({ ok: true }),

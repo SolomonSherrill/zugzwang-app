@@ -164,10 +164,6 @@ def _month_of(archive_url: str) -> tuple[int, int]:
     return int(parts[-2]), int(parts[-1])
 
 
-def _month_start(y: int, m: int) -> datetime:
-    return datetime(y, m, 1, tzinfo=timezone.utc)
-
-
 def months_back(now: datetime, n: int) -> tuple[int, int]:
     """The (year, month) n-1 months before now's month: the oldest month of an n-month window."""
     y, m = now.year, now.month - (n - 1)

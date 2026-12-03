@@ -12,8 +12,10 @@
     plies: number
     onanalyse: (depth: number) => void
     oncancel: () => void
+    /** FIX-1 D: where it sits (the caller anchors it under its button); the stylesheet's place otherwise */
+    style?: string
   }
-  let { currentDepth, plies, onanalyse, oncancel }: Props = $props()
+  let { currentDepth, plies, onanalyse, oncancel, style = '' }: Props = $props()
   const OPTIONS = [
     { depth: 14, name: 'Standard' },
     { depth: 18, name: 'Deep' },
@@ -34,7 +36,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="menu" role="dialog" aria-label="Analyse again" tabindex="-1" bind:this={box} onkeydown={key}>
+<div class="menu" role="dialog" aria-label="Analyse again" tabindex="-1" bind:this={box} onkeydown={key} {style}>
   <div class="title">Engine depth</div>
   <div role="radiogroup" aria-label="Engine depth">
     {#each OPTIONS as o (o.depth)}

@@ -10,10 +10,13 @@
   import { getVersion } from '@tauri-apps/api/app'
   import { BETA, UPDATE_AUTOCONFIRM } from './build'
   import { updateState } from './updateState.svelte'
+  import { api } from './api'
+  import { installAfterBackup, type UpdatePhase } from './updateFlow'
+  import UpdateNotice from './UpdateNotice.svelte'
 
   let update = $state<Update | null>(null)
   let current = $state('')
-  let phase = $state<'offer' | 'downloading' | 'installing' | 'error' | 'hidden'>('hidden')
+  let phase = $state<UpdatePhase>('hidden')
   let got = $state(0)
   let total = $state(0)
   let error = $state('')
@@ -35,7 +38,20 @@
     }
   }
 
+  /** FIX-1 E4: the database backed up before the update installs (updateFlow.ts, its order tested there) */
   async function install() {
+    if (!update) return
+    await installAfterBackup({
+      backup: () => api.backupNow('update'),
+      install: download,
+      phase: (p, e) => {
+        phase = p
+        if (e) error = e
+      },
+    })
+  }
+
+  async function download() {
     if (!update) return
     phase = 'downloading'
     got = 0
@@ -61,54 +77,15 @@
 </script>
 
 {#if BETA && phase !== 'hidden'}
-  <div class="update" role="status">
-    {#if phase === 'offer' && update}
-      <span>
-        <strong>Zugzwang {update.version}</strong> is available — you have {current}.
-      </span>
-      <button class="btn btn-accent" onclick={install}>Update and restart</button>
-      <button class="later" onclick={() => (phase = 'hidden')}>Later</button>
-    {:else if phase === 'downloading'}
-      <span class="pulse-dot"></span>
-      <span>
-        Downloading {update?.version}…
-        {total ? `${Math.round((100 * got) / total)}%` : ''}
-      </span>
-    {:else if phase === 'installing'}
-      <span class="pulse-dot"></span><span>Installing — Zugzwang will restart.</span>
-    {:else if phase === 'error'}
-      <span class="err">The update failed: {error}</span>
-      <button class="later" onclick={() => (phase = 'hidden')}>Dismiss</button>
-    {/if}
-  </div>
+  <UpdateNotice
+    {phase}
+    version={update?.version ?? ''}
+    {current}
+    {got}
+    {total}
+    {error}
+    oninstall={install}
+    onanyway={download}
+    onlater={() => (phase = 'hidden')}
+  />
 {/if}
-
-<style>
-  .update {
-    position: fixed;
-    right: 16px;
-    bottom: 16px;
-    z-index: 1100;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    max-width: min(560px, calc(100vw - 32px));
-    padding: 10px 14px;
-    font-size: 13px;
-    color: var(--text);
-    background: var(--bg-surface);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-pop);
-  }
-  .later {
-    border: none;
-    background: none;
-    color: var(--text-muted);
-    cursor: pointer;
-    font-size: 12.5px;
-  }
-  .err {
-    color: var(--danger);
-  }
-</style>

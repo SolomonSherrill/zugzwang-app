@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SparGame, SparLevel, SparMoment, SparPlan } from '../api'
 import { PLAY_TIME_CONTROLS, tcLabel } from '../play/playModel'
 import {
-  SPAR_TCS, SPAR_TC_DEFAULT, aimLabel, aimWords, ratingText, fallbackLine, humanlikeStrengthLine, momentRows, sparCrumb, sparGameRow, sparSub,
+  SPAR_TCS, SPAR_TC_DEFAULT, aimLabel, aimWords, ratingText, fallbackLine, STOCKFISH_ELO_MIN, humanlikeStrengthLine, momentRows, sparCrumb, sparGameRow, sparSub,
   strengthLine, tcValue, readHumanPrefs, hereOpponent } from './sparModel'
 
 const level: SparLevel = {
@@ -37,7 +37,8 @@ describe('Spar model', () => {
   })
   it("labels Aim at's items as C3Coach does", () => {
     expect(aimLabel('Hanging pieces against you')).toBe('Hanging pieces')
-    expect(aimLabel('Your own loose pieces')).toBe('Your own loose pieces')
+    expect(aimLabel('Loose pieces you could have won')).toBe('Loose pieces to win')
+    expect(aimLabel('Discovered attacks you could have played')).toBe('Your discovered attacks')   // FIX-1 C: one row
   })
   it('names the aim and the game', () => {
     expect(aimWords(null)).toBe('all your weak spots')
@@ -48,9 +49,17 @@ describe('Spar model', () => {
   })
   it('says why Stockfish plays, and nothing when Maia does', () => {
     expect(fallbackLine({ engine: 'maia', model: 'maia3-23m', reason: null })).toBeNull()
-    expect(fallbackLine({ engine: 'stockfish', model: null, reason: 'The humanlike model is not downloaded.' })).toBe(
+    const sf = { engine: 'stockfish' as const, model: null, reason: 'The humanlike model is not downloaded.' }
+    // FIX-1 C4: "at the same strength" only where Stockfish's weakest setting reaches the target
+    expect(fallbackLine(sf, 1600)).toBe(
       "Stockfish plays this game in the humanlike model's place, at the same strength. The humanlike model is not downloaded.",
     )
+    expect(fallbackLine(sf, STOCKFISH_ELO_MIN)).toContain('at the same strength')
+    expect(fallbackLine(sf, 1200)).toBe(
+      "Stockfish plays this game in the humanlike model's place, as weak as it can play, which is still stronger than the coach would be. The humanlike model is not downloaded.",
+    )
+    expect(fallbackLine(sf, 900, 'Humanlike')).toContain('stronger than Humanlike would be')
+    expect(fallbackLine(sf)).toBe("Stockfish plays this game in the humanlike model's place. The humanlike model is not downloaded.")
   })
   it('draws the moments as C3Over does', () => {
     const m = (outcome: 'caught' | 'missed', practice: boolean): SparMoment => ({
@@ -63,6 +72,11 @@ describe('Spar model', () => {
       ['Move 16', 'a loose knight on g5', 'missed'],
     ])
     expect(momentRows(undefined)).toEqual([])
+    const c: SparMoment = { ...m('caught', false), item: 'chance:fork', theme: 'fork', name: 'Fork', what: 'a fork' }
+    expect(momentRows([c, { ...c, outcome: 'missed', practice: true }]).map((r) => [r.what, r.outcome])).toEqual([
+      ['It left you a fork', 'you found it'],
+      ['It left you a fork', 'missed, now in Practice'],
+    ])
   })
   it('lists a Spar game', () => {
     const g: SparGame = {

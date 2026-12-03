@@ -67,13 +67,17 @@ except ImportError:
         raise SystemExit("error: no Zstandard decoder (compression.zstd or the zstandard package) in the build Python")
 print(f"sidecar.spec: Zstandard from {zstd_imports[0]}")
 
+# CLEAN-1 C: the sidecar's feature modules (sidecar/features/, imported by main.py), named as well as found
+features = ["features"] + ["features." + p.stem for p in sorted((ROOT / "sidecar" / "features").glob("*.py"))
+                           if p.stem != "__init__"]
+
 a = Analysis(
     [str(ROOT / "sidecar" / "main.py")],
-    pathex=[str(ROOT)],
+    pathex=[str(ROOT), str(ROOT / "sidecar")],
     binaries=binaries,
     datas=datas,
     # MAIA-1B D: numpy for Maia-3 (zugzwang/maia/), imported only when Maia is used, so named here
-    hiddenimports=collect_submodules("zugzwang") + collect_submodules("chess") + zstd_imports + ["numpy"],
+    hiddenimports=collect_submodules("zugzwang") + collect_submodules("chess") + zstd_imports + ["numpy"] + features,
     excludes=["tkinter", "test", "unittest", "pydoc_data", "pytest", "mypy"],
     noarchive=False,
 )

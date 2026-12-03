@@ -24,10 +24,6 @@ NAMES = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", che
 _LETTER = {"p": chess.PAWN, "n": chess.KNIGHT, "b": chess.BISHOP, "r": chess.ROOK, "q": chess.QUEEN, "k": chess.KING}
 _VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
 FORCED_WORDS = {"recapture": "a recapture", "reply to check": "the reply to check", "only move": "the only move"}
-#: The coach themes named as a tactic in plain words; any other theme is described by what the line wins.
-TACTIC_NAMES = {"fork": "fork", "knightFork": "knight fork", "pin": "pin", "skewer": "skewer",
-                "discoveredAttack": "discovered attack", "doubleCheck": "double check", "backRankMate": "back-rank mate",
-                "smotheredMate": "smothered mate", "trappedPiece": "trap"}
 
 
 def _g(x, k, default=None):
@@ -142,7 +138,6 @@ def what_changed(event, idea) -> str:
     moves = game_ev[0]["moves"]
     beneficiary = side_name(_g(idea, "side"))
     board = chess.Board(fen)
-    mover = side_name(board.turn)
     forced = inf.get("forced_reply") or []
     pre = _g(event, "preconditions") or []
     # the change was made by the last move of the GAME evidence (the reply, when forced), on its own board

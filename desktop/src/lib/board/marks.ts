@@ -3,7 +3,7 @@
  * DESIGN.md "Owner rulings, 2026-11-29 (BOARD-1)"). Values from the Round 8 mockups (R8*.html, a 78 px square):
  * every arrow 13/78 of a square thick, the head 27.3/78 long and 39/78 wide, the shaft starting 14/78 from the origin
  * square's centre and the head's tip on the target square's centre; a knight move bent as an L, the long leg first; a
- * check dashed (butt caps, dash 24 / gap 12 at that stroke); a square its colour at 42 % over the square.
+ * check dashed (butt caps, dash 24 / gap 12 at that stroke, fitted to the shaft from the head back: dashedShaft); a square its colour at 42 % over the square.
  * Pure: tested in Node (marks.test.ts). Board units: one square is 1, a8's top-left corner (White's view) is 0,0.
  */
 import type { Key } from 'chessground/types'
@@ -180,6 +180,55 @@ export function squareClasses(base: Map<Key, string>, marks: readonly Mark[]): M
     out.set(m.sq, (prev ? prev + ' ' : '') + 'mk-' + m.color)
   }
   return out
+}
+
+/** FIX-1 G3: how far a check's dashed shaft runs on under its head, so no seam shows between the last dash's butt end and the
+ *  head's base. */
+export const DASH_UNDER_HEAD = 3 / 78
+
+/** FIX-1 G3 (FIXPLAN FIX1-ARROWHEAD): a check's dashed shaft, laid out from the head back. The plain dash pattern ran from
+ *  the arrow's start, so wherever the shaft's length left it, it cut a dash short at the head: a stub of a few pixels after
+ *  a gap, which made the head's base read as two barbs ("drawn in slivers", EXPLAIN-4's visual checks; seen the same in
+ *  Chromium and WebKit, then measured by harness/g3Arrowhead.ts; WebView2 itself not measured). Now the path runs from under the head (DASH_UNDER_HEAD past its
+ *  base) back to the start, and the dash and gap are stretched together (at most half a period over a leg) so whole dashes
+ *  fit: a whole dash meets the head and a whole dash starts the arrow. A knight's L gets one dash centred on its corner (a
+ *  dash ending at the bend left a notch inside it, visual check of the fix, round 1) and each leg fitted on its own, as an
+ *  explicit dash list. */
+export function dashedShaft(g: ArrowGeometry, scale = 100): { d: string; dash: string } {
+  const pts = g.shaft.map((p) => ({ ...p }))
+  const n = pts.length
+  pts[n - 1] = toward(pts[n - 1], g.tip, DASH_UNDER_HEAD)
+  pts.reverse()
+  const seg = (i: number) => Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${(p.x * scale).toFixed(2)} ${(p.y * scale).toFixed(2)}`).join(' ')
+  const fmt = (v: number) => (v * scale).toFixed(2)
+  if (pts.length === 2) {
+    const len = seg(1)
+    const k = Math.max(1, Math.round((len + GAP) / (DASH + GAP)))
+    const f = len / (k * DASH + (k - 1) * GAP)
+    return { d, dash: `${fmt(DASH * f)} ${fmt(GAP * f)}` }
+  }
+  // a knight's L, from the head: the leg into the head, the corner's dash (half on each leg), the leg from the start
+  const nearHead = seg(1)
+  const fromStart = seg(2)
+  // the corner's dash: half a dash and half a stroke along each leg, so each arm reaches a dash's half past the other leg's
+  // edge and reads as an L (at half a dash alone it read as a block with a bite: visual check of the fix, round 2)
+  const half = DASH / 2 + STROKE / 2
+  const list: number[] = []
+  const leg = (len: number) => {
+    // len - half filled with k (dash, gap) pairs, stretched to fit; none when the leg is shorter than half a period
+    const room = len - half
+    const k = room > 0 ? Math.round(room / (DASH + GAP)) : 0
+    const f = k ? room / (k * (DASH + GAP)) : 0
+    return { k, dash: DASH * f, gap: GAP * f, rest: k ? half : Math.max(len, 0) }
+  }
+  const a = leg(nearHead)
+  for (let i = 0; i < a.k; i++) list.push(a.dash, a.gap)
+  const b = leg(fromStart)
+  list.push(a.rest + b.rest)
+  for (let i = 0; i < b.k; i++) list.push(b.gap, b.dash)
+  list.push(10) // a gap past the end (ten squares): the list never repeats
+  return { d, dash: list.map(fmt).join(' ') }
 }
 
 /** The SVG path of a shaft, in units of `scale` per square. */

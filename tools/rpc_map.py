@@ -7,11 +7,12 @@ Stdlib only; reads source, never runs it.
     python3 tools/rpc_map.py --check    # exit 1 if RPC_MAP.md is not what this would write (gate.sh)
     python3 tools/rpc_map.py --why user_move books   # the main.py chain by which a method reaches an item
 
-Per method (an `rpc_<name>` method of a class in sidecar/main.py):
-- handler: sidecar/main.py:<line> of its def;
+Per method (an `rpc_<name>` method of the sidecar's Server: sidecar/main.py's class and, since CLEAN-1 C, the feature
+mixins it is made of, one per module in sidecar/features/, read as one class):
+- handler: the file and line of its def (sidecar/features/<feature>.py:<line>, or sidecar/main.py:<line>);
 - core: the zugzwang.* functions and methods it reaches, following self.<method>, self.<attr>.<method>
   and x.<method> (an attribute or local variable whose class is known from an assignment Cls(...), an
-  annotation, or a helper's return annotation), module-level functions inside main.py, and a queue
+  annotation, or a helper's return annotation), module-level functions inside the sidecar's files, and a queue
   hand-off (self.<q>.put reaches the same class's methods that call self.<q>.get), transitively;
   zugzwang.config is left out (constants). Calls through untyped values are not seen;
 - wrapper: the desktop/src file:line and name of each sidecar.request('<name>') call (api.ts's key
@@ -28,6 +29,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAIN_PY = "sidecar/main.py"
+FEATURES = "sidecar/features"
 SRC = "desktop/src"
 OUT = "RPC_MAP.md"
 
@@ -46,19 +48,43 @@ def _imports(tree):
     return {k: v for k, v in names.items() if not v.startswith("zugzwang.config")}
 
 
+def sources():
+    """(path, text) of main.py and every feature module (CLEAN-1 C), main.py first."""
+    paths = [MAIN_PY]
+    fdir = os.path.join(ROOT, FEATURES)
+    if os.path.isdir(fdir):
+        paths += sorted(FEATURES + "/" + f for f in os.listdir(fdir) if f.endswith(".py") and f != "__init__.py")
+    out = []
+    for p in paths:
+        with open(os.path.join(ROOT, p), encoding="utf-8") as fh:
+            out.append((p, fh.read()))
+    return out
+
+
 class Model:
-    def __init__(self, src):
-        self.tree = ast.parse(src)
-        self.imports = _imports(self.tree)
+    def __init__(self, srcs):
+        """srcs: (path, text) of the sidecar's files. Server and its feature mixins (a class named ...Mixin) are read as
+        one class, Server, as Python resolves self.<method> across them."""
+        self.imports = {}
         self.classes = {}      # class name -> {method name -> FunctionDef}
         self.attrs = {}        # class name -> {attr -> ("local", cls) | ("core", dotted)}
         self.functions = {}    # module-level function name -> FunctionDef
-        for node in self.tree.body:
-            if isinstance(node, ast.ClassDef):
-                self.classes[node.name] = {f.name: f for f in node.body
-                                           if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))}
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                self.functions[node.name] = node
+        self.where = {}        # FunctionDef -> the file it is in
+        for path, src in srcs:
+            tree = ast.parse(src)
+            for k, v in _imports(tree).items():
+                self.imports.setdefault(k, v)
+            for node in tree.body:
+                if isinstance(node, ast.ClassDef):
+                    cname = "Server" if node.name.endswith("Mixin") else node.name
+                    meths = self.classes.setdefault(cname, {})
+                    for f in node.body:
+                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                            meths[f.name] = f
+                            self.where[f] = path
+                elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    self.functions[node.name] = node
+                    self.where[node] = path
         self.returns = {}      # (class or None, function) -> kind of its return annotation
         for cname, methods in self.classes.items():
             amap = self.attrs.setdefault(cname, {})
@@ -240,11 +266,13 @@ def handlers(model):
     for cname, methods in model.classes.items():
         for name, f in methods.items():
             if name.startswith("rpc_"):
-                out[name[4:]] = (cname, name, f.lineno)
+                out[name[4:]] = (cname, name, f.lineno, model.where[f])
     return out
 
 
-REQ = re.compile(r"\.request(?:<[\s\S]*?>)?\(\s*'([a-z_0-9]+)'")
+# sidecar.request('<name>', ...) or, since CLEAN-1 E, rpc.<name>(...) (the client desktop/src/lib/rpc.gen.ts generates)
+REQ = re.compile(r"\.request(?:<[\s\S]*?>)?\(\s*'([a-z_0-9]+)'|\brpc\.([a-z_0-9]+)(?:<[\s\S]*?>)?\(")
+GENERATED = "rpc.gen.ts"  # the generated client: every method's request is in it, so it is no one's wrapper
 KEY = re.compile(r"^  (\w+)(?:\??:| *\()")
 TOP = re.compile(r"^(?:export\s+)?(?:async\s+)?(?:function\s+(\w+)|const\s+(\w+)|let\s+(\w+))")
 
@@ -253,7 +281,7 @@ def ts_files():
     out = []
     for d, _, fs in os.walk(os.path.join(ROOT, SRC)):
         for f in fs:
-            if f.endswith((".ts", ".svelte")) and ".test." not in f:
+            if f.endswith((".ts", ".svelte")) and ".test." not in f and f != GENERATED:
                 out.append(os.path.relpath(os.path.join(d, f), ROOT))
     return sorted(out)
 
@@ -276,7 +304,7 @@ def wrappers(files, texts):
                 if t:
                     name = next(g for g in t.groups() if g)
                     break
-            out.setdefault(m.group(1), []).append((path, line, name or "?"))
+            out.setdefault(m.group(1) or m.group(2), []).append((path, line, name or "?"))
     return out
 
 
@@ -293,8 +321,7 @@ def users(name, files, texts):
 
 
 def build():
-    with open(os.path.join(ROOT, MAIN_PY), encoding="utf-8") as fh:
-        model = Model(fh.read())
+    model = Model(sources())
     hs = handlers(model)
     files = ts_files()
     texts = {}
@@ -321,7 +348,7 @@ def build():
         h = hs.get(method)
         if h:
             core = model.reach(h[0], h[1])
-            hcell = "%s:%d" % (MAIN_PY, h[2])
+            hcell = "%s:%d" % (h[3], h[2])
         else:
             core, hcell = [], "**none** (no rpc_%s)" % method
         wcells, ucells = [], set()
@@ -341,11 +368,12 @@ def build():
         "# RPC map — generated, do not edit",
         "",
         "Written by `tools/rpc_map.py` (TOKENS-2 B, FIXPLAN `TOKENS-2`). `tools/gate.sh` fails when this file is",
-        "not what the script writes: after changing `sidecar/main.py` or a `sidecar.request` call, run",
-        "`python3 tools/rpc_map.py` and commit the result. One row per RPC method: the handler (`rpc_<method>`",
-        "in `sidecar/main.py`), the `zugzwang.*` functions it reaches (following `self.` helpers and the runner",
-        "classes inside `main.py`; `config` left out), its wrapper in `desktop/src` (name, file:line, paths under",
-        "`desktop/src/lib/`), and the non-test files that use the wrapper.",
+        "not what the script writes: after changing an `rpc_` method (`sidecar/main.py` or a feature module in",
+        "`sidecar/features/`) or a `sidecar.request` call, run `python3 tools/rpc_map.py` and commit the result. One",
+        "row per RPC method: the handler (`rpc_<method>`, in its feature's file since CLEAN-1 C), the `zugzwang.*`",
+        "functions it reaches (following `self.` helpers and the runner classes inside the sidecar's files; `config`",
+        "left out), its wrapper in `desktop/src` (name, file:line, paths under `desktop/src/lib/`), and the non-test",
+        "files that use the wrapper.",
         "",
         "%d methods handled. Without a frontend wrapper (%d): %s. Requested with no handler (%d): %s." % (
             len(hs), len(no_wrapper), ", ".join(no_wrapper) or "none",
@@ -359,9 +387,8 @@ def build():
 
 def main(argv):
     if argv[:1] == ["--why"] and len(argv) == 3:       # --why METHOD CORE_ITEM: the chain that reaches it
-        with open(os.path.join(ROOT, MAIN_PY), encoding="utf-8") as fh:
-            model = Model(fh.read())
-        c, f, _ = handlers(model)[argv[1]]
+        model = Model(sources())
+        c, f, _line, _path = handlers(model)[argv[1]]
         why = {}
         model.reach(c, f, why)
         for item, chain in sorted(why.items()):

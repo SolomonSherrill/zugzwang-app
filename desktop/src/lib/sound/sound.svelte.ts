@@ -10,7 +10,7 @@
  * buffers are ready (or with no Web Audio) the old media-element path plays it.
  */
 import { prefs } from '../prefs.svelte'
-import { setSoundPlayer, type SoundEvent } from './events'
+import { setSoundHolder, setSoundPlayer, type SoundEvent } from './events'
 import { EVENT_FILE, soundFile } from './soundModel'
 
 const cache = new Map<string, HTMLAudioElement>()
@@ -78,7 +78,8 @@ export function playFile(url: string, volume: number): void {
   const buf = buffers.get(url)
   if (c && buf) {
     try {
-      if (c.state === 'suspended') void c.resume()
+      // FIX-1 F8: any state but running (WebKit's "interrupted" too) is resumed; the game's hold keeps it running
+      if (c.state !== 'running') void c.resume()
       const src = c.createBufferSource()
       src.buffer = buf
       const gain = c.createGain()
@@ -99,9 +100,45 @@ function play(e: SoundEvent): void {
   if (url) playFile(url, prefs.volume)
 }
 
+/**
+ * FIX-1 F8 (owner, 2026-12-02: against Maia the sound seemed to come as the piece landed). Measured in the harness
+ * (review/scratch/fix1/f8_sound.out): the sound is called and its buffer started in the move's own task, at the piece's
+ * start, against every opponent and reply time; the one late sound was a file not yet decoded, played through a media
+ * element 174 ms after play() (WebKit) against the piece's 224 ms travel. Not measured (the headless browsers' contexts
+ * never stop): a context whose output has stopped (suspended, interrupted, the device idle after seconds of silence, as
+ * between a person-timed Maia reply and the next move) starts a buffer only once it runs again. So while a game is on the
+ * context is kept running with a silent source playing through it, and the set's decoding is started if it has not been.
+ */
+let hold: ConstantSourceNode | null = null
+function holdOutput(on: boolean): void {
+  if (!on) {
+    try {
+      hold?.stop()
+      hold?.disconnect()
+    } catch {
+      /* already stopped */
+    }
+    hold = null
+    return
+  }
+  void preloadSet(prefs.soundSet)
+  const c = context()
+  if (!c || hold || prefs.soundSet === 'none') return
+  try {
+    if (c.state !== 'running') void c.resume()
+    hold = c.createConstantSource()
+    hold.offset.value = 0
+    hold.connect(c.destination)
+    hold.start()
+  } catch {
+    hold = null
+  }
+}
+
 /** Registered once at start (App); the chosen set is decoded ahead now and whenever it changes. */
 export function startSound(): void {
   setSoundPlayer(play)
+  setSoundHolder(holdOutput)
   $effect.root(() => {
     $effect(() => {
       void preloadSet(prefs.soundSet)
@@ -109,7 +146,7 @@ export function startSound(): void {
   })
   // a context made before any gesture starts suspended: the first press resumes it, so the first move is heard at once
   const wake = () => {
-    if (ctx && ctx.state === 'suspended') void ctx.resume()
+    if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') void ctx.resume()
   }
   for (const ev of ['pointerdown', 'keydown'] as const) globalThis.addEventListener?.(ev, wake, { capture: true, passive: true })
 }

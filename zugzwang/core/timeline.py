@@ -68,16 +68,6 @@ PRECONDITION_RULES = ("P1.arrival", "P2.path", "P2.check_ray", "P3.target", "P4.
 #: although its type passed.
 ENABLED_RULES: frozenset[str] = frozenset(PRECONDITION_RULES) - {"P4.outnumbered"}
 
-#: What each precondition type means (TIMELINE.md "SET_UP").
-PRECONDITION_NAMES = {
-    "P1": "the executing piece can reach its launch square",
-    "P2": "the lines the idea needs are open",
-    "P3": "the targets stand on the squares the idea hits",
-    "P4": "a target is not defended enough",
-    "P5": "the target has no escape",
-    "P6": "the promotion path is clear",
-    "P7": "the idea's line works (added by EXPLAIN-2 B for the opponent's completing move)",
-}
 
 _NAMES = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", chess.ROOK: "rook",
           chess.QUEEN: "queen", chess.KING: "king"}
@@ -1375,14 +1365,6 @@ def allowed_not_ok(game: "Game", k: int, mv: dict, anchor: int) -> str | None:
     if not set(mv["rules"]) <= ALLOWED_RULES:
         return "allowed by: the change is not a target or a guard of the side's own"
     return None
-
-
-def tactic_for_idea(idea: "Idea") -> dict | None:
-    """tactic_of on the line the record credits: the tactic's own start when it began earlier (fix 1d), else the idea's."""
-    start = (idea.source or {}).get("start") or {}
-    if start.get("kind") == "line" and start.get("line") and start.get("fen"):
-        return tactic_of(start["fen"], start["line"], idea.mate)
-    return tactic_of(idea.fen, list(idea.anatomy), idea.mate)
 
 
 # ── EXPLAIN-2 B: the credit to the right move (TIMELINE.md "The set-up fixes") ─────────────────────────────

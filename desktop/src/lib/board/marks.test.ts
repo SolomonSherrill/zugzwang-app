@@ -14,6 +14,8 @@ import {
   toggleMark,
   userMarkColor,
   type Mark,
+  dashedShaft,
+  DASH_UNDER_HEAD,
 } from './marks'
 
 const none = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }
@@ -98,6 +100,55 @@ describe('one geometry (B2)', () => {
     // a knight move covering two ranks goes along the ranks first
     const v = arrowGeometry('g1', 'f3', 'white')
     expect(v.shaft[1]).toEqual({ x: center('g1', 'white').x, y: center('f3', 'white').y })
+  })
+  it('FIX-1 G3: a check\'s dashes are laid from the head back and fitted to the shaft: whole dashes at both ends', () => {
+    for (const [from, to, o] of [['h4', 'e1', 'black'], ['e8', 'e1', 'white'], ['a1', 'h8', 'white'], ['b3', 'g8', 'white'], ['c3', 'c4', 'white']] as const) {
+      const g = arrowGeometry(from, to, o)
+      const s = dashedShaft(g) // in the board's 800-unit viewBox, read back in squares
+      const pts = [...s.d.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => ({ x: Number(m[1]) / 100, y: Number(m[2]) / 100 }))
+      // it starts under the head, DASH_UNDER_HEAD past the base, and ends at the shaft's start
+      const base = g.shaft[g.shaft.length - 1]
+      expect(Math.hypot(pts[0].x - base.x, pts[0].y - base.y)).toBeCloseTo(DASH_UNDER_HEAD, 2)
+      expect(Math.hypot(pts[0].x - g.tip.x, pts[0].y - g.tip.y)).toBeLessThan(HEAD_LEN)
+      expect(pts[pts.length - 1].x).toBeCloseTo(g.shaft[0].x, 2)
+      expect(pts[pts.length - 1].y).toBeCloseTo(g.shaft[0].y, 2)
+      expect(pts.length).toBe(g.shaft.length)
+      // a whole number of dashes and the gaps between them make the path's length exactly
+      let len = 0
+      for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)
+      const [dash, gap] = s.dash.split(' ').map((v) => Number(v) / 100)
+      const k = (len + gap) / (dash + gap)
+      expect(Math.abs(k - Math.round(k))).toBeLessThan(0.02)
+      // stretched or shrunk by at most half a period over the shaft, and in the mockup's 2 : 1
+      expect(dash / gap).toBeCloseTo(DASH / GAP, 1)
+      expect(Math.abs(Math.round(k) * (DASH + GAP) - GAP - len)).toBeLessThanOrEqual((DASH + GAP) / 2 + 0.01)
+    }
+  })
+  it('FIX-1 G3: a knight\'s check is dashed leg by leg, one dash centred on the corner; whole dashes at both ends', () => {
+    for (const [from, to, o] of [['d6', 'e8', 'white'], ['g1', 'e2', 'white'], ['f6', 'e8', 'black'], ['d5', 'b6', 'black']] as const) {
+      const g = arrowGeometry(from, to, o)
+      expect(g.bent).toBe(true)
+      const s = dashedShaft(g)
+      const pts = [...s.d.matchAll(/[ML]([\d.-]+) ([\d.-]+)/g)].map((m) => ({ x: Number(m[1]) / 100, y: Number(m[2]) / 100 }))
+      expect(pts.length).toBe(3)
+      const legHead = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
+      const len = legHead + Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y)
+      const list = s.dash.split(' ').map((v) => Number(v) / 100)
+      expect(list[list.length - 1]).toBe(10) // the trailing gap past the end
+      const used = list.slice(0, -1)
+      expect(used.length % 2).toBe(1) // dash, gap, ..., dash
+      expect(used.reduce((x, y) => x + y, 0)).toBeCloseTo(len, 1)
+      // every dash at least half the mockup's, every gap at least half its gap
+      used.forEach((v, i) => expect(v).toBeGreaterThan((i % 2 ? GAP : DASH) / 2))
+      // the corner lies inside a dash, at least half the stroke from either end of it
+      let at = 0
+      const which = used.findIndex((v) => (at += v) >= legHead)
+      expect(which % 2).toBe(0)
+      const end = used.slice(0, which + 1).reduce((x, y) => x + y, 0)
+      // each arm of the corner's dash reaches past the other leg's edge (half a stroke) by half a dash
+      expect(end - legHead).toBeGreaterThanOrEqual(STROKE / 2 + DASH / 2 - 1e-6)
+      expect(legHead - (end - used[which])).toBeGreaterThanOrEqual(Math.min(STROKE / 2 + DASH / 2, legHead) - 1e-6)
+    }
   })
   it('the stroke and the dash are the mockups\' 13/78 and 24/12 at 78 px', () => {
     expect(STROKE * 78).toBeCloseTo(13)

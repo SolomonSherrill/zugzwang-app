@@ -8,26 +8,12 @@ from __future__ import annotations
 
 import io
 import random
-from dataclasses import dataclass, field
 
 import chess
 import chess.pgn
 import chess.polyglot
 
 import zugzwang.config as C
-
-
-@dataclass
-class TrainingConfig:
-    eco: str
-    name: str
-    color: str              # 'white' | 'black'
-    mode: str               # 'varied' | 'pinned'
-    starting_fen: str       # board FEN at the ECO endpoint
-    allow_off_book: bool = False
-    threshold_fraction: float = C.TRAINER_WEIGHT_THRESHOLD
-    start_from_move1: bool = False
-    starting_pgn: str = ""  # PGN move text leading to the ECO endpoint; used when start_from_move1=True
 
 
 def parse_pgn_moves(pgn_text: str) -> list[chess.Move]:

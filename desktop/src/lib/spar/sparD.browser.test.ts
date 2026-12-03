@@ -99,7 +99,7 @@ describe.skipIf(!ready)(`COACH-3 D, Spar [${harnessBrowserName}]`, () => {
     expect(await card(page).getByText('Play the coach').count()).toBe(1)
     expect(await card(page).locator('.lbl').allTextContents()).toEqual(['Aim at', 'Time', 'Colour', 'Strength'])
     expect(await card(page).getByRole('radiogroup', { name: 'Aim at' }).getByRole('radio').allTextContents()).toEqual([
-      'All your weak spots', 'Knight forks', 'Back-rank mates', 'Your own discovered attacks',
+      'All your weak spots', 'Knight forks', 'Back-rank mates', 'Your discovered attacks',
     ])
     expect(await card(page).getByRole('radiogroup', { name: 'Time' }).getByRole('radio').allTextContents()).toEqual(['3+2', '5+0', '10+0', '15+10'])
     expect(await card(page).getByRole('radiogroup', { name: 'Colour' }).getByRole('radio').allTextContents()).toEqual(['White', 'Random', 'Black'])

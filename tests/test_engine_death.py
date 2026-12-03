@@ -19,6 +19,7 @@ import importlib.util
 import os
 import queue
 import signal
+from tests.sidecar_patch import patch_sidecar
 
 # Windows has no SIGKILL; os.kill there with SIGTERM is TerminateProcess, the same
 # unannounced death (BETA item 7: these tests now run on the Windows runner).
@@ -79,7 +80,7 @@ def stockfish():
 @pytest.fixture
 def events(monkeypatch):
     out: list[tuple[str, dict]] = []
-    monkeypatch.setattr(sidecar, "_emit", lambda ev, data: out.append((ev, data)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda ev, data: out.append((ev, data)))
     return out
 
 
@@ -381,7 +382,7 @@ def test_live_play_restarts_reconfigures_and_still_moves(stockfish, monkeypatch,
         assert moved and chess.Move.from_uci(moved[0]) in chess.Board(FEN_B).legal_moves
         assert not [e for e, _ in events if e == "engine_error"]
         # The replacement engine plays at the requested level, not at full strength.
-        elo = sidecar.skill_to_elo(5)
+        elo = sidecar.F_play.skill_to_elo(5)
         assert (2, {"UCI_LimitStrength": True, "UCI_Elo": elo}) in killer.configured
     finally:
         worker.shutdown()

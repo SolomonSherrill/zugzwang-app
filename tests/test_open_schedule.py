@@ -6,6 +6,7 @@ import sqlite3
 import types
 from datetime import date, timedelta
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -219,7 +220,7 @@ def srv(tmp_path, monkeypatch):
     s._openings = s._trainer_openings
     s._coverage = types.SimpleNamespace(running=lambda: False)
     clock = {"today": D0}
-    monkeypatch.setattr(sidecar, "_today", lambda: clock["today"])
+    patch_sidecar(monkeypatch, sidecar, "_today", lambda: clock["today"])
     s.clock = clock
     yield s
     s._db.close()

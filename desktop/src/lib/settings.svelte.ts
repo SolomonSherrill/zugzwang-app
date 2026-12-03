@@ -1,5 +1,5 @@
 /** Connected-account usernames, persisted to localStorage (the same pattern as
- *  theme.svelte.ts / Play prefs). Core never reads this store — the synced
+ *  Play prefs). Core never reads this store — the synced
  *  usernames are passed to the sidecar as explicit RPC params. */
 
 const STORAGE_KEY = 'zugzwang-accounts'

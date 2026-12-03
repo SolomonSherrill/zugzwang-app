@@ -1,11 +1,14 @@
 """COACH-1 D: draw offers against Stockfish (COACH.md ruling 8; DESIGN.md "Owner rulings, 2026-11-23")."""
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
 
 import sidecar.main as sidecar
-from sidecar.main import draw_decision
+from sidecar.main import F_play  # CLEAN-1 C: draw_decision is in sidecar/features/play.py
+
+draw_decision = F_play.draw_decision
 from zugzwang.config import DRAW_FAVOUR_CP, DRAW_FROM_MOVE
 from zugzwang.core.database import Database
 
@@ -13,7 +16,7 @@ from zugzwang.core.database import Database
 @pytest.fixture
 def server(monkeypatch):
     """A Server with no threads or boot; its frames go nowhere."""
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     return object.__new__(sidecar.Server)
 
 LOCKED = "4k3/8/8/p1p1p1p1/P1P1P1P1/8/8/4K3 w - - 0 40"

@@ -1,6 +1,7 @@
 """OPEN-5 F1 (DESIGN.md "OPEN-5"): the sidecar's `trainer_check_line`: the picked line's positions judged first, on its own engine,
 stored as the opening's are; with a stand-in engine (no Stockfish here)."""
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 import types
 
@@ -28,7 +29,7 @@ class _Now:
 
 def _setup(srv, monkeypatch, events):  # noqa: F811
     import chess.engine as CE
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: "stockfish")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: "stockfish")
     monkeypatch.setattr(CE.SimpleEngine, "popen_uci", staticmethod(lambda _p: _Engine()))
     searched = []
 
@@ -36,7 +37,7 @@ def _setup(srv, monkeypatch, events):  # noqa: F811
         searched.append(board.fen())
         return {"best": sorted(moves)[0] if moves else None, "loss": {u: 0.0 for u in moves}}
     monkeypatch.setattr(TL, "evaluate", evaluate)
-    monkeypatch.setattr(sidecar, "_emit", lambda ev, data: events.append((ev, data)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda ev, data: events.append((ev, data)))
     monkeypatch.setattr(sidecar.threading, "Thread", _Now)
     monkeypatch.setattr(srv, "post_call", lambda fn: fn(), raising=False)
     return searched
@@ -62,7 +63,7 @@ def test_no_engine_or_no_such_line(srv, monkeypatch):  # noqa: F811
     events: list = []
     _setup(srv, monkeypatch, events)
     assert srv.rpc_trainer_check_line("Ruy Lopez", "white", "C00", "No Such Line") == {"started": False, "reason": "no such line"}
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: None)
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: None)
     assert srv.rpc_trainer_check_line("Ruy Lopez", "white", "C65", "Ruy Lopez: Berlin Defense") == {"started": False, "reason": "no engine"}
 
 

@@ -7,6 +7,7 @@ are analysed silently into confident nonsense (`review/scratch/val_illegal_engin
 
 import importlib.util
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -80,7 +81,7 @@ def test_the_rpc_boundary_replies_with_the_reason(method, params, monkeypatch):
     """A bare server with no engine runners: the request must be refused before it
     gets anywhere near one, and the caller told why."""
     sent = []
-    monkeypatch.setattr(sidecar, "_send", sent.append)
+    patch_sidecar(monkeypatch, sidecar, "_send", sent.append)
     server = object.__new__(sidecar.Server)
     server._handle_request({"id": 7, "method": method, "params": params})
     assert sent[0]["id"] == 7

@@ -9,6 +9,7 @@ Stockfish at a shallow depth and are skipped without it.
 import importlib.util
 import io
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import chess.engine
@@ -167,7 +168,7 @@ def _db_with_games(tmp_path) -> Database:
 
 
 def test_parallel_sync_saves_every_game_whole(stockfish, tmp_path, monkeypatch):
-    monkeypatch.setattr(sidecar, "_emit", lambda *a, **k: None)
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda *a, **k: None)
     db = _db_with_games(tmp_path)
     runner = sidecar.SyncRunner(lambda fn: fn(), sidecar.EngineBudget(cores=2, idle_ceiling=2))
     try:
@@ -188,7 +189,7 @@ def test_a_sync_finishes_when_the_budget_holds_a_worker_back(stockfish, tmp_path
     ENG-ALLOC timing run hung on Review. Run in a thread so a regression fails here
     instead of hanging the suite."""
     import threading
-    monkeypatch.setattr(sidecar, "_emit", lambda *a, **k: None)
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda *a, **k: None)
     db_path = tmp_path / "z.db"
     _db_with_games(tmp_path).close()
     budget = sidecar.EngineBudget(cores=2, idle_ceiling=2)
@@ -217,17 +218,17 @@ def test_a_cancelled_sync_saves_no_partial_run(stockfish, tmp_path, monkeypatch)
     counts as done in `games_pending_analysis`, so before this change a cancel there
     left that game permanently unanalysed; now the game is saved whole or not at all,
     and it is still pending afterwards."""
-    monkeypatch.setattr(sidecar, "_emit", lambda *a, **k: None)
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda *a, **k: None)
     db = _db_with_games(tmp_path)
     runner = sidecar.SyncRunner(lambda fn: fn(), sidecar.EngineBudget(cores=1, idle_ceiling=1))
-    real = sidecar.analyze_game_plies
+    real = sidecar.F_review.analyze_game_plies
 
     def cancel_after_three_plies(*args, **kwargs):
         for n, event in enumerate(real(*args, **kwargs)):
             if n == 3:
                 runner.cancel()
             yield event
-    monkeypatch.setattr(sidecar, "analyze_game_plies", cancel_after_three_plies)
+    patch_sidecar(monkeypatch, sidecar, "analyze_game_plies", cancel_after_three_plies)
     try:
         runner._analyze_pending(db, None, "lichess", 8)
     finally:

@@ -27,6 +27,26 @@ export function setSoundPlayer(p: ((e: SoundEvent) => void) | null): void {
   player = p
 }
 
+/** FIX-1 F8: what keeps the sound output ready while a game is on (sound.svelte.ts registers it); `soundHeld` is read by
+ *  the browser tests. */
+let holder: ((on: boolean) => void) | null = null
+export function setSoundHolder(h: ((on: boolean) => void) | null): void {
+  holder = h
+}
+let held = false
+/** A game against the engine or a bot starts (true) or ends (false): the player keeps its output open between moves, so a
+ *  move after a long think (C3's human move time) sounds as its piece starts, not after the audio wakes up. */
+export function holdSound(on: boolean): void {
+  if (on === held) return
+  held = on
+  ;(globalThis as unknown as { __soundHeld?: boolean }).__soundHeld = on
+  try {
+    holder?.(on)
+  } catch {
+    /* a sound never breaks a game */
+  }
+}
+
 export function playSound(e: SoundEvent): void {
   soundLog.push(e)
   if (soundLog.length > 200) soundLog.splice(0, soundLog.length - 200)

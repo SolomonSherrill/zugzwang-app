@@ -244,11 +244,6 @@ def _who(colour: chess.Color, mover: chess.Color, player_color: str | None) -> s
     return "you" if _is_user(colour, mover, player_color) else _COLOUR[colour]
 
 
-def _possessives(mover: chess.Color, player_color: str | None) -> tuple[str, str]:
-    """(mover's, opponent's)."""
-    return _whose(mover, mover, player_color), _whose(not mover, mover, player_color)
-
-
 # ── the measurements ─────────────────────────────────────────────────────────
 
 def _differential_sets(played: set[str], best: set[str]) -> Differential:

@@ -30,7 +30,9 @@ export const PROMOTION_SHOTS: Shot[] = [
     name: 'play',
     url: ANALYSE,
     act: async (p) => {
-      await p.getByRole('button', { name: 'Play it vs Stockfish' }).click()
+      // FIX-1 F4: Analysis's "Play from here" asks the side and level, then starts (OPEN-6's screen)
+      await p.getByRole('button', { name: 'Play from here' }).click()
+      await p.getByRole('button', { name: 'Start the game' }).click()
       await p.waitForTimeout(600)
       await move(p, 'b7a8')
     },

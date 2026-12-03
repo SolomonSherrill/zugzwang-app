@@ -6,8 +6,7 @@ happened in each game. This is a beta: you will see rough edges and the occasion
 that is expected, and telling us about them is the point.
 
 What to try: **Review** (open a game from Past Games), the **game report**, **Insights**,
-and **Play** against the engine. Puzzles are optional. The opening trainer is switched off
-in this beta.
+and **Play** against the engine. Puzzles are optional.
 
 ---
 

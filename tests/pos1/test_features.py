@@ -140,8 +140,8 @@ def test_the_app_does_not_import_the_study():
     tests/pos2/test_plans.py checks at run time that the package stays unloaded while the switch is off."""
     root = Path(__file__).resolve().parents[2]
     # EXPLAIN-3 D: the plan line moved off the card into the engine panel: the sidecar's explain_move imports it, inside
-    # `if card_mod.POS_PLANS:` (sidecar/main.py _panel_plan); core/card.py no longer imports it
-    allowed = {("main.py", "            from zugzwang.positional.plans import plan_panel")}
+    # `if card_mod.POS_PLANS:` (_panel_plan, in sidecar/features/review.py since CLEAN-1 C); core/card.py no longer imports it
+    allowed = {("review.py", "            from zugzwang.positional.plans import plan_panel")}
     for folder in ("zugzwang", "sidecar"):
         for p in (root / folder).rglob("*.py"):
             if "positional" in p.parts:

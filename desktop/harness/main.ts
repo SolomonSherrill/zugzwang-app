@@ -12,6 +12,8 @@
  *   ?descriptions=test                                 OPEN-3: a test bundle with a few descriptions approved (open3Harness.ts)
  *   ?descriptions=open5                                OPEN-5: the bundle as reviewed: a short text, a paragraph, an edit, a borrowed one
  *   ?state=open6                                       OPEN-6 C: Openings' tabs as recorded on the 30 Nov copy (open6Harness.ts)
+ *   ?state=welcome[-hold|-empty|-failed], ?syncMs=<ms>   FIX-1 E: a new install's welcome and walkthrough (welcomeHarness.ts)
+ *   ?state=backups-none|backups-restored|backups-restore-failed|backups-fail   FIX-1 E4: Settings → Backups (welcomeHarness.ts)
  *   ?cold=1                                            mount the app before the sidecar starts, as
  *                                                      the real app does (FIX-STARTUP; harness/coldStart.ts)
  *   ?spawnMs=<ms>                                      how long the spawn takes (with cold, the window
@@ -41,6 +43,7 @@ import { soundsHandlers } from './soundsHarness'
 import { friendsHandlers, type FriendsFixtures } from './friendsHarness'
 import { coachHandlers } from './coachHarness'
 import { longNamer } from './longNames'
+import { backupsHandlers, welcomeHandlers } from './welcomeHarness'
 import type { SidecarTransport } from '../src/lib/sidecar'
 
 const q = new URLSearchParams(location.search)
@@ -107,10 +110,12 @@ function withLongNames(t: SidecarTransport): SidecarTransport {
 const withOpen5 = (hs: Parameters<typeof open5Handlers>[1]) => ({ ...hs, ...open5Handlers(q.get('descriptions'), hs, scenario) })
 /** COACH-3 D/E: Spar and Humanlike over the handlers chosen above (the model's state is maiaHarness's) */
 const withSpar = (hs: Parameters<typeof sparHandlers>[2]) => ({ ...hs, ...sparHandlers(q.get('spar'), fx.meta.mainGameId, hs) })
+/** FIX-1 E: the new-install states over the handlers chosen above (welcomeHarness.ts) */
+const withWelcome = (hs: NonNullable<Parameters<typeof welcomeHandlers>[3]>) => ({ ...hs, ...welcomeHandlers(fx, scenario, Number(q.get('syncMs') ?? 600), hs) })
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')) })),
+    handlers: withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario) }))),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })
@@ -122,7 +127,7 @@ sidecar.useTransport(q.get('names') === 'long' ? withLongNames(transport) : tran
 const cold = q.get('cold') === '1'
 if (!cold) await sidecar.start()
 
-type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
+type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings' | 'welcome'
 mount(App, {
   target: document.getElementById('app')!,
   props: {

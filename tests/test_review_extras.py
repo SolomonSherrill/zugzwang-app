@@ -3,6 +3,7 @@
 import importlib.util
 import io
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import chess.pgn
@@ -179,6 +180,6 @@ def test_analyse_again_accepts_24(server, monkeypatch):
     server._openings = None
     server._refuse_during_book_relabel = lambda: None
     monkeypatch.setattr(server, "_live_engine_version", lambda: "Stockfish 18", raising=False)
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: None)
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: None)
     out = server.rpc_analyze_game(gid, 24)
     assert out["depth"] == 24 and started["depth"] == 24

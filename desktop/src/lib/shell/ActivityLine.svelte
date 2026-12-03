@@ -29,7 +29,7 @@
               cx="12"
               cy="12"
               r="9"
-              stroke="currentColor"
+              stroke="var(--yours)"
               stroke-width="3"
               stroke-linecap="round"
               stroke-dasharray="{Math.max(0.08, l.fraction ?? 0.25) * 56.55} 56.55"
@@ -105,7 +105,7 @@
     height: 10px;
     box-sizing: border-box;
     border-radius: 50%;
-    border: 2px solid var(--text-2);             /* OPEN-6 E: a job's progress is not yours (was the accent) */
+    border: 2px solid var(--yours);              /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
     border-right-color: transparent;
     animation: spin 0.9s linear infinite;
   }
@@ -136,7 +136,7 @@
   .bar span {
     display: block;
     height: 100%;
-    background: var(--text-2);                   /* OPEN-6 E: as the ring */
+    background: var(--yours);                    /* FIX-1 F7: as the ring */
     transition: width 120ms linear;
   }
 

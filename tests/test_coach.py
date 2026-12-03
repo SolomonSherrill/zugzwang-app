@@ -181,7 +181,7 @@ def test_d9b_the_threat_side_says_hanging_piece_the_chance_side_loose_piece():
     assert CO.theme_name("chance", "hangingPiece") == "Loose piece"
     assert CO.theme_name("threat", "fork") == "Fork" == CO.theme_name("chance", "fork")
     assert CO.item_title("threat", "hangingPiece") == "Hanging pieces against you"
-    assert CO.item_title("chance", "hangingPiece") == "Your own loose pieces"
+    assert CO.item_title("chance", "hangingPiece") == "Loose pieces you could have won"     # FIX-1 B5
     m = _parry("e7e6", ["e1e2", "e8d7"])
     assert CO.sentence(m, "hangingPiece", LOOSE_KNIGHT_FEN) == "1... e6 dealt with a hanging piece (Rxd5 would have taken it)."
     game = CO.GameMoments(game_id=1, key="g1", played_at="2026-11-01", colour="black", opponent=None,

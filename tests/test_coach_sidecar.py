@@ -1,6 +1,7 @@
 """COACH-1 C: the sidecar's coach path on a stored game (constructed position, no owner data)."""
 import json
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -43,7 +44,7 @@ def db(tmp_path):
 
 
 def test_the_refill_computes_moments_and_the_report_reads_them(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     gid, run = _store(db)
     assert db.runs_without_coach_moments(CO.COACH_VERSION, THEMES_VERSION) == [run]
     runner = object.__new__(sidecar.AnalysisRunner)
@@ -64,14 +65,14 @@ def test_the_refill_computes_moments_and_the_report_reads_them(db, tmp_path, mon
     assert pat["items"][0]["sentence"] == "You found the knight fork that starts with 1. Nc7+."
     assert pat["items"][0]["focus"] is False and pat["items"][0]["history"] is None
 
-    games = sidecar._coach_games(db)
+    games = sidecar.F_coach._coach_games(db)
     assert len(games) == 1 and games[0].opponent is None and games[0].key == f"local-{gid}"
     ov = CO.build_overview(games)
     assert ov["games"] == 1 and ov["focus"] == []          # one game passes no bar
 
 
 def test_the_overview_is_building_until_the_runner_has_one(db, monkeypatch):
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     srv = object.__new__(sidecar.Server)
     srv._db = db
     asked = []

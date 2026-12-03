@@ -6,6 +6,7 @@ import json
 import threading
 import time
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -239,7 +240,7 @@ def test_save_read_back_and_recompute_on_version(db):
 
 
 def test_the_coach_keeps_its_null_search_results(db, monkeypatch):
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     gid, run = _store(db)
     runner = object.__new__(sidecar.AnalysisRunner)
     runner._engine = types.SimpleNamespace(analyse=lambda _board, _limit, **_kw: {"pv": []})
@@ -286,7 +287,7 @@ def test_the_refill_does_not_block_and_writes_on_the_app_thread(db, tmp_path, mo
 
 
 def test_the_record_follows_the_coach_refill(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     srv = object.__new__(sidecar.Server)
     srv._db, srv._db_path = db, tmp_path / "t.db"
     srv._coach = None

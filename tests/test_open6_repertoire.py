@@ -1,6 +1,7 @@
 """OPEN-6 C (DESIGN.md "OPEN-6"): the repertoire (schema v31), Not covered yet, whose opening it is, the scores; the sidecar's
 repertoire and Explore answers. Fixtures only (no engine, no real data)."""
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 import types
 from datetime import date
@@ -217,8 +218,8 @@ def _now(srv, monkeypatch):  # noqa: F811
     monkeypatch.setattr(sidecar.threading, "Thread", _T)
     monkeypatch.setattr(srv, "post_call", lambda fn: fn(), raising=False)
     out = []
-    monkeypatch.setattr(sidecar, "_reply", lambda rid, r: out.append(r))
-    monkeypatch.setattr(sidecar, "_reply_error", lambda rid, m: out.append({"error": m}))
+    patch_sidecar(monkeypatch, sidecar, "_reply", lambda rid, r: out.append(r))
+    patch_sidecar(monkeypatch, sidecar, "_reply_error", lambda rid, m: out.append({"error": m}))
     return out
 
 

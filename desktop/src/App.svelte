@@ -42,8 +42,13 @@
   import type { JobTarget } from './lib/background/jobsModel'
   import { dueCount, refreshPractice, startPractice } from './lib/coach/practiceState.svelte'
   import { startIdleChecks } from './lib/trainer/idleChecks'
+  import WelcomeView from './lib/welcome/WelcomeView.svelte'
+  import HintLine from './lib/welcome/HintLine.svelte'
+  import { resetHints, tour, welcomed } from './lib/welcome/welcome.svelte'
+  import { isNewInstall } from './lib/welcome/welcomeModel'
+  import { hasAnyAccount } from './lib/settings.svelte'
 
-  type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
+  type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings' | 'welcome'
 
 
   /** Where the app opens: always Home in the app; the browser harness passes a screen. */
@@ -230,6 +235,41 @@
       .then((r) => (recent = r.games))
       .catch(() => (recent = null))
   })
+  // ── FIX-1 E: the welcome on a new install (no account, no games, never answered), the walkthrough, the hints ──
+  let welcomeMode = $state<'welcome' | 'tour'>('welcome')
+  let welcomeKey = $state(0)
+  let welcomeAsked = false
+  $effect(() => {
+    if (backend !== 'up' || welcomeAsked) return
+    welcomeAsked = true
+    if (route !== 'home' || welcomed() || hasAnyAccount()) return
+    api
+      .listGames(1)
+      .then((r) => {
+        if (route === 'home' && isNewInstall({ hasAccount: hasAnyAccount(), games: r.games.length, welcomed: welcomed() })) {
+          welcomeMode = 'welcome'
+          route = 'welcome'
+        }
+      })
+      .catch(() => {})
+  })
+  /** "Show me around again" (Settings, ⌘K): the walkthrough's cards, and every hint once more */
+  function showAround() {
+    resetHints()
+    welcomeMode = 'tour'
+    welcomeKey++
+    route = 'welcome'
+  }
+  tour.show = showAround
+  onMount(() =>
+    registerCommands('tour', () => [{ id: 'tour-again', group: 'Actions', label: 'Show me around again', run: showAround }]),
+  )
+  function openFromWelcome(gameId: number) {
+    reviewOrigin = 'home'
+    reviewTarget = { gameId }
+    route = 'review'
+  }
+
   const NAV_COMMANDS: { route: Route; label: string }[] = [
     { route: 'home', label: 'Home' },
     { route: 'play', label: 'Play' },
@@ -470,7 +510,20 @@
         <ScreenBoundary screen="settings">
           <SettingsView onnav={(r) => navTo(r)} />
         </ScreenBoundary>
+      {:else if route === 'welcome'}
+        {#key welcomeKey}
+          <ScreenBoundary screen="welcome">
+            <WelcomeView
+              mode={welcomeMode}
+              showTrainer={SHOW_TRAINER}
+              showFriends={SHOW_FRIENDS}
+              onnav={(r) => navTo(r)}
+              onopen={openFromWelcome}
+            />
+          </ScreenBoundary>
+        {/key}
       {/if}
+      <HintLine {route} />
     {/if}
   </main>
 </div>

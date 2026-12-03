@@ -38,9 +38,6 @@ GOOD_LABELS = X.GOOD_LABELS
 NAMES = {chess.PAWN: "pawn", chess.KNIGHT: "knight", chess.BISHOP: "bishop", chess.ROOK: "rook",
          chess.QUEEN: "queen", chess.KING: "king"}
 VALUE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}
-#: Coach themes named as the tactic in a "wins" sentence ("This fork wins the rook on a8.").
-TACTIC_WORD = {"fork": "fork", "knightFork": "fork", "pin": "pin", "skewer": "skewer",
-               "discoveredAttack": "discovered attack", "doubleCheck": "double check"}
 RULES = ("good_mates", "good_traps", "good_wins", "good_parries", "good_setup")
 #: The rules at or above the 0.90 bar by the independent markers (EXPLANATIONS.md "EXPLAIN-2 as built", C; the marks in
 #: review/scratch/explain2/ideas_precision_marks_round*.tsv): a rule below it is dropped and listed. good_parries 22/30 in
@@ -126,27 +123,6 @@ def _net_from_before_capture(rows: Mapping[int, Mapping], ply: int, lr) -> float
     return round(lr.settled_end - balance(pb, side), 1)
 
 
-def _exchange_pieces(rows: Mapping[int, Mapping], ply: int, core: Sequence[str]) -> tuple[list[str], list[str]]:
-    """What the mover takes and gives over the other side's capture just before and the proof's line, the same kinds
-    cancelled (a rook for a rook is no news), largest first: (took, gave) as piece letters."""
-    from collections import Counter
-    prev = rows[ply - 1]
-    b = chess.Board(prev["fen_before"])
-    mover = chess.Board(rows[ply]["fen_before"]).turn
-    took, gave = Counter(), Counter()
-    for u in [prev["played_uci"], *core]:
-        m = chess.Move.from_uci(u)
-        if m not in b.legal_moves:
-            break
-        cap = chess.Piece(chess.PAWN, not b.turn) if b.is_en_passant(m) else b.piece_at(m.to_square)
-        if cap is not None and b.is_capture(m):
-            (took if b.turn == mover else gave)[cap.symbol().lower()] += 1
-        b.push(m)
-    t, g = took - gave, gave - took
-    order = "qrbnp"
-    return sorted(t.elements(), key=order.index), sorted(g.elements(), key=order.index)
-
-
 def _escapes(after: chess.Board, square: int) -> bool:
     """The piece on *square* (its side to move) is not lost: it has a move (a capture included) to a square where the
     other side cannot win material taking it (static exchange), or the defender can take one of its attackers without
@@ -155,7 +131,6 @@ def _escapes(after: chess.Board, square: int) -> bool:
     pc = after.piece_at(square)
     if pc is None:
         return True
-    val = VALUE[pc.piece_type]
     for m in after.legal_moves:
         if m.from_square != square:
             continue
@@ -280,15 +255,6 @@ def _prev_capture_by_other(rows: Mapping[int, Mapping], ply: int) -> bool:
             if m.to_square == to and chess.Board(r["fen_before"]).is_capture(m):
                 return True
     return False
-
-
-def _themes(fen: str, line: Sequence[str], prev: Mapping | None) -> list[str]:
-    from zugzwang.core import coach as CO
-    setup = (prev["fen_before"], prev["played_uci"]) if prev else (None, None)
-    try:
-        return CO.line_themes(fen, list(line), *setup)
-    except Exception:            # a theme tagger's failure must not cost the sentence's proof
-        return []
 
 
 def _good_line(rows: Mapping[int, Mapping], ply: int, depth: int | None, final_lines) -> GoodMove | None:

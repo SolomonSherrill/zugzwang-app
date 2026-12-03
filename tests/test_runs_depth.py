@@ -172,13 +172,13 @@ def test_rpc_get_game_lists_the_runs_and_switches_between_them(server):
     assert server.rpc_review_extras(gid, run_id=r14)["depth"] == 14
     assert server.rpc_review_extras(gid)["depth"] == 18
     seen = []
-    real = sidecar.build_report
-    sidecar.build_report = lambda *a, **k: seen.append(k["depth"]) or {}
+    real = sidecar.F_review.build_report
+    sidecar.F_review.build_report = lambda *a, **k: seen.append(k["depth"]) or {}
     try:
         server.rpc_game_report(gid, run_id=r14)
         server.rpc_game_report(gid)
     finally:
-        sidecar.build_report = real
+        sidecar.F_review.build_report = real
     assert seen == [14, 18]
 
 

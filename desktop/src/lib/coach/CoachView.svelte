@@ -12,7 +12,7 @@
   import { api, sidecar, type CoachOverview, type CoachRow } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
   import Button from '../ui/Button.svelte'
-  import { coachDate, countText, focusSub, recentText, rowsFor, windowText } from './coachModel'
+  import { coachDate, countText, focusSub, recentText, rowTitle, rowsFor, windowText } from './coachModel'
   import PracticeSession from './PracticeSession.svelte'
   import { practice, refreshPractice } from './practiceState.svelte'
   import { dueLine, percent } from './practiceModel'
@@ -168,8 +168,7 @@
                   <span class="d">{coachDate(r.date)}</span>
                   <span class="g" title={r.opponent ?? undefined}>{r.opponent ?? 'Unknown'}</span>
                   <span class="m">{r.move}</span>
-                  <span class="t" title={(r.kind === 'threat' ? r.theme + ' against you' : 'Your own ' + r.theme.toLowerCase())}
-                    >{r.kind === 'threat' ? r.theme + ' against you' : 'Your own ' + r.theme.toLowerCase()}</span>
+                  <span class="t" title={rowTitle(r)}>{rowTitle(r)}</span>
                   <span class="o" class:missed={r.outcome === 'missed'}>{r.outcome === 'caught' ? 'Caught' : 'Missed'}</span>
                 </button>
               </li>

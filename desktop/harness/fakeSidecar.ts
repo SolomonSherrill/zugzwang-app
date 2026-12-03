@@ -100,6 +100,13 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
     ...trainer2Handlers(opts.scenario),
     // OPEN-6 C: Openings' tabs worked out from the scenario's own lobby (?state=open6 records them: open6Harness.ts)
     ...open6Fallback((m, p) => callAny(m, p)),
+    // FIX-1 D: sharing a game as PGN. A canned PGN (the options shown as a NAG and a comment), and the save acknowledged
+    // with the dialog's path; nothing written anywhere (the request log keeps the params)
+    game_pgn: (p) => ({
+      pgn: `[Event "Harness"]\n[White "me"]\n[Black "opp"]\n[Result "*"]\n\n1. e4${p.labels ? ' $1' : ''}${p.explanations ? ' { A centre pawn. }' : ''} e5 *\n`,
+      filename: 'me vs opp, 2026.12.02.pgn',
+    }),
+    save_game_pgn: (p) => ({ path: String(p.path).replace(/(\.pgn)?$/, '.pgn') }),
     // "Flag this" (beta builds): kept in memory, never written anywhere
     flag_item: (p) => {
       flagLog.push(p)
@@ -161,6 +168,8 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
           setTimeout(() => send(reply), opts.latencyMs ?? 0)
         },
         async kill() {
+          // FIX-1 E4: ?state=backups-restart-fails, a backend that cannot be stopped (Settings → Backups' restart fails)
+          if (opts.scenario === 'backups-restart-fails') throw new Error('the backend did not stop')
           open = false
           onClose()
         },

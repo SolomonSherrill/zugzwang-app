@@ -613,32 +613,6 @@ def stored_verify(ma: MoveAnalysis) -> tuple[int | None, int | None] | None:
     return ma.verify_cp, ma.verify_mate
 
 
-def other_piece_offered(board: chess.Board, move: chess.Move) -> list[int]:
-    """BR-E (BRIL-1; switch `BRILLIANT_OTHER_PIECE`, off; T11's rule, W3's option (d)): the squares
-    of the mover's pieces other than the one that moved (not a pawn, not the king) that the move
-    newly leaves en prise (the opponent takes for a pawn or more by SEE, which it could not with
-    the mover to pass before the move), where the opponent's best capture fails the two-ply
-    minimax and the piece is not immune behind a pin (X1a's test, on that square)."""
-    if board.is_check():
-        return []
-    mover = board.turn
-    null = board.copy(stack=False)
-    null.push(chess.Move.null())
-    before = _en_prise(null, mover)
-    after = board.copy(stack=False)
-    after.push(move)
-    out = []
-    for sq in sorted(_en_prise(after, mover) - before - {move.to_square}):
-        if after.piece_type_at(sq) == chess.PAWN:
-            continue
-        caps = [m for m in after.legal_moves if m.to_square == sq and after.is_capture(m)]
-        if not caps or all(_capture_by_a_pinned_piece(after, m) for m in caps):
-            continue
-        if _holds_after_reply(after, max(caps, key=lambda m: see(after, m)), 1.0) is None:
-            out.append(sq)
-    return out
-
-
 _PIECE_VALUE = {chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
 
 
@@ -892,8 +866,8 @@ def brilliant_path(ma: MoveAnalysis,
                    declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
                    ) -> str | None:
     """Which way ply *ma* is brilliant, or None: "landing" (B3 + B4 / B4b, the rule since W),
-    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`), "declined" (BR-H, switch `BRILLIANT_DECLINED`; FIX-B11), "other"
-    (BR-E, switch `BRILLIANT_OTHER_PIECE`). *declined* is BR-H's capture searches, called only on a candidate
+    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`), "declined" (BR-H, switch `BRILLIANT_DECLINED`; FIX-B11); BR-E's
+    "other" was removed in CLEAN-1 F (dropped in BRIL-2; restore from f7e87011). *declined* is BR-H's capture searches, called only on a candidate
     (`declined_candidate`) with the row and the captures (UCI), returning `taking_loses`'s *results*.
     `brilliant` is its truth value; the gates are `brilliant`'s docstring. *rating* is the
     mover's (BR-A/C's bounds); *verify* is BR-F's verification search, called only on a
@@ -937,8 +911,6 @@ def brilliant_path(ma: MoveAnalysis,
             caps = [m.uci() for m in offered_captures(board, move)]
             if taking_loses((a_cp, a_mate), declined(ma, caps), caps) and eval_holds(ma, verify(ma)):
                 return "declined"
-    if C.BRILLIANT_OTHER_PIECE and other_piece_offered(board, move):  # BR-E
-        return "other"
     return None
 
 
@@ -979,8 +951,8 @@ def brilliant(ma: MoveAnalysis,
     least what the move gives up (`captures_the_forker`). Version 10 (BRIL-2): **BR-A/C** reads
     the 0.90 / 0.30 bounds on the rating-aware curve (`bound_win_prob`, the mover's *rating*). Version 11
     (BRIL-3): **BR-F** passes B4 by the engine's evaluation (`eval_sound_candidate` and `eval_holds` on
-    *verify*'s search; switch `BRILLIANT_EVAL_SOUND`, on). Behind its switch, off: **BR-E** passes for another piece
-    left en prise (`other_piece_offered`).
+    *verify*'s search; switch `BRILLIANT_EVAL_SOUND`, on). **BR-E** (another piece left en prise) was dropped (BRIL-2) and
+    removed in CLEAN-1 F (restore from f7e87011).
 
     Checking sacrifices are included (ruling 9: "keep checking sacrifices, even if it's a
     book move it's still brilliant"); B4's minimax answers checks."""

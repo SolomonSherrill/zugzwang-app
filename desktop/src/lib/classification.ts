@@ -27,29 +27,6 @@ export const CLASS_GLYPHS: Record<string, string> = {
   blunder: '??',
 }
 
-export const CLASS_LABELS: Record<string, string> = {
-  book: 'Book move',
-  brilliant: 'Brilliant',
-  great: 'Great move',
-  best: 'Best move',
-  excellent: 'Excellent',
-  good: 'Good',
-  inaccuracy: 'Inaccuracy',
-  mistake: 'Mistake',
-  miss: 'Miss',
-  blunder: 'Blunder',
-}
-
-/** Categories worth a dot on the eval graph (signal, not noise). */
-export const GRAPH_DOT_CLASSES = new Set([
-  'brilliant',
-  'great',
-  'inaccuracy',
-  'mistake',
-  'miss',
-  'blunder',
-])
-
 // ── eval helpers (Lichess sigmoid, k from core/classification.py) ───────────
 
 const WP_K = 0.00368208
@@ -86,17 +63,4 @@ export function whiteWp(ply: number, cp: number | null, mate: number | null): nu
   if (s.whiteWins !== null) return s.whiteWins ? 1 : 0
   if (s.cp !== null) return wpFromCp(s.cp)
   return null
-}
-
-/** Short eval label like "+1.4", "−0.3", "#5", "#−3". */
-export function evalLabel(ply: number, cp: number | null, mate: number | null): string {
-  const s = whitePovScore(ply, cp, mate)
-  if (s.whiteWins !== null) {
-    if (s.mate === 0 || s.mate === null) return s.whiteWins ? '1-0' : '0-1'
-    return s.mate > 0 ? `#${s.mate}` : `#−${Math.abs(s.mate)}`
-  }
-  if (s.cp === null) return ''
-  const pawns = s.cp / 100
-  const txt = Math.abs(pawns) >= 10 ? pawns.toFixed(0) : pawns.toFixed(1)
-  return pawns >= 0 ? `+${txt}` : `−${Math.abs(pawns).toFixed(Math.abs(pawns) >= 10 ? 0 : 1)}`
 }

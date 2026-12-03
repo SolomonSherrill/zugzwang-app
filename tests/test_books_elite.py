@@ -2,6 +2,7 @@
 and the opening trainer keeping its own book when the elite book is in use. Constructed data only."""
 import json
 from dataclasses import replace
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -82,7 +83,7 @@ def test_with_only_the_elite_book_installed_the_trainer_has_no_book(two):
 @pytest.fixture
 def sent(monkeypatch):
     frames = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: frames.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: frames.append(obj))
     return frames
 
 

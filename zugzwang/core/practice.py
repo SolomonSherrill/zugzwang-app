@@ -34,7 +34,6 @@ from fsrs import Card, Rating, Scheduler, State
 
 from zugzwang.core import coach as CO
 
-PRACTICE_VERSION = 1
 #: New positions a day (game items and probes together). Decided for the owner to confirm: ten new positions take
 #: about five minutes at the mockup's pace ("7 due today, about 5 minutes"), and the reviews they bring back stay
 #: under twenty a day once the queue is running.
@@ -189,6 +188,45 @@ def items_from_game(g: "CO.GameMoments", best_by_ply: dict[int, str]) -> list[It
                             threat_fen=m.fen, game_id=g.game_id, game_key=g.key, ply=m.ply, played_at=g.played_at,
                             opponent=g.opponent))
     return out
+
+
+def made_keys(games: Iterable["CO.GameMoments"]) -> set[tuple[str, int, str]]:
+    """(game key, ply, kind) of every item the games' current moments make (`items_from_game`'s missed, themed ones)."""
+    out = set()
+    for g in games:
+        for m in g.moments:
+            if m.outcome == "missed" and CO.moment_theme(m) is not None:
+                out.add((g.key, m.ply, "find" if m.kind == "chance" else "threat"))
+    return out
+
+
+def spar_made_keys(rows: Iterable[tuple[int, str]]) -> set[tuple[str, int, str]]:
+    """(game key, the user's reply ply, kind) of every item Spar's stored moments make under FIX-1 B's rules
+    (`spar.stored_moments`: a trade offer is no moment, an answered threat is never missed)."""
+    from zugzwang.core import spar as SP
+    out = set()
+    for gid, js in rows:
+        for m in SP.stored_moments(js):
+            if m.outcome == "missed":
+                out.add((f"local-{gid}", m.ply + 1, "find" if m.item.startswith("chance:") else "threat"))
+    return out
+
+
+def retire_plan(items: Iterable[tuple[int, str, int, str, bool]], made: set[tuple[str, int, str]],
+                judged: set[str]) -> tuple[list[int], list[int]]:
+    """FIX-1 B3 (APPROVED 2026-12-02): which game items to retire and which to make live again. *items*: (id, game key,
+    ply, kind, retired); *made*: the keys the current rules make; *judged*: the game keys whose moments are current (only
+    their items are judged: a game whose moments are still being computed keeps its items as they are)."""
+    retire, revive = [], []
+    for iid, key, ply, kind, retired in items:
+        if key not in judged:
+            continue
+        here = (key, ply, kind) in made
+        if not here and not retired:
+            retire.append(iid)
+        elif here and retired:
+            revive.append(iid)
+    return retire, revive
 
 
 def probe_item(puzzle: tuple, theme: str) -> Item | None:

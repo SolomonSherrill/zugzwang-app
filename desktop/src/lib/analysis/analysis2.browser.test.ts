@@ -97,6 +97,32 @@ describe.skipIf(!ready)(`ANALYSIS-2 B, the Analysis board [${harnessBrowserName}
     await page.close()
   }, 40_000)
 
+  it('FIX-1 F6: the move line sits between the engine lines and the explorer, its own section with the divider; nothing below moves down', async () => {
+    // before F6 (main 0834f537, review/scratch/fix1/f6_positions.out): the explorer ended at 616 px and the Moves header at 643
+    // at every supported window; the line's section must not push them lower, nor out of view
+    for (const [width, height] of [[1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+      const page = await open('/?screen=analysis', { explorerSource: 'elite' })
+      await page.setViewportSize({ width, height })
+      await explorer(page).locator('button.row').first().click()
+      await page.locator('[data-testid="move-line"] .ml').waitFor({ timeout: 5000 })
+      const m = await page.evaluate(() => {
+        const box = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+        const line = document.querySelector('[data-testid="move-line"]')!
+        return {
+          engine: box('[data-testid="analysis-engine"]').bottom, top: box('[data-testid="move-line"]').top,
+          bottom: box('[data-testid="move-line"]').bottom, explorer: box('[data-testid="analysis-explorer"]'),
+          mh: box('.mh').bottom, divider: getComputedStyle(line).borderBottomWidth, above: getComputedStyle(document.querySelector('[data-testid="analysis-engine"]')!).borderBottomWidth,
+        }
+      })
+      expect(Math.abs(m.top - m.engine)).toBeLessThanOrEqual(1)
+      expect(Math.abs(m.bottom - m.explorer.top)).toBeLessThanOrEqual(1)
+      expect([m.divider, m.above]).toEqual(['1px', '1px'])
+      expect(m.explorer.bottom).toBeLessThanOrEqual(616)
+      expect(m.mh).toBeLessThanOrEqual(Math.min(643, height))
+      await page.close()
+    }
+  }, 60_000)
+
   it('B4: labels are kept with the board: away and back, they show at once', async () => {
     const page = await open('/?screen=analysis', { explorerSource: 'elite' })
     await twoMoves(page)

@@ -4,6 +4,7 @@ both accuracies from the standard run (no error counts: the stacked list has no 
 column, UI-BUILD-4 B), and Import PGN's games queued for depth-14 analysis
 (`rpc_analyze_pending(game_ids=...)`). Constructed games, players "alice" and "bob"."""
 from datetime import timezone
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -253,7 +254,7 @@ def test_the_runner_takes_a_chosen_queue_of_any_source(tmp_path, monkeypatch):
     b = _save(d, at="2026-11-02T10:00:00+00:00", source="imported", ext="b")
     recs = {"imported": [d.get_game(b)]}
     d.close()
-    monkeypatch.setattr(sidecar, "_emit", lambda *a, **k: None)
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda *a, **k: None)
     r = sidecar.SyncRunner(lambda fn: fn(), sidecar.EngineBudget(cores=1, idle_ceiling=1))
     taken = []
 

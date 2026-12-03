@@ -3,6 +3,7 @@ Constructed positions only, no owner data."""
 import threading
 import types
 from dataclasses import fields
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -115,7 +116,7 @@ def test_the_fingerprint_covers_everything_the_coach_reads(db):
 
 
 def _bare_server(db, tmp_path, monkeypatch):
-    monkeypatch.setattr(sidecar, "_send", lambda obj: None)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: None)
     srv = object.__new__(sidecar.Server)
     srv._db, srv._db_path = db, tmp_path / "f.db"
     srv._coach = None
@@ -154,7 +155,7 @@ def test_a_relabel_and_a_book_switch_start_the_coach_refill(db, tmp_path, monkey
     assert started == ["coach"]
     monkeypatch.setattr(sidecar.Server, "_refill_dirty_facts", lambda self: None)
     monkeypatch.setattr(sidecar.Server, "_load_trainer_book", lambda self: None)
-    monkeypatch.setattr(sidecar, "OpeningsBook", lambda: None)
+    patch_sidecar(monkeypatch, sidecar, "OpeningsBook", lambda: None)
     srv._openings = srv._trainer_openings = None
     srv._trainer_path = None
     srv._facts_dirty = set()

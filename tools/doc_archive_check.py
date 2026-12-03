@@ -3,7 +3,8 @@
 
     python3 tools/doc_archive_check.py BASE      # BASE: the commit before the split (or before a later archive pass)
 
-For each document (review/FIXPLAN.md, EXPLANATIONS.md, GAME_REPORT.md, ANALYSIS_ARCHITECTURE.md, ARCHITECTURE.md)
+For each document (review/FIXPLAN.md, EXPLANATIONS.md, GAME_REPORT.md, ANALYSIS_ARCHITECTURE.md, ARCHITECTURE.md, since
+CLEAN-1 H DESIGN.md, and since FIX-1 A ROADMAP.md)
 its family is the document plus every file under review/archive/ or architecture/ it links to. Three checks:
 
 1. Lines: every non-blank line of the document at BASE is still in its family now, as many times as it was
@@ -26,7 +27,7 @@ import re
 import subprocess
 import sys
 
-DOCS = ["review/FIXPLAN.md", "EXPLANATIONS.md", "GAME_REPORT.md", "ANALYSIS_ARCHITECTURE.md", "ARCHITECTURE.md"]
+DOCS = ["review/FIXPLAN.md", "EXPLANATIONS.md", "GAME_REPORT.md", "ANALYSIS_ARCHITECTURE.md", "ARCHITECTURE.md", "DESIGN.md", "ROADMAP.md"]
 NAMES = {os.path.basename(d)[:-3]: d for d in DOCS}
 TEXT = (".md", ".py", ".ts", ".svelte", ".sh", ".json", ".txt", ".out", ".rs", ".toml", ".yml", ".yaml")
 

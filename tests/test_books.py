@@ -3,6 +3,7 @@ partial file included), the book in use, and the no-book state. Constructed data
 import io
 import json
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -169,7 +170,7 @@ def server():
 @pytest.fixture
 def sent(monkeypatch):
     frames = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: frames.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: frames.append(obj))
     return frames
 
 

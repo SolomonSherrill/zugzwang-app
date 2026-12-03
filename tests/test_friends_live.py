@@ -261,7 +261,7 @@ def test_a_friend_game_is_saved_with_the_friends_source_and_queued_at_depth_14(t
     assert (rec.start_white_rating, rec.start_white_est, rec.start_black_rating, rec.start_black_est) == (1446, 0, 1390, 1)
     assert rec.played_at.startswith("2026-09-21")
     assert fake.queued == [([gid], C.ANALYSIS_STANDARD_DEPTH)] and C.ANALYSIS_STANDARD_DEPTH == 14
-    d = sidecar._game_dict(rec)
+    d = sidecar.F_games._game_dict(rec)
     assert d["startRatings"] == {"white": {"rating": 1446, "estimated": False}, "black": {"rating": 1390, "estimated": True}}
     assert d["whiteElo"] is None and d["rated"] is False       # R3: apart from the real rating fields; unrated
     page = GL.games_page(db._conn, GL.GamesQuery.from_params({"source": "friends"}))
@@ -277,7 +277,7 @@ def test_blank_ratings_store_null(tmp_path):
                                            {"white": {"rating": None, "estimated": False}, "black": None})
     rec = db.get_game(gid)
     assert (rec.start_white_rating, rec.start_black_rating, rec.termination, rec.player_color) == (None, None, "resignation", "black")
-    assert sidecar._game_dict(rec)["startRatings"] is None
+    assert sidecar.F_games._game_dict(rec)["startRatings"] is None
     db.close()
 
 

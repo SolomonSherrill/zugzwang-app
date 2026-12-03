@@ -7,6 +7,7 @@ import socketserver
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -191,7 +192,7 @@ def test_no_server_configured(tmp_path):
 def test_sidecar_refuses_friends_methods_when_friends_is_off(monkeypatch):
     from tests.test_sidecar_rpc import sidecar
     frames = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: frames.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: frames.append(obj))
     server = object.__new__(sidecar.Server)
     monkeypatch.setattr(sidecar.C, "FRIENDS_ENABLED", False)
     server._handle_request({"id": 7, "method": "friends_status", "params": {}})

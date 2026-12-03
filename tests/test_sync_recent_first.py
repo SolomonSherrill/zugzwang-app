@@ -8,6 +8,7 @@ The engine is not needed: the runner's per-game analysis is replaced by one that
 complete run and records the order games were taken in, which is what is under test."""
 
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -50,7 +51,7 @@ def _analysed(db: Database, game_id: int, depth: int = 14) -> None:
 def runner(monkeypatch):
     """A SyncRunner whose per-game analysis stamps a complete depth-14 run and logs the
     game; `runner.taken` is the order games were analysed in."""
-    monkeypatch.setattr(sidecar, "_emit", lambda *a, **k: None)
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda *a, **k: None)
     r = sidecar.SyncRunner(lambda fn: fn(), sidecar.EngineBudget(cores=1, idle_ceiling=1))
     r.taken = []
 

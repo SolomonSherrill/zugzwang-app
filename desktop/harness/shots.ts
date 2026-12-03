@@ -36,6 +36,16 @@ async function clickMove(page: Page, from: string, to: string, board = 'cg-board
     await page.mouse.click(p.x, p.y)
   }
 }
+/** FIX-1 F4: the opening's page (OPEN-6) for the trainer shots: the Ruy Lopez, the Berlin Defense row, This line only */
+async function trainerChoose(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Ruy Lopez/ }).first().click()
+  await page.locator('.lines button').first().waitFor({ timeout: 15_000 })
+  await page.locator('.lines button', { has: page.locator('.lnn', { hasText: /^Berlin Defense$/ }) }).click()
+  await page.getByRole('button', { name: 'This line only', exact: true }).click()
+}
+const trainerTurn = (page: Page) => page.locator('aside .heading', { hasText: 'Your move' }).waitFor({ timeout: 10_000 })
+/** the Berlin Defense's White moves as the copy's sidecar extended the line (trainer2_fixtures.json; open6Trainer's test) */
+const BERLIN_WHITE: [string, string][] = ['e2e4', 'g1f3', 'f1b5', 'e1g1', 'c2c3', 'd2d4', 'c3d4', 'd4d5', 'b1c3', 'h2h3'].map((u) => [u.slice(0, 2), u.slice(2, 4)])
 /** Start a game and play the mockup's line as White, waiting for each scripted reply. */
 async function playLine(page: Page, moves: [string, string][]): Promise<void> {
   await page.getByRole('button', { name: /Start game/ }).click()
@@ -309,64 +319,42 @@ export const SHOTS: Shot[] = [
   { dir: 'charts', name: 'insights-sparkline-hover', url: '/?screen=insights', size: INSIGHTS_SIZE, act: (p) => hoverChart(p, 'Win rate, 12 months', 0.7) },
   { dir: 'charts', name: 'home-sparkline-hover', url: '/?screen=home', act: (p) => hoverChart(p, /^Blitz rating/, 0.5) },
   { dir: 'trainer', name: 'families', url: '/?screen=trainer' },
+  // FIX-1 F4: the opening's page as OPEN-6 drew it (?state=trainer2: the Ruy Lopez as White from a copy, the Berlin Defense
+  // due since 30 Nov): its lines, Berlin Defense selected, This line only; then the run and its end. OPEN-6's screens
+  // replaced the mockups these shots had (MinimalTrainerChoose, MinimalTrainer), so they are app only.
   {
     dir: 'trainer',
     name: 'choose',
-    url: '/?screen=trainer',
-    mockup: 'MinimalTrainerChoose.html',
-    act: async (p) => {
-      await p.getByRole('button', { name: /^Scandinavian Defense/ }).first().click()
-      await p.waitForTimeout(500)
-      await p.getByRole('button', { name: /Valencian/ }).first().click()
-      await p.getByRole('button', { name: 'Black', exact: true }).click()
-      await p.getByRole('button', { name: 'This line only', exact: true }).click()
-    },
+    url: '/?screen=trainer&state=trainer2',
+    act: trainerChoose,
   },
   {
     dir: 'trainer',
     name: 'train',
-    url: '/?screen=trainer',
-    mockup: 'MinimalTrainer.html',
+    url: '/?screen=trainer&state=trainer2',
     waitMs: 1500,
     act: async (p) => {
-      await p.getByRole('button', { name: /^Scandinavian Defense/ }).first().click()
-      await p.waitForTimeout(500)
-      await p.getByRole('button', { name: /Valencian/ }).first().click()
-      await p.getByRole('button', { name: 'Black', exact: true }).click()
-      await p.getByRole('button', { name: 'This line only', exact: true }).click()
-      await p.getByRole('button', { name: /Train this line/ }).click()
-      await p.waitForTimeout(1200)
-      // 1… d5 by clicking the squares (Black's view: the board is flipped)
-      const box = (await p.locator('.trainer cg-board').boundingBox())!
-      const sq = (f: number, r: number) => ({ x: box.x + (7 - f + 0.5) * (box.width / 8), y: box.y + (r - 1 + 0.5) * (box.height / 8) })
-      const a = sq(3, 7), b = sq(3, 5)
-      await p.mouse.click(a.x, a.y)
-      await p.mouse.click(b.x, b.y)
+      await trainerChoose(p)
+      await p.getByTestId('train-line').click()
+      await trainerTurn(p)
+      await clickMove(p, 'e2', 'e4', 'cg-board:visible')
       await p.waitForTimeout(1500)
     },
   },
   {
     dir: 'trainer',
     name: 'train-done',
-    url: '/?screen=trainer',
+    url: '/?screen=trainer&state=trainer2',
     waitMs: 1200,
     act: async (p) => {
-      await p.getByRole('button', { name: /^Scandinavian Defense/ }).first().click()
-      await p.waitForTimeout(500)
-      await p.getByRole('button', { name: /Valencian/ }).first().click()
-      await p.getByRole('button', { name: 'Black', exact: true }).click()
-      await p.getByRole('button', { name: 'This line only', exact: true }).click()
-      await p.getByRole('button', { name: /Train this line/ }).click()
-      await p.waitForTimeout(1200)
-      const box = (await p.locator('.trainer cg-board').boundingBox())!
-      const at = (s: string) => ({ x: box.x + (7 - (s.charCodeAt(0) - 97) + 0.5) * (box.width / 8), y: box.y + (Number(s[1]) - 1 + 0.5) * (box.height / 8) })
-      for (const [a, b] of [['d7', 'd5'], ['d8', 'd5'], ['d5', 'd8']]) {
-        for (const s of [a, b]) {
-          const q = at(s)
-          await p.mouse.click(q.x, q.y)
-        }
-        await p.waitForTimeout(1400)
+      await trainerChoose(p)
+      await p.getByTestId('train-line').click()
+      for (const [a, b] of BERLIN_WHITE) {
+        await trainerTurn(p)
+        await clickMove(p, a, b, 'cg-board:visible')
       }
+      // the line's end: its Next line (or Done) button
+      await p.getByRole('button', { name: /^(Next line|Done)$/ }).first().waitFor({ timeout: 10_000 })
     },
   },
   { dir: 'trainer', name: 'state-no-book', url: '/?screen=trainer&state=no-book' },

@@ -27,11 +27,6 @@ export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
   }
 }
 
-/** Re-read the stored preferences (a test, or another window wrote them). */
-export function reloadPrefs(): void {
-  Object.assign(prefs, load())
-}
-
 // ── reduced motion: the setting "Follow the system's reduced motion" (on by default) and the system's own ──
 const mq = (() => {
   try {
@@ -46,8 +41,4 @@ mq?.addEventListener?.('change', (e) => (sys.reduce = e.matches))
 /** True when motion is to be reduced: the system asks for it and the app follows the system. */
 export function reducedMotion(): boolean {
   return prefs.followReducedMotion && sys.reduce
-}
-/** For tests: what the system reports. */
-export function setSystemReducedMotion(on: boolean): void {
-  sys.reduce = on
 }

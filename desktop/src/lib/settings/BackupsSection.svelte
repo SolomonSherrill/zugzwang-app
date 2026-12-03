@@ -1,0 +1,202 @@
+<script lang="ts">
+  /**
+   * Settings → Backups (FIX-1 E4, APPROVED 2026-12-02): the last backup, "Back up now", and Restore: the current
+   * database backed up first, then the chosen one put in its place by the backend's next start, which the app causes
+   * (the backend stopped, the window reloaded). The app backs up weekly by itself and before every update installs.
+   */
+  import { onMount } from 'svelte'
+  import Button from '../ui/Button.svelte'
+  import { api, type BackupInfo, type BackupStatus } from '../api'
+  import { whenText } from './settingsModel'
+  import { BACKUP_KIND, backupDate, sizeText } from '../welcome/welcomeModel'
+  import { restart } from './restart'
+
+  let status = $state<BackupStatus | null>(null)
+  let error = $state<string | null>(null)
+  let busy = $state<'backup' | 'restore' | null>(null)
+  let note = $state<string | null>(null)
+  let chosen = $state('')
+  let confirming = $state(false)
+
+  const when = (b: BackupInfo) => {
+    const d = backupDate(b.at)
+    return d ? whenText(d) : b.at
+  }
+  const describe = (b: BackupInfo) => `${when(b)}, ${BACKUP_KIND[b.kind]}, ${sizeText(b.bytes)}`
+  const keepWord = (n: number) => (['none', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n))
+
+  async function load() {
+    try {
+      status = await api.backupStatus()
+      error = null
+      if (!status.backups.some((b) => b.file === chosen)) chosen = status.backups[0]?.file ?? ''
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
+  }
+  async function backUpNow() {
+    busy = 'backup'
+    note = null
+    try {
+      const r = await api.backupNow('manual')
+      status = r
+      chosen = r.backups[0]?.file ?? chosen
+      note = 'Backed up.'
+    } catch (e) {
+      note = `The backup failed: ${e instanceof Error ? e.message : String(e)}`
+    } finally {
+      busy = null
+    }
+  }
+  async function restore() {
+    if (!chosen) return
+    busy = 'restore'
+    note = null
+    try {
+      await api.backupRestore(chosen)
+    } catch (e) {
+      note = `The restore did not start: ${e instanceof Error ? e.message : String(e)}`
+      busy = null
+      confirming = false
+      return
+    }
+    // asked for: the backend's next start puts it in place, whether this restart works or the app is reopened
+    note = 'Restarting…'
+    try {
+      await restart.run()
+    } catch (e) {
+      note = `The restore is set for the next start, but the backend could not be restarted (${e instanceof Error ? e.message : String(e)}). Quit and reopen the app to finish it.`
+      busy = null
+      confirming = false
+    }
+  }
+  const picked = $derived(status?.backups.find((b) => b.file === chosen) ?? null)
+  const lastRestore = $derived.by(() => {
+    const r = status?.lastRestore
+    if (!r) return null
+    if (!r.ok) return { tone: 'err', text: `The last restore did not happen, and your games were left as they were: ${r.error}` }
+    const b = status?.backups.find((x) => x.file === r.file)
+    const d = backupDate(r.at)
+    return { tone: '', text: `Restored ${b ? `the backup from ${when(b)}` : 'a backup'}${d ? ` ${whenText(d)}` : ''}.` }
+  })
+  onMount(() => void load())
+</script>
+
+<div class="rows" data-testid="settings-backups">
+  {#if error && !status}
+    <p class="note err">Your backups could not be read: {error}</p>
+    <div><Button size="sm" onclick={load}>Try again</Button></div>
+  {:else if status}
+    <div class="line">
+      <span class="cap">Last backup</span>
+      <span class="val" data-testid="backup-last">{status.last ? describe(status.last) : 'None yet'}</span>
+      <Button size="sm" disabled={busy !== null} onclick={backUpNow}>{busy === 'backup' ? 'Backing up…' : 'Back up now'}</Button>
+    </div>
+    {#if status.backups.length}
+      <div class="line">
+        <span class="cap">Restore</span>
+        <span class="pick">
+          <select aria-label="Backup to restore" bind:value={chosen} disabled={busy !== null} onchange={() => (confirming = false)}>
+            {#each status.backups as b (b.file)}<option value={b.file}>{describe(b)}</option>{/each}
+          </select>
+          <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+        </span>
+        <Button size="sm" disabled={busy !== null || !chosen || confirming} onclick={() => (confirming = true)}>Restore…</Button>
+      </div>
+      {#if confirming && picked}
+        <div class="confirm" role="alertdialog" aria-label="Restore a backup">
+          <p>Put the backup from {when(picked)} in place of your current games and analysis? They are backed up first, then the app restarts its backend.</p>
+          <div class="act">
+            <Button variant="danger" size="sm" disabled={busy !== null} onclick={restore}>{busy === 'restore' ? 'Restoring…' : 'Restore and restart'}</Button>
+            <Button size="sm" disabled={busy !== null} onclick={() => (confirming = false)}>Cancel</Button>
+          </div>
+        </div>
+      {/if}
+    {/if}
+    {#if note}<p class="note" role="status">{note}</p>{/if}
+    {#if lastRestore}<p class="note {lastRestore.tone}">{lastRestore.text}</p>{/if}
+    <p class="note">The app backs up your games weekly and before every update, and keeps its newest {keepWord(status.keep)}.</p>
+  {/if}
+</div>
+
+<style>
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  /* label, value, button: the two buttons line up at the right, the list fills the value's column */
+  .line {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr) 96px;
+    align-items: center;
+    column-gap: 16px;
+  }
+  .line > :global(.btn) {
+    justify-self: stretch;
+  }
+  .cap {
+    color: var(--text-2);
+  }
+  .val {
+    padding-left: 9px; /* the list's text inset, so the two dates stack */
+  }
+  .val {
+    color: var(--text);
+  }
+  .pick {
+    position: relative;
+    display: block;
+    min-width: 0;
+  }
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    box-sizing: border-box;
+    font: var(--secondary);
+    background: var(--surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    padding: 2px 28px 2px 8px;
+    line-height: 17px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .chev {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    width: 10px;
+    height: 6px;
+    margin-top: -3px;
+    color: var(--text-2);
+    pointer-events: none;
+  }
+  select:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  .confirm {
+    padding: var(--space-4);
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius-panel);
+  }
+  .confirm p {
+    margin: 0;
+    color: var(--text-2);
+  }
+  .act {
+    margin-top: 12px;
+    display: flex;
+    gap: 8px;
+  }
+  .note {
+    margin: 0;
+    color: var(--text-3);
+    font: var(--secondary);
+  }
+  .note.err {
+    color: var(--loss);
+  }
+</style>

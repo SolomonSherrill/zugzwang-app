@@ -24,6 +24,7 @@
     type SyncWarningEvent,
   } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import SharePgn from '../share/SharePgn.svelte'
   import Placeholder from '../ui/Placeholder.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import SegmentedControl from '../ui/SegmentedControl.svelte'
@@ -327,6 +328,19 @@
 
   // ── popovers ────────────────────────────────────────────────────────────────
   let popover = $state<'import' | 'position' | null>(null)
+  /** FIX-1 D: the game whose Share popover is open, placed under its row's button (fixed, so the list's scroll cannot clip it) */
+  let sharing = $state<{ id: number; style: string } | null>(null)
+  function openShare(id: number, el: HTMLElement) {
+    if (sharing?.id === id) {
+      sharing = null
+      return
+    }
+    const r = el.getBoundingClientRect()
+    const w = 300
+    const left = Math.max(8, Math.min(r.right - w, globalThis.innerWidth - w - 8))
+    const below = r.bottom + 6 + 200 < globalThis.innerHeight
+    sharing = { id, style: `position: fixed; left: ${left}px; ${below ? `top: ${r.bottom + 6}px` : `bottom: ${globalThis.innerHeight - r.top + 6}px`}` }
+  }
   function imported(res: ImportResult, stay: boolean) {
     if (!stay) popover = null
     void load('refresh')
@@ -692,7 +706,11 @@
                   <span class="t2 tc">{timeText(g.timeControl)}</span>
                   <span class="el muted src">{SOURCE_LABEL[g.source]}</span>
                   <span class="r muted">{dateText(g.playedAt)}</span>
-                  <svg class="go" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-3)" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+                  <!-- FIX-1 D: Copy PGN and Save as .pgn for this game -->
+                  <button type="button" class="share" aria-label={`Share this game: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}`}
+                    aria-haspopup="dialog" aria-expanded={sharing?.id === g.id} title="Share (Copy PGN, Save as .pgn)"
+                    onclick={(e) => openShare(g.id, e.currentTarget as HTMLElement)}
+                  ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 8 5-5 5 5"></path><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"></path></svg></button>
                 </li>
               {/if}
             {/each}
@@ -716,6 +734,10 @@
     </main>
   </div>
 
+  {#if sharing}
+    <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => (sharing = null)}></button>
+    <SharePgn gameId={sharing.id} style={sharing.style} onclose={() => (sharing = null)} />
+  {/if}
   {#if popover}
     <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => (popover = null)}></button>
     <div class="anchor {popover}">
@@ -1029,7 +1051,7 @@
   /* the mockup's .zg2: Result, Players, Accuracy, Opening, Time, Source, Date, the arrow */
   .zg {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 96px 64px 14px;
+    grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 96px 64px 24px;
     gap: 24px;
     align-items: center;
     padding: 0 16px;
@@ -1038,7 +1060,7 @@
      sidebar's icon rail switches at the same width) */
   @media (max-width: 1439px) {
     .zg {
-      grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 14px;
+      grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 24px;
     }
     .tc,
     .src {
@@ -1220,12 +1242,42 @@
   .row:focus-within .not {
     display: none;
   }
-  .go {
+  /* FIX-1 D: the row's Share button, in the arrow's place: shown on the hovered or selected row, and when focused */
+  .row > .share {
+    pointer-events: auto;
+    width: 24px;
+    height: 24px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-3);
+    cursor: pointer;
     opacity: 0;
   }
-  .row:hover .go,
-  .row.sel .go {
+  .row:hover > .share,
+  .row.sel > .share,
+  .row > .share:focus-visible,
+  .row > .share[aria-expanded='true'] {
     opacity: 1;
+  }
+  .row > .share:hover {
+    background: var(--raised);
+    color: var(--text);
+  }
+  /* the row whose Share popover is open: its button pressed (as a header button's), the row as under the pointer */
+  .row > .share[aria-expanded='true'] {
+    background: var(--border);
+    color: var(--text);
+  }
+  .row:has(> .share[aria-expanded='true']) {
+    background: var(--surface);
+  }
+  .row > .share:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
   .morerow {
     display: flex;

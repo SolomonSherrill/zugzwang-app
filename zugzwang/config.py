@@ -275,9 +275,6 @@ ANALYSIS_MULTIPV = 3   # 3 lines needed for brilliant-detection difficulty check
 # so this is a ceiling, not a length. Display is separate: the review panel shows 6.
 ANALYSIS_PV_STORE_LEN = 20
 
-# Bulk analysis (platform sync): shallower depth, sufficient for classification.
-# This is the default when the user hasn't chosen a sync-analysis depth preset.
-ANALYSIS_BULK_DEPTH = 14
 # Bounds for the user-configurable sync-analysis depth. The lower bound keeps
 # classification meaningful; the upper bound matches single-game review depth.
 ANALYSIS_DEPTH_MIN = 8
@@ -532,11 +529,8 @@ BRILLIANT_RATING_CURVE: tuple[tuple[int, int, float], ...] = (
     (900, 999, 0.00272494),
     (1000, 1399, 0.00302786),
 )
-# BR-E: another piece (not a pawn, not the king, not the one that moved) newly left en prise,
-# whose best capture fails the two-ply minimax (`labelling.other_piece_offered`).
-# DROPPED (BRIL-2, owner 2026-11-26): 4 of 20 read brilliant; most of the owner's notes say the move
-# attacks the queen or a rook, an obvious counter-threat. Kept off; W3's drop stands.
-BRILLIANT_OTHER_PIECE = False
+# BR-E (another piece newly left en prise, BRILLIANT_OTHER_PIECE) was DROPPED (BRIL-2, owner 2026-11-26) and its code
+# removed in CLEAN-1 F (2026-12-02); restore from f7e87011 (labelling.other_piece_offered and this switch).
 # BR-F: soundness by the engine's evaluation (`labelling.eval_sound`), all three checks:
 # (1) the mover still a piece down this many plies into the played move's own stored line
 # (N, B, R, Q counted, pawns not; read after the mover's own move, so odd: 5 is the mover's
@@ -614,8 +608,6 @@ PUZZLE_ZST_BYTES_FALLBACK = 400_000_000   # when the server gives no length
 # ── Opening Trainer ───────────────────────────────────────────────────────────
 
 TRAINER_WEIGHT_THRESHOLD = 0.10   # accept moves with weight ≥ 10% of top move
-TRAINER_OPP_ANIM_MS      = 400    # opponent reply animation duration (ms)
-TRAINER_SETUP_DELAY_MS   = 500    # pause before first opponent move when opp goes first
 
 # Difficulty presets: label → threshold_fraction for accepted_book_moves()
 # Strict: mainline only; Normal: balanced; Loose: most book moves accepted

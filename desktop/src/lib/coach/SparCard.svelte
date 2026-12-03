@@ -98,7 +98,7 @@
   const plan = $derived(setup ? setup.plans[option] : null)
   const firstLine = $derived(firstGameLine(maia.status))
   const downloading = $derived(jobLine(maia.job))
-  const fallback = $derived(setup && maia.status && (!maia.status.enabled || !maia.status.available) ? fallbackLine(setup.engine) : null)
+  const fallback = $derived(setup && maia.status && (!maia.status.enabled || !maia.status.available) ? fallbackLine(setup.engine, plan?.target ?? null, 'the coach') : null)
   const aims = $derived([{ key: 'all', title: 'All your weak spots' }, ...focus.map((f) => ({ key: f.key, title: f.title }))])
   // ↵ starts a game while the Coach page shows (a focused button or field keeps its own Enter)
   function onKey(e: KeyboardEvent) {
@@ -130,8 +130,9 @@
     </div>
     <div class="body">
       <p class="intro">
-        A humanlike opponent a little stronger than you. It never gives away a blunder and, when it can, plays the moves
-        that set up the threats you tend to miss. Afterwards the report shows what it set up and how you handled it.
+        A humanlike opponent a little stronger than you. It plays like a person at its level, blunders included, and when it
+        can it sets up the threats and chances you tend to miss. Afterwards the report shows what it set up and how you
+        handled it.
       </p>
       <div class="rows">
         <div class="row">

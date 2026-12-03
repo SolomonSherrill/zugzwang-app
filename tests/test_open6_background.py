@@ -3,6 +3,7 @@ scheduled line judged by the trainer's own check, stored as it stores; it starts
 in hand) to input, analysis and the trainer's own checks, resumes on the next idle, and never judges a position twice. With a
 stand-in engine (no Stockfish here)."""
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 from tests.test_open5_line_check import _setup
 from tests.test_trainer2_sidecar import D0, sidecar, srv  # noqa: F401  (the fixture and the module)
@@ -99,7 +100,7 @@ def test_it_yields_to_analysis_and_to_the_trainers_own_checks(srv, monkeypatch):
 def test_no_engine(srv, monkeypatch):  # noqa: F811
     events: list = []
     _setup(srv, monkeypatch, events)
-    monkeypatch.setattr(sidecar, "find_stockfish", lambda: None)
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: None)
     assert srv.rpc_trainer_background(True) == {"started": False, "reason": "no engine"}
     assert srv.rpc_trainer_background(False) == {"yielded": False}
 
@@ -116,3 +117,81 @@ def test_the_live_stream_says_busy_while_it_searches(monkeypatch):
     assert seen == [True] and ls.busy() is False
     ls._job = (2, chess.STARTING_FEN, 20)
     assert ls.busy() is True
+
+
+def _held_runner(monkeypatch):
+    """Review's position runner with each search held open until released: no engine (the three searches stand in)."""
+    import threading
+    runner = sidecar.FenAnalysisRunner()
+    entered, release = threading.Event(), threading.Event()
+
+    def held(*_a):
+        entered.set()
+        release.wait(5)
+    for name in ("_do_fen", "_do_judge", "_do_threat"):
+        monkeypatch.setattr(runner, name, held)
+    return runner, entered, release
+
+
+def _settle(runner, entered, release):
+    import time
+    release.set()
+    for _ in range(100):
+        if not runner.busy():
+            return
+        time.sleep(0.02)
+
+
+def test_reviews_position_runner_says_busy_while_a_search_is_asked_for_or_running(monkeypatch):
+    """CLEAN-1 G1 (OPEN-6 Gaps 2): a position search, a Try judgement or a threat search, asked for or running, is busy."""
+    import chess
+    runner, entered, release = _held_runner(monkeypatch)
+    try:
+        assert runner.busy() is False
+        for ask in (lambda: runner.analyze(chess.STARTING_FEN), lambda: runner.judge(chess.STARTING_FEN, "e2e4"),
+                    lambda: runner.threat(chess.STARTING_FEN)):
+            entered.clear()
+            release.clear()
+            ask()
+            assert runner.busy() is True                                          # asked for
+            assert entered.wait(5)
+            assert runner.busy() is True                                          # running
+            _settle(runner, entered, release)
+            assert runner.busy() is False                                         # done
+    finally:
+        release.set()
+        runner.shutdown()
+
+
+def test_the_background_check_yields_to_reviews_position_runner(srv, monkeypatch):  # noqa: F811
+    """CLEAN-1 G1 (OPEN-6 Gaps 2): while Review searches a position, the background check does not start, and a running one
+    yields after the position in hand; once Review is done it starts. A stand-in engine throughout."""
+    import chess
+    runner, entered, release = _held_runner(monkeypatch)           # its thread started before _setup's stand-ins
+    events: list = []
+    searched = _setup(srv, monkeypatch, events)
+    srv._db.repertoire_save("Ruy Lopez", "white")
+    srv._live = runner
+    try:
+        runner.analyze(chess.STARTING_FEN)
+        assert entered.wait(5)
+        assert srv.rpc_trainer_background(True) == {"started": False, "busy": "analysis"}
+        _settle(runner, entered, release)
+        inner = TL.evaluate
+
+        def evaluate(eng, board, moves, depth=TL.ENGINE_DEPTH):
+            v = inner(eng, board, moves, depth)
+            if len(searched) == 2:
+                release.clear()
+                runner.analyze(chess.STARTING_FEN)                                # the user steps to a position in Review
+            return v
+        monkeypatch.setattr(TL, "evaluate", evaluate)
+        assert srv.rpc_trainer_background(True)["started"] is True
+        assert len(searched) == 2 and _done(events)[-1]["yielded"] == "analysis"
+        _settle(runner, entered, release)
+        monkeypatch.setattr(TL, "evaluate", inner)
+        assert srv.rpc_trainer_background(True)["started"] is True                # resumed once Review is done
+        assert _done(events)[-1]["yielded"] is None and len(searched) == len(set(searched))
+    finally:
+        release.set()
+        runner.shutdown()

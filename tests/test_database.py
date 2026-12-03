@@ -157,7 +157,8 @@ def test_list_games_with_runs_carries_the_platform_game_id(db):
     assert by_id[platform].external_id == "900000000001"
     assert by_id[local].external_id is None
 
-    from sidecar.main import _game_dict
+    from sidecar.main import F_games  # CLEAN-1 C: _game_dict is in sidecar/features/games.py
+    _game_dict = F_games._game_dict
     assert _game_dict(by_id[platform])["externalId"] == "900000000001"
     assert _game_dict(by_id[local])["externalId"] is None
 

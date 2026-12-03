@@ -53,6 +53,8 @@
   import SoundSection from './SoundSection.svelte'
   import AboutSection from './AboutSection.svelte'
   import FriendsSection from './FriendsSection.svelte'
+  import BackupsSection from './BackupsSection.svelte'
+  import { tour } from '../welcome/welcome.svelte'
   import { SHOW_FRIENDS } from '../build'
 
   interface Props {
@@ -469,6 +471,22 @@
         <p>How the board looks everywhere in the app.</p>
       </div>
       <div class="body"><AppearanceSection /></div>
+    </section>
+
+    <section aria-labelledby="s-backups">
+      <div class="lead">
+        <h2 id="s-backups">Backups</h2>
+        <p>Copies of your games and their analysis, to go back to.</p>
+      </div>
+      <div class="body"><BackupsSection /></div>
+    </section>
+
+    <section aria-labelledby="s-tour">
+      <div class="lead">
+        <h2 id="s-tour">Getting started</h2>
+        <p>The walkthrough, and the one-line hints in each section.</p>
+      </div>
+      <div class="body"><div><Button size="sm" onclick={() => tour.show()}>Show me around again</Button></div></div>
     </section>
 
     <section aria-labelledby="s-about" class="last">

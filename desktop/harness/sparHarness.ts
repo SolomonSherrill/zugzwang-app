@@ -21,7 +21,7 @@ const plan = (shown: number, label: number, games: number) => ({ target: label -
 const FOCUS = [
   { key: 'threat:hangingPiece', title: 'Hanging pieces against you', name: 'Hanging piece', kind: 'threat' },
   { key: 'threat:fork', title: 'Knight forks against you', name: 'Fork', kind: 'threat' },
-  { key: 'chance:hangingPiece', title: 'Your own hanging pieces to take', name: 'Hanging piece', kind: 'chance' },
+  { key: 'chance:hangingPiece', title: 'Loose pieces you could have won', name: 'Hanging piece', kind: 'chance' },
 ]
 const GAMES = [
   { gameId: 9101, playedAt: '2026-11-30 19:12:00', result: '1-0', playerColor: 'white', score: 1, shown: 1200, label: 1900, option: 'stronger', engine: 'maia', aim: 'all', speed: 'blitz', moments: 3, caught: 2 },
@@ -55,6 +55,9 @@ export function sparHandlers(mode: string | null, gameId: number, base: Record<s
       const ms = m === 'lost' ? [] : SPAR_MOMENTS
       out.summary = `The coach set up ${ms.length} ${ms.length === 1 ? 'moment' : 'moments'}. You caught ${ms.filter((x) => x.outcome === 'caught').length}.`
       out.moments = ms
+      // FIX-1 C1: its own blunders, apart (sample)
+      out.blunders = m === 'lost' ? null : 'The coach blundered 2 times. You took 1.'
+      out.blunderMoves = m === 'lost' ? [] : [{ ply: 21, san: 'Bxf2+', label: '11... Bxf2+', took: true }, { ply: 33, san: 'Qe5', label: '17... Qe5', took: false }]
     }
     return out
   }
@@ -112,7 +115,7 @@ export function sparHandlers(mode: string | null, gameId: number, base: Record<s
       return {
         ...res,
         color,
-        opponent: { strip: option === 'rating' ? `${name} · Maia ${label}` : `${name} ≈${shown}`, shown, label, ...engine },
+        opponent: { strip: option === 'rating' ? `${name} · Maia ${label}` : `${name} ≈${shown}`, shown, label, target: label - 400, ...engine },
         you: LEVEL,
         aims: opponent === 'coach' ? (p.aim && p.aim !== 'all' ? [p.aim] : FOCUS.map((f) => f.key)) : [],
       }

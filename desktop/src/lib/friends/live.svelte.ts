@@ -46,11 +46,6 @@ export function incomingChallenges(): Challenge[] {
   return live.snapshot.challenges.filter((c) => c.to_handle.toLowerCase() === h)
 }
 
-export function outgoingTo(handle: string): Challenge | null {
-  const h = me()
-  return live.snapshot.challenges.find((c) => c.from_handle.toLowerCase() === h && c.to_handle.toLowerCase() === handle.toLowerCase()) ?? null
-}
-
 /** seconds until a challenge expires, by the server's clock */
 export function secondsLeft(c: Challenge, now = Date.now()): number {
   return Math.max(0, Math.ceil((c.expires - (now - live.skew)) / 1000))

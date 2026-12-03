@@ -1,7 +1,7 @@
 /** The sidecar's friends_ methods (FRIENDS-1 C; sidecar/main.py "Friends"). A refusal by the Friends
  *  server arrives as {error: {code, message}} and is raised as FriendsError, so a screen can say what
  *  happened (a taken handle, no connection) instead of a stack trace. */
-import { sidecar } from '../api'
+import { rpc } from '../api'
 
 export class FriendsError extends Error {
   constructor(
@@ -268,50 +268,50 @@ export type GameMessage =
   | { t: 'mute'; on: boolean }
 
 export const friendsApi = {
-  status: () => sidecar.request<FriendsStatus>('friends_status'),
+  status: () => rpc.friends_status<FriendsStatus>(),
   checkHandle: (handle: string) =>
-    call(sidecar.request<{ handle: string; available: boolean; reason: 'invalid' | 'reserved' | 'taken' | null }>('friends_check_handle', { handle })),
+    call(rpc.friends_check_handle<{ handle: string; available: boolean; reason: 'invalid' | 'reserved' | 'taken' | null }>({ handle })),
   signup: (p: { handle: string; ageConfirmed: boolean; termsAccepted: boolean }) =>
-    call(sidecar.request<{ handle: string; recoveryCode: string }>('friends_signup', p)),
-  recoveryCode: () => sidecar.request<{ code: string }>('friends_recovery_code'),
-  recover: (code: string) => call(sidecar.request<{ handle: string }>('friends_recover', { code })),
-  me: () => call(sidecar.request<{ handle: string; created: number; appear_offline: boolean; linked: Linked[] }>('friends_me')),
-  list: (mine: Mine) => call(sidecar.request<FriendsList>('friends_list', { mine })),
-  request: (handle: string) => call(sidecar.request<{ status: 'sent' | 'friends'; handle: string }>('friends_request', { handle })),
-  answer: (id: number, accept: boolean) => call(sidecar.request<{ status: string }>('friends_answer', { id, accept })),
-  cancel: (id: number) => call(sidecar.request<{ status: string }>('friends_cancel', { id })),
-  remove: (handle: string) => call(sidecar.request<{ status: string }>('friends_remove', { handle })),
-  block: (handle: string) => call(sidecar.request<{ status: string }>('friends_block', { handle })),
-  unblock: (handle: string) => call(sidecar.request<{ status: string }>('friends_unblock', { handle })),
-  appearOffline: (on: boolean) => call(sidecar.request<{ appear_offline: boolean }>('friends_appear_offline', { on })),
-  setSettings: (p: { chatEnabled?: boolean }) => sidecar.request<FriendsStatus>('friends_set_settings', p),
-  linkLichess: () => call(sidecar.request<{ site: 'lichess'; username: string; verified: boolean }>('friends_link_lichess')),
+    call(rpc.friends_signup<{ handle: string; recoveryCode: string }>(p)),
+  recoveryCode: () => rpc.friends_recovery_code<{ code: string }>(),
+  recover: (code: string) => call(rpc.friends_recover<{ handle: string }>({ code })),
+  me: () => call(rpc.friends_me<{ handle: string; created: number; appear_offline: boolean; linked: Linked[] }>()),
+  list: (mine: Mine) => call(rpc.friends_list<FriendsList>({ mine })),
+  request: (handle: string) => call(rpc.friends_request<{ status: 'sent' | 'friends'; handle: string }>({ handle })),
+  answer: (id: number, accept: boolean) => call(rpc.friends_answer<{ status: string }>({ id, accept })),
+  cancel: (id: number) => call(rpc.friends_cancel<{ status: string }>({ id })),
+  remove: (handle: string) => call(rpc.friends_remove<{ status: string }>({ handle })),
+  block: (handle: string) => call(rpc.friends_block<{ status: string }>({ handle })),
+  unblock: (handle: string) => call(rpc.friends_unblock<{ status: string }>({ handle })),
+  appearOffline: (on: boolean) => call(rpc.friends_appear_offline<{ appear_offline: boolean }>({ on })),
+  setSettings: (p: { chatEnabled?: boolean }) => rpc.friends_set_settings<FriendsStatus>(p),
+  linkLichess: () => call(rpc.friends_link_lichess<{ site: 'lichess'; username: string; verified: boolean }>()),
   chesscomStart: (username: string) =>
-    call(sidecar.request<ChesscomLink & { site: 'chesscom'; username: string; code: string; field: string; expires: number }>('friends_chesscom_start', { username })),
+    call(rpc.friends_chesscom_start<ChesscomLink & { site: 'chesscom'; username: string; code: string; field: string; expires: number }>({ username })),
   /** Check / Check now: one check of the pending link */
-  chesscomVerify: (username: string) => call(sidecar.request<ChesscomLink>('friends_chesscom_verify', { username })),
-  chesscomLink: () => sidecar.request<ChesscomLink>('friends_chesscom_link'),
-  chesscomCancel: () => call(sidecar.request<ChesscomLink>('friends_chesscom_cancel')),
+  chesscomVerify: (username: string) => call(rpc.friends_chesscom_verify<ChesscomLink>({ username })),
+  chesscomLink: () => rpc.friends_chesscom_link<ChesscomLink>(),
+  chesscomCancel: () => call(rpc.friends_chesscom_cancel<ChesscomLink>()),
   /** the sidecar writes the recovery code to the path the save dialog chose (BETA-5 B) */
-  saveRecovery: (path: string) => call(sidecar.request<{ path: string }>('friends_save_recovery', { path })),
-  unlink: (site: Site) => call(sidecar.request<{ status: string }>('friends_unlink', { site })),
-  deleteAccount: () => call(sidecar.request<{ deleted: boolean; friendGamesDeleted?: number }>('friends_delete_account')),
+  saveRecovery: (path: string) => call(rpc.friends_save_recovery<{ path: string }>({ path })),
+  unlink: (site: Site) => call(rpc.friends_unlink<{ status: string }>({ site })),
+  deleteAccount: () => call(rpc.friends_delete_account<{ deleted: boolean; friendGamesDeleted?: number }>()),
   profile: (handle: string, mine: Mine, recentLimit = 10, recentOffset = 0, refresh = true) =>
-    call(sidecar.request<Profile>('friends_profile', { handle, mine, recentLimit, recentOffset, refresh })),
-  refresh: (handle: string, older = false) => sidecar.request<{ started: boolean }>('friends_refresh', { handle, older }),
-  game: (id: number) => sidecar.request<FriendGame>('friends_game', { id }),
+    call(rpc.friends_profile<Profile>({ handle, mine, recentLimit, recentOffset, refresh })),
+  refresh: (handle: string, older = false) => rpc.friends_refresh<{ started: boolean }>({ handle, older }),
+  game: (id: number) => rpc.friends_game<FriendGame>({ id }),
   // FRIENDS-2
-  live: () => sidecar.request<LiveSnapshot>('friends_live'),
+  live: () => rpc.friends_live<LiveSnapshot>(),
   challenge: (handle: string, tc: TimeControl, colour: AskedColour) =>
-    call(sidecar.request<{ challenge: Challenge }>('friends_challenge', { handle, tc, colour })),
+    call(rpc.friends_challenge<{ challenge: Challenge }>({ handle, tc, colour })),
   challengeAnswer: (id: string, accept: boolean) =>
-    call(sidecar.request<{ game?: LiveGameRow; status?: string }>('friends_challenge_answer', { id, accept })),
-  challengeCancel: (id: string) => call(sidecar.request<{ status: string }>('friends_challenge_cancel', { id })),
-  liveGame: (id: string) => sidecar.request<LiveGameView>('friends_live_game', { id }),
-  gameSend: (id: string, msg: GameMessage) => call(sidecar.request<{ sent: boolean }>('friends_game_send', { id, msg })),
-  gameClose: (id: string) => sidecar.request<{ ok: boolean }>('friends_game_close', { id }),
-  rematch: (id: string) => call(sidecar.request<{ challenge: Challenge }>('friends_rematch', { id })),
+    call(rpc.friends_challenge_answer<{ game?: LiveGameRow; status?: string }>({ id, accept })),
+  challengeCancel: (id: string) => call(rpc.friends_challenge_cancel<{ status: string }>({ id })),
+  liveGame: (id: string) => rpc.friends_live_game<LiveGameView>({ id }),
+  gameSend: (id: string, msg: GameMessage) => call(rpc.friends_game_send<{ sent: boolean }>({ id, msg })),
+  gameClose: (id: string) => rpc.friends_game_close<{ ok: boolean }>({ id }),
+  rematch: (id: string) => call(rpc.friends_rematch<{ challenge: Challenge }>({ id })),
   ratings: (handle: string, tc: TimeControl) =>
-    call(sidecar.request<{ you: StartRating; them: StartRating }>('friends_ratings', { handle, tc })),
-  opening: (id: string) => sidecar.request<{ eco: string | null; name: string | null }>('friends_opening', { id }),
+    call(rpc.friends_ratings<{ you: StartRating; them: StartRating }>({ handle, tc })),
+  opening: (id: string) => rpc.friends_opening<{ eco: string | null; name: string | null }>({ id }),
 }

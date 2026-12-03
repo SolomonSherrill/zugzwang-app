@@ -23,7 +23,7 @@ const THEMES: [string, string, string, string][] = [
 const TITLES: Record<string, string> = {
   'threat:knightFork': 'Knight forks against you',
   'threat:backRankMate': 'Back-rank mates against you',
-  'chance:discoveredAttack': 'Your own discovered attacks',
+  'chance:discoveredAttack': 'Discovered attacks you could have played',
 }
 
 export function coachHandlers(fx: Fixtures, scenario: string | undefined): Record<string, Handler> {

@@ -1,0 +1,156 @@
+# CLEAN-1 G4 (FIXPLAN CLEAN-1-RUN): the Python and frontend tests on Windows, on the public tree, BEFORE a release is tagged
+# (BETA.md's release rule: run it, green, then tag). beta.yml runs the same tests, but only once a v* tag is pushed, so a
+# test that fails only on Windows cost two release rounds in OPEN-6 (beta.23, beta.24). Tests only: no build, no release,
+# nothing signed, no secret used. By hand (workflow_dispatch) or on a wintest-* tag (not ci-*: that also runs beta.yml).
+#
+# On the public repository the checkout is the public tree. On the private one (where this file is written) the public tree
+# is exported first (release/export_public.py, the same allowlist the release publishes) and tested in its place.
+
+name: windows-tests
+
+on:
+  push:
+    tags: ["wintest-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.15"
+  NODE_VERSION: "24"
+  # the three tests that read a real book (none is published); beta.yml deselects the same three
+  BOOK_TESTS: >-
+    --deselect tests/test_openings.py::test_book_loads
+    --deselect tests/test_openings.py::test_starting_position_has_book_moves
+    --deselect tests/test_openings.py::test_is_book_move_true
+
+jobs:
+  tests:
+    name: Windows x86_64 tests
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: The public tree (exported here on the private repository; the checkout itself on the public one)
+        run: |
+          # cygpath -m: D:/a/... , a path both this bash and Windows' Python read
+          if [ -f release/export_public.py ]; then
+            out="$(cygpath -m "$RUNNER_TEMP")/public"
+            python release/export_public.py "$out" --ref HEAD
+            echo "TREE=$out" >> "$GITHUB_ENV"
+          else
+            echo "TREE=$(cygpath -m "$GITHUB_WORKSPACE")" >> "$GITHUB_ENV"
+          fi
+
+      - name: Python dependencies
+        run: cd "$TREE" && python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Stockfish 18 (the engine tests use it)
+        run: cd "$TREE" && python tools/get_stockfish.py --target windows/x86_64
+
+      - name: Python tests
+        run: cd "$TREE" && python -m pytest tests/ -q -p no:cacheprovider $BOOK_TESTS
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Frontend dependencies
+        run: cd "$TREE/desktop" && npm ci --no-audit --no-fund
+
+      - name: Frontend tests and type check
+        run: |
+          cd "$TREE/desktop"
+          npm test
+          npm run check
+
+  # FIX-1 G2 (FIXPLAN FIX1-QUIET): what a Windows update does with the updater's installMode "quiet" (tauri.beta.conf.json).
+  # The updater (tauri-plugin-updater 2.14.1, src/config.rs and updater.rs) runs the downloaded NSIS setup with
+  # "/S /UPDATE /R /ARGS" in quiet mode ("/P ..." in passive), then exits the app; the setup's .onInstSuccess relaunches the app
+  # when /R is given to a silent or passive install. This job runs the two newest published betas' setups that way, on a
+  # throwaway runner: the older one installed per-user and launched, the newer one run as the quiet update over it (the
+  # running app and its backend in place), then the newer one again as a passive update, the control that the window probe
+  # sees an installer window when there is one. It prints, for each: the setup's exit code and time, every window the
+  # setup's processes showed, the version installed, and whether the app was running again after (the relaunch). Not
+  # checked here: the app's own download and signature check, and its own exit before the setup (the released app's
+  # updater, checked by the feed check and by the testers), and what a person sees on screen. The installed app reads its own
+  # installMode, so the update to the first quiet build still runs passive; the ones after it run quiet.
+  update-install:
+    name: Windows quiet update (the published installers)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: SolomonSherrill/zugzwang-app
+    steps:
+      - name: The two newest published betas' setups
+        run: |
+          $rels = gh release list --repo $env:REPO --exclude-drafts --exclude-pre-releases --limit 20 --json tagName,publishedAt |
+            ConvertFrom-Json | Where-Object { $_.tagName -like 'v0.1.0-beta.*' } | Sort-Object publishedAt -Descending | Select-Object -First 2
+          if ($rels.Count -lt 2) { throw "fewer than two published betas" }
+          $new = $rels[0].tagName; $old = $rels[1].tagName
+          New-Item -ItemType Directory -Force setup-old, setup-new | Out-Null
+          gh release download $old --repo $env:REPO --pattern '*_x64-setup.exe' --dir setup-old
+          gh release download $new --repo $env:REPO --pattern '*_x64-setup.exe' --dir setup-new
+          "OLD=$old" >> $env:GITHUB_ENV
+          "NEW=$new" >> $env:GITHUB_ENV
+          Write-Host "older $old, newer $new"
+
+      - name: Install the older one per-user and start it
+        run: |
+          $setup = (Get-ChildItem setup-old\*.exe)[0].FullName
+          $p = Start-Process $setup -ArgumentList '/S' -PassThru -Wait
+          Write-Host "install $env:OLD: exit $($p.ExitCode)"
+          $exe = Join-Path $env:LOCALAPPDATA 'Zugzwang\Zugzwang.exe'
+          if (-not (Test-Path $exe)) { $exe = (Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter Zugzwang.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName }
+          if (-not $exe) { throw "Zugzwang.exe not found after the install" }
+          "APP=$exe" >> $env:GITHUB_ENV
+          Write-Host "installed at $exe, version $((Get-Item $exe).VersionInfo.ProductVersion)"
+          Start-Process $exe
+          Start-Sleep -Seconds 20
+          Get-Process | Where-Object { $_.ProcessName -match 'zugzwang|stockfish' } | Format-Table ProcessName, Id, MainWindowTitle -AutoSize | Out-String | Write-Host
+
+      - name: The quiet update (as the updater runs it), then the passive one (the control)
+        run: |
+          $setup = (Get-ChildItem setup-new\*.exe)[0].FullName
+          function Run-Update($mode, $flags) {
+            $before = @(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.Id })
+            $t0 = Get-Date
+            $p = Start-Process $setup -ArgumentList $flags -PassThru
+            $seen = @{}
+            while (-not $p.HasExited) {
+              Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $before -notcontains $_.Id } |
+                ForEach-Object { $seen["$($_.ProcessName) '$($_.MainWindowTitle)'"] = 1 }
+              Start-Sleep -Milliseconds 200
+            }
+            $secs = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
+            Write-Host "== $mode ($flags): setup exit $($p.ExitCode) after $secs s"
+            Write-Host "   windows shown while it ran (new top-level windows of any process): $(if ($seen.Count) { $seen.Keys -join '; ' } else { 'none' })"
+            Write-Host "   installed version: $((Get-Item $env:APP).VersionInfo.ProductVersion)"
+            $running = $null
+            for ($i = 0; $i -lt 30 -and -not $running; $i++) { Start-Sleep -Seconds 1; $running = Get-Process -Name Zugzwang -ErrorAction SilentlyContinue }
+            Write-Host "   the app running again after: $(if ($running) { "yes (pid $($running.Id -join ','))" } else { 'no, within 30 s' })"
+            Get-Process | Where-Object { $_.ProcessName -match 'zugzwang|stockfish' } | Format-Table ProcessName, Id, StartTime -AutoSize | Out-String | Write-Host
+          }
+          Run-Update 'quiet' '/S /UPDATE /R /ARGS'
+          Start-Sleep -Seconds 10
+          Run-Update 'passive' '/P /UPDATE /R /ARGS'
+
+      - name: Stop the app
+        if: always()
+        run: |
+          Get-Process | Where-Object { $_.ProcessName -match 'zugzwang|stockfish' } | Stop-Process -Force -ErrorAction SilentlyContinue

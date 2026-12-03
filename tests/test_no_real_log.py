@@ -9,6 +9,7 @@ conftest."""
 import logging
 import logging.handlers
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 from tests.test_sidecar_rpc import _RecordingServer, sidecar
 
@@ -30,7 +31,7 @@ def test_the_sidecar_log_path_is_never_the_real_one_in_a_test():
 def test_running_the_sidecar_main_attaches_no_handler_to_the_real_log(monkeypatch):
     import io
     rec = _RecordingServer()
-    monkeypatch.setattr(sidecar, "Server", lambda: rec)
+    patch_sidecar(monkeypatch, sidecar, "Server", lambda: rec)
     monkeypatch.setattr(sidecar.sys, "stdin", io.StringIO('{"id": 1, "method": "ping"}\n'))
     root = logging.getLogger()
     before = set(root.handlers)

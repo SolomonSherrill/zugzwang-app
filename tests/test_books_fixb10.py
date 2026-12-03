@@ -5,6 +5,7 @@ Constructed data only, no network. BOOK2's tests, on the fixture's games, are `t
 import threading
 import types
 from dataclasses import replace
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -74,7 +75,7 @@ def _bare(db, monkeypatch, events):
     s._trainer_openings = None
     s._trainer_path = None
     s.post_call = lambda fn: None          # the retry timer's call is made by hand here
-    monkeypatch.setattr(sidecar, "_emit", lambda e, d: events.append((e, dict(d))))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda e, d: events.append((e, dict(d))))
     return s
 
 

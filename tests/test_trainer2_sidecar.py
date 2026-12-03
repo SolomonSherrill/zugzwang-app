@@ -1,5 +1,6 @@
 """TRAINER-2 (DESIGN.md "TRAINER-2"): the v30 records and the sidecar's lines, choices, Replies and coverage."""
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 import sqlite3
 import sys
@@ -90,7 +91,7 @@ def srv(tmp_path, monkeypatch):
     s._trainer_openings = types.SimpleNamespace(family_index=lambda: FAMS, has_book=True)
     s._openings = s._trainer_openings
     s._coverage = types.SimpleNamespace(running=lambda: False)
-    monkeypatch.setattr(sidecar, "_today", lambda: D0)
+    patch_sidecar(monkeypatch, sidecar, "_today", lambda: D0)
     monkeypatch.setattr(TL, "MIN_LINE_SHARE", 0.0)
     place = {"files": ["level-blitz-5"], "label": "Lichess blitz games 1400–1599", "lichessRating": 1500, "speed": "blitz"}
 

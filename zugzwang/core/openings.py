@@ -152,24 +152,6 @@ class OpeningsBook:
             self._reader.close()
             self._reader = None
 
-    def curated_family_lines(
-        self,
-        eco_lo: str,
-        eco_hi: str,
-        target_lines: int = C.TRAINER_CURATION_TARGET_LINES,
-    ) -> list[tuple[str, str, str, str]]:
-        """
-        Return curated (eco, name, fen, pgn) tuples for the ECO range.
-        Uses first-occurrence (shallowest) semantics and auto-tunes the
-        book-weight threshold to produce ~target_lines entries.
-        """
-        return curate_family(
-            self._reader,
-            C.OPENINGS_ECO_DIR,
-            eco_lo,
-            eco_hi,
-            target_lines=target_lines,
-        )
 
     def family_index(self) -> list[FamilyInfo]:
         """Full name-grouped family list for the trainer lobby (memoized).

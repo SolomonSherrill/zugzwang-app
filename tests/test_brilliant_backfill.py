@@ -4,6 +4,7 @@ replaced by a stand-in so that a three-ply game has a candidate (the real rule's
 import json
 import queue
 import types
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import chess.engine
@@ -206,7 +207,7 @@ def test_the_job_waits_while_an_interactive_screen_is_open(db, tmp_path, monkeyp
 def test_the_server_writes_reports_and_refills_the_facts(db, tmp_path, monkeypatch):
     monkeypatch.setattr(labelling, "brilliant_path", _stand_in)
     sent = []
-    monkeypatch.setattr(sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
     _, run = _store(db)
     srv = object.__new__(sidecar.Server)
     srv._db, srv._db_path = db, tmp_path / "b.db"
@@ -258,7 +259,7 @@ def test_board2_the_row_keeps_its_proof_when_saved(db):
 
 def test_board2_no_brilliant_job_after_a_new_analysis(db, monkeypatch):
     sent = []
-    monkeypatch.setattr(sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
     gid, run = _store(db)
     db._conn.execute("UPDATE analysis_runs SET completed_at=NULL WHERE id=?", (run,))
     srv = object.__new__(sidecar.Server)
@@ -280,7 +281,7 @@ def test_board2_the_catch_up_says_paused_while_review_is_open_and_resumes(db, tm
     monkeypatch.setattr(labelling, "brilliant_path", _stand_in)
     monkeypatch.setattr(sidecar.AnalysisRunner, "BRILLIANT_YIELD_S", 0.01)
     sent = []
-    monkeypatch.setattr(sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda ev, d=None: sent.append((ev, d)))
     _, run = _store(db)
     srv = object.__new__(sidecar.Server)
     srv._db, srv._db_path = db, tmp_path / "b.db"

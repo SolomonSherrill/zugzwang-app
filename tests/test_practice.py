@@ -3,6 +3,7 @@ owner game)."""
 import sqlite3
 import types
 from datetime import datetime, timedelta, timezone
+from tests.sidecar_patch import patch_sidecar
 
 import pytest
 
@@ -116,9 +117,9 @@ def test_the_reveal_names_the_theme_and_when_it_comes_back():
 @pytest.fixture
 def server(tmp_path, monkeypatch):
     sent = []
-    monkeypatch.setattr(sidecar, "_emit", lambda e, d: sent.append((e, d)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda e, d: sent.append((e, d)))
     clock = {"now": T0}
-    monkeypatch.setattr(sidecar, "_utcnow", lambda: clock["now"])
+    patch_sidecar(monkeypatch, sidecar, "_utcnow", lambda: clock["now"])
     srv = object.__new__(sidecar.Server)
     srv._db = Database(tmp_path / "p.db")
     srv._coach = types.SimpleNamespace(latest={"overview": {"focus": [{"key": "chance:knightFork"}]}})

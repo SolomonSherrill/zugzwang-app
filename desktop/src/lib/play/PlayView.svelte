@@ -19,7 +19,7 @@
   import type { Key } from 'chessground/types'
   import Board from '../Board.svelte'
   import { asResult } from '../board/gameEnd'
-  import { endSound, moveSound, playSound } from '../sound/events'
+  import { endSound, holdSound, moveSound, playSound } from '../sound/events'
   import { ThreatSearch } from '../board/threat.svelte'
   import PlayMoveList from './PlayMoveList.svelte'
   import { prefs, setPref } from '../prefs.svelte'
@@ -102,7 +102,7 @@
           engine: 'stockfish',
           model: null,
           reason: maia.status.enabled ? (maia.status.reason ?? 'The humanlike model cannot run on this computer.') : 'The humanlike model is off in this build.',
-        })
+        }, (humanOption !== 'rating' ? humanSetup?.plans[humanOption]?.target : null) ?? null, 'Humanlike')   // a set rating: no claim
       : null,
   )
   function saveHuman() {
@@ -177,6 +177,7 @@
   const hasGame = $derived(started || (phase === 'error' && errorKind === 'engine'))
   $effect(() => {
     playState.inGame = inGame
+    holdSound(inGame) // FIX-1 F8: the sound output stays open between moves while the game is on
   })
 
   const you = $derived<Color>(hasGame ? gameColor : color)
@@ -291,7 +292,7 @@
   interface OppGame {
     cfg: SparConfig
     strip: string
-    engine: SparEngine
+    engine: SparEngine & { target?: number | null }
     you: SparLevel
   }
   let opp = $state<OppGame | null>(null)
@@ -701,6 +702,7 @@
     unsubscribe?.()
     unregister?.()
     playState.inGame = false
+    holdSound(false)
   })
 
   const strips = $derived.by(() => {
@@ -839,6 +841,7 @@
               {#if endInfo.spar?.summary}
                 <div class="sparbox" data-testid="spar-end">
                   <p class="sum">{endInfo.spar.summary}</p>
+                  {#if endInfo.spar.blunders}<p class="blunders" data-testid="spar-blunders" title={(endInfo.spar.blunderMoves ?? []).map((b) => b.label).join(', ')}>{endInfo.spar.blunders}</p>{/if}
                   {#if endInfo.spar.moments?.length}
                     <ul aria-label="The coach's moments">
                       {#each momentRows(endInfo.spar.moments) as r (r.key)}
@@ -870,7 +873,7 @@
                 >
               </div>
               {#if drawNote}<p class="note declined" role="status">{drawNote}</p>{/if}
-              {#if opp && fallbackLine(opp.engine)}<p class="note fallback" data-testid="spar-fallback">{fallbackLine(opp.engine)}</p>{/if}
+              {#if opp && fallbackLine(opp.engine)}<p class="note fallback" data-testid="spar-fallback">{fallbackLine(opp.engine, opp.engine.target ?? null, isCoach ? 'the coach' : 'Humanlike')}</p>{/if}
               {#if isCoach}
                 <p class="note">No hints while you play the coach. Its report opens from here when the game ends.</p>
               {:else}
@@ -1434,6 +1437,9 @@
     margin: 0;
     font-weight: 600;
   }
+  .blunders {
+    margin: 4px 0 0;
+  }
   .sparbox ul {
     list-style: none;
     margin: 8px 0 0;
@@ -1485,7 +1491,7 @@
   .bar span {
     display: block;
     height: 100%;
-    background: var(--text-2);
+    background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
   }
   .result {
     margin: 0;

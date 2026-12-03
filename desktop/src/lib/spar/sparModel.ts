@@ -65,10 +65,14 @@ export function ratingText(level: SparLevel | null): number | string | null {
   return level.approx ? `≈${level.shown}` : level.shown
 }
 
-/** Aim at's label for a Focus item (C3Coach: "Loose pieces", "Mates in one", "Your own loose pieces"): its title without
+/** Aim at's label for a Focus item (C3Coach: "Loose pieces", "Mates in one", "Loose pieces you could have won"): its title without
  *  "against you" */
 export function aimLabel(title: string): string {
-  return title.replace(/ against you$/, '')
+  // FIX-1 C: the chance items' titles (FIX-1 B: "<theme> you could have played") made the row wrap; the chip says it
+  // short ("Your discovered attacks"), the button's title keeps the whole name
+  const played = / you could have played$/.exec(title)
+  if (played) return 'Your ' + title.slice(0, played.index).charAt(0).toLowerCase() + title.slice(1, played.index)
+  return title.replace(/ against you$/, '').replace(/ you could have won$/, ' to win')
 }
 
 /** "all your weak spots", or the item's title in lower case */
@@ -86,10 +90,22 @@ export function sparCrumb(tc: number): string {
   return `Spar ${tcLabel(PLAY_TIME_CONTROLS[tc])}`
 }
 
-/** When Stockfish plays in Maia's place: the line saying so, and why */
-export function fallbackLine(engine: SparEngine | null): string | null {
+/** Stockfish's weakest setting (UCI_Elo; spar_game.UCI_ELO_MIN): a target under it is played at it */
+export const STOCKFISH_ELO_MIN = 1320
+
+/** When Stockfish plays in Maia's place: the line saying so, and why. FIX-1 C4 (APPROVED 2026-12-02): "at the same
+ *  strength" only when Stockfish's weakest setting reaches the *target* (the plan's, Lichess scale, as the sidecar sets
+ *  UCI_Elo to it); under it, that it plays as weak as it can, which is stronger than *who* would be; no target known, no
+ *  claim about the strength. */
+export function fallbackLine(engine: SparEngine | null, target: number | null = null, who = 'the coach'): string | null {
   if (!engine || engine.engine !== 'stockfish') return null
-  return `Stockfish plays this game in the humanlike model's place, at the same strength. ${engine.reason ?? ''}`.trim()
+  const strength =
+    target == null
+      ? ''
+      : target >= STOCKFISH_ELO_MIN
+        ? ', at the same strength'
+        : `, as weak as it can play, which is still stronger than ${who} would be`
+  return `Stockfish plays this game in the humanlike model's place${strength}. ${engine.reason ?? ''}`.trim()
 }
 
 /** The end panel's rows: "Move 16" | "a loose knight on g5" | "caught" / "missed, now in Practice" (C3Over) */
@@ -97,8 +113,12 @@ export function momentRows(ms: SparMoment[] | undefined): { key: string; move: s
   return (ms ?? []).map((m) => ({
     key: `${m.ply}:${m.item}`,
     move: m.moveNumber != null ? `Move ${m.moveNumber}` : m.label,
-    what: m.what,
-    outcome: m.outcome === 'caught' ? 'caught' : m.practice ? 'missed, now in Practice' : 'missed',
+    // FIX-1 C2: a chance is what the coach left him, counted as set up ("It left you a fork: you found it")
+    what: m.item.startsWith('chance:') ? `It left you ${m.what}` : m.what,
+    outcome:
+      m.outcome === 'caught'
+        ? m.item.startsWith('chance:') ? 'you found it' : 'caught'
+        : m.practice ? 'missed, now in Practice' : 'missed',
     caught: m.outcome === 'caught',
   }))
 }

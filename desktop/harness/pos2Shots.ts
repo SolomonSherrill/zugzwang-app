@@ -1,13 +1,12 @@
 /**
  * POS-2 screenshots for the owner's review, with their DOM checks and pixel diffs as numbers (DESIGN.md "Owner rulings,
  * 2026-11-21", 1; no builder reads the images). In the harness at 1440 x 940, Chromium and WebKit:
- *   slide: Review's Report with the switch off (the recorded report) and on (?state=slide, the slideLine as
- *          core/game_report.py shapes it);
  *   plans: Review's Moves tab on the first move with a card, off (?state=cards) and on (?state=plans, the card's plan line
  *          as core/card.py shapes it).
  * Each pair's pixel diff (on against off) and the DOM checks (the new line inside its container and the viewport; no
  * horizontal overflow of the line or its container) go to <outDir>/<part>/checks.out.
- *   cd desktop && node harness/pos2Shots.ts <slide|plans> [outDir]
+ *   cd desktop && node harness/pos2Shots.ts plans [outDir]
+ * (The slide part, Review's Report with POS-2 D's slide line, was removed with the line in CLEAN-1 F; restore from f7e87011.)
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
@@ -17,31 +16,24 @@ import { chromium, webkit, type Page } from 'playwright'
 import { pixelDiff } from './pixels.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const part = process.argv[2] ?? 'slide'
+const part = process.argv[2] ?? 'plans'
 const out = resolve(process.argv[3] ?? resolve(here, '..', '..', 'review', 'scratch', 'pos2', 'ui'), part)
 mkdirSync(out, { recursive: true })
 const server = await createServer({ configFile: resolve(here, '..', 'vite.harness.config.ts'), server: { port: 5293, strictPort: false, host: '127.0.0.1' }, logLevel: 'silent' })
 await server.listen()
 const base = `http://127.0.0.1:${(server.httpServer!.address() as { port: number }).port}`
-const testid = part === 'slide' ? 'slide-line' : 'card-plan'
-const container = part === 'slide' ? '.report .head' : '[data-testid="move-card"]'
+const testid = 'card-plan'
+const container = '[data-testid="move-card"]'
 
 async function open(page: Page, on: boolean) {
-  if (part === 'slide') {
-    await page.goto(base + '/?screen=review&game=main' + (on ? '&state=slide' : ''))
-    await page.locator('cg-board:visible').first().waitFor()
-    await page.getByRole('tab', { name: 'Report' }).click()
-    await page.locator('.report .head').first().waitFor()
-  } else {
-    await page.goto(base + '/?screen=review&game=main&ply=1&state=' + (on ? 'plans' : 'cards'))
-    await page.locator('cg-board:visible').first().waitFor()
-    await page.getByRole('tab', { name: 'Moves' }).click()
-    for (let i = 0; i < 80; i++) {
-      const sel = on ? '[data-testid="card-plan"]' : '[data-testid="move-card"][data-has-card="1"]'
-      if ((await page.locator(sel).count()) > 0) break
-      await page.keyboard.press('ArrowRight')
-      await page.waitForTimeout(60)
-    }
+  await page.goto(base + '/?screen=review&game=main&ply=1&state=' + (on ? 'plans' : 'cards'))
+  await page.locator('cg-board:visible').first().waitFor()
+  await page.getByRole('tab', { name: 'Moves' }).click()
+  for (let i = 0; i < 80; i++) {
+    const sel = on ? '[data-testid="card-plan"]' : '[data-testid="move-card"][data-has-card="1"]'
+    if ((await page.locator(sel).count()) > 0) break
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(60)
   }
   await page.waitForTimeout(400)
 }

@@ -4,6 +4,7 @@ The choice and the strength are pure (no engine); the RPC game runs Stockfish (s
 fixed distribution, so no model is needed. No test reads the owner's data.
 """
 from __future__ import annotations
+from tests.sidecar_patch import patch_sidecar
 
 import random
 import types
@@ -47,38 +48,63 @@ def _cands(rng: random.Random, n: int = 12) -> tuple[list[S.Candidate], dict[str
     return out, {m: p / tot for m, p in probs.items()}
 
 
-# ── the move: never a pointed move outside the sound set, never a gifted blunder ─────────────────────────────
+# ── the move: a pointed move within the sound set; a chance only through a plausible mistake; otherwise Maia's own ──
 
-def test_the_pointed_move_is_always_within_the_sound_set_and_plausible():
+def test_an_aimed_move_is_sound_and_pointed_or_a_plausible_mistake_leaving_a_chance():
     rng = random.Random(1)
-    pointed = 0
+    pointed = chances = 0
     for _ in range(4000):
         cands, probs = _cands(rng)
         ch = S.choose(cands, probs, AIMS, rng)
         by = {c.move: c for c in cands}
         if ch.items:
-            pointed += 1
-            assert ch.how == "pointed"
-            assert by[ch.move].loss <= S.BUDGET                     # within the sound set
-            assert probs[ch.move] >= S.CUTOFF                       # Maia rates it plausible
-            assert set(ch.items) <= set(AIMS) and S.pointed_items(by[ch.move], AIMS) == ch.items
-    assert pointed > 500
+            assert probs[ch.move] >= S.CUTOFF                       # Maia rates it plausible, either way
+            if ch.how == "pointed":
+                pointed += 1
+                assert by[ch.move].loss <= S.BUDGET                 # within the sound set
+                assert set(ch.items) <= set(AIMS) and S.threat_items(by[ch.move], AIMS) == ch.items
+                assert all(a.startswith("threat:") for a in ch.items)        # a sound move aims at threats only
+            else:
+                chances += 1                                        # FIX-1 C2: a mistake, for a chance item only
+                assert ch.how == "chance" and by[ch.move].loss > S.BUDGET
+                assert ch.items and all(a.startswith("chance:") for a in ch.items)
+    assert pointed > 500 and chances > 20
 
 
-def test_no_coach_move_is_a_gifted_blunder():
+def test_the_coach_plays_a_chance_mistake_at_its_rate():
+    """FIX-1 C2: where a plausible mistake leaves an aimed chance and no sound pointed move exists, one time in five."""
+    m = S.Candidate("m", 0.3, True, chance=["hangingPiece"])
+    ok = S.Candidate("ok", 0.0, True)
+    rng = random.Random(5)
+    picks = [S.choose([ok, m], {"m": 0.2, "ok": 0.8}, ["chance:hangingPiece"], rng) for _ in range(5000)]
+    aimed = sum(1 for c in picks if c.how == "chance") / 5000
+    assert abs(aimed - S.CHANCE_RATE) < 0.02
+    # not aimed at: never on purpose (only Maia's own 0.2 share of it, as a plain move)
+    picks = [S.choose([ok, m], {"m": 0.2, "ok": 0.8}, ["threat:hangingPiece"], rng) for _ in range(2000)]
+    assert all(c.how == "maia" and not c.items for c in picks)
+    # under the cut-off: never aimed
+    assert all(S.choose([ok, m], {"m": 0.005, "ok": 0.995}, ["chance:hangingPiece"], rng).how != "chance"
+               for _ in range(500))
+
+
+def test_the_coachs_own_move_is_maias_sample_blunders_included():
+    """FIX-1 C1 (APPROVED 2026-12-02): no cap; Maia's sample over every legal move, as often as Maia says."""
+    import collections
+    bad = S.Candidate("bad", 0.6, True)
+    good = S.Candidate("good", 0.0, True)
     rng = random.Random(2)
-    for _ in range(4000):
-        cands, probs = _cands(rng)
-        for point in (True, False):
-            ch = S.choose(cands, probs, AIMS, rng, point=point)
-            assert {c.move: c for c in cands}[ch.move].loss <= S.BLUNDER_CAP
+    n = collections.Counter(S.choose([good, bad], {"good": 0.7, "bad": 0.3}, AIMS, rng,
+                                     legal={"good", "bad", "other"}).move for _ in range(4000))
+    assert abs(n["bad"] / 4000 - 0.3) < 0.03 and "other" not in n
 
 
-def test_with_sound_all_moves_every_move_is_within_the_sound_set():
+def test_the_stockfish_fallback_keeps_its_cap():
     rng = random.Random(3)
-    for _ in range(4000):
-        cands, probs = _cands(rng)
-        ch = S.choose(cands, probs, AIMS, rng, sound_all=True)
+    for _ in range(2000):
+        cands, _probs = _cands(rng)
+        ch = S.choose(cands, None, AIMS, rng, point=False)
+        assert {c.move: c for c in cands}[ch.move].loss <= S.BLUNDER_CAP
+        ch = S.choose(cands, None, AIMS, rng, point=False, sound_all=True)
         assert {c.move: c for c in cands}[ch.move].loss <= S.BUDGET
 
 
@@ -86,9 +112,30 @@ def test_when_a_pointed_move_exists_the_coach_plays_one():
     rng = random.Random(4)
     for _ in range(2000):
         cands, probs = _cands(rng)
-        q = [c for c in cands if c.loss <= S.BUDGET and probs[c.move] >= S.CUTOFF and S.pointed_items(c, AIMS)]
+        q = [c for c in cands if c.loss <= S.BUDGET and probs[c.move] >= S.CUTOFF and S.threat_items(c, AIMS)]
         ch = S.choose(cands, probs, AIMS, rng)
-        assert bool(ch.items) == bool(q)
+        assert (ch.how == "pointed") == bool(q)
+
+
+def test_its_own_blunders_are_listed_apart_and_judged():
+    """FIX-1 C1: an ordinary move losing more than OWN_BLUNDER is its own blunder, never a moment; "took" when his reply
+    is the punishing line's first move or costs him under PV_CONSISTENCY_MIN_CP."""
+    from zugzwang import config as C
+    c = S.Candidate("d8h4", 0.45, True, cp=-300, line=["g2g3", "h4g3"])
+    plain = S.Choice("d8h4", [], 0.45, "maia")
+    b = S.own_blunder(plain, c, 7, chess.STARTING_FEN, "Qh4")
+    assert b is not None and b.answer == "g2g3" and b.cp_before == 300
+    assert S.own_blunder(S.Choice("d8h4", ["chance:hangingPiece"], 0.45, "chance"), c, 7, chess.STARTING_FEN, "Qh4") is None
+    assert S.own_blunder(S.Choice("x", [], 0.1, "maia"), S.Candidate("x", 0.1, True, cp=0), 7, chess.STARTING_FEN, "x") is None
+    assert S.judge_blunder(b, "g2g3", None) is True
+    assert S.judge_blunder(b, "a2a3", -300 + C.PV_CONSISTENCY_MIN_CP - 1) is True       # cost him under the line
+    assert S.judge_blunder(b, "a2a3", 0) is False                                       # gave it all back
+    assert S.judge_blunder(b, "a2a3", None) is None
+    b.took = True
+    b2 = S.OwnBlunder(ply=9, move="x", san="x", fen="", loss=0.3, answer=None, took=False)
+    assert S.blunder_line([b, b2]) == "The coach blundered 2 times. You took 1."
+    assert S.blunder_line([b]) == "The coach blundered once. You took 1."
+    assert S.blunder_line([]) is None
 
 
 def test_one_focus_item_aims_at_that_item_only():
@@ -255,7 +302,7 @@ def spar_server(tmp_path, monkeypatch):
     if path is None:
         pytest.skip("needs Stockfish (tools/get_stockfish.sh)")
     sent = []
-    monkeypatch.setattr(sidecar, "_send", lambda obj: sent.append(obj))
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: sent.append(obj))
     s = object.__new__(sidecar.Server)
     eng = chess.engine.SimpleEngine.popen_uci(str(path))
     eng.configure({"Threads": 1, "Hash": 16})
@@ -267,6 +314,7 @@ def spar_server(tmp_path, monkeypatch):
     s._spar = None
     s._skill = 3
     s.post_call = lambda fn: fn()
+    s._think_delay = False                      # FIX-1 C3: the move at once (its think time still drawn, res["think"])
     s._save_practice_items = lambda items: s._db.add_practice_items(items)
 
     class FakeRT:
@@ -300,10 +348,32 @@ def test_a_spar_game_saves_a_coach_game_with_its_record(spar_server, monkeypatch
     assert rec.source == "coach" and _black(rec.pgn) == "Coach"
     sp = end["spar"]
     assert sp["opponent"] == "coach" and sp["summary"].startswith("The coach set up ")
+    assert "blunders" in sp and isinstance(sp["blunderMoves"], list)                  # FIX-1 C1
     assert sp["strengthLine"] == f"The coach stays ≈{sp['next']['shown']}: it moves after a few games."
     row = s._db.opponent_game(end["gameId"])
     assert row["opponent"] == "coach" and row["score"] == 0.0 and row["engine"] == "maia" and row["label"] == res["opponent"]["label"]
     assert s._db.opponent_scores("coach") == [0.0]
+
+
+def test_the_bot_takes_a_persons_time_off_its_own_clock(spar_server, monkeypatch):
+    """FIX-1 C3: the move comes after the drawn think time (counted from when it was asked for) and the bot's clock is
+    charged for it; the drawn time is capped at half of what is left less a second (core/movetime.py's own tests)."""
+    import time as _time
+    from zugzwang.core import movetime as MT
+    s, sent = spar_server
+    monkeypatch.setattr("zugzwang.maia.choice.choose", lambda last_error=None: {"engine": "maia", "model": "23m",
+                                                                               "reason": None})
+    monkeypatch.setattr(MT, "think_time", lambda *a, **k: 0.8)
+    s._think_delay = True
+    s.rpc_spar_new_game(opponent="humanlike", color="white", time_control="60+0", option="equal")
+    t0 = _time.monotonic()
+    assert s.rpc_user_move("e2e4")["ok"]
+    while not [f for f in sent if f.get("event") == "engine_move"] and _time.monotonic() - t0 < 10:
+        _time.sleep(0.02)
+    took = _time.monotonic() - t0
+    mv = [f["data"] for f in sent if f.get("event") == "engine_move"]
+    assert len(mv) == 1 and took >= 0.75
+    assert mv[0]["clockMs"] <= 60000 - 750 and mv[0]["clockMs"] > 0
 
 
 def test_humanlike_samples_maia_plainly_mistakes_included():
@@ -317,7 +387,7 @@ def test_humanlike_samples_maia_plainly_mistakes_included():
     assert S.sample_plain({}, legal, rng) == "a2a3"
 
 
-def test_the_humanlike_move_job_can_play_a_blunder_the_coach_never_would():
+def test_both_opponents_play_maias_blunder():
     path = find_stockfish()
     if path is None:
         pytest.skip("needs Stockfish (tools/get_stockfish.sh)")
@@ -332,13 +402,16 @@ def test_the_humanlike_move_job_can_play_a_blunder_the_coach_never_would():
     plan = {"target": 1600, "label": 1900, "shown": 1200}
     eng = chess.engine.SimpleEngine.popen_uci(str(path))
     try:
-        for opponent, plays in (("humanlike", True), ("coach", False)):
+        # FIX-1 C1: the coach has no cap now: Maia's blunder is played by both, and is the coach's own (never a moment)
+        for opponent in ("humanlike", "coach"):
             og = SG.OpponentGame(opponent=opponent, engine="maia", model="23m", reason=None, option="stronger", plan=plan,
                                  level=level, speed="blitz", aims=["threat:hangingPiece"] if opponent == "coach" else [])
             res = SG.move_job(og, fen, None, [], True, predict)(eng)
-            assert (res["choice"].move == blunder) is plays, opponent
-            if plays:
-                assert res["choice"].loss > S.BLUNDER_CAP              # a mistake the coach's cap would refuse
+            assert res["choice"].move == blunder, opponent
+            assert res["choice"].loss > S.OWN_BLUNDER and res["top"] == 1.0
+            if opponent == "coach":
+                b = S.own_blunder(res["choice"], res["cand"], 5, fen, "Qxf2+")
+                assert b is not None and b.answer is not None
     finally:
         eng.quit()
 
@@ -486,3 +559,61 @@ def test_spar_games_stay_out_of_insights(tmp_path):
     assert n == 1                                             # the game against Stockfish, not the coach's
     sql, params = db._insights_where(None, excluded_only=True)
     assert db._conn.execute(f"SELECT count(*) FROM games g WHERE {sql}", params).fetchone()[0] == 1
+
+
+def test_a_sound_move_never_aims_at_a_chance():
+    """FIX-1 C2 (checker C, 3): chances for him come only through a plausible mistake at CHANCE_RATE; a sound move whose
+    line leaves him a chance is not pointed (at rate 0 the coach plays Maia's own sample)."""
+    import random as _r
+    from zugzwang.core import spar as S
+    cands = [S.Candidate("e2e4", 0.02, True, chance=["fork"]), S.Candidate("d2d4", 0.0, True)]
+    for seed in range(20):
+        ch = S.choose(cands, {"e2e4": 0.3, "d2d4": 0.7}, ["chance:fork"], _r.Random(seed), chance_rate=0.0)
+        assert ch.how == "maia" and ch.items == []
+    # a sound move pointed at a threat still is
+    cands = [S.Candidate("e2e4", 0.02, True, threat=["fork"]), S.Candidate("d2d4", 0.0, True)]
+    ch = S.choose(cands, {"e2e4": 0.3, "d2d4": 0.7}, ["threat:fork"], _r.Random(1), chance_rate=0.0)
+    assert ch.how == "pointed" and ch.items == ["threat:fork"]
+
+
+def _fools_mate_pending():
+    import types as _t
+    from zugzwang.core import spar as S
+    b = chess.Board()
+    for u in ("f2f3", "e7e5", "g2g4"):
+        b.push_uci(u)
+    fen = b.fen()
+    m = S.SparMoment(ply=2, move="g2g4", fen_before="", san="g4", item="chance:mateIn1", theme="mateIn1", fen=fen,
+                     line=["d8h4"], cp_before=500)
+    bl = S.OwnBlunder(ply=2, move="g2g4", san="g4", fen=fen, loss=0.9, answer="d8h4", cp_before=500)
+    sp = _t.SimpleNamespace(pending=m, pending_blunder=bl, moments=[], blunders=[], ready=None)
+    return b, sp
+
+
+def test_a_reply_that_ends_the_game_is_judged():
+    """FIX-1 C (checker C, 4): his mating reply counts (the chance found, the coach's blunder taken), with no search
+    after it; a resignation while the coach thought is judged against the search that came back."""
+    import types as _t
+    import sidecar.main as sidecar_main
+    srv = object.__new__(sidecar_main.Server)
+    b, sp = _fools_mate_pending()
+    sp.pending.reply = sp.pending_blunder.reply = "d8h4"
+    b.push_uci("d8h4")
+    assert b.is_checkmate()
+    srv._spar_judge_end(sp, b)
+    assert [m.outcome for m in sp.moments] == ["caught"] and [x.took for x in sp.blunders] == [True]
+    assert sp.pending is None and sp.pending_blunder is None
+    # another reply, then he resigns while the coach thinks: its search (kept as sp.ready) judges it
+    b, sp = _fools_mate_pending()
+    sp.pending.reply = sp.pending_blunder.reply = "b8c6"
+    b.push_uci("b8c6")
+    sp.ready = {"fen": b.fen(), "best": _t.SimpleNamespace(move="e1f2", line=[], cp=-480)}
+    srv._spar_judge_end(sp, b)
+    assert [m.outcome for m in sp.moments] == ["caught"]          # he lost 20 cp of his 500: under the line
+    assert [x.took for x in sp.blunders] == [True]
+    # nothing came back: unjudged
+    b, sp = _fools_mate_pending()
+    sp.pending.reply = "b8c6"
+    b.push_uci("b8c6")
+    srv._spar_judge_end(sp, b)
+    assert sp.moments == [] and sp.pending is not None

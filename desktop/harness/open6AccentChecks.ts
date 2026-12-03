@@ -31,6 +31,8 @@ const base = `http://localhost:${port}`
 /** the allowed kinds (E1) and the borderline cases kept, each by its selectors */
 export const ALLOWED: [string, string][] = [
   ['progress fill', '[data-testid="cover-bar"] > .on, [data-testid="cover-bar"] > .lg'],
+  // FIX-1 F7 (owner, 2026-12-02): work in progress, a running job's bar or ring
+  ['work in progress (FIX-1 F7)', '[data-testid="activity"] .ring, [role="progressbar"] > span, [data-testid="activity"] svg circle, .bgbar > span, .prog > span'],
   ['count waiting for you', '.sidebar .count, .n.yours, .pdue b.due, .count.yours, .duen, .what .n, .lw.due .lws, .chathead .badge, .focusbtn .dot, [data-testid="unread"]'],
   ['active sidebar item', '.sidebar .item.active, .sidebar .item.active svg, .sidebar .item.active svg *'],
   ["selected tab's underline", '[role="tab"][aria-selected="true"], .tabs button[aria-selected="true"]'],

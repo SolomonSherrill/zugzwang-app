@@ -3,6 +3,7 @@ their turn; nothing in check; its own slot on the live runner, superseded only b
 import importlib.util
 import threading
 from pathlib import Path
+from tests.sidecar_patch import patch_sidecar
 
 import chess
 import pytest
@@ -47,7 +48,7 @@ def test_a_position_request_never_supersedes_a_threat_search():
 def test_nothing_in_check(monkeypatch):
     r = _runner()
     out = []
-    monkeypatch.setattr(sidecar, "_emit", lambda name, data: out.append((name, data)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda name, data: out.append((name, data)))
     r._do_threat(1, CHECK_FEN)
     assert out == [("threat_found", {"token": 1, "fen": CHECK_FEN, "uci": None, "reason": "check"})]
 
@@ -64,7 +65,7 @@ def test_the_rpc_refuses_an_illegal_position():
 def test_the_threat_is_the_opponents_best_move_after_a_pass(monkeypatch):
     r = _runner()
     out = []
-    monkeypatch.setattr(sidecar, "_emit", lambda name, data: out.append((name, data)))
+    patch_sidecar(monkeypatch, sidecar, "_emit", lambda name, data: out.append((name, data)))
     r._threat_generation = 3  # the newest request
     try:
         r._do_threat(3, THREAT_FEN)

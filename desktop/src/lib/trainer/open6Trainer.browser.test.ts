@@ -3,6 +3,8 @@
  * list, in the browser harness (?state=trainer2: the Ruy Lopez as White from a copy, the Berlin Defense due since 30 Nov).
  * The list's states, the selected row naming Train this line, the options applying to Train this line only, the move list's
  * marks and look-back, the header per mode, the result line. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
+ * Skipped without the private fixtures (review/ui_fixtures/, never published; ZUGZWANG_UI_FIXTURES overrides), which the
+ * harness's sidecar reads for the lobby: the public tree has none (CLEAN-1 G3; COACH-3's Windows check, Gaps 4).
  */
 import { existsSync } from 'node:fs'
 import { createServer as netServer } from 'node:net'
@@ -15,7 +17,11 @@ import { createServer, type ViteDevServer } from 'vite'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktop = resolve(here, '..', '..', '..')
-const ready = harnessBrowserInstalled() && existsSync(resolve(desktop, 'harness', 'trainer2_fixtures.json'))
+const fixtures = process.env.ZUGZWANG_UI_FIXTURES ?? resolve(desktop, '..', 'review', 'ui_fixtures')
+const ready =
+  harnessBrowserInstalled() &&
+  existsSync(resolve(desktop, 'harness', 'trainer2_fixtures.json')) &&
+  existsSync(resolve(fixtures, 'fixtures.json'))
 /** the Berlin Defense as the copy's sidecar extended it (trainer2_fixtures.json); White's moves are the even plies */
 const BERLIN = 'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f8c5 c2c3 e8g8 d2d4 e5d4 c3d4 c5b6 d4d5 c6e7 b1c3 d7d6 h2h3'.split(' ')
 const WHITE_MOVES = BERLIN.filter((_, i) => i % 2 === 0)

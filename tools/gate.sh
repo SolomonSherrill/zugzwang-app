@@ -9,7 +9,8 @@
 #   cargo    (desktop/src-tauri) cargo test --lib
 #   scan     release/export_public.py, then release/scan_public.py over the published files that
 #            changed since base-ref (every published file when no base-ref is given)
-#   rpcmap   tools/rpc_map.py --check: RPC_MAP.md is what the script writes (TOKENS-2 B)
+#   rpcmap   tools/rpc_map.py --check: RPC_MAP.md is what the script writes (TOKENS-2 B); and tools/gen_api.py
+#            --check: desktop/src/lib/rpc.gen.ts, the typed client, is what the script writes (CLEAN-1 E)
 #   server   (server) npm test and npm run check: the Friends Worker's tests in the local Workers
 #            runtime, and tsc (FRIENDS-1 B); npm ci there first when it has no node_modules
 #   e2e      .venv/bin/python sidecar/friends_e2e.py: two app identities (real sidecars) against the
@@ -396,10 +397,12 @@ check_scan() {
 }
 
 check_rpcmap() {
-  run rpcmap "$ROOT" "$PY" tools/rpc_map.py --check
+  # shellcheck disable=SC2016
+  run rpcmap "$ROOT" sh -c '"$0" tools/rpc_map.py --check && "$0" tools/gen_api.py --check' "$PY"
   L=$LOGS/rpcmap.log
-  if [ $RC -eq 0 ]; then line PASS rpcmap "$(tail -1 "$L")" "$SECS"; else
-    line FAIL rpcmap "$(tail -1 "$L")" "$SECS"
+  S=$(grep -E 'RPC_MAP.md|rpc.gen.ts' "$L" | paste -sd ';' - | sed 's/;/; /g')
+  if [ $RC -eq 0 ]; then line PASS rpcmap "$S" "$SECS"; else
+    line FAIL rpcmap "${S:-$(tail -1 "$L")}" "$SECS"
     tail -40 "$L" | sed 's/^/    /'
   fi
 }

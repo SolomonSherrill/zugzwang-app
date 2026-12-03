@@ -524,7 +524,7 @@
   .prog span {
     display: block;
     height: 100%;
-    background: var(--text-2);
+    background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
   }
   .pulse {
     width: 8px;
