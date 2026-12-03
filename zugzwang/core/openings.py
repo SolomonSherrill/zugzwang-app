@@ -50,16 +50,21 @@ class OpeningsBook:
         self,
         book_path: Path | None = None,
         eco_dir: Path = C.OPENINGS_ECO_DIR,
+        active: bool = True,
     ) -> None:
+        """*book_path* None reads the book in use (`books.active_book_path`); with *active* False it reads no book at
+        all (the ECO names only: the opening trainer with no book of its own, CHECK-1 C)."""
         self._reader: chess.polyglot.MemoryMappedReader | None = None
         self._eco: dict[str, tuple[str, str]] = {}
         self._entries: list[tuple[str, str, str, str]] = []   # (eco, name, starting_fen, starting_pgn)
         self._family_index: list[FamilyInfo] | None = None
 
-        if book_path is None:
+        if book_path is None and active:
             from zugzwang.core import books
             book_path = books.active_book_path()
-        if book_path is None:
+        if book_path is None and not active:
+            logger.info("The opening trainer has no book of its own (Openings offers the Standard book)")
+        elif book_path is None:
             logger.warning("No opening book installed — book classification disabled "
                            "(Settings → Opening book)")
         elif book_path.exists():

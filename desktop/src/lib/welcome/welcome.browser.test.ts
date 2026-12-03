@@ -239,7 +239,9 @@ describe.skipIf(!ready)(`the first impression (FIX-1 E) [${harnessBrowserName}]`
       const p = await open('/?state=welcome-hold&syncMs=200', { size })
       await form(p).waitFor()
       await fill(p, 'offline')
-      await expect.poll(() => form(p).count().then(async (n) => (n ? form(p).textContent() : ''))).not.toContain('Checking')
+      // CHECK-1 E: the answer comes from the page's stand-in after 150 ms; under a full machine (gate C3 at d2deafe8) its timer
+      // ran more than poll's default 10 s late. Wait for the answer within the test's own budget; what is checked is unchanged
+      await expect.poll(() => form(p).count().then(async (n) => (n ? form(p).textContent() : '')), { timeout: 40_000 }).not.toContain('Checking')
       // a site that cannot be reached does not stop Continue
       await card(p).waitFor()
       expect(await layout(p)).toEqual([])

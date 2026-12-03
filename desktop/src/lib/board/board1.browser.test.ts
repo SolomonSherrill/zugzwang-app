@@ -389,12 +389,22 @@ describe.skipIf(!ready)(`BOARD-1 B, the board [${harnessBrowserName}]`, () => {
     await page.close()
   }, 40_000)
   it('B4: against a friend, two premoves queued are sent one per turn, each at its ply', async () => {
-    const page = await open('/?screen=play&state=fgame-premove')
+    // CHECK-1 E: maxk's replies are held until released, so both premoves are queued before his first reply whatever the load
+    const page = await open('/?screen=play&state=fgame-premove&holdReplies=1')
+    const release = () => page.evaluate(() => (window as unknown as { __releaseReply: () => boolean }).__releaseReply())
     await leftDrag(page, 'd4', 'b3')
-    await page.waitForTimeout(100)
+    await expect.poll(() => friendMoves(page), { timeout: 15_000 }).toEqual([{ t: 'move', uci: 'd4b3', ply: 12 }])
     await leftDrag(page, 'f2', 'f3')
     await leftDrag(page, 'g2', 'g4')
-    await expect.poll(() => friendMoves(page), { timeout: 6000 }).toEqual([
+    // the two are premoves: nothing more is sent before maxk answers
+    expect(await friendMoves(page)).toEqual([{ t: 'move', uci: 'd4b3', ply: 12 }])
+    expect(await release()).toBe(true)
+    await expect.poll(() => friendMoves(page), { timeout: 15_000 }).toEqual([
+      { t: 'move', uci: 'd4b3', ply: 12 },
+      { t: 'move', uci: 'f2f3', ply: 14 },
+    ])
+    expect(await release()).toBe(true)
+    await expect.poll(() => friendMoves(page), { timeout: 15_000 }).toEqual([
       { t: 'move', uci: 'd4b3', ply: 12 },
       { t: 'move', uci: 'f2f3', ply: 14 },
       { t: 'move', uci: 'g2g4', ply: 16 },

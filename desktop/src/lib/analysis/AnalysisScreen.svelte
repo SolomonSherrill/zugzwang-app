@@ -633,10 +633,13 @@
       <span class="title">{keptOwn ? 'Analysis' : (title ?? 'Analysis')}</span>
     </div>
     <div class="actions">
+      <!-- CHECK-1 D2 (owner, 2026-12-03): the side to move first, left of "Reset board"; shown only while the position is legal -->
+      {#if !illegal}
+        <span class="tomove" data-testid="to-move"><span class="dot {turnColor}" aria-hidden="true"></span>{sideToMove(boardFen)} to move</span>
+      {/if}
       <!-- ANALYSIS-2 B5: always visible; asks first when the board has moves or annotations -->
       <Button onclick={resetBoard}>Reset board</Button>
     {#if !illegal}
-        <span class="tomove"><span class="dot {turnColor}" aria-hidden="true"></span>{sideToMove(boardFen)} to move</span>
         <Button onclick={() => copy('fen')}>{copied === 'fen' ? 'Copied' : 'Copy FEN'}</Button>
         <Button onclick={() => copy('pgn')}>{copied === 'pgn' ? 'Copied' : 'Copy PGN'}</Button>
         {#if onplayfrom}

@@ -287,6 +287,16 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
           else setTimeout(() => emit('trainer_book_error', { id: 'all-20', message: 'all-20: <urlopen error [Errno 8] nodename nor servname provided, or not known>' }), 50)
           return { started: true, id: 'all-20' }
         },
+        // CHECK-1 C: Openings' Cancel. Then, as a download cancelled while still connecting failed in the checker's run (its
+        // cancel seen only between chunks), a late error; the page must stay on its button. The flag says it was sent.
+        trainer_book_cancel: (_p, emit) => {
+          setTimeout(() => emit('trainer_book_cancelled', { id: 'all-20' }), 30)
+          setTimeout(() => {
+            emit('trainer_book_error', { id: 'all-20', message: 'all-20: <urlopen error [Errno 60] Operation timed out>' })
+            ;(window as unknown as { __lateBookError?: boolean }).__lateBookError = true
+          }, 80)
+          return { cancelled: true }
+        },
       }
     }
     case 'book-downloading':

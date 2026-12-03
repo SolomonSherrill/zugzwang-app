@@ -74,10 +74,13 @@ export function explorerHandlers(scenario: string | undefined) {
   for (const sp of SPEEDS) for (let b = 0; b <= 11; b++) files.push({ id: `level-${sp}-${b}`, kind: 'level', band: b as never, speed: sp as never, bytes: 30_000_000 })
   if (scenario !== 'explorer-missing' && scenario !== 'explorer-download-held') for (const f of files) installed.add(f.id)
   let gamesReady = scenario !== 'explorer-games-pending'
+  // CHECK-1 E: the download in flight, reported by explorer_status as the sidecar does (rpc_explorer_status's "job"); a status
+  // read after the progress event (the panel reads it when explorer_download answers) no longer clears the bar
+  let job: { ids: string[]; done: number; total: number } | null = null
   const status = (p: Record<string, unknown>) => ({
     files: files.map((f) => ({ ...f, installed: installed.has(f.id) })),
     release: 'explorer-v1', sources: {}, placement: placement((p.speed as string) ?? null, (p.band as number) ?? null),
-    job: null, last: null, gamesReady,
+    job: job ? { ...job } : null, last: null, gamesReady,
   })
   return {
     explorer_status: (p: Record<string, unknown>) => status(p),
@@ -105,10 +108,15 @@ export function explorerHandlers(scenario: string | undefined) {
     explorer_download: (p: Record<string, unknown>, emit: Emit) => {
       const ids = (p.ids as string[]).filter((id) => !installed.has(id))
       const total = ids.length * 1_000_000
-      setTimeout(() => emit('explorer_progress', { ids, done: total / 2, total }), 50)
+      if (ids.length) job = { ids, done: 0, total }
+      setTimeout(() => {
+        if (job) job = { ids, done: total / 2, total }
+        emit('explorer_progress', { ids, done: total / 2, total })
+      }, 50)
       if (scenario !== 'explorer-download-held')
         setTimeout(() => {
           for (const id of ids) installed.add(id)
+          job = null
           emit('explorer_done', { ids })
         }, 150)
       return { started: ids.length > 0, total }

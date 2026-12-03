@@ -257,7 +257,21 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
           // premove queued meanwhile is played (f3 after Be6) or cancelled (the knight on f5 is gone); EXPLAIN-5 F: 7. Nd5 with Qa5+
           // (a check on the user)
           const reply = scenario === 'fgame-premove' ? ({ d4b3: 'Be6', d4f5: 'Bxf5', f2f3: 'Nbd7', c3d5: 'Qa5+' } as Record<string, string>)[String(msg.uci)] : undefined
-          if (reply) setTimeout(() => push({ ...position([...sans, m.san, reply]) }), 700)
+          // CHECK-1 E: with ?holdReplies=1 the reply waits for the test's window.__releaseReply() instead of 700 ms, so a test
+          // queues its premoves while maxk has not answered whatever the machine's load (a reply that came before the drag
+          // made the premove an ordinary move, sent at the old ply)
+          if (reply) {
+            const answer = () => push({ ...position([...sans, m.san, reply]) })
+            if (new URLSearchParams(location.search).has('holdReplies')) {
+              const w = window as unknown as { __heldReplies?: (() => void)[]; __releaseReply?: () => boolean }
+              ;(w.__heldReplies ??= []).push(answer)
+              w.__releaseReply ??= () => {
+                const next = w.__heldReplies!.shift()
+                next?.()
+                return !!next
+              }
+            } else setTimeout(answer, 700)
+          }
           break
         }
       }

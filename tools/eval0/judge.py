@@ -9,6 +9,7 @@ seed 20261202, paired across the models and the subsets.
 """
 from __future__ import annotations
 
+import json
 import os
 import pickle
 import time
@@ -87,7 +88,16 @@ def subsets_for(d, idx, y, a, bands=None):
     return out
 
 
-def agreement(d, idx, title):
+def sf18_cp() -> dict:
+    """Stockfish 18's own score per key, in centipawns (mate as +-1000), read from sf18.jsonl, not inverted from WP."""
+    out = {}
+    for line in open(C.DATA / "sf18.jsonl"):
+        s = json.loads(line)
+        out[s["key"]] = s["cp18"] if s["cp18"] is not None else (1000 if s["mate18"] > 0 else -1000)
+    return out
+
+
+def agreement(d, idx, title, cp18_of):
     y, y18 = d.y[idx], d.y18[idx]
     print(f"\n## The labels against Stockfish 18 at depth 18: {title}")
     for s in ("game", "db", "all"):
@@ -96,7 +106,7 @@ def agreement(d, idx, title):
         dif = np.abs(a - b)
         cp = np.array([d.rows[i]["cp"] if d.rows[i]["cp"] is not None else (1000 if d.rows[i]["mate"] > 0 else -1000)
                        for i in idx[m]])
-        cp18 = np.log(b / (1 - b + 1e-12) + 1e-12) / 0.00368208
+        cp18 = np.array([cp18_of[d.rows[i]["key"]] for i in idx[m]])
         big = (np.abs(cp) >= 50) | (np.abs(cp18) >= 50)
         sign = np.mean(np.sign(cp[big]) == np.sign(cp18[big]))
         print(f"{s}: n {m.sum()}, Pearson r of WP {np.corrcoef(a, b)[0, 1]:.4f}, mean |dWP| {dif.mean():.4f}, "
@@ -121,8 +131,9 @@ def main():
     P = np.where((d.half == 1) & (d.status == "ok"))[0]
     R = np.where((d.half == 1) & np.isin(d.status, ["winning_capture", "unstable", "decided"]))[0]
     A18 = np.where((d.half == 0) & d.in18)[0]
-    agreement(d, J, f"the judge slice (half B, {len(J)})")
-    agreement(d, A18, f"the half-A slice ({len(A18)})")
+    cp18_of = sf18_cp()
+    agreement(d, J, f"the judge slice (half B, {len(J)})", cp18_of)
+    agreement(d, A18, f"the half-A slice ({len(A18)})", cp18_of)
     need = np.unique(np.concatenate([J, P, R]))
     X = d.X.astype(np.float64)
     pred = {m: np.full(len(d.y), np.nan) for m in MODELS}
@@ -148,12 +159,14 @@ def main():
     q = pred["gbm"][J]
     print(f"fit on {len(main_['fit_keys'])}: R2 {1 - np.sum((d.y18[J] - q) ** 2) / np.sum((d.y18[J] - d.y18[J].mean()) ** 2):.4f}")
     # contributions on J
+    # each concept's contribution per position: every half-B population position (P), saved; the table below on J
+    full = {m: main_["models"][m].contrib(X[P]) / C.PAWN_UNIT for m in ("tapered", "ebm")}
+    np.savez_compressed(C.DATA / "contrib_B.npz", keys=np.array([d.rows[i]["key"] for i in P]),
+                        in_J=np.isin(P, J), tapered=full["tapered"].astype(np.float32), ebm=full["ebm"].astype(np.float32))
+    print(f"\ncontributions saved for every half-B population position: {len(P)} (.work/eval0/contrib_B.npz)")
     print("\n## Each concept's mean |contribution| on J (pawn units; both sides' terms summed, then per side)")
-    con = {}
-    for m in ("tapered", "ebm"):
-        con[m] = main_["models"][m].contrib(X[J]) / C.PAWN_UNIT
-    np.savez_compressed(C.DATA / "contrib_B.npz", keys=np.array([d.rows[i]["key"] for i in J]),
-                        tapered=con["tapered"].astype(np.float32), ebm=con["ebm"].astype(np.float32))
+    inJ = np.isin(P, J)
+    con = {m: full[m][inJ] for m in full}
     print("concept | family | 2 tapered: both, White, Black | 3 EBM: both, White, Black")
     rows = []
     for k, n in enumerate(K.NAMES):

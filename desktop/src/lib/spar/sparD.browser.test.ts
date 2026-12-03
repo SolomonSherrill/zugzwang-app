@@ -55,6 +55,21 @@ async function startFromCard(page: Page): Promise<void> {
 async function inGame(page: Page): Promise<void> {
   await aside(page).getByRole('button', { name: 'Resign' }).waitFor({ timeout: 15_000 })
 }
+
+/** CHECK-1 E: a declined draw's note is "shown until the next move" (PlayView), and Random draws black in the harness, so the
+ * bot's opening move, 250 ms after the start, clears it. Under load that move landed after the note (gates b9306a5daca6,
+ * ba113c3e3520, 89a36f40366a: the poll never saw the note). The draw is offered on the user's own move, nothing pending. */
+async function yourMove(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const black = !!document.querySelector('.cg-wrap.orientation-black')
+      const n = document.querySelectorAll('[data-testid="play-moves"] button.cell').length
+      return n % 2 === (black ? 1 : 0)
+    },
+    undefined,
+    { timeout: 15_000 },
+  )
+}
 async function resign(page: Page): Promise<void> {
   await aside(page).getByRole('button', { name: 'Resign' }).click()
   await aside(page).getByRole('button', { name: 'Confirm resign' }).click()
@@ -133,6 +148,7 @@ describe.skipIf(!ready)(`COACH-3 D, Spar [${harnessBrowserName}]`, () => {
     expect(await page.getByRole('button', { name: /Show threat/ }).count()).toBe(0)
     expect(await page.locator('nav [aria-current="page"]').textContent()).toMatch(/Coach/)
     expect(await aside(page).locator('.osub').textContent()).toMatch(/Spar, aiming at all your weak spots$/)
+    await yourMove(page)
     await aside(page).getByRole('button', { name: 'Offer a draw' }).click()
     await aside(page).getByRole('button', { name: 'Confirm the draw' }).click()
     await expect.poll(() => aside(page).locator('.note.declined').textContent()).toBe('The coach declined the draw.')

@@ -7,6 +7,7 @@ from __future__ import annotations
 import chess
 
 from zugzwang.core import themes
+from tools.eval0 import concepts as K
 from zugzwang.positional import features as F
 
 W, B = chess.WHITE, chess.BLACK
@@ -64,12 +65,20 @@ def pinned(b: chess.Board) -> float:
 
 
 def trapped(b: chess.Board) -> float:
+    """Trapped pieces (themes._trapped, written for the side to move's piece): each side's counted on the board with
+    that side to move (the turn passed, as a null move does), so an attacked piece that can still escape is not counted."""
     def n(c):
+        t = b.copy(stack=False)
+        if t.turn != c:
+            t.turn = c
+            t.ep_square = None
+        if not t.is_valid():
+            return 0
         out = 0
         for pt in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
-            for s in b.pieces(pt, c):
+            for s in t.pieces(pt, c):
                 try:
-                    out += bool(themes._trapped(b, s))
+                    out += bool(themes._trapped(t, s))
                 except Exception:
                     pass
         return out
@@ -86,7 +95,11 @@ def safe_checks(b: chess.Board) -> float:
 
 
 def king_passer_race(b: chess.Board) -> float:
-    """Over each side's passed pawns: the enemy king's distance to the promotion square minus its own king's."""
+    """In the endgame (the board phase, as the study's phase groups use it): over each side's passed pawns, the enemy
+    king's distance to the promotion square minus its own king's. 0 outside the endgame."""
+    if K.board_phase(b) != "endgame":
+        return 0.0
+
     def s(c):
         k, ek = b.king(c), b.king(not c)
         if k is None or ek is None:

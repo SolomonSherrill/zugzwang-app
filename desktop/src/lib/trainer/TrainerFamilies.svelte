@@ -27,7 +27,7 @@
     /** OPEN-2: Review the lines due (the queue, oldest due first) */
     onreview?: () => void
   }
-  let { onselect, onsettings, onreview = () => {} }: Props = $props()
+  let { onselect, onreview = () => {} }: Props = $props()
 
   let rep = $state<RepertoirePayload | null>(null)
   let explore = $state<ExplorePayload | null>(null)
@@ -61,7 +61,8 @@
       trainerBook = res.trainerBook ?? null
       if (res.trainerBookJob) download = { done: res.trainerBookJob.done, total: res.trainerBookJob.total }
       loaded = true
-      if (!bookAvailable && trainerBook && !download && !downloadError) await installTrainerBook()
+      // BOOK1: the first open downloads the Standard book; after a Cancel, the page's button does (CHECK-1 C)
+      if (!bookAvailable && trainerBook && !download && !downloadError && !kept.bookCancelled) await installTrainerBook()
       api.booksStatus().then((s) => (bookName = s.books.find((b) => b.id === bookId)?.label ?? null)).catch(() => {})
       if (!indexed && !indexing && bookAvailable) {
         indexing = true
@@ -143,6 +144,7 @@
   }
   async function installTrainerBook() {
     if (!trainerBook) return
+    kept.bookCancelled = false
     downloadError = null
     download = { done: 0, total: trainerBook.bytes }
     try {
@@ -153,12 +155,26 @@
       downloadError = e instanceof Error ? e.message : String(e)
     }
   }
-  const onBookProgress = (d: { done: number; total: number }) => (download = { done: d.done, total: d.total })
+  /** CHECK-1 C: Cancel stops the download; the page offers the button again (nothing installed, Review's book untouched) */
+  async function cancelTrainerBook() {
+    kept.bookCancelled = true
+    download = null
+    try {
+      await api.trainerBookCancel()
+    } catch (e) {
+      downloadError = e instanceof Error ? e.message : String(e)
+    }
+  }
+  const onBookProgress = (d: { done: number; total: number }) => {
+    if (!kept.bookCancelled) download = { done: d.done, total: d.total }
+  }
+  const onBookCancelled = () => (download = null)
   const onBookDone = () => {
     download = null
     void refresh()
   }
   const onBookError = (d: { message: string }) => {
+    if (kept.bookCancelled) return // a download cancelled while connecting can fail after the Cancel: not news (CHECK-1 C)
     download = null
     downloadError = d.message
   }
@@ -181,6 +197,7 @@
     sidecar.on('trainer_book_progress', onBookProgress)
     sidecar.on('trainer_book_done', onBookDone)
     sidecar.on('trainer_book_error', onBookError)
+    sidecar.on('trainer_book_cancelled', onBookCancelled)
     sidecar.on('trainer_lines_index_done', onLinesIndexed)
     sidecar.on('explorer_progress', onLevelProgress)
     sidecar.on('explorer_done', onLevelDone)
@@ -194,6 +211,7 @@
     sidecar.off('trainer_book_progress', onBookProgress)
     sidecar.off('trainer_book_done', onBookDone)
     sidecar.off('trainer_book_error', onBookError)
+    sidecar.off('trainer_book_cancelled', onBookCancelled)
     sidecar.off('trainer_lines_index_done', onLinesIndexed)
     sidecar.off('explorer_progress', onLevelProgress)
     sidecar.off('explorer_done', onLevelDone)
@@ -236,19 +254,21 @@
         sentence={`Downloading the ${trainerBook?.label ?? 'Standard'} book for the opening trainer. This happens once.`}
         sub={`${formatBytes(download.done)} of ${formatBytes(download.total)}`}
         progress={download.total ? download.done / download.total : null}
+        action={{ label: 'Cancel', run: cancelTrainerBook }}
       />
     {:else if !bookAvailable && downloadError}
       <EmptyState
         tone="error"
         sentence="The opening trainer's book could not be downloaded."
-        sub={downloadError}
-        action={{ label: 'Try again', run: installTrainerBook, primary: true }}
+        sub={`${downloadError} The download is ${formatBytes(trainerBook?.bytes ?? 151_320_480)}.`}
+        action={{ label: 'Download the Standard book', run: installTrainerBook, primary: true }}
       />
     {:else if !bookAvailable}
+      <!-- CHECK-1 C: never "Open Settings" here: the Standard book's own download (Review's book is not touched) -->
       <EmptyState
-        sentence="Opening training needs an opening book, and none is installed."
-        sub="Download one of the three books in Settings; the trainer plays its replies from it."
-        action={{ label: 'Open Settings', run: onsettings, primary: true }}
+        sentence="Opening training needs the Standard book."
+        sub={`A ${formatBytes(trainerBook?.bytes ?? 151_320_480)} download, once. The trainer plays its replies from it; the book your games' labels use stays as it is.`}
+        action={{ label: 'Download the Standard book', run: installTrainerBook, primary: true }}
       />
     {:else if indexing}
       <EmptyState

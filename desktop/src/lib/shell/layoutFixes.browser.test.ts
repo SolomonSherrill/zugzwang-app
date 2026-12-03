@@ -92,6 +92,8 @@ describe.skipIf(!ready)(`layout at 1280 x 720 (BETA-4 C) [${harnessBrowserName}]
 
   it("Insights: the sparklines' end dots are whole", async () => {
     const page = await open('/?screen=insights')
+    // CHECK-1 E: the sparklines drawn, not open()'s fixed wait (under load they came later: 0 dots read)
+    await page.locator('.strip svg circle').first().waitFor({ state: 'attached', timeout: 15_000 })
     const shares = await page.evaluate(() =>
       [...document.querySelectorAll('.strip svg circle')].map((el) => {
         const b = el.getBoundingClientRect()

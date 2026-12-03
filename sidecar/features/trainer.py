@@ -104,54 +104,76 @@ class TrainerBookRunner:
     """BOOK1 (FIX-B10, owner 2026-11-28): the opening trainer's book (the Standard book,
     `books.TRAINER_DEFAULT_ID`) downloaded the first time the trainer opens without one, on its own
     thread, with `trainer_book_progress` events ({id, done, total}), then `trainer_book_done` ({id})
-    once the app thread has loaded it, or `trainer_book_error` ({id, message}). Download and verify
+    once the app thread has loaded it, or `trainer_book_error` ({id, message}), or `trainer_book_cancelled` ({id})
+    after `cancel` (CHECK-1 C: Openings' Cancel). Download and verify
     only (`books.download`): Review's book and every label stay as they are."""
 
     def __init__(self, post_call) -> None:
         self._post = post_call
-        self._cancel = False
+        self._stop = threading.Event()      # the current job's cancel (each job has its own)
         self._thread: threading.Thread | None = None
         self.job: dict | None = None        # {"id", "done", "total"}
 
     def running(self) -> bool:
-        return self._thread is not None and self._thread.is_alive()
+        """A download under way and not cancelled. A cancelled one whose thread is still opening its connection
+        (it sees the cancel only between chunks) does not count: a new start begins its own job beside it."""
+        return self._thread is not None and self._thread.is_alive() and not self._stop.is_set()
 
     def start(self, book_id: str, on_done) -> None:
         from zugzwang.core import books
         books.spec(book_id)
         if self.running():
             return
-        self._cancel = False
+        stop = self._stop = threading.Event()
         self.job = {"id": book_id, "done": 0, "total": 0}
-        self._thread = threading.Thread(target=self._run, args=(book_id, on_done),
+        self._thread = threading.Thread(target=self._run, args=(book_id, on_done, stop),
                                         name="trainer-book", daemon=True)
         self._thread.start()
 
-    def _run(self, book_id: str, on_done) -> None:
+    def _run(self, book_id: str, on_done, stop: threading.Event) -> None:
         from zugzwang.core import books
         b = books.spec(book_id)
         last = {"pct": -1}
 
         def progress(got: int, total: int) -> None:
             pct = got * 100 // total
-            if pct != last["pct"]:
+            if pct != last["pct"] and not stop.is_set():
                 last["pct"] = pct
                 self.job = {"id": b.id, "done": got, "total": total}
                 common._emit("trainer_book_progress", dict(self.job))
 
         try:
-            books.download(b, progress=progress, cancelled=lambda: self._cancel)
+            books.download(b, progress=progress, cancelled=stop.is_set)
+        except books.Cancelled:
+            logger.info("the opening trainer's book %s: download stopped after its cancel", book_id)
+            return
         except Exception as exc:
+            if stop.is_set():       # cancelled while connecting: the cancel was said already, the failure is not news
+                logger.info("the opening trainer's book %s: cancelled, then failed: %s", book_id, exc)
+                return
             logger.exception("the opening trainer's book %s failed", book_id)
             self.job = None
             common._emit("trainer_book_error", {"id": book_id, "message": str(exc)})
             return
         logger.info("the opening trainer's book %s installed", b.id)
+        if not stop.is_set():
+            self.job = None
+        self._post(lambda: on_done(b.id))   # verified and in place, even when a cancel came after its last chunk
+
+    def cancel(self) -> bool:
+        """CHECK-1 C: Openings' Cancel. Says so at once (`trainer_book_cancelled`), whatever the download is doing: one
+        still opening its connection sees the cancel only when it gets a chunk, and then stops without a word."""
+        if not self.running():
+            return False
+        self._stop.set()
+        bid = (self.job or {}).get("id")
         self.job = None
-        self._post(lambda: on_done(b.id))
+        logger.info("the opening trainer's book %s: download cancelled", bid)
+        common._emit("trainer_book_cancelled", {"id": bid})
+        return True
 
     def shutdown(self) -> None:
-        self._cancel = True
+        self._stop.set()
 
 
 class TrainerMixin:
@@ -173,6 +195,11 @@ class TrainerMixin:
                                "when it has finished.")
         self._trainer_book.start(tid, self._trainer_book_installed)
         return {"started": True, "id": tid}
+
+    def rpc_trainer_book_cancel(self) -> dict:
+        """CHECK-1 C: stops the trainer's book download (Openings' Cancel); `trainer_book_cancelled` ({id}) follows,
+        and nothing is installed. {"cancelled": False} when none is running."""
+        return {"cancelled": self._trainer_book.cancel()}
 
     def _trainer_book_installed(self, book_id: str) -> None:
         """The trainer's book landed (TrainerBookRunner, posted here): load it, drop the coverage index if
@@ -196,12 +223,20 @@ class TrainerMixin:
 
     def _load_trainer_book(self) -> None:
         """The trainer's book (OPEN-1, `books.trainer_spec`): shares `_openings` when it is the
-        book in use, else its own reader."""
+        book in use, else its own reader. With no trainer book installed the trainer has no book, even
+        while Review reads the elite book (CHECK-1 C: it shared Review's elite reader, so Openings said
+        a book was there, never offered the Standard book's download, and its index then failed with
+        "Settings → Opening book")."""
         from zugzwang.core import books
         path = books.trainer_book_path()
         self._trainer_path = path
-        if path is None or path == books.active_book_path():
-            self._trainer_openings = self._openings
+        review = getattr(self, "_openings", None)
+        if path is not None and path == books.active_book_path():
+            self._trainer_openings = review
+        elif path is None and getattr(review, "has_book", False):
+            self._trainer_openings = OpeningsBook(active=False)
+        elif path is None:
+            self._trainer_openings = review         # no book anywhere: Review's reader has none either
         else:
             self._trainer_openings = OpeningsBook(book_path=path)
 
@@ -928,6 +963,11 @@ class TrainerMixin:
             return {"yielded": False}
         if job and job["running"]:
             return {"started": False, "running": True}
+        ob = self._trainer_ob
+        if ob is None or not ob.has_book:
+            # CHECK-1 C: the trainer has no book (none installed: its reader is empty even while Review reads the elite
+            # book): nothing to judge, never lines from Review's book
+            return {"started": False, "reason": "no book"}
         sf = find_stockfish()
         if sf is None:
             return {"started": False, "reason": "no engine"}

@@ -5,8 +5,15 @@
 import type { Color } from '../api'
 import type { OpeningsTab } from './repertoireModel'
 
-export const kept = $state<{ tab: OpeningsTab | null; exploreColor: Color; at: { uci: string[]; text: string } | null }>({
+export const kept = $state<{
+  tab: OpeningsTab | null
+  exploreColor: Color
+  at: { uci: string[]; text: string } | null
+  /** CHECK-1 C: the Standard book's download was cancelled: Openings offers its button instead of starting it again */
+  bookCancelled: boolean
+}>({
   tab: null,
   exploreColor: 'white',
   at: null,
+  bookCancelled: false,
 })

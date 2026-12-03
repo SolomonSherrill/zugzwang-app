@@ -30,7 +30,7 @@ from tools.eval0 import phrases as PH
 WHY0 = C.MAIN / ".work" / "why0"
 POPS = ("population_owner.jsonl", "population_lichess.jsonl")
 GRID = (0.05, 0.10, 0.15, 0.20, 0.30)
-TAU_SAMPLE = 5000
+TAU_SAMPLE = None          # every half-A population move (the plan); was 5000 before checker E's round 1
 
 
 def why0_half(key: str) -> int:
@@ -194,6 +194,13 @@ def cmd_measure():
     srcB = src[Bi]
     print(f"\n## Effects on half B ({len(Bi)} moves: WHY-0 his {np.sum(srcB == 'owner')}, WHY-0 Lichess "
           f"{np.sum(srcB == 'lichess')}, his moves {np.sum(srcB == 'his')}); an effect is |static delta| >= {tau} pawns")
+    unf = (np.abs(ds) >= tau).sum(1)
+    unf_l = ((np.abs(ds) >= tau) & (np.sign(dl) == np.sign(ds)) & (dl != 0)).sum(1)
+    print(f"(an effect here also needs the concept's raw value to change, which the plan does not say: the evaluator's "
+          f"contributions also move with the phase. By the plan's definition alone, |static delta| >= tau: with an effect "
+          f"{np.mean(unf > 0):.3f}, lasting {np.mean(unf_l > 0):.3f}; effects per move {unf.mean():.2f}, lasting "
+          f"{unf_l.mean():.2f}; {int(unf.sum())} (move, input) effects, of which {int(unf.sum()) - sum(len(e) for e in eff)} "
+          f"have no raw change. Below, the filtered counts: a sentence needs a raw direction.)")
     for name, m in (("all", np.ones(len(Bi), bool)), ("WHY-0 population, his games", srcB == "owner"),
                     ("WHY-0 population, Lichess", srcB == "lichess"), ("his moves on the copy", srcB == "his")):
         ix = np.where(m)[0]
@@ -325,7 +332,7 @@ def cmd_marks_tally():
     fams = defaultdict(list)
     for i, s in key.items():
         fams[s["family"]].append(i)
-    tot = [0, 0, 0]
+    tot = [0, 0, 0, 0]
     for f in K.FAMILY_NAMES:
         ids = [i for i in fams.get(f, []) if len(marks[i]) >= 3]
         if not fams.get(f):
@@ -334,6 +341,7 @@ def cmd_marks_tally():
         w = sum(1 for i in ids if sum(v[1] == "yes" for v in marks[i].values()) >= 2)
         ut = sum(1 for i in ids if all(v[0] == "yes" for v in marks[i].values()))
         uw = sum(1 for i in ids if all(v[1] == "yes" for v in marks[i].values()))
+        wp = sum(1 for i in ids if sum(v[1] in ("yes", "partly") for v in marks[i].values()) >= 2)
         pm = defaultdict(lambda: [0, 0])
         for i in ids:
             for mk, v in marks[i].items():
@@ -343,15 +351,21 @@ def cmd_marks_tally():
         tot[0] += n
         tot[1] += t
         tot[2] += w
+        tot[3] += wp
         lt, ht = wilson(t, n)
         lw, hw = wilson(w, n)
-        print(f"{K.FAMILY_NAMES[f]:28s} n {n:3d}  true {t}/{n} = {t / n:.3f} [{lt:.3f}, {ht:.3f}] "
-              f"{'meets 0.90' if t / n >= 0.90 else 'below 0.90'}  worth saying {w}/{n} = {w / n:.3f} [{lw:.3f}, {hw:.3f}]  "
-              f"unanimous true {ut}, worth {uw}  per marker true {[pm[m][0] for m in sorted(pm)]} worth {[pm[m][1] for m in sorted(pm)]}")
-    n, t, w = tot
+        lp, hp = wilson(wp, n)
+        print(f"{K.FAMILY_NAMES[f]:28s} n {n:3d}  true {t}/{n} = {t / n:.3f} [{max(lt, 0):.3f}, {ht:.3f}] "
+              f"(point {'>=' if t / n >= 0.90 else '<'} 0.90; lower bound {'>=' if lt >= 0.90 else '<'} 0.90)  "
+              f"worth saying {w}/{n} = {w / n:.3f} [{max(lw, 0):.3f}, {hw:.3f}], yes or partly {wp}/{n} = {wp / n:.3f} "
+              f"[{max(lp, 0):.3f}, {hp:.3f}]  unanimous true {ut}, worth {uw}  per marker true "
+              f"{[pm[m][0] for m in sorted(pm)]} worth {[pm[m][1] for m in sorted(pm)]}")
+    n, t, w, wp = tot
     lt, ht = wilson(t, n)
     lw, hw = wilson(w, n)
-    print(f"{'all':28s} n {n:3d}  true {t}/{n} = {t / n:.3f} [{lt:.3f}, {ht:.3f}]  worth saying {w}/{n} = {w / n:.3f} [{lw:.3f}, {hw:.3f}]")
+    lp, hp = wilson(wp, n)
+    print(f"{'all':28s} n {n:3d}  true {t}/{n} = {t / n:.3f} [{lt:.3f}, {ht:.3f}]  worth saying {w}/{n} = {w / n:.3f} "
+          f"[{lw:.3f}, {hw:.3f}], yes or partly {wp}/{n} = {wp / n:.3f} [{lp:.3f}, {hp:.3f}]")
 
 
 if __name__ == "__main__":

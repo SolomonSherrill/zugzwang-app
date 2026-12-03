@@ -52,14 +52,18 @@ def cmd_refits():
     main_ = pickle.load(open(OUT / "main.pkl", "rb"))
     idx = {r["key"]: i for i, r in enumerate(d.rows)}
     fit = np.array([idx[k] for k in main_["fit_keys"]])
-    rng = np.random.default_rng(C.SEED)
     X, y = d.X[fit].astype(np.float64), d.y[fit]
     grp = d.group[fit]
-    for kind, n in N_REFIT.items():
-        for b in range(n):
+    kinds = sys.argv[2:] or list(N_REFIT)
+    for kind in kinds:
+        for b in range(N_REFIT[kind]):
+            if (OUT / f"refit_{kind}_{b}.pkl").exists():          # resumable: each refit's draw is its own
+                print(f"refit {kind} {b}: kept (already fitted)", flush=True)
+                continue
             t = time.time()
+            rng = np.random.default_rng([C.SEED, list(N_REFIT).index(kind), b])   # each refit's own draw: kinds run apart
             s = group_bootstrap(grp, rng)
-            m = Linear("tapered", main_["choice"]["lambda"]).fit(X[s], y[s]) if kind == "tapered" else EBM(C.SEED + b).fit(X[s], y[s])
+            m = Linear("tapered", main_["choice"]["lambda"]).fit(X[s], y[s]) if kind == "tapered" else EBM(C.SEED + b).fit(X[s], y[s], grp[s])
             pickle.dump(m, open(OUT / f"refit_{kind}_{b}.pkl", "wb"))
             print(f"refit {kind} {b}: {len(s)} rows, {time.time() - t:.0f}s, load {os.getloadavg()[0]:.1f}", flush=True)
 
@@ -171,7 +175,7 @@ def cmd_run():
         grouped("phase", d.bphase[J])
         grouped("source", d.src[J])
         grouped("sign (the model rates White too high / too low)", np.where(q[model] > yJ, "too high", "too low"))
-        grouped("band (Stockfish 18 WP)", np.digitize(yJ, [0.3, 0.7]).astype(str))
+        grouped("band (Stockfish 18 WP)", np.array(["below 0.3", "0.3 to 0.7", "above 0.7"])[np.digitize(yJ, [0.3, 0.7])])
         grouped("material", mclass)
         for t in ("T1", "T2", "T3"):
             grouped(f"tactics flag {t} for the side not to move", np.array([str(f[t]) for f in flags]))
@@ -181,16 +185,16 @@ def cmd_run():
             fires = cand[:, j] != 0
             rm, rr = fires[miss].mean(), fires[~miss].mean()
             g = HistGradientBoostingRegressor(max_iter=50, random_state=C.SEED).fit(
-                np.column_stack([cand_fit[:, j], X[fit][:, -2]]), resid)
-            q2 = sigmoid(l3 + g.predict(np.column_stack([cand[:, j], XJ[:, -2]])))
+                cand_fit[:, j:j + 1], resid)   # the candidate alone (EVAL.md D 1)
+            q2 = sigmoid(l3 + g.predict(cand[:, j:j + 1]))
             base = q["ebm"]
             gain = np.sum((base - yJ) ** 2) - np.sum((q2 - yJ) ** 2)
             gm = np.sum((base[miss] - yJ[miss]) ** 2) - np.sum((q2[miss] - yJ[miss]) ** 2)
             rows.append((gain, n, fires[miss].sum(), rm, rr, gm))
         for gain, n, fm, rm, rr, gm in sorted(rows, reverse=True):
             print(f"{n} | {fm} | {rm:.3f} | {rr:.3f} | {(rm / rr if rr else float('inf')):.2f} | {gain:+.3f} | {gm:+.3f}")
-        g = HistGradientBoostingRegressor(max_iter=50, random_state=C.SEED).fit(np.column_stack([cand_fit, X[fit][:, -2]]), resid)
-        q2 = sigmoid(l3 + g.predict(np.column_stack([cand, XJ[:, -2]])))
+        g = HistGradientBoostingRegressor(max_iter=50, random_state=C.SEED).fit(cand_fit, resid)
+        q2 = sigmoid(l3 + g.predict(cand))
         sst = np.sum((yJ - yJ.mean()) ** 2)
         print(f"all ten together: J's R2 for model 3 {1 - np.sum((q['ebm'] - yJ) ** 2) / sst:.4f} -> "
               f"{1 - np.sum((q2 - yJ) ** 2) / sst:.4f}")
@@ -220,14 +224,17 @@ def cmd_run():
             mc = np.median(cors) if cors else float("nan")
             print(f"{K.NAMES[c]} | {np.abs(main_both[:, c]).mean():.3f} | {mabs[:, c].mean():.3f}, {mabs[:, c].std():.3f}, "
                   f"{mabs[:, c].std() / max(mabs[:, c].mean(), 1e-9):.2f} | {mc:.3f}")
-        # 2d. trading credit
-        cc = np.corrcoef(mabs.T)
-        pairs = [(cc[i, j], i, j) for i in range(39) for j in range(i + 1, 39) if cc[i, j] <= -0.5]
-        print(f"{kind}: concept pairs whose credit trades across refits (correlation of mean |contribution| <= -0.5): "
-              f"{len(pairs)}")
-        for r_, i, j in sorted(pairs)[:25]:
-            print(f"  {K.NAMES[i]} / {K.NAMES[j]}: r {r_:.2f}; SD {mabs[:, i].std():.3f} and {mabs[:, j].std():.3f}, "
-                  f"of their sum {(mabs[:, i] + mabs[:, j]).std():.3f}")
+        # 2d. trading credit: the plan's rule (each concept's mean contribution on J, signed, correlated across refits),
+        # then the same on mean |contribution| beside it; every pair listed
+        msig = both.mean(1)                                                           # (refits, 39)
+        for label, A in (("mean contribution (the plan's rule)", msig), ("mean |contribution|", mabs)):
+            cc = np.corrcoef(A.T)
+            pairs = [(cc[i, j], i, j) for i in range(39) for j in range(i + 1, 39) if cc[i, j] <= -0.5]
+            print(f"{kind}: concept pairs whose credit trades across refits (correlation of {label} <= -0.5): "
+                  f"{len(pairs)}, all listed")
+            for r_, i, j in sorted(pairs):
+                print(f"  {K.NAMES[i]} / {K.NAMES[j]}: r {r_:.2f}; SD {A[:, i].std():.3f} and {A[:, j].std():.3f}, "
+                      f"of their sum {(A[:, i] + A[:, j]).std():.3f}")
     Xf = X[fit][:, :78]
     sd = Xf.std(0)
     ok = sd > 0

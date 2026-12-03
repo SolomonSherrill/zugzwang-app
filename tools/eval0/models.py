@@ -21,8 +21,10 @@ from tools.eval0.data import CONCEPT_COLS, MATERIAL, PHASE, STM, load
 
 OUT = C.DATA / "models"
 FIT_MAX = 300_000
-LAMBDAS = (1e-4, 1e-3, 1e-2, 1e-1)
+# 1e-6 and 1e-5 added after the first fit chose the grid's edge, 1e-4 (report, "Decided"; cmd_refit_tapered)
+LAMBDAS = (1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1)
 THREADS = 4
+MAX_TREES = 6000
 
 
 def sigmoid(z):
@@ -91,16 +93,27 @@ class EBM:
     def __init__(self, seed=C.SEED):
         self.seed = seed
 
-    def fit(self, X, y):
+    def fit(self, X, y, groups):
+        """Each outer bag holds out 15 % of the groups (games / pawn-structure groups) for interpret's early stopping, both
+        duplicated rows of a position on the same side. Its default (rows split at random) left a position's twin and its
+        game in the held-out rows: the Stockfish 18 slice's EBM reached validation R2 0.18 that way, 0.50 by groups
+        (report, "Decided")."""
         from interpret.glassbox import ExplainableBoostingClassifier
         n = len(y)
         X2 = np.vstack([X, X])
         y2 = np.concatenate([np.ones(n), np.zeros(n)])
         w2 = np.concatenate([y, 1 - y])
+        g2 = np.concatenate([groups, groups])
         keep = w2 > 0
+        rng = np.random.default_rng(self.seed)
+        ug = np.unique(groups)
+        bags = []
+        for _ in range(8):
+            held = rng.choice(ug, int(round(0.15 * len(ug))), replace=False)
+            bags.append(np.where(np.isin(g2[keep], held), -1, 1).astype(np.int8))
         self.m = ExplainableBoostingClassifier(feature_names=K.INPUTS, interactions=10, outer_bags=8, n_jobs=THREADS,
                                                random_state=self.seed)
-        self.m.fit(X2[keep], y2[keep], sample_weight=w2[keep])
+        self.m.fit(X2[keep], y2[keep], sample_weight=w2[keep], bags=np.stack(bags).T)
         return self
 
     def logit(self, X):
@@ -144,10 +157,23 @@ class GBM:
         return X2[keep], y2[keep], w2[keep]
 
     def fit(self, X, y, Xv=None, yv=None):
+        """trees None: up to MAX_TREES on X, the number of trees chosen by the soft cross-entropy on (Xv, yv), the
+        validation quarter, over the staged predictions; then refitted with that many trees. sklearn's own early
+        stopping (its own 10 %) stopped at 450 trees while the validation quarter's R2 still rose (0.544 at 450, 0.622
+        at 3,000: review/scratch/eval0/gbm_curve.out), so it is not used (report, "Decided")."""
         X2, y2, w2 = self._double(X, y)
         if self.trees is None:
-            self.m = self._model(3000, True).fit(X2, y2, sample_weight=w2)
-            self.trees = int(self.m.n_iter_)
+            m = self._model(MAX_TREES, False).fit(X2, y2, sample_weight=w2)
+            best, self.curve = None, []
+            for k, p in enumerate(m.staged_predict_proba(Xv), 1):
+                q = np.clip(p[:, 1], 1e-12, 1 - 1e-12)
+                ce = -np.mean(yv * np.log(q) + (1 - yv) * np.log(1 - q))
+                if k % 250 == 0:
+                    self.curve.append((k, ce, r2(yv, q)))
+                if best is None or ce < best[0]:
+                    best = (ce, k)
+            self.trees = best[1]
+            self.m = m if self.trees == MAX_TREES else self._model(self.trees, False).fit(X2, y2, sample_weight=w2)
         else:
             self.m = self._model(self.trees, False).fit(X2, y2, sample_weight=w2)
         return self
@@ -170,7 +196,7 @@ def fit_sets(d):
     return fit, val
 
 
-def fit_all(X, y, val, log, tag):
+def fit_all(X, y, val, log, tag, groups):
     """The choices on the validation quarter, then each chosen model refitted on all of X."""
     tr = ~val
     out, choice = {}, {}
@@ -190,25 +216,9 @@ def fit_all(X, y, val, log, tag):
     t = time.time()
     out["tapered"] = Linear("tapered", best[1]).fit(X, y)
     log(f"[{tag}] 2 tapered: lambda {best[1]:g} chosen, refitted ({time.time() - t:.0f}s)")
-    bestg = None
-    for leaves in (31, 127):
-        t = time.time()
-        g = GBM(leaves).fit(X[tr], y[tr], X[val], y[val])
-        s = r2(y[val], g.predict(X[val]))
-        log(f"[{tag}] 4 GBM, {leaves} leaves: {g.trees} trees by early stopping (its own 10 %), validation R2 {s:.4f} ({time.time() - t:.0f}s)")
-        if bestg is None or s > bestg[0]:
-            bestg = (s, leaves, g.trees)
-    choice["leaves"], choice["trees"] = bestg[1], bestg[2]
-    t = time.time()
-    out["gbm"] = GBM(bestg[1], bestg[2]).fit(X, y)
-    log(f"[{tag}] 4 GBM: {bestg[1]} leaves, {bestg[2]} trees, refitted ({time.time() - t:.0f}s)")
-    t = time.time()
-    e = EBM().fit(X[tr], y[tr])
-    choice["val_r2_ebm"] = r2(y[val], e.predict(X[val]))
-    log(f"[{tag}] 3 EBM on three quarters: validation R2 {choice['val_r2_ebm']:.4f} ({time.time() - t:.0f}s)")
-    t = time.time()
-    out["ebm"] = EBM().fit(X, y)
-    log(f"[{tag}] 3 EBM refitted on all ({time.time() - t:.0f}s); load {os.getloadavg()}")
+    out["gbm"], cg = fit_gbm(X, y, val, log, tag)
+    choice.update(cg)
+    out["ebm"], choice["val_r2_ebm"] = fit_ebm(X, y, val, groups, log, tag)
     choice["effects_model"] = "ebm" if choice["val_r2_ebm"] > choice["val_r2_tapered"] else "tapered"
     log(f"[{tag}] the evaluator for E (the higher validation R2 of 2 and 3): {choice['effects_model']}")
     return out, choice
@@ -226,13 +236,13 @@ def cmd_fit():
     fit, val = fit_sets(d)
     log(f"fit set: {len(fit)} half-A population positions (game {np.sum(d.src[fit] == 'game')}, db {np.sum(d.src[fit] == 'db')}); "
         f"validation quarter {val.sum()}; {THREADS} threads; load {os.getloadavg()}")
-    models, choice = fit_all(d.X[fit].astype(np.float64), d.y[fit], val, log, "main")
+    models, choice = fit_all(d.X[fit].astype(np.float64), d.y[fit], val, log, "main", d.group[fit])
     pickle.dump({"models": models, "choice": choice, "fit_keys": [d.rows[i]["key"] for i in fit]}, open(OUT / "main.pkl", "wb"))
     # the secondary fit: the half-A Stockfish 18 slice
     s18 = np.where((d.half == 0) & d.in18)[0]
     val18 = np.array([C.sha("eval0-val:" + str(d.rows[i]["group"]))[0] & 3 == 0 for i in s18])
     log(f"secondary fit set: {len(s18)} half-A positions with Stockfish 18 labels; validation quarter {val18.sum()}")
-    m18, c18 = fit_all(d.X[s18].astype(np.float64), d.y18[s18], val18, log, "sf18")
+    m18, c18 = fit_all(d.X[s18].astype(np.float64), d.y18[s18], val18, log, "sf18", d.group[s18])
     pickle.dump({"models": m18, "choice": c18}, open(OUT / "sf18.pkl", "wb"))
     # the learning curve for 4
     for n in (25_000, 100_000):
@@ -245,5 +255,132 @@ def cmd_fit():
     (C.SCRATCH / "models_fit.out").write_text("\n".join(lines) + "\n")
 
 
+def cmd_refit_tapered():
+    """The tapered model's choice redone over LAMBDAS (widened after the first fit chose its edge), in main.pkl and
+    sf18.pkl; the other models are kept. Its lines are appended to models_fit.out."""
+    d = load()
+    lines = []
+
+    def log(s):
+        print(s, flush=True)
+        lines.append(s)
+
+    fit, val = fit_sets(d)
+    s18 = np.where((d.half == 0) & d.in18)[0]
+    val18 = np.array([C.sha("eval0-val:" + str(d.rows[i]["group"]))[0] & 3 == 0 for i in s18])
+    log(f"refit-tapered: lambda grid widened to {', '.join(f'{x:g}' for x in LAMBDAS)}; load {os.getloadavg()}")
+    for name, idx, v, y in (("main", fit, val, d.y), ("sf18", s18, val18, d.y18)):
+        X, yy = d.X[idx].astype(np.float64), y[idx]
+        saved = pickle.load(open(OUT / f"{name}.pkl", "rb"))
+        best = None
+        for lam in LAMBDAS:
+            m = Linear("tapered", lam).fit(X[~v], yy[~v])
+            s = r2(yy[v], m.predict(X[v]))
+            log(f"[{name}] 2 tapered, lambda {lam:g}: validation R2 {s:.4f} (converged {m.converged})")
+            if best is None or s > best[0]:
+                best = (s, lam)
+        ch = saved["choice"]
+        ch["lambda"], ch["val_r2_tapered"] = best[1], best[0]
+        saved["models"]["tapered"] = Linear("tapered", best[1]).fit(X, yy)
+        ch["effects_model"] = "ebm" if ch["val_r2_ebm"] > ch["val_r2_tapered"] else "tapered"
+        log(f"[{name}] 2 tapered: lambda {best[1]:g} chosen, refitted; the evaluator for E: {ch['effects_model']}")
+        pickle.dump(saved, open(OUT / f"{name}.pkl", "wb"))
+    with open(C.SCRATCH / "models_fit.out", "a") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def fit_ebm(X, y, val, groups, log, tag):
+    t = time.time()
+    e = EBM().fit(X[~val], y[~val], groups[~val])
+    s = r2(y[val], e.predict(X[val]))
+    log(f"[{tag}] 3 EBM on three quarters (bags by group): validation R2 {s:.4f} ({time.time() - t:.0f}s); "
+        f"best rounds per bag {e.m.best_iteration_.tolist()}")
+    t = time.time()
+    e = EBM().fit(X, y, groups)
+    log(f"[{tag}] 3 EBM refitted on all ({time.time() - t:.0f}s); load {os.getloadavg()}")
+    return e, s
+
+
+def fit_gbm(X, y, val, log, tag):
+    choice, best = {}, None
+    for leaves in (31, 127):
+        t = time.time()
+        g = GBM(leaves).fit(X[~val], y[~val], X[val], y[val])
+        s = r2(y[val], g.predict(X[val]))
+        log(f"[{tag}] 4 GBM, {leaves} leaves: {g.trees} trees of at most {MAX_TREES} chosen on the validation quarter "
+            f"(soft cross-entropy), validation R2 {s:.4f} ({time.time() - t:.0f}s); every 250 trees (trees, CE, R2): "
+            + "; ".join(f"{k} {ce:.4f} {q:.4f}" for k, ce, q in g.curve))
+        if best is None or s > best[0]:
+            best = (s, leaves, g.trees)
+    choice["leaves"], choice["trees"], choice["val_r2_gbm"] = best[1], best[2], best[0]
+    t = time.time()
+    g = GBM(best[1], best[2]).fit(X, y)
+    log(f"[{tag}] 4 GBM: {best[1]} leaves, {best[2]} trees, refitted ({time.time() - t:.0f}s); load {os.getloadavg()}")
+    return g, choice
+
+
+def cmd_refit_gbm():
+    """The black box redone (trees chosen on the validation quarter, not sklearn's early stopping), in main.pkl and
+    sf18.pkl, and the learning curve's two fits; the other models kept. Lines appended to models_fit.out."""
+    d = load()
+    lines = []
+
+    def log(s):
+        print(s, flush=True)
+        lines.append(s)
+
+    fit, val = fit_sets(d)
+    s18 = np.where((d.half == 0) & d.in18)[0]
+    val18 = np.array([C.sha("eval0-val:" + str(d.rows[i]["group"]))[0] & 3 == 0 for i in s18])
+    log(f"refit-gbm: {THREADS} threads; load {os.getloadavg()}")
+    for name, idx, v, y in (("main", fit, val, d.y), ("sf18", s18, val18, d.y18)):
+        saved = pickle.load(open(OUT / f"{name}.pkl", "rb"))
+        g, ch = fit_gbm(d.X[idx].astype(np.float64), y[idx], v, log, name)
+        saved["models"]["gbm"] = g
+        saved["choice"].update(ch)
+        pickle.dump(saved, open(OUT / f"{name}.pkl", "wb"))
+        if name == "main":
+            leaves = ch["leaves"]
+    for n in (25_000, 100_000):
+        sub, vs = fit[:n], val[:n]
+        t = time.time()
+        g = GBM(leaves).fit(d.X[sub][~vs], d.y[sub][~vs], d.X[sub][vs], d.y[sub][vs])
+        g2 = GBM(leaves, g.trees).fit(d.X[sub], d.y[sub])
+        pickle.dump(g2, open(OUT / f"gbm_{n}.pkl", "wb"))
+        log(f"learning curve: GBM on the first {n} of the fit set, {g.trees} trees ({time.time() - t:.0f}s)")
+    with open(C.SCRATCH / "models_fit.out", "a") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def cmd_refit_ebm():
+    """The EBM redone with its bags by group (EBM.fit), in main.pkl and sf18.pkl, the evaluator for E chosen again; the
+    other models kept. Lines appended to models_fit.out."""
+    d = load()
+    lines = []
+
+    def log(s):
+        print(s, flush=True)
+        lines.append(s)
+
+    fit, val = fit_sets(d)
+    s18 = np.where((d.half == 0) & d.in18)[0]
+    val18 = np.array([C.sha("eval0-val:" + str(d.rows[i]["group"]))[0] & 3 == 0 for i in s18])
+    log(f"refit-ebm: bags by group; {THREADS} threads; load {os.getloadavg()}")
+    for name, idx, v, y in (("sf18", s18, val18, d.y18), ("main", fit, val, d.y)):
+        saved = pickle.load(open(OUT / f"{name}.pkl", "rb"))
+        e, s = fit_ebm(d.X[idx].astype(np.float64), y[idx], v, d.group[idx], log, name)
+        ch = saved["choice"]
+        saved["models"]["ebm"], ch["val_r2_ebm"] = e, s
+        ch["effects_model"] = "ebm" if ch["val_r2_ebm"] > ch["val_r2_tapered"] else "tapered"
+        log(f"[{name}] the evaluator for E (the higher validation R2 of 2 and 3): {ch['effects_model']}")
+        pickle.dump(saved, open(OUT / f"{name}.pkl", "wb"))
+        with open(C.SCRATCH / "models_fit.out", "a") as f:
+            f.write("\n".join(lines) + "\n")
+        lines.clear()
+
+
 if __name__ == "__main__":
-    {"fit": cmd_fit}[sys.argv[1]]()
+    # through the module, so that pickles name tools.eval0.models.<class>, not __main__.<class> (judge and diagnose load them)
+    from tools.eval0 import models as _self
+    {"fit": _self.cmd_fit, "refit-tapered": _self.cmd_refit_tapered, "refit-gbm": _self.cmd_refit_gbm,
+     "refit-ebm": _self.cmd_refit_ebm}[sys.argv[1]]()

@@ -80,6 +80,22 @@ describe.skipIf(!ready)(`ANALYSIS-1 C, the Analysis section [${harnessBrowserNam
     await page.close()
   }, 30_000)
 
+  it('CHECK-1 D2: the side to move stands first, left of "Reset board" ("● White to move", then "Reset board", then the rest)', async () => {
+    const page = await open('/?screen=analysis', { explorerSource: 'elite' })
+    const actions = page.locator('header .actions').first()
+    await actions.locator('[data-testid="to-move"]').waitFor()
+    const order = await actions.evaluate((el) =>
+      [...el.children].filter((c) => (c as HTMLElement).offsetWidth > 0).map((c) => (c as HTMLElement).innerText.trim()))
+    expect(order[0]).toBe('White to move')
+    expect(order[1]).toBe('Reset board')
+    expect(order.slice(2, 4)).toEqual(['Copy FEN', 'Copy PGN'])
+    const dot = (await actions.locator('[data-testid="to-move"]').boundingBox())!
+    const reset = (await actions.getByRole('button', { name: 'Reset board' }).boundingBox())!
+    expect(dot.x + dot.width).toBeLessThanOrEqual(reset.x)
+    expect(Math.abs(dot.y + dot.height / 2 - (reset.y + reset.height / 2))).toBeLessThan(2)
+    await page.close()
+  }, 30_000)
+
   it('ruling 4: a source not downloaded offers the download, then shows its rows', async () => {
     const page = await open('/?screen=analysis&state=explorer-missing', { explorerSource: 'elite' })
     const dl = explorer(page).getByRole('button', { name: 'Download' })

@@ -53,6 +53,21 @@ async function inGame(page: Page): Promise<void> {
   await aside(page).getByRole('button', { name: 'Resign' }).waitFor({ timeout: 15_000 })
 }
 
+/** CHECK-1 E: a declined draw's note is "shown until the next move" (PlayView), and Random draws black in the harness, so the
+ * bot's opening move, 250 ms after the start, clears it. Under load that move landed after the note (gates b9306a5daca6,
+ * ba113c3e3520, 89a36f40366a: the poll never saw the note). The draw is offered on the user's own move, nothing pending. */
+async function yourMove(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => {
+      const black = !!document.querySelector('.cg-wrap.orientation-black')
+      const n = document.querySelectorAll('[data-testid="play-moves"] button.cell').length
+      return n % 2 === (black ? 1 : 0)
+    },
+    undefined,
+    { timeout: 15_000 },
+  )
+}
+
 async function layoutFaults(root: Locator): Promise<string[]> {
   return root.evaluate((el) => {
     const out: string[] = []
@@ -119,6 +134,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
     expect(names[1]).toMatch(/[^(]1034$/)   // C3Over, C3Play: muted, no brackets (F's visual check)
     expect(await page.getByRole('button', { name: /Show threat/ }).count()).toBe(1)
     expect(await page.locator('nav [aria-current="page"]').textContent()).toMatch(/Play/)
+    await yourMove(page)
     await aside(page).getByRole('button', { name: 'Offer a draw' }).click()
     await aside(page).getByRole('button', { name: 'Confirm the draw' }).click()
     await expect.poll(() => aside(page).locator('.note.declined').textContent()).toBe('Humanlike declined the draw.')

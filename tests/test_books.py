@@ -63,7 +63,7 @@ def test_download_verifies_and_installs(tmp_path):
     got = books.download(b, opener=_opener(src.read_bytes()), progress=lambda d, t: seen.append(d))
     assert got == books.book_path(b) and got.read_bytes() == src.read_bytes()
     assert seen[-1] == b.bytes
-    assert not got.with_name(got.name + ".part").exists()
+    assert not list(got.parent.glob("*.part"))
     assert books.installed(b)
     assert books.active_state() is None          # downloading is not switching
 
@@ -179,6 +179,10 @@ def test_no_book_state(server, sent, tmp_path):
     server._openings = OpeningsBook()
     server._db = Database(tmp_path / "t.db")
     server._coverage = types.SimpleNamespace(running=lambda: False)
+    # the lobby's lines index (TRAINER-2) is not under test: its thread's `trainer_lines_index_done` reached the next
+    # test's frames (test_sidecar_rpc.py, run after this file: CHECK-1 C found it failing there 4 runs in 4 on main)
+    server._t2_lobby = lambda index, today: {"families": {fi.name: {"color": "white", "lineCount": None, "progress": None}
+                                                          for fi in index}, "linesIndexed": True}
     server._handle_request({"id": 1, "method": "books_status"})
     st = sent[-1]["result"]
     assert st["active"] is None and st["defaultId"] == books.ELITE_ID and st["job"] is None

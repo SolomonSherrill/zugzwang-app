@@ -14,6 +14,7 @@ import sidecar.main as sidecar
 from tests.bookfile import spec_for, write_book
 from zugzwang.core import books
 from zugzwang.core.database import Database
+from zugzwang.core.openings import OpeningsBook
 
 START = chess.Board()
 
@@ -138,3 +139,173 @@ def test_a_failed_trainer_download_says_so_and_installs_nothing(two, db, monkeyp
     s._trainer_book._thread.join(30)
     assert events[-1][0] == "trainer_book_error" and "unreachable" in events[-1][1]["message"]
     assert books.trainer_spec() is None and not books.installed(std)
+
+
+# ── CHECK-1 C (a tester's report, 2026-12-03): the elite book in use and no Standard book ──────────────────────
+
+def _lobby_server(db, monkeypatch, events, sent):
+    monkeypatch.setattr(books, "ELITE_ID", "el")
+    s = _bare(db, monkeypatch, events)
+    patch_sidecar(monkeypatch, sidecar, "_send", lambda obj: sent.append(obj))
+    s._openings = OpeningsBook()                    # Review's reader: the book in use
+    s._load_trainer_book()
+    s._db = Database(db)
+    s._coverage = types.SimpleNamespace(running=lambda: False)
+    # the lobby's lines index (TRAINER-2) is not under test: no thread of its own, so nothing reaches a later test
+    s._t2_lobby = lambda index, today: {"families": {fi.name: {"color": "white", "lineCount": None, "progress": None}
+                                                     for fi in index}, "linesIndexed": True}
+    return s
+
+
+def test_check1_c_with_only_the_elite_book_openings_offers_the_trainers_download(two, db, monkeypatch):
+    """The trainer shared Review's elite reader, so trainer_lobby said a book was there: Openings never offered the
+    Standard book, and its index then failed with "No opening book installed (Settings → Opening book)"."""
+    std, el, _ = two
+    books.book_path(std).unlink()
+    books.set_active("el", relabelled=True)
+    events, sent = [], []
+    s = _lobby_server(db, monkeypatch, events, sent)
+    assert s._openings.has_book                                     # Review reads the elite book
+    assert s._trainer_ob is not s._openings and not s._trainer_ob.has_book
+    s._handle_request({"id": 1, "method": "trainer_lobby"})
+    lobby = sent[-1]["result"]
+    assert lobby["bookAvailable"] is False and lobby["bookId"] is None
+    assert lobby["trainerBook"]["id"] == "std" and lobby["trainerBookJob"] is None
+    # the idle-time check judges nothing without the trainer's book (never lines from Review's)
+    s._handle_request({"id": 2, "method": "trainer_background", "params": {"idle": True}})
+    assert sent[-1]["result"] == {"started": False, "reason": "no book"}
+    s._db.close()
+
+
+def test_check1_c_once_the_standard_book_lands_the_trainer_reads_it(two, db, monkeypatch):
+    std, el, std_src = two
+    books.book_path(std).unlink()
+    books.set_active("el", relabelled=True)
+    monkeypatch.setattr(books, "_default_open", lambda url, timeout: open(std_src, "rb"))
+    events, sent = [], []
+    s = _lobby_server(db, monkeypatch, events, sent)
+    done, posted = threading.Event(), []
+    s._trainer_book = sidecar.TrainerBookRunner(lambda fn: (posted.append(fn), done.set()))
+    assert s.rpc_trainer_book_install() == {"started": True, "id": "std"}
+    assert done.wait(60)
+    posted[0]()                                                     # on the app thread, as the app posts it
+    assert s._trainer_ob.has_book and s._trainer_ob is not s._openings
+    assert s._trainer_ob.is_book_move(START, chess.Move.from_uci("g1f3"))        # the Standard book, not the elite
+    assert not s._openings.is_book_move(START, chess.Move.from_uci("g1f3"))      # Review's book untouched
+    s._handle_request({"id": 1, "method": "trainer_lobby"})
+    assert sent[-1]["result"]["bookAvailable"] is True and sent[-1]["result"]["bookId"] == "std"
+    s._db.close()
+
+
+def test_check1_c_the_trainers_download_can_be_cancelled(two, db, monkeypatch):
+    std, el, std_src = two
+    books.book_path(std).unlink()
+    books.set_active("el", relabelled=True)
+    gate = threading.Event()
+
+    class Slow:
+        """A response that waits for the test before each chunk."""
+        def __init__(self):
+            self.f = open(std_src, "rb")
+
+        def read(self, n):
+            gate.wait(10)
+            return self.f.read(1024)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.f.close()
+    monkeypatch.setattr(books, "_default_open", lambda url, timeout: Slow())
+    events = []
+    s = _bare(db, monkeypatch, events)
+    assert s.rpc_trainer_book_cancel() == {"cancelled": False}                 # nothing running
+    assert s.rpc_trainer_book_install() == {"started": True, "id": "std"}
+    assert s.rpc_trainer_book_cancel() == {"cancelled": True}
+    gate.set()
+    s._trainer_book._thread.join(30)
+    assert events[-1] == ("trainer_book_cancelled", {"id": "std"})
+    assert not books.installed(std) and not list(books.books_dir().glob("*.part"))
+    assert books.trainer_spec() is None and books.active_state()["id"] == "el"  # Review's book untouched
+    # and it can be asked again
+    monkeypatch.setattr(books, "_default_open", lambda url, timeout: open(std_src, "rb"))
+    assert s.rpc_trainer_book_install() == {"started": True, "id": "std"}
+    s._trainer_book._thread.join(30)
+    assert books.installed(std)
+
+
+def test_check1_c_a_cancel_while_the_download_connects_says_so_at_once(two, db, monkeypatch):
+    """The C checker's finding 1: `books.download` sees a cancel only between chunks, so a Cancel while the connection
+    was still opening went unseen, the connection failed up to 60 s later and the page showed an error; asked again
+    meanwhile, nothing started though the answer said it had."""
+    std, el, std_src = two
+    books.book_path(std).unlink()
+    books.set_active("el", relabelled=True)
+    connecting, fail = threading.Event(), threading.Event()
+    calls = []
+
+    def opener(url, timeout):
+        calls.append(url)
+        if len(calls) == 1:              # the first download: stuck connecting, then the connection fails
+            connecting.set()
+            fail.wait(10)
+            raise OSError("<urlopen error [Errno 60] Operation timed out>")
+        return open(std_src, "rb")        # the second: the book
+    monkeypatch.setattr(books, "_default_open", opener)
+    events = []
+    s = _bare(db, monkeypatch, events)
+    assert s.rpc_trainer_book_install() == {"started": True, "id": "std"}
+    first = s._trainer_book._thread
+    assert connecting.wait(10)
+    assert s.rpc_trainer_book_cancel() == {"cancelled": True}
+    assert events[-1] == ("trainer_book_cancelled", {"id": "std"})            # at once, not when the connection gives up
+    assert s.rpc_trainer_book_cancel() == {"cancelled": False}               # nothing left to cancel
+    # asked again while the first is still connecting: a download of its own starts and lands
+    assert s.rpc_trainer_book_install() == {"started": True, "id": "std"}
+    assert s._trainer_book._thread is not first
+    s._trainer_book._thread.join(30)
+    assert books.installed(std) and len(calls) == 2
+    fail.set()                           # the first one's connection fails now: not news after its cancel
+    first.join(30)
+    assert not [e for e in events if e[0] == "trainer_book_error"]
+    assert books.installed(std) and not list(books.books_dir().glob("*.part"))
+    assert books.active_state()["id"] == "el"                                  # Review's book untouched
+
+
+def test_check1_c_a_part_left_by_a_closed_app_is_removed_at_start(two, db, monkeypatch):
+    """The C checker's round 2: each download has its own part file, so one left by an app closed mid-download is
+    never reused; the next start removes it (and nothing else in the books folder)."""
+    std, el, std_src = two
+    left = books.books_dir() / f"{books.book_path(std).name}.1a2b3c4d.part"
+    left.write_bytes(b"x" * 1000)
+    before = sorted(p.name for p in books.books_dir().iterdir() if p != left)
+    assert books.remove_stale_parts() == [left.name]
+    assert not left.exists()
+    assert sorted(p.name for p in books.books_dir().iterdir()) == before
+
+
+def test_check1_c_the_sidecars_start_removes_a_part_left_behind(two, monkeypatch, tmp_path):
+    """The C checker's round 3: the removal is the sidecar's start's (`_boot`), before any download; this fails if
+    `_boot` stops calling it."""
+    std, el, std_src = two
+    left = books.books_dir() / f"{books.book_path(std).name}.5e6f7a8b.part"
+    left.write_bytes(b"x" * 1000)
+    server = object.__new__(sidecar.Server)
+    monkeypatch.setenv("ZUGZWANG_DB", str(tmp_path / "zz.db"))
+    patch_sidecar(monkeypatch, sidecar, "InsightsRunner", lambda p: "insights")
+    patch_sidecar(monkeypatch, sidecar, "find_stockfish", lambda: None)
+
+    class NoEngine:
+        error = None
+        ready = threading.Event()
+
+        def start(self, path):
+            pass
+    server._engine = NoEngine()
+    import queue
+    server._inbox = queue.Queue()
+    server._boot()
+    assert not left.exists()
+    assert books.installed(std) and books.installed(el)          # the books themselves untouched
+    server._db.close()

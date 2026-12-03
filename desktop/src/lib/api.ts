@@ -2106,6 +2106,9 @@ export const api = {
   /** BOOK1 (FIX-B10): download the trainer's book (the Standard book); progress arrives as trainer_book_progress. */
   trainerBookInstall: () =>
     rpc.trainer_book_install<{ started: boolean; installed?: boolean; id?: string }>(),
+  /** CHECK-1 C: Openings' Cancel; trainer_book_cancelled follows (nothing installed). */
+  trainerBookCancel: () =>
+    rpc.trainer_book_cancel<{ cancelled: boolean }>(),
   trainerIndexCoverage: () =>
     rpc.trainer_index_coverage<{ started: boolean }>(),
   trainerFamily: (name: string, color?: Color) =>

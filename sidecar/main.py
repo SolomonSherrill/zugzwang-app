@@ -285,6 +285,15 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
         # BOOK-DL: a book switch the app closed during resumes (its download is done; it
         # backs up again and relabels what is left). BOOK2 (FIX-B10): never beside the relabel on
         # update, which would label a run from flags the switch is rewriting; it waits for it.
+        # CHECK-1 C: each download has its own part file; one the app was closed (or killed) during is removed here, before
+        # any download of this run starts
+        try:
+            from zugzwang.core import books as core_books
+            gone = core_books.remove_stale_parts()
+            if gone:
+                logger.info("removed %d unfinished book download(s): %s", len(gone), ", ".join(gone))
+        except Exception:
+            logger.exception("stale book parts not removed")
         try:
             self._book_resume_pending = True
             self._resume_book_switch()

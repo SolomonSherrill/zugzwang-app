@@ -136,6 +136,7 @@ export interface RpcParams {
   threat: { fen: string } // sidecar/features/review.py
   trainer_attempt: { eco: string; name: string; color: string } // sidecar/features/trainer.py
   trainer_background: { idle: boolean } // sidecar/features/trainer.py
+  trainer_book_cancel: Record<string, never> // sidecar/features/trainer.py
   trainer_book_install: Record<string, never> // sidecar/features/trainer.py
   trainer_check: { family: string; color: string } // sidecar/features/trainer.py
   trainer_check_line: { family: string; color: string; eco: string; name: string } // sidecar/features/trainer.py
@@ -282,6 +283,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'threat',
   'trainer_attempt',
   'trainer_background',
+  'trainer_book_cancel',
   'trainer_book_install',
   'trainer_check',
   'trainer_check_line',
@@ -427,6 +429,7 @@ export function rpcClient(transport: RpcTransport) {
     threat: <T>(params: RpcParams['threat']) => transport.request<T>('threat', params),
     trainer_attempt: <T>(params: RpcParams['trainer_attempt']) => transport.request<T>('trainer_attempt', params),
     trainer_background: <T>(params: RpcParams['trainer_background']) => transport.request<T>('trainer_background', params),
+    trainer_book_cancel: <T>(params?: RpcParams['trainer_book_cancel']) => transport.request<T>('trainer_book_cancel', params),
     trainer_book_install: <T>(params?: RpcParams['trainer_book_install']) => transport.request<T>('trainer_book_install', params),
     trainer_check: <T>(params: RpcParams['trainer_check']) => transport.request<T>('trainer_check', params),
     trainer_check_line: <T>(params: RpcParams['trainer_check_line']) => transport.request<T>('trainer_check_line', params),

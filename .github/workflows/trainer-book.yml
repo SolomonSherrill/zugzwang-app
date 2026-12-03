@@ -1,0 +1,61 @@
+# CHECK-1 C: the Openings page with the elite book in use and no Standard book (a tester's report, 2026-12-03: "he is on an
+# intel mac"), reproduced on the PACKAGED macOS x86_64 sidecar. On a `trainerbook-bug-*` tag the code under test is main
+# (the bug); on a `trainerbook-fixed-*` tag, the tagged commit (the fix). It is frozen with PyInstaller on an Intel runner,
+# the elite book fetched from books-v1 (verified against the manifest), and packaging/trainer_book_check.py (from the
+# tagged commit) drives the frozen sidecar as the Openings page does, against a temp database and data folder, and must
+# print the verdict the tag names. (A tag, not workflow_dispatch: a workflow only on a branch cannot be dispatched.)
+
+name: trainer-book
+
+on:
+  push:
+    tags: ["trainerbook-bug-*", "trainerbook-fixed-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: macOS x86_64, packaged sidecar (${{ github.ref_name }})
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      UNDER_TEST: ${{ startsWith(github.ref_name, 'trainerbook-bug-') && 'main' || github.sha }}
+      EXPECT: ${{ startsWith(github.ref_name, 'trainerbook-bug-') && 'bug' || 'fixed' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.UNDER_TEST }}
+          path: under-test
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Python dependencies (the code under test's)
+        run: python -m pip install -r under-test/requirements.txt pyinstaller==6.22.3
+
+      - name: Freeze the sidecar under test
+        working-directory: under-test
+        run: |
+          uname -m
+          python packaging/build_sidecar.py --beta --triple x86_64-apple-darwin
+          file build/sidecar-dist/zugzwang-sidecar/zugzwang-sidecar
+          git log -1 --format='under test: %H %s'
+
+      - name: The elite book (books-v1), verified against the manifest
+        run: python tools/fetch_book.py elite-10 .book
+
+      - name: The Openings page's calls against the packaged sidecar
+        run: |
+          python packaging/trainer_book_check.py \
+            --elite .book/books/zugzwang-book-elite-10-games.bin \
+            --sidecar under-test/build/sidecar-dist/zugzwang-sidecar/zugzwang-sidecar \
+            --expect "$EXPECT"

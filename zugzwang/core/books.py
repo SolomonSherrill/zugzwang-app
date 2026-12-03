@@ -10,7 +10,7 @@ and hosted beside them; it marks Review's book moves only, and the opening train
 it read before (`trainer_spec`).
 
 - **The manifest** (`MANIFEST`) is each book's URL, size and sha256. A download streams to
-  `<file>.part` in `<data dir>/books/`, hashing as it goes, and becomes the book's file
+  `<file>.<random>.part` in `<data dir>/books/`, hashing as it goes, and becomes the book's file
   (`os.replace`) only when its size and sha256 equal the manifest's. Anything else (a short
   read, a corrupt byte, a dropped connection, a cancel) deletes the part and leaves every file
   that was there, the book in use included, as it was.
@@ -46,6 +46,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import uuid
 from collections import Counter
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -285,7 +286,7 @@ def download(b: BookSpec, *, progress: Callable[[int, int], None] | None = None,
              url: str | None = None) -> Path:
     """Fetch *b* into the books folder and verify it against the manifest; return its path.
 
-    Already installed: nothing is fetched. Otherwise the bytes go to `<file>.part`; only a
+    Already installed: nothing is fetched. Otherwise the bytes go to `<file>.<random>.part`; only a
     part of exactly `b.bytes` bytes whose sha256 is `b.sha256` is renamed into place. On
     any failure the part is deleted and `DownloadFailed` (or `Cancelled`) raised; no other
     file is touched."""
@@ -293,7 +294,9 @@ def download(b: BookSpec, *, progress: Callable[[int, int], None] | None = None,
     if installed(b):
         return dest
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
+    # each download its own part (CHECK-1 C): a cancelled download still opening its connection can outlive the cancel,
+    # and a new one for the same book must not share (or have deleted) its file
+    part = dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
     h = hashlib.sha256()
     got = 0
     try:
@@ -323,6 +326,21 @@ def download(b: BookSpec, *, progress: Callable[[int, int], None] | None = None,
         part.unlink(missing_ok=True)
         raise DownloadFailed(f"{b.file}: {exc}") from exc
     return dest
+
+
+def remove_stale_parts() -> list[str]:
+    """Delete the part files of downloads that never finished (the app closed or killed during one; CHECK-1 C: each
+    download has its own `<file>.<random>.part`, so none is reused). Call it before any download starts."""
+    gone = []
+    d = books_dir()
+    if d.is_dir():
+        for p in d.glob("*.part"):
+            try:
+                p.unlink()
+                gone.append(p.name)
+            except OSError:
+                pass
+    return gone
 
 
 def remove(b: BookSpec) -> None:
