@@ -83,6 +83,8 @@ class Job:
     final_lines: list[dict] | None = None
     labels: dict[int, ML.Labelled] = field(default_factory=dict)
     sent: list | None = None
+    #: EFFECTS-3 D: Analysis's "what the move does" line by move index, once worked out (None: nothing to say)
+    effects: dict[int, str | None] = field(default_factory=dict)
 
 
 class LabelRunner:
@@ -289,8 +291,51 @@ class LabelRunner:
         missing = sorted({(j, f) for j, f in missing if j >= first})
         return missing, needs
 
+    def _after_line(self, job: Job, i: int) -> list[str] | None:
+        """The searched line after move *i* (the top line of the position it leads to), or None while not searched."""
+        fens = ML.positions(job.start_fen, job.moves)
+        if i + 1 >= len(fens):
+            return None
+        lines = self._cached(fens[i + 1])
+        if lines is None and job.screen == "analysis":
+            lines = self.live14.get(fens[i + 1])
+        if not lines:
+            return None
+        u = lines[0].get("uci")
+        return list(u) if isinstance(u, list) else (str(u).split() if u else None)
+
+    def _effects_line(self, job: Job, i: int, la) -> str | None:
+        """EFFECTS-3 D: Analysis's line for move *i* (`move_effects.line`), from its depth-14 search: not on a book move, in a
+        phase the line is not shown in, or while the position after it is not searched. Worked out once per move."""
+        if job.screen != "analysis" or la.checking or la.label == "book":
+            return None
+        if i in job.effects:
+            return job.effects[i]
+        after = self._after_line(job, i)
+        if not after:
+            return None
+        try:
+            from zugzwang.core.move_effects.line import move_line, shown_in
+            from zugzwang.core.review_extras import phase_of_plies
+            fens = ML.positions(job.start_fen, job.moves)
+            phase = phase_of_plies(fens[:i + 1])[i]
+            out = None
+            if shown_in(phase):
+                prev = None
+                if i > 0:
+                    pb, pm = chess.Board(fens[i - 1]), chess.Move.from_uci(job.moves[i - 1])
+                    prev = chess.square_name(pm.to_square) if pb.is_capture(pm) else None
+                out = move_line(fens[i], job.moves[i], after, phase, prev, False)
+        except Exception:  # never costs the labels
+            logger.exception("effects line at move %s", i)
+            out = None
+        job.effects[i] = out
+        return out
+
     def _send(self, job: Job, done: bool) -> None:
-        labels = [{"index": i, "label": la.label, "checking": la.checking} for i, la in sorted(job.labels.items())]
+        labels = [{"index": i, "label": la.label, "checking": la.checking,
+                   **({"line": ln} if (ln := self._effects_line(job, i, la)) else {})}
+                  for i, la in sorted(job.labels.items())]
         payload = [labels, done]
         if payload == job.sent:
             return

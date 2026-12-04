@@ -9,6 +9,7 @@
  * states: `analysing` replays the main game's analysis as `analysis_ply` events.
  */
 import type { SidecarProcess, SidecarTransport } from '../src/lib/sidecar'
+import { Chess } from 'chess.js'
 import { playHandlers } from './fakePlay'
 import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fakeAnalysis'
 import { explorerHandlers } from './fakeExplorer'
@@ -57,8 +58,13 @@ export const flagLog: Record<string, unknown>[] = []
 /** Every request the page made, for the harness's own checks. */
 export const requestLog: { method: string; params: Record<string, unknown>; missing: boolean }[] = []
 
+/** CHECK-1: every check sent (check_line), for the harness's checks (the note stays on this computer: never sent anywhere else). */
+export const checkLog: Record<string, unknown>[] = []
+
 export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTransport {
   let judgeToken = 0
+  let checkToken = 0
+  let keptChecks = 0
   /** a method as the page would get it: the scenario's handler, the built-in one, or the fixture */
   const callAny = async (m: string, p: Record<string, unknown>): Promise<unknown> => {
     const h = opts.handlers?.[m] ?? builtin[m]
@@ -127,6 +133,35 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
       ),
     // Play (UI-BUILD-2): a scripted engine over chess.js
     ...playHandlers({ gameId: fx.meta.mainGameId }),
+    // CHECK-1: Check my line. A line recorded by review/ui_fixtures/record_check1_results.py gets the real checker's verdict;
+    // any other a canned one (the line breaks at its last move, the reply a legal move of the position after it), so the
+    // card's states can be driven anywhere. "Let them answer": the recorded reply, else the first legal capture or move.
+    check_line: (p, emit) => {
+      const token = ++checkToken
+      checkLog.push(p)
+      const moves = (p.moves as string[]) ?? []
+      // CHECK-2 E: ?state=check-unclear answers CK1's line with its recorded "Unclear" (review/ui_fixtures/record_check2_unclear.py)
+      const unclear = opts.scenario === 'check-unclear' ? fx.responses[`check_unclear ${p.startFen}|${moves.join(' ')}|${p.expect}`] : undefined
+      const rec = (unclear ?? fx.responses[`check_result ${p.startFen}|${moves.join(' ')}|${p.expect}`]) as Record<string, unknown> | undefined
+      setTimeout(() => {
+        keptChecks++
+        emit('line_checked', { ...(rec ?? cannedCheck(String(p.startFen), moves, String(p.expect))), token })
+      }, opts.scenario === 'check-slow' ? 1500 : 120)
+      return { token }
+    },
+    check_answer: (p, emit) => {
+      const token = ++checkToken
+      const rec = fx.responses[`check_answer ${p.fen}`] as Record<string, unknown> | undefined
+      setTimeout(() => emit('line_answer', { ...(rec ?? cannedAnswer(String(p.fen))), token }), 80)
+      return { token }
+    },
+    check_cancel: () => ({ ok: true }),
+    line_checks_status: () => ({ count: keptChecks }),
+    line_checks_delete: () => {
+      const n = keptChecks
+      keptChecks = 0
+      return { deleted: n }
+    },
     judge_move: (p, emit) => {
       const token = ++judgeToken
       setTimeout(() => emit('move_judged', { token, fen: p.fen, uci: p.uci, accepted: false, loss: 0 }), 50)
@@ -175,5 +210,52 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
         },
       }
     },
+  }
+}
+
+/** CHECK-1: a canned verdict for a line no fixture holds: it breaks at its last move, answered by a legal move. */
+function cannedCheck(startFen: string, moves: string[], expect: string): Record<string, unknown> {
+  const c = new Chess(startFen)
+  const labels: string[] = []
+  for (const u of moves) {
+    const before = c.fen()
+    const mv = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })
+    const n = Number(before.split(' ')[5])
+    labels.push(before.split(' ')[1] === 'w' ? `${n}. ${mv.san}` : `${n}... ${mv.san}`)
+  }
+  const reply = c.moves({ verbose: true }).find((m) => m.captured) ?? c.moves({ verbose: true })[0]
+  const at = moves.length - 1
+  const you = startFen.split(' ')[1]
+  return {
+    verdict: expect === 'unsure' ? 'ended' : 'breaks',
+    expect,
+    title: expect === 'unsure' ? 'How your line ends' : `Your line breaks at ${labels[at]}`,
+    sentences: [reply ? `${reply.san} answers it (harness).` : 'The game is over (harness).'],
+    rows: labels.map((label, index) => ({
+      index,
+      label,
+      side: (index % 2 === 0) === true ? 'you' : 'they',
+      ok: expect === 'unsure' ? null : index !== at,
+      reason: index === at ? 'The harness says it breaks here.' : you ? 'Holds (harness).' : '',
+    })),
+    marks: reply ? [{ fen: c.fen(), kind: 'arrow', from: reply.from, to: reply.to, colour: 'red' }] : [],
+    show: null,
+    at: expect === 'unsure' ? null : at,
+    depth: 14,
+    endDepth: 14,
+  }
+}
+
+/** CHECK-1: "Let them answer" with no recorded reply: the first legal capture, else the first legal move; Maia's the second. */
+function cannedAnswer(fen: string): Record<string, unknown> {
+  const all = new Chess(fen).moves({ verbose: true })
+  const best = all.find((m) => m.captured) ?? all[0]
+  const other = all.find((m) => m !== best)
+  return {
+    fen,
+    move: best ? best.from + best.to + (best.promotion ?? '') : null,
+    san: best?.san ?? null,
+    pv: [],
+    maia: other ? { move: other.from + other.to + (other.promotion ?? ''), san: other.san, p: 0.42 } : null,
   }
 }

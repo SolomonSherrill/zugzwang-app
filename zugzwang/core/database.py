@@ -52,6 +52,7 @@ from zugzwang.core.db.friends import FriendsMixin
 from zugzwang.core.db.puzzles import PuzzlesMixin
 from zugzwang.core.db.repertoire import RepertoireMixin
 from zugzwang.core.db.trainer import TrainerMixin
+from zugzwang.core.db.line_checks import LineChecksMixin
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ class Database(
     PuzzlesMixin,
     RepertoireMixin,
     TrainerMixin,
+    LineChecksMixin,
 ):
     def __init__(self, path: Path = DB_PATH, *, read_only: bool = False) -> None:
         """read_only=True opens a second connection for a reader on another

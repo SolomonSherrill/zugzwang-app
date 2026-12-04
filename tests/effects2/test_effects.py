@@ -230,3 +230,66 @@ def test_combine_and_say():
     assert EF.say(named) == "takes their pawn (they can take back), checks their king and develops your knight"
     assert EF.say(EF.combine([_e("castles your king", rank=7, size=0.2)])) == "castles your king"
     assert EF.say(EF.combine([_e("loosens your king's pawn shield", good=False, size=0.2)])) == "loosens your king's pawn shield"
+
+
+# C's round 1: the markers' false classes and their fixes (H1-H3), each a case from the round (FEN, move), and a true one kept.
+def _eff(fen, uci, fn):
+    from tools.effects1 import fixes as X
+    b = chess.Board(fen)
+    y = chess.Move.from_uci(uci)
+    a = b.copy(stack=False)
+    a.push(y)
+    return [e[1] for e in fn(b, y, a, X.baseline(b, y))]
+
+
+def test_h1_a_threat_by_a_piece_they_take_back_is_not_said():
+    # a queen trade with check; a queen recapture that the bishop takes; queens facing (they move first); a rook trade with check
+    assert _eff("r1b2rk1/p2p1p1p/1p1qp1p1/4R2n/4N3/5N2/P4PPP/R2Q2K1 b - - 3 19", "d6d1", G.threats) == []
+    assert _eff("Q2q1bnr/2r2kpp/2B2p2/2p1p3/P1N1P3/2P3P1/4KP1P/R6R b - - 1 22", "d8a8", G.threats) == []
+    assert _eff("r1q1kb1r/2p1pppp/p1Q5/1p6/8/2N5/PPn2PPP/2BR2K1 b kq - 1 15", "c8d7", G.threats) == []
+    assert _eff("q3rk2/2p2ppp/p2p4/3P4/8/5Q2/PbBB1PPP/R3R1K1 w - - 0 20", "e1e8", G.threats) == []
+
+
+def test_h1_a_king_attacker_they_take_back_is_not_counted():
+    assert _eff("8/6pp/2R2pk1/3Q4/5Rr1/1P4Pq/P4P2/6K1 b - - 4 37", "g4f4", G.king_attack) == []
+    assert _eff("r2qk2r/pp3ppp/2nbpn2/3p4/6b1/2P1PNB1/PP1N1PPP/R2QKB1R b KQkq - 2 9", "d6g3", G.king_attack) == []
+    assert _eff("r1bqBk2/ppp3bp/1n4p1/4P1N1/5P2/8/PPP3PP/R1BQ1RK1 b - - 0 14", "d8d1", G.king_attack) == []
+
+
+def test_h2_a_capture_is_read_with_the_captured_piece_off_too():
+    # the capturing bishop / queen already hit the king's squares (or the queen) once the captured piece is off
+    assert _eff("rn2kbnr/ppp1qppp/3pb3/4p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 2 5", "c4e6", G.king_attack) == []
+    assert _eff("r1bq1k1r/ppp3pp/2n5/2bnp3/2B5/1QP2N2/P2P1PPP/RNB1K2R w KQ - 0 10", "c4d5", G.king_attack) == []
+    assert _eff("r4rk1/p1pqbppp/8/8/3pR3/8/PPP2PPP/R1BQ2K1 w - - 1 15", "d1d4", G.threats) == []
+
+
+def test_h3_no_protects_for_a_defence_handed_over():
+    # a defence handed from the queen to the uncovered rook; from the king to the castled rook; from the queen to the rook behind it
+    assert _eff("r4bkr/pp5p/2p2p2/6p1/5B2/8/PqP2PPP/R2Q1RK1 w - - 0 16", "d1g4", G.defends) == []
+    assert _eff("r1bqk2r/p3ppbp/2p2np1/4p3/2B5/2N5/PPP2PPP/R1BQR1K1 b kq - 1 10", "e8g8", G.defends) == []
+    assert _eff("rq3r1k/p3p1bp/1pQ3p1/1N1p4/2pP1P2/2P5/PP3PPP/R3R1K1 b - - 0 17", "b8f4", G.defends) == []
+
+
+def test_h1_h3_keep_the_true_ones():
+    assert _eff("r1bn1rk1/p3ppbp/1p3np1/1Np5/2B1P3/5N2/PPP2PPP/R1BR2K1 b - - 1 11", "f6e4", G.king_attack) == [
+        "adds your knight to the attack on their king"]
+    assert _eff("r5k1/p4pb1/4rnpp/1Np1p3/4P2B/8/PPPR1PPP/3R2K1 b - - 0 17", "f6e4", G.threats) == ["threatens their rook"]
+    assert _eff("r1bqk2r/pp1p1ppp/2n1pn2/2b5/3NPP2/2N5/PPP3PP/R1BQKB1R w KQkq - 1 7", "c1e3", G.defends) == ["protects your knight"]
+
+
+def test_w2_develops_only_in_the_opening():
+    # C's rounds: 19.Bf4 "develops your bishop" in an endgame (2R+B against 2R+N) was false; the same move in the opening keeps it
+    it = {"fen": "r6r/ppk2ppp/2nR4/8/2p5/8/PPP3PP/R1B4K w - - 1 19", "uci": "c1f4", "stored_after": [], "phase": "endgame"}
+    dev = _old("developed", "L", True, True, 0.3, "develops a piece")
+    assert all("develops" not in x["phrase"] for x in EF.move_effects(it, [dev], FACTS, None))
+    said = EF.move_effects({**it, "phase": "opening"}, [dev], FACTS, None)
+    assert any(x["phrase"] == "develops your bishop" for x in said)
+
+
+def test_h1_does_not_bring_back_effects1s_like_phrase():
+    # C's checker: once H1 silences N1 (19...Qxd1+, a queen trade), EFFECTS-1's "attacks one of their pieces with a cheaper one" for the
+    # same unit stays de-duplicated against N1 as B had it
+    it = {"fen": "r1b2rk1/p2p1p1p/1p1qp1p1/4R2n/4N3/5N2/P4PPP/R2Q2K1 b - - 3 19", "uci": "d6d1", "stored_after": [], "phase": "middlegame"}
+    t = _old("hanging", "T", False, True, 0.3, "attacks an undefended piece of theirs")
+    said = [x["phrase"] for x in EF.move_effects(it, [t], {**FACTS, "capture": True}, None)]
+    assert "threatens their rook" not in said and "attacks an undefended piece of theirs" not in said

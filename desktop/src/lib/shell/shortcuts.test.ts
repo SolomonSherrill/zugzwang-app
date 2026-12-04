@@ -20,4 +20,16 @@ describe('the keyboard registry (BOARD-1 C8)', () => {
     expect(s.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play'])
     expect(new Set(SHORTCUTS.map((x) => x.id)).size).toBe(SHORTCUTS.length)
   })
+  it('CHECK-2 B: where Check my line is off (a packaged build) the sheet has none of it; in a dev build it has L and R', () => {
+    const off = sheet(false).flatMap((g) => g.items)
+    expect(off.filter((i) => /check my line/i.test(i.does))).toEqual([])
+    expect(off.some((i) => i.keys === 'L' || i.keys === 'R')).toBe(false)
+    expect(off.length).toBe(SHORTCUTS.length - 4)
+    expect(off.filter((i) => i.keys === 'Esc').map((i) => i.does)).toEqual(['Leave the line, the try or the variation', 'Back to the main line'])
+    const on = sheet(true).flatMap((g) => g.items)
+    expect(on.length).toBe(SHORTCUTS.length)
+    expect(on.filter((i) => i.keys === 'L').length).toBe(2)
+    // the tests run as a dev build: the default is on
+    expect(sheet()).toEqual(sheet(true))
+  })
 })

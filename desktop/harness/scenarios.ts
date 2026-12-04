@@ -6,6 +6,7 @@ import { Chess } from 'chess.js'
 import { fixtureKey, type Fixtures } from './fakeSidecar'
 import { playHandlers } from './fakePlay'
 import { coachHandlers } from './coachHarness'
+import { labelLine } from './fakeAnalysis'
 
 type Emit = (event: string, data: Record<string, unknown>) => void
 type Handler = (params: Record<string, unknown>, emit: Emit) => unknown
@@ -41,6 +42,31 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
           }
           return { ...r, plan }
         },
+      }
+    }
+    case 'effects': {
+      // EFFECTS-3 D: the cards of ?state=cards, each move's answer with the "what the move does" line the sidecar adds
+      // (core/move_effects/line.py; sample lines from EFFECTS-2B's read for the layout: the lines themselves are tested in
+      // Python); none on a book move; and Analysis's labels with a line on each move that is not a book move
+      const cards = scenarioHandlers(fx, 'cards')
+      const lab = labelLine()
+      return {
+        explain_move: (p, emit) => {
+          const r = cards.explain_move(p, emit) as { card?: unknown; ply: number } | undefined
+          if (!r) return r
+          const gg = fx.responses[fixtureKey('get_game', { game_id: p.game_id })] as { playerColor?: string; analysis: { moves: { ply: number; classification?: string }[] } | null } | undefined
+          const cls = gg?.analysis?.moves.find((m) => m.ply === Number(p.ply))?.classification
+          const line = cls === 'book' ? null : r.card ? 'threatens their queen and defends your bishop' : 'develops your knight'
+          // the core's voice (line.py voiced): the sides' names on the opponent's moves (White moves on even plies here)
+          const mover = Number(p.ply) % 2 === 0 ? 'White' : 'Black'
+          const other = mover === 'White' ? 'Black' : 'White'
+          const voiced = (s: string) => (gg?.playerColor && gg.playerColor !== mover.toLowerCase() ? s.replace(/\byour\b/g, `${mover}'s`).replace(/\btheir\b/g, `${other}'s`) : s)
+          return { ...r, effects_line: line && voiced(line) }
+        },
+        label_line: (p, emit) =>
+          lab(p, (event, data) =>
+            emit(event, { ...data, labels: (data.labels as { label: string }[]).map((l) => (l.label === 'book' ? l : { ...l, line: 'opens lines for your bishop' })) }),
+          ),
       }
     }
     case 'why': {

@@ -29,6 +29,9 @@ export interface RpcParams {
   cancel_analysis: Record<string, never> // sidecar/features/review.py
   cancel_puzzle_import: Record<string, never> // sidecar/features/puzzles.py
   cancel_sync: Record<string, never> // sidecar/features/games.py
+  check_answer: { fen: string; screen?: string; gameId?: number | null } // sidecar/features/check.py
+  check_cancel: Record<string, never> // sidecar/features/check.py
+  check_line: { startFen: string; moves: unknown[]; expect: string; note?: string; screen?: string; gameId?: number | null; ply?: number | null } // sidecar/features/check.py
   check_usernames: { chesscom?: string; lichess?: string } // sidecar/features/games.py
   client_error: { screen?: string; message?: string; stack?: string } // sidecar/features/app.py
   coach_overview: Record<string, never> // sidecar/features/coach.py
@@ -91,6 +94,8 @@ export interface RpcParams {
   insights: { color?: string; speeds?: string[] | null; since?: string | null; rated?: string; include_local?: boolean; view?: string } // sidecar/features/insights.py
   judge_move: { fen: string; uci: string } // sidecar/features/review.py
   label_line: { key: string; startFen: string; moves: string[]; fromIndex?: number; screen?: string; gameId?: number | null } // sidecar/features/review.py
+  line_checks_delete: Record<string, never> // sidecar/features/check.py
+  line_checks_status: Record<string, never> // sidecar/features/check.py
   list_games: { limit?: number | null } // sidecar/features/games.py
   maia_cancel: Record<string, never> // sidecar/features/maia.py
   maia_download: { id?: string | null } // sidecar/features/maia.py
@@ -176,6 +181,9 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'cancel_analysis',
   'cancel_puzzle_import',
   'cancel_sync',
+  'check_answer',
+  'check_cancel',
+  'check_line',
   'check_usernames',
   'client_error',
   'coach_overview',
@@ -238,6 +246,8 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'insights',
   'judge_move',
   'label_line',
+  'line_checks_delete',
+  'line_checks_status',
   'list_games',
   'maia_cancel',
   'maia_download',
@@ -322,6 +332,9 @@ export function rpcClient(transport: RpcTransport) {
     cancel_analysis: <T>(params?: RpcParams['cancel_analysis']) => transport.request<T>('cancel_analysis', params),
     cancel_puzzle_import: <T>(params?: RpcParams['cancel_puzzle_import']) => transport.request<T>('cancel_puzzle_import', params),
     cancel_sync: <T>(params?: RpcParams['cancel_sync']) => transport.request<T>('cancel_sync', params),
+    check_answer: <T>(params: RpcParams['check_answer']) => transport.request<T>('check_answer', params),
+    check_cancel: <T>(params?: RpcParams['check_cancel']) => transport.request<T>('check_cancel', params),
+    check_line: <T>(params: RpcParams['check_line']) => transport.request<T>('check_line', params),
     check_usernames: <T>(params?: RpcParams['check_usernames']) => transport.request<T>('check_usernames', params),
     client_error: <T>(params?: RpcParams['client_error']) => transport.request<T>('client_error', params),
     coach_overview: <T>(params?: RpcParams['coach_overview']) => transport.request<T>('coach_overview', params),
@@ -384,6 +397,8 @@ export function rpcClient(transport: RpcTransport) {
     insights: <T>(params?: RpcParams['insights']) => transport.request<T>('insights', params),
     judge_move: <T>(params: RpcParams['judge_move']) => transport.request<T>('judge_move', params),
     label_line: <T>(params: RpcParams['label_line']) => transport.request<T>('label_line', params),
+    line_checks_delete: <T>(params?: RpcParams['line_checks_delete']) => transport.request<T>('line_checks_delete', params),
+    line_checks_status: <T>(params?: RpcParams['line_checks_status']) => transport.request<T>('line_checks_status', params),
     list_games: <T>(params?: RpcParams['list_games']) => transport.request<T>('list_games', params),
     maia_cancel: <T>(params?: RpcParams['maia_cancel']) => transport.request<T>('maia_cancel', params),
     maia_download: <T>(params?: RpcParams['maia_download']) => transport.request<T>('maia_download', params),

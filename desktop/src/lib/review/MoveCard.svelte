@@ -51,9 +51,12 @@
     onwhy?.(whyOpen && !guessing ? whySquares(why) : null)
   })
   const descriptions = $derived<string[]>(mine && !card ? (mine.descriptions ?? []).map((d) => d.text) : [])
+  // EFFECTS-3 D: what the move does, in grey under the card's sentence, or on its own in the card's place (no card); never on a
+  // book move (the sidecar sends none)
+  const effects = $derived(mine?.effects_line ? `${label} ${mine.effects_line}.` : null)
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
   const shown = $derived(
-    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
+    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(effects ? [effects] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
   )
 </script>
 
@@ -76,6 +79,7 @@
   {:else if card}
     <p class="say" data-testid="card-sentence">{card.sentence}</p>
     {#if card.grey}<p class="grey" data-testid="card-grey">{card.grey}</p>{/if}
+    {#if effects}<p class="grey effects" data-testid="card-effects">{effects}</p>{/if}
     {#if why}
       <button type="button" class="whybtn" data-testid="card-why-toggle" aria-expanded={whyOpen} onclick={() => (whyOpen = !whyOpen)}>{whyOpen ? 'Hide why' : 'Why?'}</button>
     {/if}
@@ -104,9 +108,12 @@
         {#if onnext}<button type="button" class="sec" onclick={() => onnext?.()}>Next moment</button>{/if}
       </div>
     {/if}
-  {:else if descriptions.length}
-    <p class="cmp">{compared}</p>
-    {#each descriptions as d, i (i)}<p class="grey">{d}</p>{/each}
+  {:else}
+    {#if effects}<p class="grey effects alone" data-testid="card-effects">{effects}</p>{/if}
+    {#if descriptions.length}
+      <p class="cmp">{compared}</p>
+      {#each descriptions as d, i (i)}<p class="grey">{d}</p>{/each}
+    {/if}
   {/if}
 </section>
 
@@ -160,6 +167,10 @@
   .grey {
     margin: 6px 0 0;
     color: var(--text-2);
+  }
+  /* EFFECTS-3 D: on its own, in the sentence's place (a move with no card) */
+  .effects.alone {
+    margin-top: 10px;
   }
   /* EXPLAIN-2 D: "Why?", a small text button under the sentence, and its trail in the card's secondary type */
   .whybtn {

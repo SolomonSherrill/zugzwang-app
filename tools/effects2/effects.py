@@ -32,128 +32,110 @@ from tools.effects1 import common as E1  # noqa: E402
 from tools.effects1 import fixes as X  # noqa: E402
 from tools.effects2 import board as G  # noqa: E402
 from tools.effects2 import common as E  # noqa: E402
+from tools.effects2 import wording as W  # noqa: E402
 from tools.eval0 import concepts as K  # noqa: E402
 
-SWITCHES = ("N1", "N2", "N3", "N4", "N5", "N6", "G1", "G2", "G3", "G4", "G5", "W1", "W2")
-ALL = frozenset(SWITCHES)
-SIZE = 0.10                     # C's rule (EFFECTS-1): size >= 0.10 pawns and |line delta| >= 0.10
-MAX_LINE = 3
-# part one's hand-written order: the new effects, then EFFECTS-1's families
-RANK = {"N4": 0, "N3": 1, "N1": 2, "N5": 3, "N6": 4, "N2": 5, "P": 6, "K": 7, "T": 8, "L": 9, "S": 10, "A": 11}
-SAVES = 3                       # EFFECTS-1's "saves a hanging ..." ranks with N5
-
-
-def phase_of(it: dict) -> str | None:
-    """The ply's phase: EVAL-0's stored one (Lichess's divider); cmd_build fills his moves' from phases.py."""
-    return it.get("phase") or it.get("bphase")
-
-
-def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, switches=ALL) -> list[dict]:
-    """One move's effects (see the module's docstring): dicts with tag (N1-N6 or EFFECTS-1's family), phrase, good, size, rank,
-    classes (the fixed classes whose scope the effect is in: G1-G5, W1, W2)."""
-    b = chess.Board(it["fen"])
-    y = chess.Move.from_uci(it["uci"])
-    a = b.copy(stack=False)
-    a.push(y)
-    p0 = X.baseline(b, y)
-    mover = b.turn
-    line = it["stored_after"]
-    winning = G.winning_line(b, a, line) if "G3" in switches else False
-    new = []
-    if not (facts["mate"]):                      # F6: a move that mates is the card's
-        for tag, ph, det in G.new_effects(b, y, phase_of(it), prev_cap):
-            if tag in switches:
-                new.append({"tag": tag, "phrase": ph, "good": True, "size": None, "rank": RANK[tag], "classes": [], "detail": det})
-    tags = {e["tag"] for e in new}
-    n1_sq = set(next((e["detail"]["squares"] for e in new if e["tag"] == "N1"), []))
-    n5_sq = set(next((e["detail"]["squares"] for e in new if e["tag"] == "N5"), []))
-    out = []
-    for e in old:
-        c, own, up = e["concept"], e["own"], e["up"]
-        side = mover if own else not mover
-        ph, classes = e["phrase"], []
-        if abs(e["ds"]) < SIZE or abs(e["dl"]) < SIZE:
-            continue                              # C's rule, as a test per effect
-        if "G1" in switches and c in ("passed", "passed_rank"):
-            ph = G.passed_phrase(b, y, a, own, up)
-            if ph is None:
-                continue
-            classes.append("G1")
-        if "G2" in switches and facts["capture"]:
-            if not G.same_way_from_board(lambda bb, s, c=c: K.FUNCS[c](bb, s)[0], b, p0, a, side):
-                continue
-            classes.append("G2")
-        if "G3" in switches and winning:
-            if e["ds"] <= 0:
-                continue                          # a cost of a winning move
-            classes.append("G3")
-        if "G4" in switches and facts["king_move"] and e["family"] == "K":
-            if own and c in ("king_attackers", "zone_attacked"):
-                continue
-            classes.append("G4")
-        if "G5" in switches and c == "backward" and not up:
-            if G.frees_attacked(b, y, a, side):
-                continue
-            classes.append("G5")
-        if "W1" in switches and c == "space":
-            ph = G.space_phrase(b, a, own, up, ph)
-            if "centre" in ph:
-                classes.append("W1")
-        if "W2" in switches and c == "developed" and own and up:
-            ph = G.developed_phrase(b, y, ph)
-            classes.append("W2")
-            if "N2" in tags:
-                continue                          # said once, by N2
-        if "N3" in tags and not own and up and c in ("king_attackers", "zone_attacked"):
-            continue
-        if "N1" in tags and not own and up and c in ("attacked_by_lesser", "hanging"):
-            if c == "hanging":
-                sq = set(X.hanging_change(p0, a, y, side, True)[0])
-            else:
-                sq = set(K.FUNCS[c](a, side)[1]) - set(K.FUNCS[c](p0, side)[1])
-            if sq and sq <= n1_sq:
-                continue                          # the same unit, said by N1
-        rank = RANK[e["family"]]
-        if c == "hanging" and own and not up:
-            if "N5" in tags and set(X.hanging_change(p0, a, y, side, False)[0]) <= n5_sq:
-                continue
-            rank = SAVES
-        out.append({"tag": e["family"], "concept": c, "own": own, "up": up, "phrase": ph, "good": e["ds"] > 0, "size": abs(e["ds"]),
-                    "dl": e["dl"], "rank": rank, "classes": classes})
-    seen, res = set(), []
-    for e in new + out:
-        if e["phrase"] in seen:
-            continue
-        seen.add(e["phrase"])
-        res.append(e)
-    return res
-
-
-def combine(effs: list[dict]) -> list[dict]:
-    """The line's effects: gains by rank then size (largest first); one cost, the largest, last; at most three."""
-    gains = sorted((e for e in effs if e["good"]), key=lambda e: (e["rank"], -(e["size"] or 0.0)))
-    costs = sorted((e for e in effs if not e["good"]), key=lambda e: -(e["size"] or 0.0))
-    if costs:
-        return gains[:MAX_LINE - 1] + costs[:1]
-    return gains[:MAX_LINE]
-
-
-def say(named: list[dict]) -> str:
-    gains = [e["phrase"] for e in named if e["good"]]
-    cost = [e["phrase"] for e in named if not e["good"]]
-    if len(gains) <= 1:
-        g = "".join(gains)
-    else:
-        g = ", ".join(gains[:-1]) + " and " + gains[-1]
-    if cost:
-        return f"{g} but {cost[0]}" if g else cost[0]
-    return g
+from zugzwang.core.move_effects.effects import (  # noqa: E402,F401  EFFECTS-3 B: moved to the core, imported here unchanged
+    ALL, B_SWITCHES, MAX_LINE, PART1, PART1_SWITCHES, RANK, SAVES, SIZE, SWITCHES, _join_attack, _merge_saves, combine, move_effects,
+    phase_of, say,
+)
 
 
 def _job(args):
     it, old, facts, prev_cap = args
     effs = move_effects(it, old, facts, prev_cap)
     return effs, combine(effs)
+
+
+def _job2b(args):
+    """B's effects (every switch) for one move; on half B also part one's and each B switch alone, as phrase lists (rates_b)."""
+    it, old, facts, prev_cap = args
+    effs = move_effects(it, old, facts, prev_cap, ALL)
+    alone = None
+    if it["half"] == 1:
+        alone = {"part1": [e["phrase"] for e in move_effects(it, old, facts, prev_cap, PART1)]}
+        for s in B_SWITCHES:
+            alone[s] = [e["phrase"] for e in move_effects(it, old, facts, prev_cap, PART1 | {s})]
+    return effs, combine(effs), alone
+
+
+def cmd_build2b():
+    """Part two's B: every move's effects with B1-B5 (all of EVAL-0's moves: half B, his half A and half A's Lichess moves) into
+    .work/effects2/effects2b.pkl; half B's part-one effects and each B switch alone into .work/effects2/alone2b.pkl (rates_b)."""
+    t0 = time.time()
+    from tools.effects2 import phases as PHS
+    ef = X.Effects()
+    phases = PHS.load()
+    jobs, fell_back = [], 0
+    for i in range(len(ef.items)):
+        old = [e for e in ef.effects(i, X.C_ALL) if e["lasting"]]
+        it = ef.items[i]
+        if not it.get("phase"):
+            p = PHS.phase(phases, it["key"], it["ply"]) if it["source"] in ("owner", "his") else None
+            fell_back += p is None
+            it = {**it, "phase": p or it.get("bphase")}
+        jobs.append((it, old, ef.facts[i], ef.d["prev_capture_on"][i]))
+    t1 = time.time()
+    with Pool(E.WORKERS, initializer=os.nice, initargs=(5,)) as pool:
+        res = pool.map(_job2b, jobs, chunksize=256)
+    E.DATA.mkdir(parents=True, exist_ok=True)
+    idx = list(range(len(ef.items)))
+    out = {"i": idx, "effects": [r[0] for r in res], "line": [r[1] for r in res], "keys": [ef.d["keys"][i] for i in idx],
+           "half": [ef.items[i]["half"] for i in idx], "source": [ef.items[i]["source"] for i in idx],
+           "phase": [j[0].get("phase") or j[0].get("bphase") for j in jobs]}
+    pickle.dump(out, open(E.DATA / "effects2b.pkl", "wb"), protocol=5)
+    pickle.dump({i: r[2] for i, r in enumerate(res) if r[2] is not None}, open(E.DATA / "alone2b.pkl", "wb"), protocol=5)
+    print(f"phases: the stored one, else Lichess's divider on his games (phases.py), else the board's phase: {fell_back} moves")
+    print(f"EFFECTS-2B effects for {len(idx)} moves (B1-B5 on; half B also part one's and each switch alone); EFFECTS-1's effects "
+          f"{t1 - t0:.0f}s in one process, the boards {time.time() - t1:.0f}s ({E.WORKERS} workers); load {E.load_avg()}")
+
+
+def load2b():
+    return pickle.load(open(E.DATA / "effects2b.pkl", "rb"))
+
+
+def cmd_pawnlines():
+    """B4, counted on half A first: every rank or file effect of a piece (rook_seventh, rook_open, rook_half_open, either side) said of a
+    pawn move (EFFECTS-1's effects after F1-F22 and C's rule per effect), classed (a) a pawn put on the rook's file, (b) one taken off it,
+    (c) neither (silent under B4)."""
+    t0 = time.time()
+    ef = X.Effects()
+    cnt, ex = Counter(), {}
+    moves = 0
+    for i, it in enumerate(ef.items):
+        if it["half"] != 0:
+            continue
+        b = chess.Board(it["fen"])
+        y = chess.Move.from_uci(it["uci"])
+        if b.piece_type_at(y.from_square) != chess.PAWN:
+            continue
+        effs = [e for e in ef.effects(i, X.C_ALL) if e["lasting"] and e["concept"] in W.LINES
+                and abs(e["ds"]) >= SIZE and abs(e["dl"]) >= SIZE]
+        if not effs:
+            continue
+        moves += 1
+        a = b.copy(stack=False)
+        a.push(y)
+        p0 = X.baseline(b, y)
+        for e in effs:
+            side = b.turn if e["own"] else not b.turn
+            cls, ph, good = W.pawn_line(b, y, a, p0, e["concept"], side)
+            if cls != "c" and good != (e["ds"] > 0):
+                cls = "c (direction)"
+            k = (e["concept"], "own" if e["own"] else "theirs", "up" if e["up"] else "down", e["phrase"], cls)
+            cnt[k] += 1
+            ex.setdefault(k, f"{it['key']} ply {it['ply']} {it['form']} {it['san']}" + (f" -> {ph}" if ph else ""))
+    print("# EFFECTS-2B B4 (2026-12-04): half A, pawn moves with a rank or file effect of a piece (EFFECTS-1's effects after F1-F22 and C's "
+          "rule per effect); class (a) the pawn move put a pawn on the rook's file, (b) took one off it, (c) neither: silent under B4")
+    print(f"pawn moves with such an effect: {moves}; effects: {sum(cnt.values())}")
+    by = Counter()
+    for k, n in cnt.items():
+        by[k[4]] += n
+    print("by class: " + ", ".join(f"{c} {n}" for c, n in sorted(by.items())))
+    print("\nconcept, side, direction, EFFECTS-1's phrase, class: effects (an example: platform game id, ply, form, move -> B4's phrase)")
+    for k, n in sorted(cnt.items(), key=lambda kv: -kv[1]):
+        print(f"  {k[0]:15s} {k[1]:6s} {k[2]:4s} {k[3]!r:45s} {k[4]:14s} {n:6d}   e.g. {ex[k]}")
+    print(f"\n{time.time() - t0:.0f}s, one process; load {E.load_avg()}")
 
 
 def population_indices(ef) -> list[int]:
@@ -318,5 +300,42 @@ def cmd_rates():
             print(f"  {t:3s} {k:7d}  {p}")
 
 
+
+def cmd_rates2b():
+    """Half B: each B switch alone against part one (moves whose effects' phrases change), and all together (effects2b.pkl)."""
+    d = load2b()
+    alone = pickle.load(open(E.DATA / "alone2b.pkl", "rb"))
+    B = [n for n in range(len(d["i"])) if d["half"][n] == 1]
+    print(f"# EFFECTS-2B B (2026-12-04): half B ({len(B)} moves); each B switch alone beside part one's switches, against part one")
+    for s in B_SWITCHES:
+        ch = sum(1 for n in B if alone[n][s] != alone[n]["part1"])
+        print(f"  {s} alone: moves whose effects change {ch}")
+    ch = sum(1 for n in B if [e["phrase"] for e in d["effects"][n]] != alone[n]["part1"])
+    print(f"  all together: moves whose effects change {ch}")
+    tag, cls, phr, n_eff, lens = Counter(), Counter(), Counter(), [], Counter()
+    for n in B:
+        effs = d["effects"][n]
+        n_eff.append(len(effs))
+        lens[len(d["line"][n])] += 1
+        for t in {e["tag"] for e in effs}:
+            tag[t] += 1
+        for c in {c for e in effs for c in e["classes"] if c.startswith("B")}:
+            cls[c] += 1
+        for e in effs:
+            if any(c.startswith("B") for c in e["classes"]):
+                phr[(",".join(c for c in e["classes"] if c.startswith("B")), e["phrase"])] += 1
+    has = sum(1 for x in n_eff if x)
+    print(f"\nwith B: moves with an effect {has} ({has / len(B):.3f}); effects per move {sum(n_eff) / len(B):.2f}; per move with one "
+          f"{sum(n_eff) / max(has, 1):.2f}")
+    print("lines by length: " + ", ".join(f"{k} effects {lens[k]}" for k in sorted(lens)))
+    print("moves where each is said: " + ", ".join(f"{t} {tag[t]}" for t in sorted(tag, key=lambda t: (t[0] not in "MN", t))))
+    print("moves with an effect B changed or added, by switch: " + ", ".join(f"{c} {cls[c]}" for c in sorted(cls)))
+    print("\nB's phrases (moves; the 60 commonest, and every phrase said 20 times or more):")
+    for k, (c, p) in enumerate(sorted(phr, key=lambda x: -phr[x])):
+        if k < 60 or phr[(c, p)] >= 20:
+            print(f"  {c:6s} {phr[(c, p)]:7d}  {p}")
+
+
 if __name__ == "__main__":
-    {"build": cmd_build, "dfalse": cmd_dfalse, "fixes": cmd_fixes, "read": cmd_read, "rates": cmd_rates}[sys.argv[1]]()
+    {"build": cmd_build, "dfalse": cmd_dfalse, "fixes": cmd_fixes, "read": cmd_read, "rates": cmd_rates, "build2b": cmd_build2b,
+     "pawnlines": cmd_pawnlines, "rates2b": cmd_rates2b}[sys.argv[1]]()

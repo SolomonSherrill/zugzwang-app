@@ -1,4 +1,4 @@
-"""The schema's migrations, v3 to v32, in version order; _apply_schema runs them on every open.
+"""The schema's migrations, v3 to v34, in version order; _apply_schema runs them on every open.
 
 Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; the methods are unchanged.
 """
@@ -48,6 +48,8 @@ class MigrationsMixin:
         self._migrate_v32()
         # FIX-1 B takes v33 (Practice items retired when the fixed rules no longer make them)
         self._migrate_v33()
+        # CHECK-1 B5 takes v34 (Check my line's kept checks)
+        self._migrate_v34()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -755,3 +757,22 @@ class MigrationsMixin:
             self._conn.execute("ALTER TABLE practice_items ADD COLUMN retired_at TEXT")
         if "retired_why" not in cols:
             self._conn.execute("ALTER TABLE practice_items ADD COLUMN retired_why TEXT")
+
+    def _migrate_v34(self) -> None:
+        # CHECK-1 B5 (APPROVED 2026-12-03; CHECK.md): each finished "Check my line" kept on this computer only: the
+        # start position, the game and ply (Review), the line (UCI, JSON), what he expected, his optional note, the
+        # verdict and its sentences (JSON), the time (UTC, ISO 8601). Never sent anywhere; Settings can delete them all.
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS line_checks (
+                id        INTEGER PRIMARY KEY,
+                at        TEXT    NOT NULL,
+                screen    TEXT    NOT NULL,             -- 'review' | 'analysis'
+                game_id   INTEGER,
+                ply       INTEGER,
+                start_fen TEXT    NOT NULL,
+                moves     TEXT    NOT NULL,             -- JSON list of UCI moves
+                expect    TEXT    NOT NULL,             -- 'material' | 'mate' | 'better' | 'unsure'
+                note      TEXT,
+                verdict   TEXT,
+                result    TEXT    NOT NULL DEFAULT '{}'
+            )""")

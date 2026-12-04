@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { centreInScroller } from '../ui/scrollWithin'
   /**
    * Analysis, the analysis board (ANALYSIS-1; DESIGN.md "Owner rulings, 2026-11-29 (ANALYSIS-1 ...)"; mockup A1Explore):
    * its own section after Games. A free board with the move list and its variations (the variation tree, as exploring
@@ -15,6 +16,11 @@
   import Board from '../Board.svelte'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
+  import { SHOW_LINE_CHECK } from '../build'
+  import { LineCheck } from '../check/lineCheck.svelte'
+  import CheckLinePanel from '../check/CheckLinePanel.svelte'
+  import type { Origin } from '../check/checkModel'
+  import CheckLegend from '../check/CheckLegend.svelte'
   import { onATap } from '../board/aKey.svelte'
   import { ThreatSearch } from '../board/threat.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
@@ -127,6 +133,7 @@
     notes = {}
     moveLabels.clear()
     live.results = {}
+    lc.reset()
     setPlace(onMain(0))
   }
   /** the board has something a reset or a replacement would lose */
@@ -209,8 +216,9 @@
     return d
   })
 
-  async function playUcis(ucis: string[], from: string = boardFen, at: Place = place): Promise<void> {
+  async function playUcis(ucis: string[], from: string = boardFen, at: Place = place, origin: Origin = 'other'): Promise<void> {
     const seq = navSeq
+    const from0 = from
     const moves = []
     for (const uci of ucis) {
       let probed
@@ -227,6 +235,12 @@
       boardEl?.sync()
       return
     }
+    // CHECK-1 B4: a move played on the board extends his line; anything else (an engine line, the explorer) ends it
+    let before = from0
+    for (const m of moves) {
+      lc.moved(before, m, origin)
+      before = m.fen
+    }
     const s = applyMoves({ tree, main, place: at }, moves, true)
     tree = s.tree
     main = s.main
@@ -236,8 +250,31 @@
   let boardEl: Board | undefined = $state()
   function onBoardMove(orig: Key, dest: Key, promo?: PromotionPiece) {
     soundMove(boardFen, orig, dest, promo)
-    void playUcis([uciOf(orig, dest, promo)])
+    void playUcis([uciOf(orig, dest, promo)], boardFen, place, 'board')
   }
+
+  // ── Check my line (CHECK-1 B4; CHECK.md): the same question and card as Review's. From "Check it" until the result the
+  // engine lines, the best-move arrow, the eval bar and the line's labels are hidden (they give the answer away) ──────────
+  const lc = new LineCheck({
+    screen: 'analysis',
+    boardFen: () => boardFen,
+    // Analysis has no game: every line he plays on the board is his own, its main line too (Review asks off the game only)
+    offMain: () => true,
+    play: (ucis, origin) => playUcis(ucis, boardFen, place, origin),
+    back: () => go('back'),
+    mark: () => ({ ...place }),
+    restore: (p) => setPlace(p as Place),
+  })
+  const hiding = $derived(lc.hiding)
+  /** the positions of his line, whose moves' labels are hidden while he checks it */
+  const lineFens = $derived(new Set(lc.hiding && lc.built ? lc.built.moves.map((m) => m.fen) : []))
+  const checkMarks = $derived(
+    lc.marksOn(boardFen).map((m) =>
+      m.kind === 'arrow'
+        ? { kind: 'arrow' as const, from: (m.from ?? 'a1') as Key, to: (m.to ?? 'a1') as Key, color: m.colour }
+        : { kind: 'square' as const, sq: (m.square ?? 'a1') as Key, color: m.colour },
+    ),
+  )
 
   // ── live lines (ruling 3) ─────────────────────────────────────────────────────
   let engineOk = $state<boolean | null>(null)
@@ -351,10 +388,21 @@
   }
 
   // ── the move list ──────────────────────────────────────────────────────────
-  const rows = $derived(cellRows(main.map((m, ply): MoveCell => ({ ply, san: m.san, cls: qualityOf(clsOf(mainKey(ply))), eval: evalAfter(m.fen) })), base))
-  const nodeCls = (id: NodeId) => clsOf(nodeKey(id))
+  // a line he checks may be the main line itself (a line played from its end extends it): its moves' labels and evals are
+  // hidden there too until the result (CHECK-1 B4)
+  const rows = $derived(
+    cellRows(
+      main.map((m, ply): MoveCell => {
+        const hid = lineFens.has(m.fen)
+        return { ply, san: m.san, cls: hid ? null : qualityOf(clsOf(mainKey(ply))), eval: hid ? '' : evalAfter(m.fen) }
+      }),
+      base,
+    ),
+  )
+  const nodeCls = (id: NodeId) => (lineFens.has(tree.nodes.get(id)?.fen ?? '') ? null : clsOf(nodeKey(id)))
   /** ANALYSIS-1 gap 3: a variation move's eval, once its position is searched */
-  const nodeEval = (id: NodeId) => {
+  const nodeEval = (id: NodeId) => (lineFens.has(tree.nodes.get(id)?.fen ?? '') ? '' : nodeEvalShown(id))
+  const nodeEvalShown = (id: NodeId) => {
     const nd = tree.nodes.get(id)
     return nd ? evalAfter(nd.fen) : ''
   }
@@ -364,15 +412,15 @@
     const sel = varNode ? `[data-node="${varNode.id}"]` : cur > 0 ? `[data-ply="${cur - 1}"]` : null
     const el = sel && list?.querySelector<HTMLElement>(sel)
     if (!list || !el) return
-    const box = list.getBoundingClientRect()
-    const r = el.getBoundingClientRect()
-    if (r.top < box.top || r.bottom > box.bottom) el.scrollIntoView({ block: 'center' })
+    centreInScroller(el)
   })
   const label = (ply: number, san: string) => `${lineTokens(base + ply, [san], true)[0].num} ${san}`
   const curMove = $derived(varNode ? label(nodePly(tree, varNode.id), varNode.san) : cur > 0 ? label(cur - 1, main[cur - 1].san) : null)
   const curKey = $derived(varNode ? nodeKey(varNode.id) : cur > 0 ? mainKey(cur - 1) : null)
   /** ANALYSIS-2 B2, the move line: "4... Nf6 is a book move", once the label is known */
   const curLabel = $derived(curKey ? clsOf(curKey) : null)
+  /** EFFECTS-3 D: what the move on the board does ("13. Nc4 develops your knight."), from its depth-14 search; none on a book move */
+  const curEffects = $derived(curKey && curMove ? (labels.get(curKey)?.line ?? null) : null)
 
   // ── annotations (ruling 7): right-click a move ────────────────────────────────
   let editing = $state<{ key: string; x: number; y: number; san: string } | null>(null)
@@ -553,7 +601,15 @@
       return
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    switch (whichShortcut(['analyse.back', 'analyse.forward', 'analyse.start', 'analyse.end', 'analyse.flip', 'analyse.threat', 'analyse.arrow', 'analyse.escape'] as const, e)) {
+    switch (whichShortcut(['analyse.back', 'analyse.forward', 'analyse.start', 'analyse.end', 'analyse.flip', 'analyse.threat', 'analyse.arrow', 'analyse.escape', 'analyse.check', 'analyse.answer'] as const, e)) {
+      case 'analyse.check':
+        if (!SHOW_LINE_CHECK || lc.open) return
+        lc.openCard()
+        break
+      case 'analyse.answer':
+        if (!SHOW_LINE_CHECK || !lc.canAnswer) return
+        void lc.answer()
+        break
       case 'analyse.back':
         go('back')
         break
@@ -577,7 +633,8 @@
         onATap(() => setPref('bestArrowAnalysis', !prefs.bestArrowAnalysis))
         break
       case 'analyse.escape':
-        if (onVar) leaveVariation()
+        if (lc.open) lc.close()
+        else if (onVar) leaveVariation()
         else return
         break
       default:
@@ -589,6 +646,7 @@
     if (illegal) return []
     const out: Command[] = []
     if (onVar) out.push({ id: 'leave', group: 'Actions', label: 'Back to the main line', kbd: 'Esc', run: leaveVariation })
+    if (SHOW_LINE_CHECK) out.push({ id: 'check-line', group: 'Actions', label: 'Check my line', kbd: 'L', run: () => lc.openCard() })
     out.push({ id: 'play', group: 'Actions', label: 'Play it vs Stockfish', run: playIt })
     out.push({ id: 'flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: flip })
     out.push({ id: 'fen', group: 'Actions', label: 'Copy the position as FEN', kbd: '⌘⇧C', run: () => copy('fen') })
@@ -603,7 +661,7 @@
   let cleanups: (() => void)[] = []
   let detachLabels: (() => void) | null = null
   onMount(() => {
-    cleanups.push(live.attach(), threat.attach(), registerCommands('analysis', provide))
+    cleanups.push(live.attach(), threat.attach(), registerCommands('analysis', provide), lc.attach())
     detachLabels = moveLabels.attach()
     if (incoming && same) setPlace(onMain(Math.min(main.length, Math.max(0, incoming.ply ?? 0))))
     else if (incoming && !replaceAsk && incoming.moves.length) {
@@ -671,7 +729,8 @@
           </div>
           <div class="row">
             {#if prefs.evalBar}
-              <EvalBar value={barValue} {orientation} />
+              <!-- CHECK-1 B4: hidden (its place kept) while he checks a line -->
+              <span class="evh" style:visibility={hiding ? 'hidden' : null} data-testid="analysis-evalbar"><EvalBar value={hiding ? null : barValue} {orientation} /></span>
             {/if}
             <div class="board" style:width="{boardPx}px">
               <Board
@@ -683,7 +742,7 @@
                 {dests}
                 {check}
                 {orientation}
-                marks={[...threat.marks(boardFen), ...bestArrow]}
+                marks={checkMarks.length ? checkMarks : [...threat.marks(boardFen), ...(hiding ? [] : bestArrow)]}
                 onmove={onBoardMove}
               />
             </div>
@@ -703,9 +762,10 @@
             {/if}
             <div class="where">
               {#if curMove}<span class="cm" class:var={onVar}>{curMove}</span>{/if}
-              {#if onVar}<span>Variation, {vat} of {vpath.length}</span>{:else}<span>{cur} of {main.length}</span>{/if}
+              {#if lc.lineWhere(boardFen)}<span data-testid="nav-where">{lc.lineWhere(boardFen)}</span>{:else if onVar}<span data-testid="nav-where">Variation, {vat} of {vpath.length}</span>{:else}<span data-testid="nav-where">{cur} of {main.length}</span>{/if}
             </div>
           </div>
+          <CheckLegend marks={checkMarks} barpad={prefs.evalBar} />
         </div>
       </section>
 
@@ -728,8 +788,8 @@
       <aside style:flex-basis="{panelW}px" aria-label="Analysis">
         <div class="sec" data-testid="analysis-engine">
           <EngineLinesPanel
-            rows={engine.rows}
-            status={engine.status}
+            rows={hiding ? [] : engine.rows}
+            status={hiding ? { kind: 'note', text: 'Hidden while you check your line.' } : engine.status}
             ply={base + plyHere}
             startsWhite={true}
             depth={null}
@@ -741,13 +801,17 @@
         </div>
         <!-- ANALYSIS-2 B2: the move line, the label only, in its colour with its icon; nothing until it is known. FIX-1 F6 (owner,
              2026-12-02): between the engine lines and the explorer, in a small section of its own with the panel's divider -->
+        {#if SHOW_LINE_CHECK && (lc.asking || lc.open)}
+          <div class="sec checksec" data-testid="analysis-check"><CheckLinePanel {lc} /></div>
+        {/if}
         <div class="sec moveline" data-testid="move-line" role="status">
-          {#if curMove && curLabel}<span class="ml" data-cls={curLabel} style:color="var(--q-{curLabel})"
+          {#if curMove && curLabel && !(hiding && lineFens.has(boardFen))}<span class="ml" data-cls={curLabel} style:color="var(--q-{curLabel})"
               ><MoveQualityIcon cls={curLabel} decorative />{curMove} {labelPhrase(curLabel)}</span
             >{/if}
+          {#if curMove && curEffects && !(hiding && lineFens.has(boardFen))}<span class="effects" data-testid="move-effects">{curMove} {curEffects}.</span>{/if}
         </div>
         <div class="sec" data-testid="analysis-explorer">
-          <ExplorerPanel fen={boardFen} onplay={(uci) => void playUcis([uci])} ontrain={ontrain ? train : null} engineRows={engine.rows} />
+          <ExplorerPanel fen={boardFen} onplay={(uci) => void playUcis([uci])} ontrain={ontrain ? train : null} engineRows={hiding ? [] : engine.rows} />
           {#if boardOpening}
             <div class="opname" data-testid="explorer-opening">
               {#if ontrain}<button type="button" class="oplink" onclick={openingPage} title="The {boardOpening.family}'s page in the trainer, with its description">{boardOpening.family}</button
@@ -855,8 +919,16 @@
     min-height: 21px;
     padding: 4px 16px;
     display: flex;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
     font: var(--body-strong);
+  }
+  /* EFFECTS-3 D: what the move does, in grey under the label (Review's card's grey line) */
+  .moveline .effects {
+    font: var(--body);
+    color: var(--text-2);
   }
   .ml {
     display: inline-flex;
@@ -1190,6 +1262,13 @@
     flex: none;
     padding: 14px 16px 12px;
     border-bottom: 1px solid var(--border);
+  }
+  /* Check my line's panel brings its own margin (12 px all round, as in Review's card place) */
+  .checksec {
+    padding: 0 0 12px;
+  }
+  .evh {
+    display: contents;
   }
   /* the engine lines' own padding and divider give way to the section's (visual-check: one left edge, one rule) */
   /* in line with the explorer table's content (its cells sit 6 px inside the section) */

@@ -800,6 +800,12 @@ class ReviewMixin:
             (rec.player_color or UNKNOWN_SIDE) if rec is not None else None,
             final_lines=run.final_lines,
         )
+        card = build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
+                          depth=run.depth, final_lines=run.final_lines,
+                          extra=only_move_sentence(match),
+                          # EXPLAIN-2 C, EXPLAIN-3 C: the event record (read above only while EXPLAIN_IDEAS, POS_PLANS or
+                          # EXPLAIN_SETUP is on; the card itself uses it only with EXPLAIN_IDEAS or EXPLAIN_SETUP)
+                          record=record)
         return {
             "ply": ply,
             "findings": [f.to_dict() for f in full.findings],
@@ -821,17 +827,27 @@ class ReviewMixin:
             "analysed": True,
             "ruleVersion": RULE_VERSION,
             # EXPLAIN-1: the card Review's Moves tab shows and the board draws (core/card.py); null with no claim
-            "card": build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
-                               depth=run.depth, final_lines=run.final_lines,
-                               extra=only_move_sentence(match),
-                               # EXPLAIN-2 C, EXPLAIN-3 C: the event record (read above only while EXPLAIN_IDEAS, POS_PLANS or
-                               # EXPLAIN_SETUP is on; the card itself uses it only with EXPLAIN_IDEAS or EXPLAIN_SETUP)
-                               record=record),
+            "card": card,
+            # EFFECTS-3 B: what the move does ("develops your knight"), from the stored analysis, no engine; null on a book move,
+            # with nothing to say, and in a phase the line is not shown in (core/move_effects/line.py)
+            "effects_line": self._effects_line(by_ply, ply, run.final_lines, card,
+                                               (rec.player_color or UNKNOWN_SIDE) if rec is not None else None),
             # EXPLAIN-3 D (owner, 2026-12-01): the plan line of the engine's top line from the position AFTER this move (the
             # position the board shows with this move's card, ply + 1's stored best line), for Review's engine panel; only
             # while POS_PLANS is on, and only with a stored event record (EXPLAIN-2 E's silence reads it)
             "plan": self._panel_plan(rows, ply + 1, run, record) if card_mod.POS_PLANS else None,
         }
+
+    @staticmethod
+    def _effects_line(by_ply: dict, ply: int, final_lines, card, player_color: str | None = None) -> str | None:
+        """EFFECTS-3 B: the move's line (`move_effects.line.game_line`), in the card's voice (D: the game's side, as the card
+        gets it); a failure is logged and the answer goes without it."""
+        try:
+            from zugzwang.core.move_effects.line import game_line
+            return game_line(by_ply, ply, final_lines, card, player_color)
+        except Exception:  # never costs the card
+            logger.exception("effects line failed at ply %s", ply)
+            return None
 
     # ── sharing a game (FIX-1 D; core/pgn_export.py) ──────────────────────────────────────────────────────────────────
 

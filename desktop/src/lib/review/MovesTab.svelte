@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { centreInScroller } from '../ui/scrollWithin'
   /**
    * Review: Moves (ruling 2, "Moves records"): the graph with notable-move dots (ruling 5),
    * the engine lines pinned with their depth (best line expanded, the played move's line
@@ -18,6 +19,8 @@
   import { prefs, setPref } from '../prefs.svelte'
   import type { ReviewPanel } from '../prefsModel'
   import MoveCard from './MoveCard.svelte'
+  import CheckLinePanel from '../check/CheckLinePanel.svelte'
+  import type { LineCheck } from '../check/lineCheck.svelte'
   import MoveGrid from './MoveGrid.svelte'
   import type { LineRow, LinesStatus } from './engineLines'
   import type { CardPlan } from './cardModel'
@@ -73,12 +76,14 @@
     onexplore?: ((uci: string) => void) | null
     /** ANALYSIS-2 C: a variation move's label */
     nodeCls?: ((id: NodeId) => string | null) | null
+    /** CHECK-1 B3: Check my line, in the card's place ("Check this line?", the card, the result) */
+    lc?: LineCheck | null
   }
   let {
     game, series, names, you, current, engine, playedCls, lines, selectedNode, onjump, onnode, onpick,
     runId = null, flagOpen = $bindable(false), ex = null, guessing = false, onreveal, cardOpen = false, cardPly = null,
     cardEx = null, showing = false, onstep, onwhy, ontry = null, onnext = null, extras = null, boardFen = null, nextUci = null,
-    onexplore = null, nodeCls = null
+    onexplore = null, nodeCls = null, lc = null
   }: Props = $props()
   const PANES: { value: ReviewPanel; label: string }[] = [
     { value: 'engine', label: 'Engine lines' },
@@ -129,10 +134,8 @@
     const raf = requestAnimationFrame(() => {
       const el = box0.querySelector<HTMLElement>(sel)
       if (!el) return
-      const box = box0.getBoundingClientRect()
-      const r = el.getBoundingClientRect()
-      // Only when it has left the view; centred, so the moves after it show too.
-      if (r.top < box.top || r.bottom > box.bottom) el.scrollIntoView({ block: 'center' })
+      // Only when it has left the view; centred, so the moves after it show too; only the list's own scroller moves.
+      if (el && box0) centreInScroller(el)
     })
     return () => cancelAnimationFrame(raf)
   })
@@ -151,7 +154,9 @@
     </div>
   {/if}
 
-  {#if game.analysis && cardPly !== null}
+  {#if lc && (lc.asking || lc.open)}
+    <CheckLinePanel {lc} />
+  {:else if game.analysis && cardPly !== null}
     <MoveCard
       gameId={game.id}
       ply={cardPly}

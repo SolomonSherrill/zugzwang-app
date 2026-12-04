@@ -64,6 +64,7 @@ from features import trainer as F_trainer  # noqa: E402
 from features import repertoire as F_repertoire  # noqa: E402
 from features import explorer as F_explorer  # noqa: E402
 from features import friends as F_friends  # noqa: E402
+from features import check as F_check  # noqa: E402
 from features.books import BookRunner, RelabelRunner  # noqa: E402
 from features.coach import CoachRunner  # noqa: E402
 from features.common import PROTOCOL_VERSION, _log_path  # noqa: E402
@@ -127,13 +128,13 @@ def _setup_file_logging() -> Path | None:
 # CLEAN-1 C: each feature module lists its own (`DEFERRED`).
 _DEFERRED_METHODS = frozenset().union(*(m.DEFERRED for m in (
     F_app, F_books, F_play, F_games, F_review, F_records, F_coach, F_insights, F_spar, F_maia, F_puzzles, F_trainer,
-    F_repertoire, F_explorer, F_friends, F_backups)))
+    F_repertoire, F_explorer, F_friends, F_backups, F_check)))
 
 
 class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.GamesMixin, F_review.ReviewMixin,
              F_records.RecordsMixin, F_coach.CoachMixin, F_insights.InsightsMixin, F_spar.SparMixin, F_maia.MaiaMixin,
              F_puzzles.PuzzlesMixin, F_trainer.TrainerMixin, F_repertoire.RepertoireMixin, F_explorer.ExplorerMixin,
-             F_friends.FriendsMixin, F_backups.BackupsMixin):
+             F_friends.FriendsMixin, F_backups.BackupsMixin, F_check.CheckMixin):
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
 
@@ -207,6 +208,8 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
         self._analysis.shutdown()
         self._live.shutdown()
         self._labels.shutdown()
+        if self._line_check is not None:
+            self._line_check.shutdown()
         if getattr(self, "_analysis_live", None) is not None:
             self._analysis_live.shutdown()
         self._sync.shutdown()
@@ -378,6 +381,10 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
         if method.startswith("friends_") and not C.FRIENDS_ENABLED:
             # ruling L4: kept out of packaged builds until the owner approves the legal texts
             common._reply_error(req_id, "Friends is not in this build of Zugzwang.")
+            return
+        if method in F_check.LINE_CHECK_METHODS and not C.LINE_CHECK_ENABLED:
+            # CHECK-2 B (owner, 2026-12-04): Check my line is off in a packaged build until its round 3 passes
+            common._reply_error(req_id, F_check.NOT_AVAILABLE)
             return
         try:
             if method in _DEFERRED_METHODS:

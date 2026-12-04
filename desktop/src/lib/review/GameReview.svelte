@@ -20,9 +20,12 @@
   import { capturedAt, capturedSeries, stripOf } from '../board/captured'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
+  import { LineCheck } from '../check/lineCheck.svelte'
+  import type { Origin } from '../check/checkModel'
   import { onATap } from '../board/aKey.svelte'
   import { ThreatSearch } from '../board/threat.svelte'
   import { cardMarks, legend, marksAt, planOf, samePlace, whyMarks, type CardPlan } from './cardModel'
+  import { checkLegend } from '../check/checkModel'
   import type { ExplainCard, ExplainResult } from '../api'
   import { MARK_HEX } from '../board/marks'
   import { storedEvalAt, toWhite } from './reviewModel'
@@ -54,7 +57,7 @@
   import { registerCommands, commandMenu, parseMoveQuery, type Command } from '../shell/commands.svelte'
   import { QUALITY, isQualityClass } from '../ui/moveQuality'
   import { alreadyHandled } from '../ui/keyTargets'
-  import { BETA } from '../build'
+  import { BETA, SHOW_LINE_CHECK } from '../build'
   import {
     clocksAt, gameMeta, materialSeries, moveLabel, players, runFromPly, sideOfPly, toMoveAt, type Side,
   } from './reviewModel'
@@ -184,6 +187,18 @@
     vpath = p.path
     vat = p.at
   }
+  // ── Check my line (CHECK-1 B3; CHECK.md): the moves he plays on the board make his line ────────────────────────────
+  const lc = new LineCheck({
+    screen: 'review',
+    gameId: () => gameId,
+    boardFen: () => boardFen,
+    offMain: () => onVar,
+    ply: () => cur,
+    play: (ucis, origin) => playUcis(ucis, origin),
+    back: () => go('back'),
+    mark: () => ({ ...place }),
+    restore: (p) => setPlace(p as Place),
+  })
   function go(how: Step) {
     if (trying) stopTry(false)
     const before = cur
@@ -222,10 +237,11 @@
   /** Play UCI moves from the board's position: each checked and named by the sidecar
    *  (probe_move, board truth), then placed: the game's own next move steps along the game,
    *  anything else is a variation. A line clicked in the engine lines plays up to its move. */
-  async function playUcis(ucis: string[]) {
+  async function playUcis(ucis: string[], origin: Origin = 'other') {
     if (!game) return
     const seq = navSeq
     let from = placeFen(tree, mainMoves, game.startFen, place)
+    const from0 = from
     const moves = []
     for (const uci of ucis) {
       let probed
@@ -241,6 +257,12 @@
     if (!moves.length) {
       boardEl?.sync()
       return
+    }
+    // CHECK-1: a move played on the board extends his line; a line from the engine lines or the explorer ends it
+    let before = from0
+    for (const m of moves) {
+      lc.moved(before, m, origin)
+      before = m.fen
     }
     const s = applyMoves({ tree, main: mainMoves, place }, moves, false)
     tree = s.tree
@@ -341,7 +363,6 @@
     ...(!cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0))),
     ...(cardDrawn && card && !lineActive && whySq.length ? whyMarks(whySq) : []),
   ])
-  const shownLegend = $derived(legend(shownMarks))
   // ── ANALYSIS-2 D1: the best-move arrow (key A; off by default in Review), for the side to move in the position shown ──
   // The run's stored best move on a game position (the move its engine lines show first), the live search's on a
   // variation or a position no stored line covers. Hidden while a card's marks are drawn and until the guess is made.
@@ -375,6 +396,7 @@
       return
     }
     const root = line.root === 'before' ? ply : ply + 1
+    lc.interrupt()              // CHECK-1: a card's line is not one he played
     const seq = navSeq
     let s = { tree, main: mainMoves, place: onMain(root) }
     let from = fenAt(root)
@@ -499,6 +521,14 @@
 
   // ── the board ────────────────────────────────────────────────────────────
   const boardFen = $derived(tryFen ?? varNode?.fen ?? positionFen)
+  /** the verdict's marks, on the board they are true on */
+  const checkMarks = $derived<Mark[]>(
+    lc.marksOn(boardFen).map((m) =>
+      m.kind === 'arrow' ? uciArrow((m.from ?? '') + (m.to ?? ''), m.colour) : { kind: 'square', sq: m.square as Key, color: m.colour },
+    ),
+  )
+  // CHECK-1 B3: a check's result names its own marks (boards CK1, CK2); a card's otherwise
+  const shownLegend = $derived(checkMarks.length ? checkLegend(checkMarks) : legend(shownMarks))
   const lastMove = $derived.by((): [Key, Key] | null => {
     if (tryLast) return tryLast
     if (!game) return null
@@ -554,7 +584,7 @@
   let boardEl: Board | undefined = $state()
   function onExploreMove(orig: Key, dest: Key, promo?: PromotionPiece) {
     soundMove(boardFen, orig, dest, promo) // BOARD-2 C1: as the move is made
-    void playUcis([uciOf(orig, dest, promo)])
+    void playUcis([uciOf(orig, dest, promo)], 'board')
   }
   const turnColor = $derived<'white' | 'black'>(boardFen.split(' ')[1] === 'b' ? 'black' : 'white')
 
@@ -862,6 +892,7 @@
     if (game.analysis?.moves.some((m) => m.classification === 'blunder'))
       out.push({ id: 'blunder', group: 'Actions', label: 'Next blunder', kbd: 'B', run: nextBlunder })
     if (onVar || lineActive) out.push({ id: 'leave', group: 'Actions', label: 'Back to the game', kbd: 'Esc', run: leaveVariation })
+    if (!trying && SHOW_LINE_CHECK) out.push({ id: 'check-line', group: 'Actions', label: 'Check my line', kbd: 'L', run: () => { tab = 'moves'; lc.openCard() } })
     if (tree.nodes.size) out.push({ id: 'clear-vars', group: 'Actions', label: 'Clear variations', run: clearVariations })
     // FLAG-RESTORE (DESIGN.md "Owner rulings, 2026-11-21", 2): beta builds, a main-line move selected
     if (BETA && game.analysis && cur > 0 && !onVar) {
@@ -898,7 +929,7 @@
     }
     if (e.metaKey || e.ctrlKey || e.altKey) return
     // C8: which shortcut this press is, from the one registry the sheet ("?") is generated from
-    switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.arrow', 'review.blunder', 'review.escape'] as const, e)) {
+    switch (whichShortcut(['review.back', 'review.forward', 'review.start', 'review.end', 'review.flip', 'review.try', 'review.threat', 'review.arrow', 'review.blunder', 'review.escape', 'review.check', 'review.answer'] as const, e)) {
       case 'review.back':
         go('back')
         break
@@ -927,8 +958,18 @@
       case 'review.blunder':
         nextBlunder()
         break
+      case 'review.check':
+        if (!SHOW_LINE_CHECK || trying || !game || lc.open) return
+        tab = 'moves'
+        lc.openCard()
+        break
+      case 'review.answer':
+        if (!SHOW_LINE_CHECK || !lc.canAnswer) return
+        void lc.answer()
+        break
       case 'review.escape':
-        if (trying) stopTry(false)
+        if (lc.open) lc.close()
+        else if (trying) stopTry(false)
         else if (overflow) overflow = false
         else if (onVar || lineActive) leaveVariation()
         else return
@@ -943,6 +984,7 @@
   let detachLive: (() => void) | null = null
   let detachThreat: (() => void) | null = null
   let detachLabels: (() => void) | null = null
+  let detachCheck: (() => void) | null = null
   const threat = new ThreatSearch()
   onMount(() => {
     sidecar.on('analysis_ply', onPly)
@@ -954,6 +996,7 @@
     detachLive = live.attach()
     detachThreat = threat.attach()
     detachLabels = moveLabels.attach()
+    detachCheck = lc.attach()
     api
       .engineStatus()
       .then((s) => (engineOk = s.ok))
@@ -970,6 +1013,7 @@
     detachLive?.()
     detachThreat?.()
     detachLabels?.()
+    detachCheck?.()
   })
 
   const meta = $derived.by(() => {
@@ -1080,9 +1124,9 @@
                 check={guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
                 {orientation}
                 badge={guessing ? null : badge}
-                lastMoveTint={prefs.labelColour && badge && !guessing && !shownMarks.length ? badge.cls : null}
+                lastMoveTint={prefs.labelColour && badge && !guessing && !shownMarks.length && !checkMarks.length ? badge.cls : null}
                 gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
-                marks={shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow]}
+                marks={checkMarks.length ? checkMarks : shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow]}
                 onmove={guessing ? onGuess : onBoardMove}
               />
             </div>
@@ -1111,7 +1155,7 @@
               {#if curMove && !guessing}
                 <span class="cm" class:var={onVar}>{curMove.label}{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if}</span>
               {/if}
-              {#if guessing && curMove}<span class="before" data-testid="nav-where">Before <b>{curMove.label}</b>{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if} <span class="of">{cur} of {n}</span></span>{:else if onVar}<span data-testid="nav-where">Variation, {vat} of {vpath.length}</span>{:else}<span data-testid="nav-where">{cur} of {n}</span>{/if}
+              {#if guessing && curMove}<span class="before" data-testid="nav-where">Before <b>{curMove.label}</b>{#if curMove.cls}<MoveQualityIcon cls={curMove.cls} />{/if} <span class="of">{cur} of {n}</span></span>{:else if lc.lineWhere(boardFen)}<span data-testid="nav-where">{lc.lineWhere(boardFen)}</span>{:else if onVar}<span data-testid="nav-where">Variation, {vat} of {vpath.length}</span>{:else}<span data-testid="nav-where">{cur} of {n}</span>{/if}
             </div>
           </div>
           {#if shownLegend.length}
@@ -1221,6 +1265,7 @@
           boardFen={trying || tryFen ? null : boardFen}
           nextUci={!onVar && game.plies[cur] ? game.plies[cur].uci : null}
           onexplore={(uci) => void playUcis([uci])}
+          lc={SHOW_LINE_CHECK ? lc : null}
         />
       {:else}
         <div class="scroll pad" data-section="panel">

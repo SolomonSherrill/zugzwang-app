@@ -267,6 +267,9 @@ export interface ExplainResult {
   /** EXPLAIN-3 D: the plan line of the engine's top line from the position after this move, for Review's engine panel;
    *  only while the sidecar's POS_PLANS is on (null or absent otherwise) */
   plan?: import('./review/cardModel').CardPlan | null
+  /** EFFECTS-3: what the move does ("develops your knight"), from the stored analysis; null on a book move, with nothing to say,
+   *  or in a phase the line is not shown in (core/move_effects/line.py) */
+  effects_line?: string | null
 }
 
 export type GameSpeed = 'bullet' | 'blitz' | 'rapid' | 'classical'
@@ -388,6 +391,43 @@ export interface MoveJudgedEvent {
   san?: string
   bestUci?: string
   bestSan?: string
+}
+
+/** CHECK-1 B1: what he expected of a line ("Win material", "Mate", "Better position", "Not sure"). */
+export type LineExpect = 'material' | 'mate' | 'better' | 'unsure'
+
+/** `line_checked` — Check my line's verdict (core/line_check.check_line), or {token, error}. Every sentence is a fixed
+ *  template filled from the searches; every mark carries the position it is true on. */
+export interface LineCheckedEvent {
+  token: number
+  error?: string
+  /** 'unclear' (CHECK-2): the kept reading could not settle the move `at` names ("Unclear: the engine's lines disagree here.") */
+  verdict?: 'holds' | 'breaks' | 'assumes' | 'same' | 'ended' | 'about' | 'worse' | 'unclear'
+  expect?: LineExpect
+  title?: string
+  sentences?: string[]
+  rows?: { index: number; label: string; side: 'you' | 'they'; ok: boolean | null; reason: string }[]
+  marks?: { fen: string; kind: 'arrow' | 'square'; from?: string; to?: string; square?: string; colour: 'red' | 'green' }[]
+  show?: { label: string; fromIndex: number; moves: string[] } | null
+  at?: number | null
+  depth?: number
+  endDepth?: number
+  /** CHECK-2: the checker's reading (CHECK.md "CHECK-2: the plan"): R0 CHECK-1's, S1 two searches, S2 the score read, S3 both */
+  reading?: 'R0' | 'S1' | 'S2' | 'S3'
+  /** with two searches, each setting's own verdict */
+  settings?: { A: { verdict: string; at: number | null; depth: number }; B: { verdict: string; at: number | null; depth: number } } | null
+}
+
+/** `line_answer` — "Let them answer": their best defence, and what most players at their level play (Maia; null when
+ *  Maia is off or not downloaded). */
+export interface LineAnswerEvent {
+  token: number
+  error?: string
+  fen?: string
+  move?: string | null
+  san?: string | null
+  pv?: string[]
+  maia?: { move: string; san: string; p: number } | null
 }
 
 export type Band = 'winning' | 'better' | 'balanced' | 'worse' | 'losing'
@@ -787,6 +827,8 @@ export interface MoveLabel {
   index: number
   label: string
   checking: boolean
+  /** EFFECTS-3 D: Analysis's "what the move does" line, from the move's depth-14 search (absent when there is none) */
+  line?: string
 }
 export interface MoveLabelsEvent {
   key: string
@@ -1887,6 +1929,16 @@ export const api = {
     rpc.explain_move<ExplainResult>({ game_id: gameId, ply, ...(runId != null ? { run_id: runId } : {}) }),
   judgeMove: (fen: string, uci: string) =>
     rpc.judge_move<{ token: number }>({ fen, uci }),
+  /** CHECK-1: check a line (UCI) from a position against what he expected; the verdict arrives as `line_checked` */
+  checkLine: (p: { startFen: string; moves: string[]; expect: LineExpect; note?: string; screen: 'review' | 'analysis'; gameId?: number | null; ply?: number | null }) =>
+    rpc.check_line<{ token: number }>({ startFen: p.startFen, moves: p.moves, expect: p.expect, note: p.note ?? '', screen: p.screen, gameId: p.gameId ?? null, ply: p.ply ?? null }),
+  /** CHECK-1: "Let them answer": their best defence at `fen` (and Maia's most likely move); arrives as `line_answer` */
+  checkAnswer: (fen: string, screen: 'review' | 'analysis', gameId?: number | null) =>
+    rpc.check_answer<{ token: number }>({ fen, screen, gameId: gameId ?? null }),
+  checkCancel: () => rpc.check_cancel<{ ok: boolean }>(),
+  /** CHECK-1 B5: the checks kept on this computer (Settings' data section), and "Delete all" */
+  lineChecksStatus: () => rpc.line_checks_status<{ count: number }>(),
+  lineChecksDelete: () => rpc.line_checks_delete<{ deleted: number }>(),
   /** FIX-1 D: the game's PGN to share (headers and clocks as stored; labels as symbols, explanations as comments, each
    *  optional) and the file name Save as .pgn suggests */
   gamePgn: (gameId: number, labels: boolean, explanations: boolean, runId: number | null = null) =>

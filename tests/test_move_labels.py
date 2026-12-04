@@ -294,3 +294,63 @@ def test_a_newer_line_under_the_same_key_replaces_the_older(monkeypatch):
     finally:
         release.set()
         runner.shutdown()
+
+
+# ---------------------------------------------------------------- EFFECTS-3 D: Analysis's "what the move does" line
+
+E3 = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"]
+
+
+def _e3_runner(monkeypatch, screen):
+    fens = ML.positions(chess.STARTING_FEN, E3)
+    monkeypatch.setattr(ML, "search_position", lambda _e, fen, depth=ML.DEPTH: _fake_lines(E3, fens.index(fen)))
+    monkeypatch.setattr(labelling, "brilliant", lambda ma, after=None, *, rating=None, verify=None, declined=None: False)
+    events: list[dict] = []
+    runner = LR.LabelRunner(lambda: object(), lambda name, d: events.append(d), lambda: None, lambda s, fn: None)
+    runner.request(LR.Job(key="e3", screen=screen, start_fen=chess.STARTING_FEN, moves=E3, from_index=0,
+                          rows=[], book_open=False, ratings=None))
+    return runner, events, fens
+
+
+def test_analysis_labels_carry_the_line_the_core_gives(monkeypatch):
+    """EFFECTS-3 D: in Analysis a labelled move carries move_effects.line's line from its depth-14 search (the line after it,
+    the top line of the position it leads to), the move before's capture square passed on; Review's labels carry none."""
+    from zugzwang.core.move_effects.line import move_line
+    from zugzwang.core.review_extras import phase_of_plies
+    runner, events, fens = _e3_runner(monkeypatch, "analysis")
+    try:
+        _until(lambda: events and events[-1]["done"])
+        labels = {la["index"]: la for la in events[-1]["labels"]}
+        phases = phase_of_plies(fens[:-1])
+        # no line while (or where) the position after has no searched line, as Review's (the game's last move here)
+        want = {i: (move_line(fens[i], E3[i], after, phases[i], None, False) if (after := _fake_lines(E3, i + 1)[0]["uci"]) else None)
+                for i in range(len(E3)) if i in labels}
+        assert any(want.values())
+        assert {i: la.get("line") for i, la in labels.items()} == want
+        assert labels[3]["line"] == "defends your pawn and develops your knight"
+    finally:
+        runner.shutdown()
+    runner, events, _ = _e3_runner(monkeypatch, "review")
+    try:
+        _until(lambda: events and events[-1]["done"])
+        assert events[-1]["labels"] and not any("line" in la for la in events[-1]["labels"])
+    finally:
+        runner.shutdown()
+
+
+def test_no_line_on_a_book_move_or_in_a_phase_not_shown(monkeypatch):
+    from zugzwang.core.move_effects import line as L
+    runner, events, _ = _e3_runner(monkeypatch, "analysis")
+    try:
+        _until(lambda: events and events[-1]["done"])
+        j = LR.Job(key="e3b", screen="analysis", start_fen=chess.STARTING_FEN, moves=E3, from_index=0, rows=[],
+                   book_open=False, ratings=None)
+        book = type("La", (), {"label": "book", "checking": False})()
+        good = type("La", (), {"label": "good", "checking": False})()
+        assert runner._effects_line(j, 3, book) is None
+        assert runner._effects_line(j, 3, good) == "defends your pawn and develops your knight"
+        monkeypatch.setattr(L, "SHOWN_PHASES", frozenset())
+        j.effects.clear()
+        assert runner._effects_line(j, 3, good) is None
+    finally:
+        runner.shutdown()

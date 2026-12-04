@@ -3,6 +3,8 @@
  * shortcuts sheet ("?") is generated from it. Pure: tested in Node (shortcuts.test.ts).
  */
 
+import { SHOW_LINE_CHECK } from '../build'
+
 export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analyse a position' | 'Play'
 
 export interface Shortcut {
@@ -13,6 +15,10 @@ export interface Shortcut {
   /** what the sheet shows for the keys, when not the keys themselves */
   label?: string
   does: string
+  /** CHECK-2 B: one of Check my line's keys, left out of the sheet where Check my line is off (a packaged build) */
+  lineCheck?: true
+  /** what the sheet says where Check my line is off, when it differs */
+  doesWithoutLineCheck?: string
 }
 
 export const SHORTCUTS: Shortcut[] = [
@@ -30,7 +36,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'review.arrow', screen: 'Review', keys: ['a'], label: 'A', does: 'Best-move arrow on or off (off by default; a tap: A held while you press the board draws)' },
   { id: 'review.try', screen: 'Review', keys: ['t'], label: 'T', does: 'Try a key moment yourself' },
   { id: 'review.blunder', screen: 'Review', keys: ['b'], label: 'B', does: 'Next blunder' },
-  { id: 'review.escape', screen: 'Review', keys: ['Escape'], label: 'Esc', does: 'Leave the line, the try or the variation' },
+  { id: 'review.escape', screen: 'Review', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; leave the line, the try or the variation', doesWithoutLineCheck: 'Leave the line, the try or the variation' },
+  { id: 'review.check', screen: 'Review', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
+  { id: 'review.answer', screen: 'Review', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
   { id: 'analyse.back', screen: 'Analyse a position', keys: ['ArrowLeft'], label: '←', does: 'Previous move' },
   { id: 'analyse.forward', screen: 'Analyse a position', keys: ['ArrowRight'], label: '→', does: 'Next move' },
   { id: 'analyse.start', screen: 'Analyse a position', keys: ['Home'], does: 'Start' },
@@ -38,7 +46,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'analyse.flip', screen: 'Analyse a position', keys: ['f'], label: 'F', does: 'Flip the board' },
   { id: 'analyse.threat', screen: 'Analyse a position', keys: ['x'], label: 'X', does: 'Show threat' },
   { id: 'analyse.arrow', screen: 'Analyse a position', keys: ['a'], label: 'A', does: 'Best-move arrow on or off (on by default; a tap: A held while you press the board draws)' },
-  { id: 'analyse.escape', screen: 'Analyse a position', keys: ['Escape'], label: 'Esc', does: 'Back to the main line' },
+  { id: 'analyse.escape', screen: 'Analyse a position', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; back to the main line', doesWithoutLineCheck: 'Back to the main line' },
+  { id: 'analyse.check', screen: 'Analyse a position', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
+  { id: 'analyse.answer', screen: 'Analyse a position', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
   { id: 'play.back', screen: 'Play', keys: ['ArrowLeft'], label: '←', does: 'Previous move (the board is view-only off the live position)' },
   { id: 'play.forward', screen: 'Play', keys: ['ArrowRight'], label: '→', does: 'Next move' },
   { id: 'play.start', screen: 'Play', keys: ['Home'], does: 'First position' },
@@ -63,11 +73,15 @@ export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<Keybo
   return ids.find((id) => isShortcut(id, e)) ?? null
 }
 
-/** The sheet: shortcuts by screen, in the registry's order. */
-export function sheet(): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
+/** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (CHECK-2 B: off in a
+ *  packaged build, `SHOW_LINE_CHECK`). */
+export function sheet(lineCheck: boolean = SHOW_LINE_CHECK): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
   const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play']
   return order.map((screen) => ({
     screen,
-    items: SHORTCUTS.filter((s) => s.screen === screen).map((s) => ({ keys: s.label ?? s.keys.join(' / '), does: s.does })),
+    items: SHORTCUTS.filter((s) => s.screen === screen && (lineCheck || !s.lineCheck)).map((s) => ({
+      keys: s.label ?? s.keys.join(' / '),
+      does: !lineCheck && s.doesWithoutLineCheck ? s.doesWithoutLineCheck : s.does,
+    })),
   }))
 }

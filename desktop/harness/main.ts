@@ -65,6 +65,12 @@ const board2Fx = (await fetch('/board2_fixtures.json')
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null)) as { responses: Record<string, unknown> } | null
 if (board2Fx) Object.assign(fx.responses, board2Fx.responses)
+// CHECK-1: the boards' game (CK0a-c, CK1, CK2) and Check my line's real answers for its lines
+// (review/ui_fixtures/record_board2_fixtures.py and record_check1_results.py; optional, private)
+const check1Fx = (await fetch('/check1_fixtures.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null)) as { responses: Record<string, unknown> } | null
+if (check1Fx) Object.assign(fx.responses, check1Fx.responses)
 const gameParam = q.get('game')
 const gameId =
   gameParam === 'main'

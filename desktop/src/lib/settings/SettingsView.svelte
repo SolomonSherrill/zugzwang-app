@@ -54,8 +54,9 @@
   import AboutSection from './AboutSection.svelte'
   import FriendsSection from './FriendsSection.svelte'
   import BackupsSection from './BackupsSection.svelte'
+  import LineChecksSection from './LineChecksSection.svelte'
   import { tour } from '../welcome/welcome.svelte'
-  import { SHOW_FRIENDS } from '../build'
+  import { SHOW_FRIENDS, SHOW_LINE_CHECK } from '../build'
 
   interface Props {
     onnav?: (route: 'games') => void
@@ -478,7 +479,7 @@
         <h2 id="s-backups">Backups</h2>
         <p>Copies of your games and their analysis, to go back to.</p>
       </div>
-      <div class="body"><BackupsSection /></div>
+      <div class="body"><BackupsSection />{#if SHOW_LINE_CHECK}<LineChecksSection />{/if}</div>
     </section>
 
     <section aria-labelledby="s-tour">
