@@ -1,6 +1,6 @@
-"""CHECK-2 B (owner, 2026-12-04, CHECK.md "CHECK-2"): Check my line is off in a packaged build until its round 3 passes,
-on in a dev build. The sidecar answers every one of its methods with "not available" where it is off; the kept checks'
-table is untouched. Constructed positions only (the test is published).
+"""CHECK-2 B (owner, 2026-12-04, CHECK.md "CHECK-2"): one switch turns Check my line off; the sidecar answers every one of
+its methods with "not available" where it is off, and the kept checks' table is untouched. FIX-2 C (owner, 2026-12-06,
+CHECK.md "FIX-2"): the switch is on in every build, the packaged one too. Constructed positions only (the test is published).
 """
 import importlib.util
 import json
@@ -38,13 +38,12 @@ def server(tmp_path):
     return s
 
 
-def test_the_switch_follows_the_build():
-    """Off exactly in a packaged (frozen) build; the tests run from a checkout, so on."""
-    assert C.LINE_CHECK_ENABLED is (not C.FROZEN)
+def test_the_switch_is_on_in_every_build():
+    """FIX-2 C: on in a packaged (frozen) build as in a checkout, in the sidecar and in the frontend."""
     assert C.LINE_CHECK_ENABLED is True
-    assert "LINE_CHECK_ENABLED = not FROZEN" in (_REPO / "zugzwang/config.py").read_text()
+    assert "LINE_CHECK_ENABLED = True\n" in (_REPO / "zugzwang/config.py").read_text()
     build = (_REPO / "desktop/src/lib/build.ts").read_text()
-    assert "export const SHOW_LINE_CHECK: boolean = !BETA" in build
+    assert "export const SHOW_LINE_CHECK: boolean = true\n" in build
 
 
 def test_every_line_check_method_is_named_and_exists():

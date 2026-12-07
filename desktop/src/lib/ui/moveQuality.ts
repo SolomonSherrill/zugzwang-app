@@ -82,3 +82,20 @@ export const GRAPH_DOT_QUALITIES: ReadonlySet<QualityClass> = new Set<QualityCla
   'mistake',
   'blunder',
 ])
+
+/** FIX-2 B (owner, 2026-12-06: "if a move is a mistake, we shouldn't be praising it"; EVAL.md "FIX-2"): the labels the "what the
+ *  move does" line is not shown on, until COST-2's good-and-bad form ships; miss goes with them, as the core ranks it
+ *  (`move_effects.line.HIDDEN_LABELS`). Inaccuracies keep the line. */
+export const NO_EFFECTS_LINE: ReadonlySet<QualityClass> = new Set<QualityClass>(['mistake', 'miss', 'blunder'])
+
+/** Whether a move with this label may show the line (Review's card: an unknown label keeps it; the sidecar sends none on a book move). */
+export function effectsLineShown(cls: string | null | undefined): boolean {
+  return !(isQualityClass(cls) && NO_EFFECTS_LINE.has(cls))
+}
+
+/** Analysis's line for a labelled move: only with its final label (not while it is checked, so it never shows and then vanishes),
+ *  never on a mistake, miss or blunder; null otherwise. */
+export function labelledEffects(l: { label: string; checking: boolean; line?: string | null } | null | undefined): string | null {
+  if (!l || l.checking || !l.line || !effectsLineShown(l.label)) return null
+  return l.line
+}

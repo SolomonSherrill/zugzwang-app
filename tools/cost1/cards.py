@@ -33,7 +33,7 @@ def _v(form: str, plain: str, third: str, past: str) -> str:
 def _later(e: dict) -> str:
     k = e.get("later") or 0
     if k <= 0:
-        return ""
+        return f" at once ({e['move']})"     # COST-1 E: X's first move in the line wins it (the markers asked when)
     return f" {'a move' if k == 1 else COUNT.get(k, str(k)) + ' moves'} later ({e['move']})"
 
 

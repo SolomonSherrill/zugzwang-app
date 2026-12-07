@@ -105,3 +105,10 @@ def test_at_most_two_events_in_order_and_the_card_joins_today():
     assert CA.chosen([{"kind": "E2", "ending": "queens", "trade": "queen", "result": None}]) == []
     assert CA.clause({"kind": "E2", "ending": "queens", "trade": "queen", "result": "wins"}, "plain", "White") == \
         "trade queens into an ending White wins"
+
+
+def test_at_once_names_the_move():
+    # COST-1 E (the markers asked when): k = 0, X's first move in the line wins it
+    from tools.cost1 import cards as CA
+    assert CA._later({"later": 0, "move": "10. dxc6"}) == " at once (10. dxc6)"
+    assert CA._later({"later": 1, "move": "11. Bxd5"}) == " a move later (11. Bxd5)"

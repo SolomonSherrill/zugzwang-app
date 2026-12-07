@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Check my line (CHECK-1 B3; boards CK0bAsk, CK0cAgreed, CK1Breaks, CK2WhyNot): in the card's place, the question
-   * ("Check this line?", "Check it" (L), "Not now"), the card after "Check it" (the line, Undo, "Let them answer" (R)
+   * ("Check this line?", "Check it" (L), "Not now", and FIX-2 C's quieter "Don't ask again"), the card after "Check it" (the line, Undo, "Let them answer" (R)
    * when it is their move, a typed move, the optional note, the four expectations: one click checks it), and the
    * result that replaces the card (the verdict, its sentences, a tick or cross per move, "Show …", "Edit my line",
    * "Done"). Every word of the verdict is the sidecar's (core/line_check.py); nothing here judges.
@@ -48,6 +48,7 @@
     </div>
     <button type="button" class="primary" onclick={() => lc.openCard()}>Check it <kbd>L</kbd></button>
     <button type="button" class="quiet" onclick={() => lc.notNow()}>Not now</button>
+    <button type="button" class="quieter" onclick={() => lc.dontAsk()} data-testid="check-ask-never">Don't ask again</button>
   </section>
 {:else if lc.open && lc.built}
   <section class="card" class:ring={lc.mode !== 'result'} aria-label="Check my line" data-testid="check-card">
@@ -250,6 +251,16 @@
     background: none;
     border: 0;
     color: var(--text-3);
+    white-space: nowrap;
+    padding: 0 2px;
+  }
+  /* FIX-2 C: "Don't ask again", quieter than "Not now": the small type, the faintest grey */
+  .quieter {
+    background: none;
+    border: 0;
+    color: var(--text-3);
+    opacity: 0.8;
+    font: var(--secondary);
     white-space: nowrap;
     padding: 0 2px;
   }

@@ -76,6 +76,17 @@ def shown_in(phase: str | None) -> bool:
     return phase in SHOWN_PHASES
 
 
+#: FIX-2 B (owner, 2026-12-06: "if a move is a mistake, we shouldn't be praising it"; EVAL.md "FIX-2"): the labels the line is
+#: not shown on, until COST-2's good-and-bad form ships. Miss goes with mistake and blunder, as the app ranks it everywhere it
+#: groups the bad moves (`patterns.SERIOUS`, `review_extras.ERROR_CLASSES`); inaccuracies keep the line.
+HIDDEN_LABELS = frozenset({"mistake", "miss", "blunder"})
+
+
+def shown_for(label: str | None) -> bool:
+    """Whether a move with this label may carry the line (FIX-2 B)."""
+    return label not in HIDDEN_LABELS
+
+
 def stored_after(by_ply: dict, ply: int, final_lines: list | None) -> list[str]:
     """The stored line after the played move at *ply*: ply + 1's stored best line, else the run's final line (EVAL-0's)."""
     nxt = by_ply.get(ply + 1)
@@ -99,12 +110,12 @@ def prev_capture_on(by_ply: dict, ply: int) -> str | None:
 
 def game_line(by_ply: dict, ply: int, final_lines: list | None, card: dict | None, player_color: str | None = None) -> str | None:
     """The line of the played move at *ply* in a stored run (by_ply: ply -> MoveAnalysis), as Review and Analysis show it:
-    None on a book move, a move with no stored line after it, and in a phase the line is not shown in (Lichess's divider over
+    None on a book move, a move labelled mistake, miss or blunder (FIX-2 B), a move with no stored line after it, and in a phase the line is not shown in (Lichess's divider over
     the run's boards). *card*: the ply's card (`card.build_card`'s), for F8. *player_color*: the game's side, for the voice
     (`voiced`)."""
     from zugzwang.core.review_extras import phase_of_plies
     m = by_ply.get(ply)
-    if m is None or m.is_book or not m.played_uci:
+    if m is None or m.is_book or not m.played_uci or not shown_for(m.classification):
         return None
     after = stored_after(by_ply, ply, final_lines)
     if not after:

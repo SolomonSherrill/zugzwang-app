@@ -5,6 +5,7 @@
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import { prefs, setPref } from '../prefs.svelte'
   import { ANALYSIS_DEPTHS } from '../prefsModel'
+  import { SHOW_LINE_CHECK } from '../build'
 
   const depthOptions = ANALYSIS_DEPTHS.map((d) => ({ value: String(d), label: String(d) }))
 </script>
@@ -17,6 +18,12 @@
   <div class="sw">
     <Switch label="Guess first" sub="At each key moment, the explanation stays hidden until you’ve chosen a move." checked={prefs.guessFirst} onchange={(v) => setPref('guessFirst', v)} />
   </div>
+  {#if SHOW_LINE_CHECK}
+    <!-- FIX-2 C (owner, 2026-12-06): brings back the question "Don't ask again" turned off -->
+    <div class="sw" data-testid="settings-ask-line-check">
+      <Switch label="Ask to check lines I play" sub="After two moves of a line you play on the board, Review and Analysis ask “Check this line?”. L or ⌘K checks a line either way." checked={prefs.askLineCheck} onchange={(v) => setPref('askLineCheck', v)} />
+    </div>
+  {/if}
   <div class="sw" data-testid="settings-best-arrow">
     <Switch label="Best-move arrow in Review" sub="A green arrow of the engine’s best move for the side to move (A turns it on and off)." checked={prefs.bestArrowReview} onchange={(v) => setPref('bestArrowReview', v)} />
   </div>

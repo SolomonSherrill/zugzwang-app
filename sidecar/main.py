@@ -383,7 +383,7 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
             common._reply_error(req_id, "Friends is not in this build of Zugzwang.")
             return
         if method in F_check.LINE_CHECK_METHODS and not C.LINE_CHECK_ENABLED:
-            # CHECK-2 B (owner, 2026-12-04): Check my line is off in a packaged build until its round 3 passes
+            # CHECK-2 B's switch: on in every build since FIX-2 C (owner, 2026-12-06); off before it in a packaged build
             common._reply_error(req_id, F_check.NOT_AVAILABLE)
             return
         try:

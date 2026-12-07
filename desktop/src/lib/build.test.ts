@@ -12,9 +12,9 @@ describe('build flags', () => {
   it('the opening trainer is shown, beta or not', () => {
     expect(SHOW_TRAINER).toBe(true)
   })
-  // CHECK-2 B (owner, 2026-12-04): Check my line is off in a packaged (beta) build until its round 3 passes, on in a dev build
-  it('Check my line is on exactly when the build is not the packaged one', () => {
-    expect(SHOW_LINE_CHECK).toBe(!BETA)
+  // FIX-2 C (owner, 2026-12-06: "its wording is fine for release"): Check my line is on in every build, the packaged one too
+  // (checkLineRelease.browser.test.ts builds the harness as the packaged build and finds it there)
+  it('Check my line is on, beta or not', () => {
     expect(SHOW_LINE_CHECK).toBe(true)
   })
 })

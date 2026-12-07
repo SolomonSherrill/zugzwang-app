@@ -24,8 +24,8 @@ logger = logging.getLogger("__main__")
 
 DEFERRED: frozenset = frozenset()
 
-#: Check my line's RPC methods: each answers "not available" where it is off (a packaged build: config.LINE_CHECK_ENABLED,
-#: CHECK-2 B; sidecar/main.py's dispatch)
+#: Check my line's RPC methods: each answers "not available" where it is off (config.LINE_CHECK_ENABLED False; on in every
+#: build since FIX-2 C, off in packaged builds before it, CHECK-2 B; sidecar/main.py's dispatch)
 LINE_CHECK_METHODS: frozenset = frozenset({"check_line", "check_answer", "check_cancel", "line_checks_status",
                                            "line_checks_delete"})
 #: what each of them answers there

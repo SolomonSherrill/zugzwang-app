@@ -456,11 +456,12 @@ FRIENDS_SERVER_URL = "https://api.zugzwangapp.com"
 #: are approved, version 1; until then ruling L4 kept it out of packaged builds). The sidecar refuses
 #: every friends_ method when this is False; one switch, so a build can turn Friends off in one place.
 FRIENDS_ENABLED = True
-#: Check my line (CHECK-1 B) runs in a dev build only, until its round 3 passes (owner, 2026-12-04, CHECK.md "CHECK-2":
-#: "until round 3 passes: switched off in release builds", kept in his dev app). The sidecar answers every one of its
-#: methods (`sidecar/features/check.py` LINE_CHECK_METHODS) with "not available" when this is False; the frontend's
-#: switch is SHOW_LINE_CHECK (`desktop/src/lib/build.ts`). The kept checks' table is untouched.
-LINE_CHECK_ENABLED = not FROZEN
+#: Check my line (CHECK-1 B) runs in every build since FIX-2 C (owner, 2026-12-06, CHECK.md "FIX-2": "its wording is fine
+#: for release"; CHECK-2 B had it in dev builds only, "until round 3 passes", which it did). The sidecar answers every one of
+#: its methods (`sidecar/features/check.py` LINE_CHECK_METHODS) with "not available" when this is False: one switch, so a
+#: build can turn it off in one place; the frontend's is SHOW_LINE_CHECK (`desktop/src/lib/build.ts`). The kept checks'
+#: table is untouched either way.
+LINE_CHECK_ENABLED = True
 #: how often the app tells the server it is online, and reads the friends list again
 FRIENDS_HEARTBEAT_S = 60
 #: a profile older than this refreshes when it is opened (ruling G4)

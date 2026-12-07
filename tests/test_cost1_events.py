@@ -115,6 +115,50 @@ def test_a_trapped_piece_then_taken_with_the_material_holding():
     assert not [e for e in r2.events if e.kind == "E4"]
 
 
+def test_markers_round_1_fixes():
+    # COST-1 E (the markers, 2026-12-04). A line cut between a capture and its recapture: the exchange is played out (settled),
+    # so 2. Rxd5 with ...cxd5 to come is a rook for a knight, not a knight won
+    cut = "3k4/8/2p5/3n4/8/8/8/3RK3 b - - 0 1"
+    line = EV.make_line(cut, ["d8e7", "d1d5"], chess.WHITE)
+    assert EV.settled(line).piece_at(chess.D5) == chess.Piece(chess.PAWN, chess.BLACK)
+    assert EV._e1(line) is None
+    # a bishop for a knight cancels; the move named starts the exchange on c6 that wins the pawn (the boards inside it, each
+    # followed by a capture back on c6, are not counted)
+    bn = "6k1/1p6/2n5/1B6/8/8/8/2R3K1 b - - 0 1"
+    e1 = EV._e1(EV.make_line(bn, board_line(bn, ["Kh8", "Bxc6", "bxc6", "Rxc6"]), chess.WHITE))
+    assert e1.data["took"] == ["p"] and e1.data["gave"] == [] and e1.data["move"] == "2. Bxc6"
+    # a trade elsewhere after the gain (a rook each on e6) does not move it later: the pawn is won by 2. Rxc6
+    tr = "4r1k1/8/2p5/8/8/8/8/2R1R1K1 b - - 0 1"
+    e1 = EV._e1(EV.make_line(tr, board_line(tr, ["Kh8", "Rxc6", "Kg8", "Rce6", "Rxe6", "Rxe6"]), chess.WHITE))
+    assert e1.data["took"] == ["p"] and e1.data["move"] == "2. Rxc6"
+    # a piece already trapped on the root board (before the move) was not trapped by the move: no E4, in a short line or a longer
+    # one where it is still trapped later (checker E, round 1)
+    pre = "6k1/5ppp/8/8/8/1P6/b1P3PP/K7 b - - 0 25"
+    for sans in (["h6", "Kxa2"], ["h6", "h3", "g5", "Kxa2"]):
+        r = EV.read_line(EV.make_line(pre, board_line(pre, sans), chess.WHITE), stub(cp=-100))
+        assert not [e for e in r.events if e.kind == "E4"]
+    # the same where X is to move on the root board (a missed or a good move's line): the bishop on a2 is trapped already
+    own = "6k1/5ppp/8/8/8/1P6/b1P3PP/K7 w - - 0 25"
+    r = EV.read_line(EV.make_line(own, board_line(own, ["h3", "h6", "Kxa2"]), chess.WHITE), stub(cp=-100))
+    assert not [e for e in r.events if e.kind == "E4"]
+    # and where X is in check on the root board (checker E, round 3): the rook on h8 is trapped by the knight on f7 already
+    chk = "rnb1k1nr/pppp1Npp/3b4/8/2BPq3/2P5/PP3PPP/RNBQK2R w KQkq - 0 8"
+    r = EV.read_line(EV.make_line(chk, board_line(chk, ["Qe2", "Qxe2+", "Kxe2", "Be7", "Nxh8"]), chess.WHITE), stub(cp=-300))
+    assert not [e for e in r.events if e.kind == "E4"]
+    # E4 only when E1's net is at least the trapped piece's worth less a pawn: the bishop is trapped and taken, but two pawns go
+    worth = "3r2k1/5ppp/8/8/3P4/8/bPP3PP/K7 w - - 0 25"
+    r = EV.read_line(EV.make_line(worth, board_line(worth, ["b3", "Rxd4", "Kxa2", "Rd2", "h3", "Rxc2+"]), chess.WHITE),
+                     stub(cp=-100))
+    assert [e.data["net"] for e in r.events if e.kind == "E1"] == [1]
+    assert not [e for e in r.events if e.kind == "E4"]
+    assert ("E4", "E1's net is under the trapped piece's worth less a pawn") in r.dropped
+    # a gain completed only by X's recapture past the line's end is not said, and the reason is recorded
+    past = "4k3/8/8/3n4/2p5/1P6/K7/3R4 b - - 0 1"
+    r = EV.read_line(EV.make_line(past, board_line(past, ["Ke7", "Rxd5", "cxb3+"]), chess.WHITE), stub(cp=-300))
+    assert not [e for e in r.events if e.kind == "E1"]
+    assert ("E1", "its gain completes only past the line's end, in the exchange played out") in r.dropped
+
+
 def test_mate_at_the_line_s_end_and_a_mate_threat():
     fen = "6k1/5ppp/8/q7/8/8/5PPP/4R1K1 w - - 0 30"
     r = EV.read_line(EV.make_line(fen, board_line(fen, ["h3", "Qa6", "Re8#"]), chess.WHITE), None)

@@ -70,8 +70,8 @@ TWO_SEARCHES = False
 #: it holds at T + SCORE_MARGIN or more, fails under T - SCORE_MARGIN, and is unclear between. Mate and Better as before.
 #: Both switches on is S3 (S2 read at both settings); both off is CHECK-1's reading (R0).
 #: CHECK-2 E: S2 is the reading kept (round 3, review/scratch/check2/ROUND3.md: the one reading that met every bar, and the
-#: fastest: 0 false holds, 141/146 = 0.9658 agreement, 45/192 = 0.2344 unclear, against the score definition S). Release
-#: builds keep Check my line off whatever this says (CHECK-2 B: config.LINE_CHECK_ENABLED, build.SHOW_LINE_CHECK).
+#: fastest: 0 false holds, 141/146 = 0.9658 agreement, 45/192 = 0.2344 unclear, against the score definition S). On in
+#: every build since FIX-2 C (owner, 2026-12-06: the wording "fine for release"; config.LINE_CHECK_ENABLED, build.SHOW_LINE_CHECK).
 SCORE_READ = True
 #: setting B: every position and the line's end at this depth, MultiPV 3, this hash (MB) and this cap per search (s)
 STABLE_DEPTH = 22

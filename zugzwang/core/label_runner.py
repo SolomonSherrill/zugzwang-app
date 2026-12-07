@@ -306,8 +306,13 @@ class LabelRunner:
 
     def _effects_line(self, job: Job, i: int, la) -> str | None:
         """EFFECTS-3 D: Analysis's line for move *i* (`move_effects.line`), from its depth-14 search: not on a book move, in a
-        phase the line is not shown in, or while the position after it is not searched. Worked out once per move."""
+        phase the line is not shown in, or while the position after it is not searched; not on a move labelled mistake, miss or
+        blunder (FIX-2 B), and not while its label is still being checked, so the line comes with the final label and never shows
+        and then vanishes. Worked out once per move."""
         if job.screen != "analysis" or la.checking or la.label == "book":
+            return None
+        from zugzwang.core.move_effects.line import shown_for
+        if not shown_for(la.label):
             return None
         if i in job.effects:
             return job.effects[i]

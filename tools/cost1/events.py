@@ -213,27 +213,68 @@ def _mate_in_one(board: chess.Board) -> chess.Move | None:
 # ── the events ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
+def _see(board: chess.Board, sq: int) -> tuple[int, list[chess.Move]]:
+    """The captures on *sq* the side to move would make, least valuable piece first, each side stopping when going on does not
+    pay (a static exchange on legal moves): (what it wins, the moves played); (0, []) when capturing does not pay."""
+    caps = [m for m in board.legal_moves if m.to_square == sq and board.is_capture(m)]
+    if not caps:
+        return 0, []
+    m = min(caps, key=lambda c: (VALUE[board.piece_type_at(c.from_square)], c.promotion or 0))
+    victim = board.piece_type_at(sq)
+    v = (VALUE[victim] if victim else 1) + (VALUE[m.promotion] - 1 if m.promotion else 0)
+    board.push(m)
+    g2, rest = _see(board, sq)
+    board.pop()
+    return (v - g2, [m] + rest) if v - g2 > 0 else (0, [])
+
+
+def settled(line: Line) -> chess.Board:
+    """COST-1 E (2026-12-04, the markers: "the line stops mid-exchange"): the line's end with the exchange on its last capture's
+    square played out (_see), so a line cut between a capture and its recapture counts what stays."""
+    b = line.end.copy(stack=False)
+    if not line.moves or not line.boards[-2].is_capture(line.moves[-1]) or b.is_game_over():
+        return b
+    for m in _see(b.copy(stack=False), line.moves[-1].to_square)[1]:
+        b.push(m)
+    return b
+
+
 def _e1(line: Line) -> Event | None:
-    """The material X wins, settled at the line's end (before the score read). Its pieces from the piece counts at the root and
-    the end, as P5 fixes them: a promotion reads as a queen won for a pawn (checker B, rounds 1 and 2: a line with a promotion
-    keeps its E1)."""
+    """The material X wins, settled at the line's end (before the score read): the end with its last exchange played out
+    (settled). Its pieces from the piece counts at the root and there, as P5 fixes them: a promotion reads as a queen won for a
+    pawn (checker B, rounds 1 and 2: a line with a promotion keeps its E1); a bishop against a knight cancels (the markers: an even
+    trade is not material won). Its move ({m}): X's first move after the last board below the gain, a board followed by a capture
+    back on the square just taken on not counted (the markers: a dip between a capture and its recapture is not the gain lost)."""
     x, boards = line.x, line.boards
     root = balance(boards[0], x)
-    net = balance(line.end, x) - root
+    end = settled(line)
+    net = balance(end, x) - root
     if net < 1:
         return None
     target = root + net
+    n = len(line.moves)
     last_bad = -1
-    for j in range(len(line.moves)):
-        if balance(boards[j + 1], x) < target:
+    for j in range(n):
+        k = j + 1                                                  # boards[k], after moves[j]
+        if (k < n and boards[j].is_capture(line.moves[j]) and line.moves[k].to_square == line.moves[j].to_square
+                and boards[k].is_capture(line.moves[k])):
+            continue                                               # mid-exchange: a capture, and the next move takes back
+        if balance(boards[k], x) < target:
             last_bad = j
-    idx = last_bad + 1
-    co0, co1 = counts(boards[0], not x), counts(line.end, not x)
-    cx0, cx1 = counts(boards[0], x), counts(line.end, x)
+    after = [j for j in range(last_bad + 1, n) if boards[j].turn == x]
+    if not after:
+        return None
+    idx = after[0]
+    co0, co1 = counts(boards[0], not x), counts(end, not x)
+    cx0, cx1 = counts(boards[0], x), counts(end, x)
+    d = {t: (co0[t] - co1[t]) - (cx0[t] - cx1[t]) for t in (Q, R, B, N, P)}
+    if d[B] * d[N] < 0:                                           # a bishop for a knight: even, P5's piece counts cancel them
+        k = min(abs(d[B]), abs(d[N]))
+        d[B] -= k if d[B] > 0 else -k
+        d[N] -= k if d[N] > 0 else -k
     took, gave = [], []
     for t in (Q, R, B, N, P):
-        d = (co0[t] - co1[t]) - (cx0[t] - cx1[t])
-        (took if d > 0 else gave).extend([LETTER[t]] * abs(d))
+        (took if d[t] > 0 else gave).extend([LETTER[t]] * abs(d[t]))
     return Event("E1", idx, {"net": net, "took": took, "gave": gave, "move": line.san(idx)})
 
 
@@ -289,15 +330,29 @@ def _e3_promotes(line: Line) -> Event | None:
     return None
 
 
+def _trapped_at_root(line: Line, sq: int, pc: chess.Piece) -> bool:
+    """The piece stood trapped on *sq* on the root board already: read with its side to move (a null move first where X is to move
+    there, as in a missed or a good move's line; checker E, round 2)."""
+    b0 = line.boards[0].copy(stack=False)
+    if b0.piece_at(sq) != pc:
+        return False
+    if b0.turn == line.x:
+        b0.push(chess.Move.null())                                 # in check too (checker E, round 3): the trap is read the same
+    return TH._trapped(b0, sq)
+
+
 def _e4(line: Line) -> Event | None:
-    # the root board too (checker B, round 1): in a punishment line the other side is to move there; the capture comes later
-    for i in range(0, len(line.moves)):
+    # not the root board (COST-1 E, the markers, 2026-12-04): a piece trapped before the move was not trapped by it; this reverses
+    # checker B's round-1 point, which read the root board too
+    for i in range(1, len(line.moves)):
         b = line.boards[i]
         if b.turn == line.x:
             continue
         for sq, pc in b.piece_map().items():
             if pc.color == line.x or pc.piece_type in (P, K) or not TH._trapped(b, sq):
                 continue
+            if _trapped_at_root(line, sq, pc):
+                continue                                           # trapped already before the move (checker E, rounds 1-2)
             cur = sq
             for j in range(i, len(line.moves)):
                 mj = line.moves[j]
@@ -344,6 +399,9 @@ def read_line(line: Line, end_search: EndSearch | None) -> Read:
     root = balance(line.boards[0], line.x)
     e1_ok = cand["E1"] is not None and holds(end.sc, root + LC.MATERIAL_GAIN - MU)
     e1 = cand["E1"]
+    if e1 is None and line.moves and balance(settled(line), line.x) - root >= 1:
+        # checker E, round 1: the gain is completed only by X's recapture in the exchange played out past the line's end
+        dropped.append(("E1", "its gain completes only past the line's end, in the exchange played out"))
     if e1 is not None:
         if e1.index < 1:
             dropped.append(("E1", "at the line's first move"))
@@ -370,10 +428,13 @@ def read_line(line: Line, end_search: EndSearch | None) -> Read:
         out.append(e3)
     e4 = cand["E4"]
     if e4 is not None:
-        if e1_ok:
-            out.append(e4)
-        else:
+        if not e1_ok:
             dropped.append(("E4", "E1 does not hold"))
+        elif e1.data["net"] < VALUE[{v: k for k, v in NAME.items()}[e4.data["piece"]]] - 1:
+            # COST-1 E (the markers): a trapped piece that is won back for most of its worth is not "won"
+            dropped.append(("E4", "E1's net is under the trapped piece's worth less a pawn"))
+        else:
+            out.append(e4)
     if cand["E5"] is not None:
         out.append(cand["E5"])
     out.sort(key=lambda e: ORDER.index(e.kind))

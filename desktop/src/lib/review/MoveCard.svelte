@@ -11,7 +11,7 @@
   import type { ExplainResult } from '../api'
   import FlagThis from '../FlagThis.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
-  import { QUALITY, isQualityClass } from '../ui/moveQuality'
+  import { QUALITY, effectsLineShown, isQualityClass } from '../ui/moveQuality'
   import { WHY_HEADINGS, whyOf, whySquares } from './cardModel'
 
   interface Props {
@@ -52,8 +52,8 @@
   })
   const descriptions = $derived<string[]>(mine && !card ? (mine.descriptions ?? []).map((d) => d.text) : [])
   // EFFECTS-3 D: what the move does, in grey under the card's sentence, or on its own in the card's place (no card); never on a
-  // book move (the sidecar sends none)
-  const effects = $derived(mine?.effects_line ? `${label} ${mine.effects_line}.` : null)
+  // book move (the sidecar sends none); FIX-2 B: never on a mistake, miss or blunder (the sidecar sends none there either)
+  const effects = $derived(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null)
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
   const shown = $derived(
     [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(effects ? [effects] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),

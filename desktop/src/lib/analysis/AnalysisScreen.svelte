@@ -34,7 +34,7 @@
   import ExplorerPanel from './ExplorerPanel.svelte'
   import { api, type FenAnalyzedEvent, type MoveLabel } from '../api'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
-  import { isQualityClass } from '../ui/moveQuality'
+  import { isQualityClass, labelledEffects } from '../ui/moveQuality'
   import { MoveLabels } from '../moveLabels.svelte'
   import { alreadyHandled } from '../ui/keyTargets'
   import { registerCommands, commandMenu, type Command } from '../shell/commands.svelte'
@@ -419,8 +419,9 @@
   const curKey = $derived(varNode ? nodeKey(varNode.id) : cur > 0 ? mainKey(cur - 1) : null)
   /** ANALYSIS-2 B2, the move line: "4... Nf6 is a book move", once the label is known */
   const curLabel = $derived(curKey ? clsOf(curKey) : null)
-  /** EFFECTS-3 D: what the move on the board does ("13. Nc4 develops your knight."), from its depth-14 search; none on a book move */
-  const curEffects = $derived(curKey && curMove ? (labels.get(curKey)?.line ?? null) : null)
+  /** EFFECTS-3 D: what the move on the board does ("13. Nc4 develops your knight."), from its depth-14 search; none on a book move.
+   *  FIX-2 B: only with the move's final label, never on a mistake, miss or blunder (a saved study's labels too) */
+  const curEffects = $derived(curKey && curMove ? labelledEffects(labels.get(curKey)) : null)
 
   // ── annotations (ruling 7): right-click a move ────────────────────────────────
   let editing = $state<{ key: string; x: number; y: number; san: string } | null>(null)

@@ -6,6 +6,7 @@
  */
 import { api, sidecar, type LineAnswerEvent, type LineCheckedEvent, type LineExpect } from '../api'
 import { SHOW_LINE_CHECK } from '../build'
+import { prefs, setPref } from '../prefs.svelte'
 import { asks, endFen, readTyped, samePosition, theirMove, track, type Built, type LineMove, type Origin } from './checkModel'
 
 export interface LineHost {
@@ -45,8 +46,8 @@ export class LineCheck {
   private answerToken = 0
   private lineEnd: unknown = null
 
-  /** `enabled` false (a packaged build: SHOW_LINE_CHECK) makes it inert: no line is tracked, nothing asks, the card never
-   *  opens and no check or answer is sent (CHECK-2 B). */
+  /** `enabled` false (SHOW_LINE_CHECK off: no build since FIX-2 C; CHECK-2 B had it off in a packaged build) makes it inert: no
+   *  line is tracked, nothing asks, the card never opens and no check or answer is sent. */
   constructor(
     private host: LineHost,
     readonly enabled: boolean = SHOW_LINE_CHECK,
@@ -73,9 +74,10 @@ export class LineCheck {
     if (this.mode === 'idle') this.built = null
   }
 
-  /** "Check this line?" shows (in the card's place). */
+  /** "Check this line?" shows (in the card's place); never once he chose "Don't ask again" (FIX-2 C: Settings → Review's
+   *  "Ask to check lines I play" brings it back; L and ⌘K still open the card). */
   get asking(): boolean {
-    return this.mode === 'idle' && asks(this.built, this.host.boardFen(), this.host.offMain(), this.dismissed)
+    return this.mode === 'idle' && prefs.askLineCheck && asks(this.built, this.host.boardFen(), this.host.offMain(), this.dismissed)
   }
 
   /** The card or the result is open (Esc closes it; L and R belong to it). */
@@ -108,6 +110,12 @@ export class LineCheck {
 
   notNow(): void {
     if (this.built) this.dismissed = new Set([...this.dismissed, this.built.id])
+  }
+
+  /** FIX-2 C, "Don't ask again": the question stops appearing, kept across restarts (the preferences); L and ⌘K still check. */
+  dontAsk(): void {
+    this.notNow()
+    setPref('askLineCheck', false)
   }
 
   /** Esc, or Done: the card or the result closes; this line does not ask again. */

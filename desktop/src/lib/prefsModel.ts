@@ -29,6 +29,9 @@ export interface Prefs {
   evalBar: boolean
   labelColour: boolean
   guessFirst: boolean
+  /** FIX-2 C (owner, 2026-12-06): "Check this line?" asks after the second move of a line he plays; "Don't ask again" turns
+   *  it off, Settings → Review's "Ask to check lines I play" back on. L and ⌘K start a check either way. */
+  askLineCheck: boolean
   // Sound
   soundSet: string
   /** FIX-B11 D: the user picked the sound set (Settings); until then a stored "none", beta.16's default, reads as Wood */
@@ -73,6 +76,7 @@ export const DEFAULT_PREFS: Prefs = {
   evalBar: true,
   labelColour: true,
   guessFirst: false,
+  askLineCheck: true,
   // BOARD-2 C3 (owner, 2026-11-29 20:30, row 6): no sound by default until the new set lands; it landed (FIX-B11 D,
   // owner 2026-11-30): Wood is the default
   soundSet: 'wood',

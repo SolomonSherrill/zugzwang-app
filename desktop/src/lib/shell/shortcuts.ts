@@ -15,7 +15,8 @@ export interface Shortcut {
   /** what the sheet shows for the keys, when not the keys themselves */
   label?: string
   does: string
-  /** CHECK-2 B: one of Check my line's keys, left out of the sheet where Check my line is off (a packaged build) */
+  /** CHECK-2 B: one of Check my line's keys, left out of the sheet where Check my line is off (SHOW_LINE_CHECK false: no build
+   *  since FIX-2 C) */
   lineCheck?: true
   /** what the sheet says where Check my line is off, when it differs */
   doesWithoutLineCheck?: string
@@ -73,8 +74,8 @@ export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<Keybo
   return ids.find((id) => isShortcut(id, e)) ?? null
 }
 
-/** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (CHECK-2 B: off in a
- *  packaged build, `SHOW_LINE_CHECK`). */
+/** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (`SHOW_LINE_CHECK`: every
+ *  build since FIX-2 C; CHECK-2 B had it off in a packaged build). */
 export function sheet(lineCheck: boolean = SHOW_LINE_CHECK): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
   const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play']
   return order.map((screen) => ({

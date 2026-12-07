@@ -3,7 +3,7 @@
  * browser harness (?state=effects: the cards of ?state=cards, each answer with the sidecar's effects_line, none on a book move;
  * Analysis's labels with a line). Review: the line in grey under the card's sentence, "<move> <line>."; on a move with no card,
  * the line alone in the card's place; nothing on a book move. Analysis: the line under the move's label, for the move on the
- * board. Layout by code: inside the card and the panel, no overflow. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
+ * board. FIX-2 B: none on a mistake, miss or blunder, the card's sentence kept. Layout by code: inside the card and the panel, no overflow. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
  */
 import { existsSync } from 'node:fs'
 import { createServer as netServer } from 'node:net'
@@ -103,6 +103,24 @@ describe.skipIf(!ready)(`EFFECTS-3 D, what the move does [${harnessBrowserName}]
     expect(await inside(page, '[data-testid="card-effects"]', '[data-testid="move-card"]')).toEqual({ inside: true, overflow: false })
     await page.close()
   }, 60_000)
+
+  it('FIX-2 B: no line on a mistake, miss or blunder (the stand-in sidecar sends one); the card keeps its own sentence', async () => {
+    const page = await review()
+    let seen = 0
+    for (let i = 0; i < 120 && seen < 3; i++) {
+      const c = page.locator('[data-testid="move-card"]')
+      const nm = (await c.locator('.nm').count()) ? (await c.locator('.nm').innerText()).trim() : ''
+      if (['Mistake', 'Miss', 'Blunder'].includes(nm)) {
+        expect(await c.locator('[data-testid="card-effects"]').count()).toBe(0)
+        if ((await c.getAttribute('data-has-card')) === '1') expect((await c.locator('[data-testid="card-sentence"]').innerText()).length).toBeGreaterThan(0)
+        seen++
+      }
+      await page.keyboard.press('ArrowRight')
+      await page.waitForTimeout(80)
+    }
+    expect(seen).toBeGreaterThan(0)
+    await page.close()
+  }, 90_000)
 
   it('Review: nothing on a book move', async () => {
     const page = await review()
