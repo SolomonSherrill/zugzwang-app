@@ -1,7 +1,7 @@
 chess==1.11.2
-pytest>=9.0.0
-certifi>=2024.2.2
-cryptography>=44.0.0
+pytest==9.2.0
+certifi==2026.11.20
+cryptography==50.0.2
 fsrs==6.3.3
 # MAIA-1B (MAIA.md): Maia-3's forward pass (zugzwang/maia/), numpy 2.5.5's cp315 wheels, the macOS ones pinned by URL and
 # sha256 (pip on the CI's macOS 15 would otherwise pick by the build machine's macOS):

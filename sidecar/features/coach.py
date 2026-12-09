@@ -14,12 +14,13 @@ from pathlib import Path
 import chess.pgn
 
 import zugzwang.config as C
-from zugzwang.core import coach as coach_core, practice as practice_core
+from zugzwang.core import coach as coach_core, level as level_core, practice as practice_core
 from zugzwang.core.database import Database
 from zugzwang.core.positions import legal_board
 from zugzwang.core.themes import THEMES_VERSION
 
 from features import common
+from features import level as level_feature
 
 #: the sidecar's one logger, named as main.py's ("__main__" when the app runs it): the log reads as before
 logger = logging.getLogger("__main__")
@@ -124,7 +125,15 @@ class CoachRunner:
                 games = _coach_games(db)
                 # COACH-3 (decided for the owner): Spar's games are steered at his Focus, so they would bias it; they
                 # feed Practice (ruling 1) and the report's lines, not Focus or "Behind your focus"
-                overview = coach_core.build_overview([g for g in games if g.source != C.SPAR_SOURCE], pending=pending)
+                focus_games = [g for g in games if g.source != C.SPAR_SOURCE]
+                # LEVEL-1 C (P6, B3): Focus by the findable cost once Maia's rows cover its window; else CF1 as before
+                try:
+                    focus_games, findable = level_feature.findable_losses(db, focus_games)
+                except Exception:
+                    logger.exception("findable cost not read")
+                    findable = False
+                overview = coach_core.build_overview(focus_games, pending=pending)
+                overview["findable"] = findable
                 index = {g.game_id: g for g in games}
                 with self._lock:
                     self.latest = {"overview": overview, "index": index,
@@ -224,6 +233,18 @@ class CoachMixin:
         focus = [f["key"] for f in latest["overview"]["focus"]] if latest else []
         return items, log, focus
 
+    def _practice_findable(self, items: list) -> set[int]:
+        """LEVEL-1 C (P6): the game items whose move most players at his level find (Maia's p(best) ≥ 0.5): Practice
+        serves them after the focus themes, before the rest. Empty without the Maia model."""
+        if not level_feature.ready():
+            return set()
+        try:
+            keys = self._db.maia_findable_keys(level_core.FINDABLE)
+        except Exception:
+            logger.exception("findable practice items not read")
+            return set()
+        return {it.id for it in items if it.source == "game" and (it.game_id, it.ply) in keys}
+
     def _probes_possible(self) -> bool:
         try:
             return bool(self._db.puzzles_imported())
@@ -233,7 +254,8 @@ class CoachMixin:
     def _practice_counts(self, grp: str | None = None) -> dict:
         items, log, focus = self._practice_state()
         now = common._utcnow()
-        q = practice_core.build_queue(items, log, now, focus_keys=focus, grp=grp, probes=self._probes_possible())
+        q = practice_core.build_queue(items, log, now, focus_keys=focus, grp=grp, probes=self._probes_possible(),
+                                      findable=self._practice_findable(items))
         out = practice_core.panel(items, log, now, q, practice_core.seconds_each(log))
         out["probes"] = self._probes_possible()
         out["newPerDay"] = practice_core.NEW_PER_DAY
@@ -249,7 +271,8 @@ class CoachMixin:
         items, log, focus = self._practice_state()
         now = common._utcnow()
         probes = self._probes_possible()
-        q = practice_core.build_queue(items, log, now, focus_keys=focus, grp=group, probes=probes)
+        q = practice_core.build_queue(items, log, now, focus_keys=focus, grp=group, probes=probes,
+                                      findable=self._practice_findable(items))
         new = list(q.new)
         if q.probe_slots:
             themes = practice_core.probe_themes(items, log, focus)

@@ -1,0 +1,46 @@
+# LEVEL-1 D2 (FIXPLAN LV1-WINBOOK): Settings' "Download and use" for an opening book, on the PACKAGED Windows sidecar.
+# The owner (2026-12-03/04): "clicking download and use doesn't work on windows??? for books", "nothing happened when i
+# clicked it". The tagged commit's sidecar is frozen with PyInstaller on a Windows runner, and packaging/book_use_check.py
+# drives it as the app does on a fresh install (book_default at start, books_status as Settings opens, then the click's
+# book_use), against temp folders reached through the app's own path logic (LOCALAPPDATA, APPDATA). It prints every reply,
+# every book event, and the sidecar log. Nothing signed, no secret, no release. On a winbook-* tag.
+
+name: book-use
+
+on:
+  push:
+    tags: ["winbook-*"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Windows x86_64, packaged sidecar (${{ github.ref_name }})
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+
+      - name: Python dependencies
+        run: python -m pip install -r requirements.txt pyinstaller==6.22.3
+
+      - name: Freeze the sidecar
+        run: |
+          python packaging/build_sidecar.py --beta --triple x86_64-pc-windows-msvc
+          ls build/sidecar-dist/zugzwang-sidecar | head
+
+      - name: Settings' Download and use, against the packaged sidecar
+        run: |
+          exe=$(ls build/sidecar-dist/zugzwang-sidecar/zugzwang-sidecar*.exe | head -1)
+          python packaging/book_use_check.py --sidecar "$exe" --book all-20 --wait 900

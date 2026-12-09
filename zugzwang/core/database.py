@@ -53,6 +53,7 @@ from zugzwang.core.db.puzzles import PuzzlesMixin
 from zugzwang.core.db.repertoire import RepertoireMixin
 from zugzwang.core.db.trainer import TrainerMixin
 from zugzwang.core.db.line_checks import LineChecksMixin
+from zugzwang.core.db.level import LevelMixin
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +74,7 @@ class Database(
     FriendsMixin,
     PuzzlesMixin,
     RepertoireMixin,
+    LevelMixin,
     TrainerMixin,
     LineChecksMixin,
 ):

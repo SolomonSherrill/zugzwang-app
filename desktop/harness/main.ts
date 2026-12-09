@@ -14,6 +14,7 @@
  *   ?state=open6                                       OPEN-6 C: Openings' tabs as recorded on the 30 Nov copy (open6Harness.ts)
  *   ?state=welcome[-hold|-empty|-failed], ?syncMs=<ms>   FIX-1 E: a new install's welcome and walkthrough (welcomeHarness.ts)
  *   ?state=backups-none|backups-restored|backups-restore-failed|backups-fail   FIX-1 E4: Settings → Backups (welcomeHarness.ts)
+ *   ?state=nocost                                      COST-3 C: the move's cost answers "none" (today's card; fakeCost.ts)
  *   ?cold=1                                            mount the app before the sidecar starts, as
  *                                                      the real app does (FIX-STARTUP; harness/coldStart.ts)
  *   ?spawnMs=<ms>                                      how long the spawn takes (with cold, the window
@@ -44,6 +45,7 @@ import { friendsHandlers, type FriendsFixtures } from './friendsHarness'
 import { coachHandlers } from './coachHarness'
 import { longNamer } from './longNames'
 import { backupsHandlers, welcomeHandlers } from './welcomeHarness'
+import { costHandlers, type CostFixtures } from './fakeCost'
 import type { SidecarTransport } from '../src/lib/sidecar'
 
 const q = new URLSearchParams(location.search)
@@ -71,6 +73,10 @@ const check1Fx = (await fetch('/check1_fixtures.json')
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null)) as { responses: Record<string, unknown> } | null
 if (check1Fx) Object.assign(fx.responses, check1Fx.responses)
+// COST-3 C: the move's cost for the fixtures' games, from the real core (review/ui_fixtures/record_cost3.py; optional, private)
+const costFx = (await fetch('/cost3_fixtures.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null)) as CostFixtures | null
 const gameParam = q.get('game')
 const gameId =
   gameParam === 'main'
@@ -121,7 +127,7 @@ const withWelcome = (hs: NonNullable<Parameters<typeof welcomeHandlers>[3]>) => 
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario) }))),
+    handlers: withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario), ...costHandlers(costFx, scenario) }))),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

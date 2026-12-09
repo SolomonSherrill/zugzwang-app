@@ -23,6 +23,17 @@ export const SHOW_FRIENDS: boolean = true
  *  is config.LINE_CHECK_ENABLED; the kept checks' table is untouched. */
 export const SHOW_LINE_CHECK: boolean = true
 
+/** COST-3 C (owner, 2026-12-07: "go", EXPLANATIONS.md "COST-3"): the move's cost, an opening or endgame mistake's sentence after
+ *  Review's card and the good-and-bad line under a bad move (Review and Analysis), in a dev build only; a packaged (beta) build
+ *  shows exactly what beta.30 shows. The sidecar's switch is config.COST_ENABLED. */
+export const SHOW_COST: boolean = !BETA
+
+/** LEVEL-1 D3 (FIXPLAN LV1-GLYPHS; his words: "explorer stops annotating moves with glyphs for some reason when i wait a bit between
+ *  making moves"; not reproduced in the real app over a copy of his data, pauses up to 10 minutes, the page visible and hidden): in a dev
+ *  build only, Analysis's move list counts the move labels asked of the sidecar and answered, and the last answer's time, and how
+ *  many of the lines shown are still waiting: a stop shows as a line that keeps waiting. A packaged (beta) build shows nothing new. */
+export const SHOW_LABEL_COUNTER: boolean = !BETA
+
 /** Only for the local end-to-end updater proof (BETA item 8): a build made with
  *  `ZUGZWANG_UPDATE_AUTOCONFIRM=1` installs an offered update without the click. Never
  *  set in CI or for testers. */

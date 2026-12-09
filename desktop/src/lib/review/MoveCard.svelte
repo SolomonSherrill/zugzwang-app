@@ -13,6 +13,11 @@
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY, effectsLineShown, isQualityClass } from '../ui/moveQuality'
   import { WHY_HEADINGS, whyOf, whySquares } from './cardModel'
+  import { api } from '../api'
+  import { SHOW_COST } from '../build'
+  import { cardWithCost, lineWithCost, reviewCostKey } from './costModel'
+  import { moveCosts } from './moveCost.svelte'
+  import LevelLines from './LevelLines.svelte'
 
   interface Props {
     gameId: number
@@ -31,15 +36,25 @@
     ontry?: (() => void) | null
     onnext?: (() => void) | null
     flagOpen?: boolean
+    /** COST-3 C: the run shown, for the move's cost (dev builds only) */
+    runId?: number | null
   }
-  let { gameId, ply, label, cls, ex, guessing = false, onreveal, onstep, onwhy, showing = false, ontry = null, onnext = null, flagOpen = $bindable(false) }: Props = $props()
+  let { gameId, ply, label, cls, ex, guessing = false, onreveal, onstep, onwhy, showing = false, ontry = null, onnext = null, flagOpen = $bindable(false), runId = null }: Props = $props()
 
   const name = $derived(cls && isQualityClass(cls) ? QUALITY[cls].name : null)
   const mine = $derived(ex && ex.ply === ply ? ex : null)
+  // COST-3 C (dev builds only): the move's cost, asked once the move's explanation is here; its texts join the card when they come
+  const costKey = $derived(SHOW_COST && mine ? reviewCostKey(gameId, runId, ply) : null)
+  $effect(() => {
+    const k = costKey
+    if (k) moveCosts.ask(k, () => api.moveCost(k, gameId, ply, runId))
+  })
+  const cost = $derived(moveCosts.get(costKey))
   // an older sidecar (or a recorded fixture) sends no card: its first claim is the sentence, nothing drawn
-  const card = $derived(
+  const todayCard = $derived(
     mine?.card ?? (mine?.claims?.length ? { source: mine.claims[0].source, sentence: mine.claims[0].text as string, grey: null, marks: [], line: null, fen: '' } : null),
   )
+  const card = $derived(cardWithCost(todayCard, cost, SHOW_COST))
   // EXPLAIN-2 D: "Why?" opens what the sentence rests on, grouped by source type (core/card.py why_of); closed on every move
   const why = $derived(whyOf(card))
   let whyOpen = $state(false)
@@ -50,13 +65,19 @@
   $effect(() => {
     onwhy?.(whyOpen && !guessing ? whySquares(why) : null)
   })
-  const descriptions = $derived<string[]>(mine && !card ? (mine.descriptions ?? []).map((d) => d.text) : [])
+  // today's descriptions where today's card is silent; kept under the cost's sentence when it stands in the card's place (COST-3 C)
+  const descriptions = $derived<string[]>(mine && !todayCard ? (mine.descriptions ?? []).map((d) => d.text) : [])
   // EFFECTS-3 D: what the move does, in grey under the card's sentence, or on its own in the card's place (no card); never on a
   // book move (the sidecar sends none); FIX-2 B: never on a mistake, miss or blunder (the sidecar sends none there either)
-  const effects = $derived(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null)
+  // COST-3 C (dev builds only): the good-and-bad line where a cost is found ("12. Nc3 develops your knight, but lets them …"), on
+  // a mistake, miss or blunder too; else as FIX-2 left it
+  const effects = $derived(lineWithCost(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null, cost, SHOW_COST))
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
+  // LEVEL-1 C: on his misses, players at his level and his time (null without the Maia model)
+  const level = $derived(mine?.level ?? null)
   const shown = $derived(
-    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(effects ? [effects] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : [])].join(' / '),
+    [`${label}${name ? ` — ${name}` : ''}`, ...(card ? [card.sentence, ...(card.grey ? [card.grey] : [])] : []), ...(effects ? [effects] : []), ...(descriptions.length ? [`${compared}: ${descriptions.join(' ')}`] : []),
+     ...(level ? [level.line, ...(level.detail ? [level.detail] : []), ...(level.time ? [level.time] : [])] : [])].join(' / '),
   )
 </script>
 
@@ -101,6 +122,11 @@
         {@render trail(why)}
       </div>
     {/if}
+    {#if descriptions.length}
+      <p class="cmp">{compared}</p>
+      {#each descriptions as d, i (i)}<p class="grey">{d}</p>{/each}
+    {/if}
+    {#if level}<LevelLines {level} />{/if}
     {#if card.line || ontry || onnext}
       <div class="acts">
         {#if card.line}<button type="button" class="pri" class:on={showing} aria-pressed={showing} data-testid="card-show" onclick={() => onstep?.()}>{card.line.label}</button>{/if}
@@ -114,6 +140,7 @@
       <p class="cmp">{compared}</p>
       {#each descriptions as d, i (i)}<p class="grey">{d}</p>{/each}
     {/if}
+    {#if level}<LevelLines {level} />{/if}
   {/if}
 </section>
 
@@ -212,6 +239,13 @@
   /* an open trail lets the card grow, so its buttons stay in view */
   .card:has(.trail) {
     max-height: 380px;
+  }
+  /* LEVEL-1 C: the level lines too (a miss's card: sentence, level lines, buttons) */
+  .card:has(:global(.level)) {
+    max-height: 340px;
+  }
+  .card:has(.trail):has(:global(.level)) {
+    max-height: 460px;
   }
   .gh {
     padding-top: 1px;

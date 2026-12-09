@@ -26,6 +26,8 @@ class MaiaDownloadRunner:
         self._thread: threading.Thread | None = None
         self.job: dict | None = None
         self.last: dict | None = None
+        #: LEVEL-1 C: called (on the download's thread) once a model is in place: the Server's level fill starts
+        self.on_done = None
 
     def running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
@@ -67,6 +69,11 @@ class MaiaDownloadRunner:
         self.job = None
         self.last = {"id": model_id, "ok": True}
         common._emit("maia_done", {"id": model_id})
+        if self.on_done is not None:
+            try:
+                self.on_done()
+            except Exception:
+                logger.exception("maia: after the download")
 
     def shutdown(self) -> None:
         self._cancel = True
@@ -101,13 +108,18 @@ class MaiaMixin:
                                     priority=env.get("ZUGZWANG_MAIA_PRIORITY", PRIORITY))
         return self._maia_rt
 
+    def _maia_downloader(self) -> MaiaDownloadRunner:
+        if self._maia_dl is None:
+            self._maia_dl = MaiaDownloadRunner()
+            self._maia_dl.on_done = lambda: self.post_call(self._start_level_fill)    # LEVEL-1 C
+        return self._maia_dl
+
     def rpc_maia_status(self) -> dict:
         """The models (downloaded or not), the one in memory, a download in flight; {"enabled": false} when off."""
         if not self._maia_on():
             return {"enabled": False}
         from zugzwang.maia import models
-        if self._maia_dl is None:
-            self._maia_dl = MaiaDownloadRunner()
+        self._maia_downloader()
         from zugzwang import maia
         av = maia.availability()
         return {
@@ -137,8 +149,7 @@ class MaiaMixin:
         m = models.spec(id or models.DEFAULT_ID)
         if models.installed(m):
             return {"started": False, "id": m.id, "installed": True}
-        if self._maia_dl is None:
-            self._maia_dl = MaiaDownloadRunner()
+        self._maia_downloader()
         self._maia_dl.start(m.id)
         return {"started": True, "id": m.id}
 

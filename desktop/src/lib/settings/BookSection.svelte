@@ -4,7 +4,7 @@
    *  nothing downloads without a click; a failed download leaves the book in use; a switch
    *  backs the database up, then marks the book moves in every analysed game. */
   import Placeholder from '../ui/Placeholder.svelte'
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import { sidecar, api, type BookDoneEvent, type BookJob, type BooksStatus } from '../api'
@@ -16,6 +16,9 @@
   let job = $state<BookJob | null>(null)
   let failed = $state<{ id: string; message: string } | null>(null)
   let done = $state<string | null>(null)
+  /** what the click started or why it was refused, under the list (LEVEL-1 D2: scrolled into view after the click; the
+   *  wrapper has no box of its own, display: contents, so its first child is what is scrolled to) */
+  let answer = $state<HTMLElement | null>(null)
 
   async function refresh() {
     try {
@@ -31,11 +34,19 @@
     failed = null
     done = null
     try {
-      await api.bookUse(id)
-      job = { id, phase: 'download', done: 0, total: 0 }
+      const r = await api.bookUse(id)
+      // LEVEL-1 D2: only a switch that started has a line, and only if its events have not already said where it stands
+      // (an answer of "already in use" left a download line of 0 bytes that greyed every button until Settings reopened)
+      // (a book_error before the reply too: check-D round 1, its error kept, not hidden by a 0-byte line)
+      if (r.started && !job && !done && !failed) job = { id, phase: 'download', done: 0, total: 0 }
+      else if (!r.started) void refresh()
     } catch (e) {
       failed = { id, message: e instanceof Error ? e.message : String(e) }
     }
+    // LEVEL-1 D2: "nothing happened when i clicked it": with the button at the window's bottom, the line saying what the
+    // click started, or why it was refused, was written below the window. Bring it into view (only after a click).
+    await tick()
+    answer?.firstElementChild?.scrollIntoView({ block: 'nearest' })
   }
 
   const name = (id: string) => status?.books.find((b) => b.id === id)?.label ?? id
@@ -98,6 +109,7 @@
       </li>
     {/each}
   </ul>
+  <div class="answer" bind:this={answer}>
   {#if job}
     <EmptyState
       sentence={jobText(job, status.books)}
@@ -115,6 +127,7 @@
   {:else if done}
     <p class="quiet">{done}</p>
   {/if}
+  </div>
   {#if trainerBookLine(status)}<p class="quiet">{trainerBookLine(status)}</p>{/if}
   <p class="quiet">{BOOK_SWITCH_LINE}</p>
 {/if}
@@ -196,6 +209,9 @@
   }
   .none {
     margin: 0;
+  }
+  .answer {
+    display: contents;
   }
   .quiet {
     margin: 0;

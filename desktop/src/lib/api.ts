@@ -237,7 +237,7 @@ export interface CardWhy {
 }
 
 export interface ExplainCard {
-  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup'
+  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost'
   sentence: string
   /** what the played move got, from its own stored line; null where nothing is proven */
   grey: string | null
@@ -270,6 +270,19 @@ export interface ExplainResult {
   /** EFFECTS-3: what the move does ("develops your knight"), from the stored analysis; null on a book move, with nothing to say,
    *  or in a phase the line is not shown in (core/move_effects/line.py) */
   effects_line?: string | null
+  /** LEVEL-1 C: on the user's misses, how often players at his level play the better move (Maia at his rating) and his time;
+   *  null without the Maia model or its rows, and on any other move (core/level.py) */
+  level?: LevelLines | null
+}
+
+/** LEVEL-1 C (core/level.py): "Players at your level play Rxa4+ 85% of the time.", the bar's percent, a second line, the time
+ *  line (the card only) and Maia's probability itself. */
+export interface LevelLines {
+  line: string
+  share: number
+  detail: string | null
+  time?: string | null
+  p: number
 }
 
 export type GameSpeed = 'bullet' | 'blitz' | 'rapid' | 'classical'
@@ -378,6 +391,8 @@ export interface ReportMoment {
   reply?: string | null
   /** GR2-7: under a callout that names only a pawn on a swing of 0.30 or more. */
   qualifier?: string | null
+  /** LEVEL-1 C (PEER-FIND): on a moment of his that missed a better move, the card's level lines (no time line) */
+  level?: LevelLines | null
 }
 
 /** `move_judged` — the live verdict on a Try (core/retry.py: errs toward accepting). */
@@ -829,6 +844,20 @@ export interface MoveLabel {
   checking: boolean
   /** EFFECTS-3 D: Analysis's "what the move does" line, from the move's depth-14 search (absent when there is none) */
   line?: string
+}
+/** COST-3 C (dev builds only, build.SHOW_COST): a move's cost (`move_cost`, `move_cost_line`, and the `move_cost` event for a
+ *  pending one). `sentence` follows Review's card (an opening or endgame mistake); `line` is the good-and-bad line under a bad move,
+ *  with the move's name ("17. Qe3 centralises your queen, but lets them …."); `lineBody` the same without the move's name and full
+ *  stop (Analysis's). `none`: the move is in no set the app shows; `pending`: its reads are running, the event follows. */
+export interface MoveCost {
+  key: string
+  none?: boolean
+  pending?: boolean
+  error?: string
+  sentence?: string | null
+  line?: string | null
+  lineBody?: string | null
+  form?: string | null
 }
 export interface MoveLabelsEvent {
   key: string
@@ -1977,6 +2006,12 @@ export const api = {
    *  `move_labels` events for `key` */
   labelLine: (key: string, startFen: string, moves: string[], fromIndex: number, screen: 'review' | 'analysis', gameId?: number) =>
     rpc.label_line<{ ok: boolean }>({ key, startFen, moves, fromIndex, screen, ...(gameId !== undefined ? { gameId } : {}) }),
+  /** COST-3 C (dev builds): Review's move's cost, at once or pending (then a `move_cost` event for `key`) */
+  moveCost: (key: string, gameId: number, ply: number, runId?: number | null) =>
+    rpc.move_cost<MoveCost>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
+  /** COST-3 C (dev builds): Analysis's move's good-and-bad line, from the label worker's searches; at once or pending */
+  moveCostLine: (key: string, startFen: string, moves: string[], index: number, label: string) =>
+    rpc.move_cost_line<MoveCost>({ key, startFen, moves, index, label }),
   /** ANALYSIS-1 B: the explorer's files, where Your level draws from, any download in flight */
   explorerStatus: (speed?: string | null, band?: number | null) =>
     rpc.explorer_status<ExplorerStatus>({ speed: speed || null, band: band ?? null }),

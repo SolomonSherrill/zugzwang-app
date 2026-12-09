@@ -94,6 +94,7 @@ export interface RpcParams {
   insights: { color?: string; speeds?: string[] | null; since?: string | null; rated?: string; include_local?: boolean; view?: string } // sidecar/features/insights.py
   judge_move: { fen: string; uci: string } // sidecar/features/review.py
   label_line: { key: string; startFen: string; moves: string[]; fromIndex?: number; screen?: string; gameId?: number | null } // sidecar/features/review.py
+  level_status: Record<string, never> // sidecar/features/level.py
   line_checks_delete: Record<string, never> // sidecar/features/check.py
   line_checks_status: Record<string, never> // sidecar/features/check.py
   list_games: { limit?: number | null } // sidecar/features/games.py
@@ -103,6 +104,8 @@ export interface RpcParams {
   maia_remove: { id: string } // sidecar/features/maia.py
   maia_status: Record<string, never> // sidecar/features/maia.py
   maia_unload: Record<string, never> // sidecar/features/maia.py
+  move_cost: { gameId: number; ply: number; key: string; runId?: number | null } // sidecar/features/cost.py
+  move_cost_line: { key: string; startFen: string; moves: unknown[]; index: number; label: string } // sidecar/features/cost.py
   new_game: { color?: string; skill?: number; fen?: string | null; time_control?: string | null } // sidecar/features/play.py
   next_puzzles: { target_rating: number; rating_range: number; themes?: string[] | null; limit?: number } // sidecar/features/puzzles.py
   opening_at: { fen: string } // sidecar/features/trainer.py
@@ -246,6 +249,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'insights',
   'judge_move',
   'label_line',
+  'level_status',
   'line_checks_delete',
   'line_checks_status',
   'list_games',
@@ -255,6 +259,8 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'maia_remove',
   'maia_status',
   'maia_unload',
+  'move_cost',
+  'move_cost_line',
   'new_game',
   'next_puzzles',
   'opening_at',
@@ -397,6 +403,7 @@ export function rpcClient(transport: RpcTransport) {
     insights: <T>(params?: RpcParams['insights']) => transport.request<T>('insights', params),
     judge_move: <T>(params: RpcParams['judge_move']) => transport.request<T>('judge_move', params),
     label_line: <T>(params: RpcParams['label_line']) => transport.request<T>('label_line', params),
+    level_status: <T>(params?: RpcParams['level_status']) => transport.request<T>('level_status', params),
     line_checks_delete: <T>(params?: RpcParams['line_checks_delete']) => transport.request<T>('line_checks_delete', params),
     line_checks_status: <T>(params?: RpcParams['line_checks_status']) => transport.request<T>('line_checks_status', params),
     list_games: <T>(params?: RpcParams['list_games']) => transport.request<T>('list_games', params),
@@ -406,6 +413,8 @@ export function rpcClient(transport: RpcTransport) {
     maia_remove: <T>(params: RpcParams['maia_remove']) => transport.request<T>('maia_remove', params),
     maia_status: <T>(params?: RpcParams['maia_status']) => transport.request<T>('maia_status', params),
     maia_unload: <T>(params?: RpcParams['maia_unload']) => transport.request<T>('maia_unload', params),
+    move_cost: <T>(params: RpcParams['move_cost']) => transport.request<T>('move_cost', params),
+    move_cost_line: <T>(params: RpcParams['move_cost_line']) => transport.request<T>('move_cost_line', params),
     new_game: <T>(params?: RpcParams['new_game']) => transport.request<T>('new_game', params),
     next_puzzles: <T>(params: RpcParams['next_puzzles']) => transport.request<T>('next_puzzles', params),
     opening_at: <T>(params: RpcParams['opening_at']) => transport.request<T>('opening_at', params),

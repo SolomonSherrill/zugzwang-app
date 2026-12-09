@@ -16,7 +16,7 @@
   import Board from '../Board.svelte'
   import PlayFromHere from '../play/PlayFromHere.svelte'
   import { whichShortcut } from '../shell/shortcuts'
-  import { SHOW_LINE_CHECK } from '../build'
+  import { SHOW_LABEL_COUNTER, SHOW_LINE_CHECK } from '../build'
   import { LineCheck } from '../check/lineCheck.svelte'
   import CheckLinePanel from '../check/CheckLinePanel.svelte'
   import type { Origin } from '../check/checkModel'
@@ -35,6 +35,9 @@
   import { api, type FenAnalyzedEvent, type MoveLabel } from '../api'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { isQualityClass, labelledEffects } from '../ui/moveQuality'
+  import { SHOW_COST } from '../build'
+  import { analysisCostKey, analysisLineWithCost, isBadLabel } from '../review/costModel'
+  import { moveCosts } from '../review/moveCost.svelte'
   import { MoveLabels } from '../moveLabels.svelte'
   import { alreadyHandled } from '../ui/keyTargets'
   import { registerCommands, commandMenu, type Command } from '../shell/commands.svelte'
@@ -421,7 +424,25 @@
   const curLabel = $derived(curKey ? clsOf(curKey) : null)
   /** EFFECTS-3 D: what the move on the board does ("13. Nc4 develops your knight."), from its depth-14 search; none on a book move.
    *  FIX-2 B: only with the move's final label, never on a mistake, miss or blunder (a saved study's labels too) */
-  const curEffects = $derived(curKey && curMove ? labelledEffects(labels.get(curKey)) : null)
+  /** COST-3 C (dev builds only): the moves from the start to the move on the board, for its good-and-bad line */
+  const curMoves = $derived.by(() => {
+    const ucis = main.map((m) => m.uci)
+    if (varNode) return [...ucis.slice(0, varNode.rootPly), ...pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci)]
+    return cur > 0 ? ucis.slice(0, cur) : []
+  })
+  const curCostKey = $derived.by(() => {
+    const l = curKey ? labels.get(curKey) : null
+    return SHOW_COST && l && !l.checking && isBadLabel(l.label) && curMoves.length ? analysisCostKey(startFen, curMoves) : null
+  })
+  $effect(() => {
+    const k = curCostKey
+    const l = curKey ? labels.get(curKey) : null
+    const ms = curMoves
+    if (k && l) moveCosts.ask(k, () => api.moveCostLine(k, startFen, ms, ms.length - 1, l.label))
+  })
+  const curEffects = $derived(
+    curKey && curMove ? analysisLineWithCost(labelledEffects(labels.get(curKey)), moveCosts.get(curCostKey), SHOW_COST) : null,
+  )
 
   // ── annotations (ruling 7): right-click a move ────────────────────────────────
   let editing = $state<{ key: string; x: number; y: number; san: string } | null>(null)
@@ -822,6 +843,12 @@
         </div>
         <div class="scroll list" bind:this={list}>
           <div class="mh"><span class="t">Moves</span><span class="hintr">Right-click a move to annotate</span></div>
+          {#if SHOW_LABEL_COUNTER}
+            <!-- LEVEL-1 D3 (dev builds only): the move labels asked and answered on this board -->
+            <p class="lcount" data-testid="label-counter" title="Dev builds only (LEVEL-1 D3): the move-label lines this board asked the sidecar for; how many it answered (the line's last move labelled); how many of the lines shown now still wait for their answer; and when the last of those answers came">
+              Labels asked {moveLabels.counts.asked}, answered {moveLabels.counts.answered}, waiting {moveLabels.waiting()}{#if moveLabels.counts.failed}, failed {moveLabels.counts.failed}{/if}{#if moveLabels.counts.last}, last at {new Date(moveLabels.counts.last).toLocaleTimeString('en-GB')}{/if}
+            </p>
+          {/if}
           {#if main.length === 0 && tree.nodes.size === 0 && !endHere}
             <p class="hint">Play a move on the board, or click a move in an engine line or the explorer.</p>
           {:else if main.length || tree.nodes.size}
@@ -1319,6 +1346,11 @@
     font: var(--body-strong);
   }
   .hintr {
+    font: var(--secondary);
+    color: var(--text-3);
+  }
+  .lcount {
+    margin: -4px 4px 8px;
     font: var(--secondary);
     color: var(--text-3);
   }

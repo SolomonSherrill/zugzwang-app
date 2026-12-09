@@ -163,6 +163,7 @@
       label={moveLabel(cardPly, game.plies[cardPly].san, startsWhite)}
       cls={byPly.get(cardPly)?.classification ?? null}
       ex={cardEx}
+      {runId}
       {showing}
       {onstep}
       {onwhy}
@@ -177,6 +178,7 @@
       label={moveLabel(current - 1, game.plies[current - 1].san, startsWhite)}
       cls={byPly.get(current - 1)?.classification ?? null}
       {ex}
+      {runId}
       {guessing}
       {onreveal}
       {onstep}

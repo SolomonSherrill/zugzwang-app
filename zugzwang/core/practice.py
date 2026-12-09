@@ -27,7 +27,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from typing import Iterable, Sequence
+from typing import Collection, Iterable, Sequence
 
 import chess
 from fsrs import Card, Rating, Scheduler, State
@@ -283,11 +283,12 @@ def _matches(it: Item, grp: str | None) -> bool:
 
 def build_queue(items: Sequence[Item], log: dict[int, list[Attempt]], now: datetime, *,
                 focus_keys: Sequence[str] = (), grp: str | None = None, probes: bool = False,
-                new_per_day: int = NEW_PER_DAY) -> Queue:
+                new_per_day: int = NEW_PER_DAY, findable: Collection[int] = ()) -> Queue:
     """Today's queue: the attempted items due by the end of the local day, then new ones up to the day's cap left
     (the backlog by focus first, then the newest game), every PROBE_EVERY-th new item overall a probe when *probes*
     (an unattempted probe item is reused before a new one is drawn: the caller fills probe_slots). *grp* narrows it
-    to one focus item (a focus card's Practise)."""
+    to one focus item (a focus card's Practise). *findable* (LEVEL-1 P6): the ids of the items whose move most players at
+    his level find; after the focus items, they come before the rest."""
     end = local_day_end(now)
     start = local_day_start(now)
     due: list[tuple[datetime, Item]] = []
@@ -309,7 +310,9 @@ def build_queue(items: Sequence[Item], log: dict[int, list[Attempt]], now: datet
     # the focus items first (any of them, mixed by recency: ranking by focus order would show one theme's
     # hundreds of items before the next one's), then the newest game first
     focus = set(focus_keys)
-    fresh.sort(key=lambda it: (0 if it.grp in focus else 1, _neg_date(it.played_at), -(it.ply or 0), it.id))
+    easy = set(findable)
+    fresh.sort(key=lambda it: (0 if it.grp in focus else 1 if it.id in easy else 2, _neg_date(it.played_at),
+                               -(it.ply or 0), it.id))
     cap_left = max(0, new_per_day - introduced_today)
     new: list[Item] = []
     slots: list[int] = []

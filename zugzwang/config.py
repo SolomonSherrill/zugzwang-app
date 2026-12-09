@@ -462,6 +462,11 @@ FRIENDS_ENABLED = True
 #: build can turn it off in one place; the frontend's is SHOW_LINE_CHECK (`desktop/src/lib/build.ts`). The kept checks'
 #: table is untouched either way.
 LINE_CHECK_ENABLED = True
+#: COST-3 C (owner, 2026-12-07: "go" to COST-2's three passing sets in the app, "on in dev builds, off in packaged builds"; EXPLANATIONS.md
+#: "COST-3"): the move's cost (an opening or endgame mistake's sentence after its card, the good-and-bad line under a bad move) in a dev
+#: build only. The sidecar answers its methods (`sidecar/features/cost.py` COST_METHODS) with "not available" when this is False; the
+#: frontend's switch is SHOW_COST (`desktop/src/lib/build.ts`). A packaged build shows exactly what beta.30 shows.
+COST_ENABLED = not FROZEN
 #: how often the app tells the server it is online, and reads the friends list again
 FRIENDS_HEARTBEAT_S = 60
 #: a profile older than this refreshes when it is opened (ruling G4)

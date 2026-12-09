@@ -836,7 +836,23 @@ class ReviewMixin:
             # position the board shows with this move's card, ply + 1's stored best line), for Review's engine panel; only
             # while POS_PLANS is on, and only with a stored event record (EXPLAIN-2 E's silence reads it)
             "plan": self._panel_plan(rows, ply + 1, run, record) if card_mod.POS_PLANS else None,
+            # LEVEL-1 C: on his misses, how often players at his level play the better move, and his time (core/level.py);
+            # null without the Maia model, its rows, or for any other move
+            "level": self._card_level(game_id, run.id, match, rec),
         }
+
+    def _card_level(self, game_id: int, run_id: int, ma, rec) -> dict | None:
+        try:
+            mine = rec is not None and rec.player_color in ("white", "black") and (
+                (" w " in ma.fen_before) == (rec.player_color == "white"))
+            out = self._level_for(game_id, run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci,
+                                  ma.classification, mine)
+            if out is not None:
+                out["time"] = self._level_time(rec.pgn, ma.ply)
+            return out
+        except Exception:  # never costs the card
+            logger.exception("level line failed at ply %s", ma.ply)
+            return None
 
     @staticmethod
     def _effects_line(by_ply: dict, ply: int, final_lines, card, player_color: str | None = None) -> str | None:
@@ -969,7 +985,31 @@ class ReviewMixin:
             report["patterns"] = None
         if (spar := self._spar_report(game_id)) is not None:       # COACH-3 D: only a Spar game's report has it
             report["spar"] = spar
+        self._report_levels(game_id, run.id, report)           # LEVEL-1 C (PEER-FIND)
         return report
+
+    def _report_levels(self, game_id: int, run_id: int, report: dict) -> None:
+        """LEVEL-1 C (PEER-FIND): each key moment of his that missed a better move gets the card's level line ("level");
+        none without the Maia model or its rows."""
+        try:
+            shown = (report.get("moments") or {}).get("shown") or []
+            if not shown or not self._level_ready():
+                return
+            rows = self._level_rows(game_id, run_id)
+            if not rows[0]:
+                return
+            practised = self._level_practised(game_id)
+            by_ply = {ma.ply: ma for ma in self._db.load_move_analyses(run_id)}
+            for m in shown:
+                ma = by_ply.get(m.get("ply"))
+                if ma is None:
+                    continue
+                lv = self._level_for(game_id, run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci, ma.classification,
+                                     m.get("yours") is True, rows=rows, practised=practised)
+                if lv is not None:
+                    m["level"] = lv
+        except Exception:
+            logger.exception("report levels for game %s not built", game_id)
 
     def _spar_report(self, game_id: int) -> dict | None:
         """COACH-3 D: a Spar game's report marks what the coach set up: its summary line and moments (each with the
@@ -1107,6 +1147,10 @@ class ReviewMixin:
             except Exception:
                 logger.exception("coach refill not started")
             self._explorer_games_refresh()        # ANALYSIS-2 B7: Your games, in the background
+            try:
+                self._start_level_fill()          # LEVEL-1 C: Maia's probabilities for this game, with the model installed
+            except Exception:
+                logger.exception("level fill not started")
             # BOARD-2 E1: no brilliant job after a new analysis (M1's proofs ran inside it, the run is stamped)
         elif kind == "cancelled":
             common._emit("analysis_cancelled", {"gameId": game_id, **tag})

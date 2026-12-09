@@ -43,6 +43,16 @@ export class MoveLabels {
   /** bumped whenever `asked` changes, so what reads a label follows a line asked anew (check-C round 2) */
   private version = $state(0)
   private n = 0
+  /** LEVEL-1 D3 (dev builds only, build.SHOW_LABEL_COUNTER): the lines asked of the sidecar while the screen is open; how many it
+   *  answered (the line's last move labelled, or the sidecar done with it: an event carrying only earlier moves' labels is not an
+   *  answer); how many failed; and when the last answer was counted (ms since 1970; a partial or failed event moves nothing). Not reset by `clear` (New board): the
+   *  count runs for as long as the screen is open. A line the board asks for anew (the next move) replaces the one before it,
+   *  which the sidecar drops unanswered, so the stop the counter is for shows in `waiting()`, not in asked minus answered. */
+  counts = $state({ asked: 0, answered: 0, failed: 0, last: null as number | null })
+  /** by the sidecar's key: the line's length, for every line asked (kept across `clear`, for the counter) */
+  private asks = new Map<string, number>()
+  /** sidecar keys counted as answered or failed */
+  private settled = new Set<string>()
 
   /** Ask for a line unless the same line was asked for under its key already. A different line under the same key (a
    *  variation cleared and played again) is asked under a new sidecar key, so no label of the old line shows on it. */
@@ -53,9 +63,29 @@ export class MoveLabels {
     this.asked.set(r.key, { sig, full })
     this.lines.set(full, { startFen: r.startFen, moves: r.moves })
     this.version++
+    this.counts.asked++
+    this.asks.set(full, r.moves.length)
     api.labelLine(full, r.startFen, r.moves, r.fromIndex, r.screen, r.gameId).catch(() => {
-      if (this.asked.get(r.key)?.full === full) this.asked.delete(r.key)
+      if (!this.settled.has(full)) {
+        this.settled.add(full)
+        this.counts.failed++
+      }
+      if (this.asked.get(r.key)?.full === full) {
+        this.asked.delete(r.key)
+        this.version++
+      }
     })
+  }
+
+  /** The counter (dev builds): the lines this board shows now that the sidecar has not answered yet. A line asked moments ago
+   *  waits while its move is searched; one that keeps waiting is the stop. */
+  waiting(): number {
+    void this.version
+    void this.counts.answered
+    void this.counts.failed
+    let n = 0
+    for (const a of this.asked.values()) if (this.asks.has(a.full) && !this.settled.has(a.full)) n++
+    return n
   }
 
   /** The label of move `index` of the line asked for under `key`, or null (not known yet). */
@@ -118,6 +148,20 @@ export class MoveLabels {
 
   private onLabels = (d: Record<string, unknown>) => {
     const ev = d as unknown as MoveLabelsEvent
+    // the counter (dev builds): every line this board asked for, whether still current or not
+    const len = this.asks.get(ev.key)
+    if (len !== undefined) {
+      if (!this.settled.has(ev.key)) {
+        if (ev.error) {
+          this.settled.add(ev.key)
+          this.counts.failed++
+        } else if (ev.done || (ev.labels ?? []).some((l) => l.index === len - 1)) {
+          this.settled.add(ev.key)
+          this.counts.answered++
+          this.counts.last = Date.now()
+        }
+      }
+    }
     if (!this.current(ev.key)) return
     if (ev.error) {
       for (const [k, a] of this.asked) if (a.full === ev.key) this.asked.delete(k)

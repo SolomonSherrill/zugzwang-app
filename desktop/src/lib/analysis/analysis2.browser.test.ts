@@ -97,6 +97,25 @@ describe.skipIf(!ready)(`ANALYSIS-2 B, the Analysis board [${harnessBrowserName}
     await page.close()
   }, 40_000)
 
+  it('LEVEL-1 D3 (dev builds): the move list counts the labels asked and answered', async () => {
+    const page = await open('/?screen=analysis', { explorerSource: 'elite' })
+    const counter = page.locator('[data-testid="label-counter"]')
+    expect((await counter.innerText()).trim()).toBe('Labels asked 0, answered 0, waiting 0')
+    await twoMoves(page)
+    await expect.poll(async () => (await counter.innerText()).trim(), { timeout: 8000 }).toMatch(/^Labels asked 2, answered 2, waiting 0, last at \d\d:\d\d:\d\d$/)
+    await page.close()
+  }, 40_000)
+
+  it('LEVEL-1 D3 (dev builds): a line the sidecar never answers shows as waiting', async () => {
+    const page = await open('/?screen=analysis&state=labels-silent', { explorerSource: 'elite' })
+    const counter = page.locator('[data-testid="label-counter"]')
+    await twoMoves(page)
+    await page.waitForTimeout(1500)
+    // the first move's line was replaced by the second's (the sidecar drops it): one line waits, not two
+    expect((await counter.innerText()).trim()).toBe('Labels asked 2, answered 0, waiting 1')
+    await page.close()
+  }, 40_000)
+
   it('FIX-1 F6: the move line sits between the engine lines and the explorer, its own section with the divider; nothing below moves down', async () => {
     // before F6 (main 0834f537, review/scratch/fix1/f6_positions.out): the explorer ended at 616 px and the Moves header at 643
     // at every supported window; the line's section must not push them lower, nor out of view

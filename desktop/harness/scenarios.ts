@@ -325,6 +325,26 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         },
       }
     }
+    // LEVEL-1 D2: the switch refused (games being analysed: his install after its first sync), or answered "already in use"
+    case 'book-refused':
+      return {
+        book_use: () => {
+          throw new Error('Games are being analysed; switch the book when that has finished.')
+        },
+      }
+    case 'book-already':
+      return { book_use: (p) => ({ started: false, active: p.id }) }
+    // check-D round 1: the switch fails before its reply is written (the sidecar's thread starts first)
+    case 'book-error-first':
+      return {
+        book_use: (p, emit) => {
+          emit('book_error', { id: p.id, message: 'The download stopped: the connection was reset.' })
+          return { started: true, id: p.id }
+        },
+      }
+    // LEVEL-1 D3: the label worker asked and never answering (the stop the dev-only counter is for)
+    case 'labels-silent':
+      return { label_line: () => ({ ok: true }) }
     case 'book-downloading':
     case 'book-failed': {
       return {

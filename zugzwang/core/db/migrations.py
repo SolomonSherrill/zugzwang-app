@@ -1,4 +1,4 @@
-"""The schema's migrations, v3 to v34, in version order; _apply_schema runs them on every open.
+"""The schema's migrations, v3 to v35, in version order; _apply_schema runs them on every open.
 
 Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; the methods are unchanged.
 """
@@ -50,6 +50,8 @@ class MigrationsMixin:
         self._migrate_v33()
         # CHECK-1 B5 takes v34 (Check my line's kept checks)
         self._migrate_v34()
+        # LEVEL-1 C takes v35 (Maia's probabilities per move of his)
+        self._migrate_v35()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -775,4 +777,28 @@ class MigrationsMixin:
                 note      TEXT,
                 verdict   TEXT,
                 result    TEXT    NOT NULL DEFAULT '{}'
+            )""")
+
+    def _migrate_v35(self) -> None:
+        # LEVEL-1 C (APPROVED 2026-12-08; COACH.md "LEVEL-1" P8): Maia-3 23M's probabilities for each move of his, per
+        # standard run, filled in the background with the model installed. maia_runs marks a run done (also one with no
+        # rating to feed Maia: no rows); maia_moves holds p(the stored best move), p(his move) and Maia's top moves.
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS maia_runs (
+                run_id     INTEGER PRIMARY KEY REFERENCES analysis_runs(id) ON DELETE CASCADE,
+                model      TEXT    NOT NULL,
+                elo        INTEGER,
+                opp_elo    INTEGER,
+                moves      INTEGER NOT NULL,
+                seconds    REAL,
+                created_at TEXT    NOT NULL
+            )""")
+        self._conn.execute("""
+            CREATE TABLE IF NOT EXISTS maia_moves (
+                run_id   INTEGER NOT NULL REFERENCES analysis_runs(id) ON DELETE CASCADE,
+                ply      INTEGER NOT NULL,
+                p_best   REAL,
+                p_played REAL,
+                top_json TEXT    NOT NULL,
+                PRIMARY KEY (run_id, ply)
             )""")

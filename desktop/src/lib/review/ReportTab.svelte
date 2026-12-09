@@ -19,6 +19,10 @@
   } from './reviewModel'
   import { isQualityClass } from '../ui/moveQuality'
   import FlagThis from '../FlagThis.svelte'
+  import LevelLines from './LevelLines.svelte'
+  import { levelOfferDone, levelOfferLine, markLevelOffer } from './levelOffer'
+  import { maia, refreshMaia, downloadModel, jobLine } from '../maia/maiaState.svelte'
+  import { onMount } from 'svelte'
 
   interface Props {
     game: GameDetail
@@ -70,6 +74,18 @@
   const sparAt = $derived(new Set((spar?.moments ?? []).map((m) => m.replyPly)))
   const themeOf = (m: ReportMoment) => patternAt.get(m.ply) ?? (m.side !== you ? patternAt.get(m.ply + 1) : undefined) ?? null
   const kinds = $derived(new Map((extras?.errors ?? []).map((e) => [e.ply, e.kind])))
+  // LEVEL-1 C: the Maia model's download offered once, with its size, on a report with a miss of his (levelOffer.ts)
+  let offerDone = $state(levelOfferDone())
+  onMount(() => {
+    if (!maia.status) void refreshMaia()
+  })
+  const offer = $derived(levelOfferLine(maia.status, report.moments.shown, offerDone))
+  const offerJob = $derived(jobLine(maia.job))
+  function takeOffer(yes: boolean) {
+    markLevelOffer(yes ? 'downloaded' : 'declined')
+    offerDone = true
+    if (yes) void downloadModel(maia.status && maia.status.enabled ? maia.status.defaultId : undefined).catch(() => {})
+  }
 
   // The chart's readout (ruling 12 of 2026-11-20, fourth): the move and its value in this mode.
   const sans = $derived(game.plies.map((p) => p.san))
@@ -218,6 +234,18 @@
     </section>
   {/if}
 
+  {#if offer}
+    <div class="offer" data-testid="level-offer">
+      <p>{offer}</p>
+      <div class="acts">
+        <Button variant="primary" onclick={() => takeOffer(true)}>Download</Button>
+        <Button onclick={() => takeOffer(false)}>Not now</Button>
+      </div>
+    </div>
+  {:else if offerJob}
+    <p class="offerjob" role="status">{offerJob}</p>
+  {/if}
+
   {#if report.moments.shown.length}
     <section class="moments" aria-label="Key moments">
       <div class="mh"><h2>Key moments</h2><span>{report.moments.shown.length}</span></div>
@@ -268,6 +296,7 @@
                         context="Compared with {m.bestSan ?? 'the engine move'}"
                       /></p>{/each}
                   {/if}
+                  {#if m.level}<LevelLines level={m.level} compact />{/if}
                   {#if ev}
                     <div class="evals">
                       <span>Played <b>{ev.played}</b></span>
@@ -310,6 +339,22 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+  /* LEVEL-1 C: the Maia model's download, offered once */
+  .offer {
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .offer p {
+    margin: 0 0 10px;
+    color: var(--text-2);
+  }
+  .offerjob {
+    margin: 0;
+    color: var(--text-3);
+    font: var(--secondary);
   }
   h1 {
     margin: 0;

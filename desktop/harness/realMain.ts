@@ -15,6 +15,7 @@ import '../src/app.css'
 import App from '../src/App.svelte'
 import { sidecar } from '../src/lib/api'
 import type { SidecarTransport } from '../src/lib/sidecar'
+import { lineSplitter } from './lineSplit'
 
 interface RealBridge {
   __realSpawn(): Promise<void>
@@ -29,25 +30,19 @@ export interface RealLog { reqs: { id: number; method: string; sent: number; ans
 const log: RealLog = { reqs: [], spawn: null, ready: null }
 ;(window as unknown as { __realLog: RealLog }).__realLog = log
 const byId = new Map<number, RealLog['reqs'][number]>()
-let buf = ''
 const transport: SidecarTransport = {
   async spawn(onLine, onClose) {
-    w.__realOnLine = (chunk: string) => {
+    // LEVEL-1 D1: the client gets whole lines only (lineSplit.ts); before, each chunk went to it as it came
+    w.__realOnLine = lineSplitter((l: string) => {
       const now = performance.now()
-      buf += chunk
-      let i
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const l = buf.slice(0, i)
-        buf = buf.slice(i + 1)
-        try {
-          const m = JSON.parse(l) as { id?: number; event?: string }
-          if (m.event === 'ready' && log.ready === null) log.ready = now
-          const r = m.id != null ? byId.get(m.id) : undefined
-          if (r && r.answered === null) r.answered = now
-        } catch { /* not JSON */ }
-      }
-      onLine(chunk)
-    }
+      try {
+        const m = JSON.parse(l) as { id?: number; event?: string }
+        if (m.event === 'ready' && log.ready === null) log.ready = now
+        const r = m.id != null ? byId.get(m.id) : undefined
+        if (r && r.answered === null) r.answered = now
+      } catch { /* not JSON */ }
+      onLine(l)
+    })
     w.__realOnClose = onClose
     log.spawn = performance.now()
     await w.__realSpawn()
@@ -68,4 +63,10 @@ const transport: SidecarTransport = {
 sidecar.useTransport(transport)
 const q = new URLSearchParams(location.search)
 type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
-mount(App, { target: document.getElementById('app')!, props: { initial: { route: (q.get('screen') ?? 'home') as Route } } })
+// LEVEL-1 C: ?game=<id>&ply=<n> opens Review on a game (the screenshots of harness/lv1Shots.ts)
+const game = q.get('game')
+const ply = q.get('ply')
+mount(App, {
+  target: document.getElementById('app')!,
+  props: { initial: { route: (q.get('screen') ?? 'home') as Route, gameId: game ? Number(game) : undefined, ply: ply ? Number(ply) : undefined } },
+})

@@ -237,6 +237,11 @@ class LabelRunner:
                 pass
             self._engine = None
 
+    def searched(self, fen: str) -> list[dict] | None:
+        """COST-3 C: the depth-14 lines of *fen* this worker searched (or the live engine's, Analysis's), or None; no wait."""
+        lines = self._cached(fen)
+        return lines if lines is not None else self.live14.get(fen)
+
     def _cached(self, fen: str) -> list[dict] | None:
         with self._lock:
             if fen in self._searched:
