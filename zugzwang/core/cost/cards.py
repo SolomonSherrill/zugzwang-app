@@ -123,6 +123,9 @@ def _hits(t: dict, g: dict) -> bool:
         return bool(t.get("check")) or (t["victim"] != chess.PAWN and NAME[t["victim"]] in took)
     if k == "hanging":
         return NAME[t["victim"]] in took
+    if k in ("loose", "removed", "overloaded"):
+        # COST-4 B (V3.1): the piece taken loose, or the piece its guard was removed or drawn away from, is among what is won
+        return NAME[t["victim"]] in took and g.get("index", -1) >= t.get("capture", t["i"])
     if k == "attack":
         # COST-3 B, the trigger: the attacked piece moved away (and something falls) or is itself taken, after the attacking move
         return bool(took) and g.get("index", -1) > t["i"] and (bool(t.get("moved")) or NAME[t["piece"]] in took)
@@ -345,6 +348,17 @@ def tactic_clause(t: dict, form: str, line: EV1.Line, owner: str, show_move: boo
             (v("uncover", "uncovers", "uncovered") + f" an attack on {owner} {NAME[t['victim']]}" + mv)
     elif k == "hanging":
         return v("take", "takes", "taken") + f" {owner} loose {NAME[t['victim']]} on {chess.square_name(t['square'])}" + mv
+    elif k == "loose":
+        # COST-4 B (V3.1): the piece his move left loose, taken by X's first move; what it wins only where that is more than the piece
+        head = v("take", "takes", "taken") + f" {owner} loose {NAME[t['victim']]} on {chess.square_name(t['square'])}" + mv
+        if t.get("gain_move") == _san_at(line, t["i"]) and [LETTERS[p] for p in t.get("took", [])] == [t["victim"]] \
+                and not t.get("gave"):
+            return head
+    elif k == "removed":
+        head = v("remove", "removes", "removed") + f" the guard of {owner} {NAME[t['victim']]} on {chess.square_name(t['square'])}" + mv
+    elif k == "overloaded":
+        head = v("deflect", "deflects", "deflected") + f" {owner} {NAME[t['defender']]} from {owner} {NAME[t['victim']]} on " \
+            f"{chess.square_name(t['square'])}" + mv
     elif k == "attack":
         # COST-3 B, the trigger (his COST-2 read, 8): the move that attacks first, then what falls ("lets Black hit your queen on the
         # e-file (17... Rae8): when it moves, you lose the bishop on e2 (19... Rxe2)")
@@ -361,6 +375,11 @@ def tactic_clause(t: dict, form: str, line: EV1.Line, owner: str, show_move: boo
     else:
         raise ValueError(k)
     what = material_phrase(t["took"], t["gave"])
+    if k in ("loose", "removed", "overloaded") and t.get("gain_move") == _san_at(line, t["i"]):
+        # COST-4 B: the gain completes on the tactic's own move, named once ("take your loose knight on a4 (16. Nxa4): you lose a
+        # knight for the pawn")
+        lose = "you lose" if owner == "your" else ("it would have won" if form == "past" else "it wins")
+        return head + f": {lose} {what}"
     if owner == "your":
         return head + f": you lose {what} ({t['gain_move']})"
     return head + (f": it would have won {what} ({t['gain_move']})" if form == "past" else f": it wins {what} ({t['gain_move']})")

@@ -9,7 +9,8 @@
     "test": "vitest run",
     "check": "tsc --noEmit",
     "dev": "wrangler dev --local",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "installs": "wrangler d1 execute zugzwang-friends --remote --command=\"$(cat scripts/installs.sql)\""
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.9.0",

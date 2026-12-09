@@ -51,6 +51,9 @@ export interface Prefs {
   // Analysis, off in Review
   bestArrowAnalysis: boolean
   bestArrowReview: boolean
+  /** STATS-1 (STATS.md, ruling S5; owner 2026-12-09): Settings → About's "Count this install in Zugzwang's anonymous daily total",
+   *  on by default; off, the update check carries no marker (installCount.ts) */
+  countInstall: boolean
 }
 
 export type ReviewPanel = 'engine' | 'explorer'
@@ -90,6 +93,7 @@ export const DEFAULT_PREFS: Prefs = {
   explorerSource: 'elite',
   explorerSpeed: '',
   explorerBand: -1,
+  countInstall: true,
 }
 
 const ENUMS: Partial<Record<keyof Prefs, readonly string[]>> = {

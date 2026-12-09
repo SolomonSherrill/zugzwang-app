@@ -33,7 +33,9 @@ def test_source_link_is_the_release_tag():
 
 
 def test_the_update_address_is_the_public_repo():
-    """Compiled into every beta build; it can never change (BETA.md)."""
+    """Compiled into every beta build; it can never change (BETA.md). STATS-1 (STATS.md, ruling S3; owner 2026-12-09): the
+    anonymous counter is asked first and GitHub's fixed feed second, so an update never depends on the counter."""
     conf = json.loads((ROOT / "desktop" / "src-tauri" / "tauri.beta.conf.json").read_text())
     assert conf["plugins"]["updater"]["endpoints"] == [
+        "https://api.zugzwangapp.com/v1/updates/{{target}}/{{arch}}/{{current_version}}/latest.json",
         "https://github.com/SolomonSherrill/zugzwang-app/releases/latest/download/latest.json"]

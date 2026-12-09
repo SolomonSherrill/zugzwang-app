@@ -9,6 +9,8 @@
   import { api, type AppInfo } from '../api'
   import { BETA, SHOW_FRIENDS } from '../build'
   import { updateState } from '../updateState.svelte'
+  import Switch from '../friends/Switch.svelte'
+  import { prefs, setPref } from '../prefs.svelte'
 
   /** MAIA-1B D: Maia-3's code at the commit Zugzwang's port follows (zugzwang/maia/net.py, encode.py) */
   const MAIA3_SOURCE = 'https://github.com/CSSLab/maia3/tree/1e13597c42d4858b7cfd7cfdae01e297263364b2'
@@ -77,6 +79,15 @@
         <Button size="sm" disabled={!updateState.checkNow} onclick={() => updateState.checkNow?.()}>Check now</Button>
       </div>
     </dl>
+    <!-- STATS-1 (STATS.md, ruling S5; owner 2026-12-09): the anonymous count, on by default; the Privacy policy says what is sent -->
+    <div class="count" data-part="count">
+      <Switch
+        checked={prefs.countInstall}
+        label="Count this install in Zugzwang's anonymous daily total"
+        sub="On the first update check of each day, week and month, Zugzwang's server adds 1 to a count by version and platform. Nothing that identifies you or this computer is sent, and updates work the same with it off."
+        onchange={(v) => setPref('countInstall', v)}
+      />
+    </div>
     <p class="quiet">
       Flag any label, explanation or report line with ⚑. Flags are saved to the file above, on this computer only; send it to
       the developer when you like.
@@ -184,6 +195,11 @@
     gap: var(--space-4);
     align-items: center;
     padding: 8px 12px;
+  }
+  .count {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
   }
   .files > div + div {
     border-top: 1px solid var(--divider);

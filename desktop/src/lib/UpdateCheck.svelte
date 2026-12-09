@@ -13,6 +13,8 @@
   import { api } from './api'
   import { installAfterBackup, type UpdatePhase } from './updateFlow'
   import UpdateNotice from './UpdateNotice.svelte'
+  import { prefs } from './prefs.svelte'
+  import { CHECK_TIMEOUT_MS, DOWNLOAD_OPTIONS, checkWithCount, localStore } from './installCount'
 
   let update = $state<Update | null>(null)
   let current = $state('')
@@ -24,7 +26,15 @@
   async function find(report: boolean) {
     try {
       current = await getVersion()
-      const u = await check()
+      // STATS-1: the counter first, GitHub second (tauri.beta.conf.json); the day's, week's and month's markers on their first
+      // check, never with Settings → About's count switch off (installCount.ts)
+      const u = await checkWithCount({
+        beta: BETA,
+        on: prefs.countInstall,
+        now: new Date(),
+        store: localStore,
+        check: (o) => check({ ...o, timeout: CHECK_TIMEOUT_MS }),
+      })
       updateState.lastCheck = u ? `Version ${u.version} is available.` : `Up to date (${current}).`
       if (u) {
         update = u
@@ -61,7 +71,7 @@
         if (ev.event === 'Started') total = ev.data.contentLength ?? 0
         else if (ev.event === 'Progress') got += ev.data.chunkLength
         else if (ev.event === 'Finished') phase = 'installing'
-      })
+      }, DOWNLOAD_OPTIONS)
       await relaunch()
     } catch (e) {
       error = e instanceof Error ? e.message : String(e)

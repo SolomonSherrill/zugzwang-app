@@ -45,3 +45,6 @@ pub mod macos_fps;
 
 #[cfg(all(test, unix))]
 mod dev_spawn_test;
+
+#[cfg(test)]
+mod updater_order_test;

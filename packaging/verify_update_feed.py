@@ -3,12 +3,14 @@
 
     python packaging/verify_update_feed.py [--url URL] [--expect-version V] [--dir ARTIFACTS]
 
-Fetches `latest.json` from the address compiled into beta builds
-(`tauri.beta.conf.json`, `plugins.updater.endpoints`), and for every platform in it
+Fetches `latest.json` from the fixed address compiled into every beta build (`tauri.beta.conf.json`,
+`plugins.updater.endpoints`, GitHub's, the last), and for every platform in it
 downloads the update file from its `url` and verifies its `signature` against the app's
 public key (`plugins.updater.pubkey`) — the check Tauri's updater makes before it
 installs anything. `--dir` checks local artifacts (`*.sig` beside each file) instead of
-downloading. Exit status 1 on any failure.
+downloading. STATS-1: builds from 0.1.0-beta.32 ask Zugzwang's counter first (the first endpoint); unless `--url` or
+`--no-counter` is given, the counter's answer for each platform (no count marker sent, so nothing is counted) must be the
+same feed. Exit status 1 on any failure.
 
 The signature is minisign's format, which Tauri uses: Ed25519 over the BLAKE2b-512 hash of
 the file (algorithm `ED`) or over the file itself (`Ed`), plus a global signature over the
@@ -141,10 +143,26 @@ def fetch(url: str) -> bytes:
         return r.read()
 
 
+FIXED_FEED = "https://github.com/SolomonSherrill/zugzwang-app/releases/latest/download/latest.json"
+
+
+def counter_urls(endpoint: str, version: str) -> dict[str, str]:
+    """The counter's address as the updater fills it in for each platform (tauri-plugin-updater: {{target}}, {{arch}},
+    {{current_version}})."""
+    out = {}
+    for key in ("darwin-aarch64", "darwin-x86_64", "windows-x86_64"):
+        target, arch = key.split("-", 1)
+        out[key] = (endpoint.replace("{{target}}", target).replace("{{arch}}", arch)
+                    .replace("{{current_version}}", version))
+    return out
+
+
 def main() -> int:
     conf = json.loads(CONF.read_text(encoding="utf-8"))["plugins"]["updater"]
+    assert conf["endpoints"][-1] == FIXED_FEED, "GitHub's fixed feed is the last endpoint"
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default=conf["endpoints"][0])
+    ap.add_argument("--url", default=None, help="a feed to check instead of the fixed one (skips the counter's check)")
+    ap.add_argument("--no-counter", action="store_true", help="skip the check that the counter serves the same feed")
     ap.add_argument("--expect-version")
     ap.add_argument("--dir", help="verify local artifacts (file + file.sig) instead")
     a = ap.parse_args()
@@ -156,12 +174,22 @@ def main() -> int:
             print(f"{'ok  ' if ok else 'FAIL'} {art.name}: {why}")
             bad += not ok
         return 1 if bad else 0
-    feed = json.loads(fetch(a.url))
-    print(f"{a.url}\n  version {feed['version']}, published {feed.get('pub_date')}, "
+    url = a.url or FIXED_FEED
+    feed = json.loads(fetch(url))
+    print(f"{url}\n  version {feed['version']}, published {feed.get('pub_date')}, "
           f"platforms {sorted(feed['platforms'])}")
     if a.expect_version and feed["version"] != a.expect_version:
         print(f"FAIL: expected version {a.expect_version}")
         bad += 1
+    if not a.url and not a.no_counter and len(conf["endpoints"]) > 1:
+        for key, curl in counter_urls(conf["endpoints"][0], feed["version"]).items():
+            try:
+                same = json.loads(fetch(curl)) == feed
+                why = "the same feed" if same else "a different feed"
+            except Exception as e:  # noqa: BLE001 - any failure is a failure of the check
+                same, why = False, f"{type(e).__name__}: {e}"
+            print(f"{'ok  ' if same else 'FAIL'} counter {key}: {curl} — {why}")
+            bad += not same
     for key in ("darwin-aarch64", "darwin-x86_64", "windows-x86_64"):
         entry = feed["platforms"].get(key)
         if entry is None:

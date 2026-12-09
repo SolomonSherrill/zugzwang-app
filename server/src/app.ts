@@ -2,9 +2,11 @@
  * The Zugzwang Friends server's logic (FRIENDS.md, FRIENDS-1 B); src/index.ts is the Worker entry: accounts, friend requests, friendships, blocks,
  * presence and linked accounts, over the D1 tables of migrations/ (six from 0001_init.sql, presence's chat switch
  * from 0002_friends2.sql; 0003 dropped FRIENDS-2's shared games, BETA-6 ruling SG1) and nothing else; and (FRIENDS-2) the routes
- * of challenges and live games, which lobby.ts and game.ts (Durable Objects) serve.
+ * of challenges and live games, which lobby.ts and game.ts (Durable Objects) serve; and (STATS-1) the update feed with the
+ * anonymous install count (updates.ts, its table install_counts from 0004).
  *
- * Every route but /v1/health and /v1/handles/:handle is signed with the account's Ed25519 key (auth.ts).
+ * Every route but /v1/health, /v1/handles/:handle and (STATS-1) /v1/updates/…/latest.json is signed with the account's
+ * Ed25519 key (auth.ts).
  * Logging: nothing here logs a request or response body, and no IP address is written anywhere (V4);
  * an unexpected error logs its route and its message only.
  */
@@ -15,6 +17,7 @@ import { MemoryLimiter, allowed, type RateLimitBinding } from './ratelimit'
 import type { Game } from './game'
 import type { Lobby } from './lobby'
 import { isTimeControl, type Player } from './gamecore'
+import { updates } from './updates'
 
 export interface Env {
   DB: D1Database
@@ -681,6 +684,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 async function dispatch(req: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(req.url)
   if (url.pathname === '/v1/health' && req.method === 'GET') return json(200, { ok: true, version: VERSION })
+  // STATS-1: the update feed and the anonymous install count (updates.ts), unsigned, no body
+  if (url.pathname.startsWith('/v1/updates/')) return (await updates(req, env, now)) ?? err(404, 'not_found', 'No such route.')
   let match: RegExpMatchArray | null = null
   const route = ROUTES.find(([m, re]) => m === req.method && (match = url.pathname.match(re)))
   if (!route || !match) {

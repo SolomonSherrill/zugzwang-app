@@ -5,10 +5,11 @@ linked Chess.com / Lichess accounts, for the app's Friends screens. Published wi
 (GPL-3.0-or-later). The plan and every ruling it follows: the private `FRIENDS.md` (FRIENDS-1 B).
 
 - **Tables** (`migrations/0001_init.sql`): `accounts`, `linked_accounts`, `friend_requests`,
-  `friendships`, `blocks`, `presence`. Nothing else.
-- **Every request but two is signed** with the account's Ed25519 key (`src/auth.ts`): the key, a
-  timestamp and a nonce, valid for 60 s. The two unsigned ones: `GET /v1/health` and
-  `GET /v1/handles/:handle` (is a handle free).
+  `friendships`, `blocks`, `presence`; and (STATS-1, `0004_install_counts.sql`) `install_counts`, the anonymous count
+  of active installs. Nothing else.
+- **Every request but three is signed** with the account's Ed25519 key (`src/auth.ts`): the key, a
+  timestamp and a nonce, valid for 60 s. The three unsigned ones: `GET /v1/health`,
+  `GET /v1/handles/:handle` (is a handle free) and (STATS-1) `GET /v1/updates/…/latest.json` (the update feed).
 - **No request or response bodies are logged and no IP address is stored** by this code. Rate limits
   per account (and per address for the unsigned routes and sign-up) use Cloudflare's rate-limit
   bindings, with an in-memory count when there is no binding.
@@ -34,6 +35,7 @@ linked Chess.com / Lichess accounts, for the app's Friends screens. Published wi
 | POST | `/v1/link/chesscom/start`, `/v1/link/chesscom/verify` | `{ username }`: a code to put in your Chess.com profile's Location, then the check |
 | DELETE | `/v1/link/:site` | unlink |
 | DELETE | `/v1/account` | delete the account and every row about it |
+| GET | `/v1/updates/<target>/<arch>/<version>/latest.json` | STATS-1: GitHub's current `latest.json` (unsigned); with the app's `Zugzwang-Count` header, 1 added to each period's count (below) |
 | POST | `/v1/admin/remove-handle` | `{ handle }`, signed with the owner's admin key only (`scripts/admin.mjs`) |
 
 ## Test and run locally (no network, no Cloudflare account)
@@ -78,6 +80,24 @@ plies in Node, 2026-11-22; `test/gamecore.test.ts` holds a move after a wake und
 runs it**: rows written bind first, at roughly 500 such games a day (100,000 / 195), then requests at
 roughly 750 (100,000 / about 135); far above what Friends will see in beta.
 
+## Active installs (STATS-1, STATS.md)
+
+The beta's updater asks `/v1/updates/{{target}}/{{arch}}/{{current_version}}/latest.json` first and GitHub's own feed second
+(`desktop/src-tauri/tauri.beta.conf.json`). The route (`src/updates.ts`) answers with GitHub's `latest.json` (the body, kept
+five minutes in Cloudflare's cache; a 502 when GitHub does not answer, so the updater goes on to GitHub). On an app's first
+update check of a day, an ISO week and a month (its own calendar) the request carries
+`Zugzwang-Count: day=2026-12-09, week=2026-W50, month=2026-12` (the periods not yet sent), and 1 is added to
+`install_counts` (period, version, platform). Nothing else is stored: no address, no install id, no user agent, no
+account. A period that is not "now" somewhere between UTC-12 and UTC+14, a repeated kind, an unknown platform or a
+version that is not a release is not counted. An address sending more than 20 requests a minute to the route gets a 429
+and is not counted (the updater then goes on to GitHub's feed). The switch in the app: Settings → About, "Count this install in Zugzwang's anonymous daily
+total"; dev builds never send the header.
+
+**The totals** (with `CLOUDFLARE_API_TOKEN` exported as in Deploy step 2): `cd ~/zugzwang/server && npm run installs`
+runs `scripts/installs.sql` on the deployed database: per period (days, then ISO weeks, then months, newest first) the
+installs counted and their split by platform and version. A day's total is the installs that checked for updates that
+day; a week's and a month's count each install once.
+
 ## Deploy
 
 **Deployed 2026-11-22** (FRIENDS-1B C; redeployed 2026-11-23 by BETA-5 C: the Chess.com code lasts 24 hours,
@@ -106,7 +126,8 @@ The steps, as run (and to redeploy). Nothing here prints or stores the token any
 3. **The database** (done once): `npx wrangler d1 create zugzwang-friends` printed the `database_id` that
    `wrangler.toml` holds; then `npx wrangler d1 migrations apply zugzwang-friends --remote` (and again after
    any new file in `migrations/`, **before** the deploy that reads it: FRIENDS-2's `0002_friends2.sql` adds
-   columns the new code selects, and adding them does not disturb the code already deployed). The Durable
+   columns the new code selects, and adding them does not disturb the code already deployed; STATS-1's
+   `0004_install_counts.sql` adds the table the update route writes). The Durable
    Object classes are created by the deploy itself (`[[migrations]]` in `wrangler.toml`).
 4. **Your admin key** (done once; ruling A4): `node scripts/admin.mjs keygen` wrote
    `~/.config/zugzwang/friends-admin-key.json` (mode 600; back it up with the updater key, never commit it)

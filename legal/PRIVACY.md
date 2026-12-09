@@ -1,12 +1,14 @@
 # Zugzwang Friends — Privacy policy
 
-Version 2, effective the day Zugzwang 0.1.0-beta.6 is published
-(https://github.com/SolomonSherrill/zugzwang-app/releases). Version 2 adds games against friends:
+Version 3, effective the day Zugzwang 0.1.0-beta.32 is published
+(https://github.com/SolomonSherrill/zugzwang-app/releases). Version 3 adds the anonymous count of active
+installs made through the update check. Version 2 (effective with 0.1.0-beta.6) added games against friends:
 challenges, live games and chat.
 
 This policy covers **Friends**: the part of Zugzwang that lets you add friends by a handle, see when they
-are online, look at their public games, and play them. Everything else in Zugzwang runs on your computer and sends
-nothing to us: your games, analysis, puzzles and settings stay in the app's own files.
+are online, look at their public games, and play them; and the **update check**, with its anonymous count of active
+installs. Everything else in Zugzwang runs on your computer and sends nothing to us: your games, analysis, puzzles
+and settings stay in the app's own files.
 
 **Who runs it.** Zugzwang and its Friends server are published by the developer of Zugzwang
 (https://github.com/SolomonSherrill/zugzwang-app). Contact: **privacy@zugzwangapp.com**.
@@ -55,13 +57,38 @@ proven linked usernames (the app uses them to show your rating at the game's sta
 messages. People who are
 not your friends can learn only whether a handle is taken.
 
+## The update check and the anonymous install count
+
+Zugzwang checks for a new version when it starts, and when you press **Check now** in Settings → About. It asks
+Zugzwang's server (api.zugzwangapp.com) first, which answers with the description of the latest release published on
+GitHub; if that server cannot be reached, does not start answering within 20 seconds, answers with an error, or answers
+with JSON that is not a release's description, the app asks GitHub directly. (Zugzwang's server answers only with GitHub's
+own description, read whole and checked, or with an error.) If an answer starts and then breaks off, that check ends there,
+and the next one asks again. The address the app asks Zugzwang's server names
+the app's version and platform (for example `0.1.0-beta.32` and `darwin-aarch64`); GitHub's address names neither.
+
+On the first update check of a calendar day, of a week (Monday to Sunday) and of a month, by your computer's calendar, the
+app also sends that day, week or month, for example `day=2026-12-09, week=2026-W50, month=2026-12`. The server adds 1 to
+the count kept for that period, version and platform, and stores **nothing else**: a count reads, for example, "12
+installs of 0.1.0-beta.32 on darwin-aarch64 checked for updates on 9 December 2026". No network address, no identifier
+of your computer or of your install, no account and no user agent is stored with it, so a count cannot tell one install
+from another, or whose it is. The counts are kept as totals, without an end date. If the app has to ask GitHub directly,
+that request carries the same dates (and so does each of GitHub's own redirects it follows, to GitHub's download host),
+and GitHub's privacy statement applies to it.
+
+**To turn it off:** Settings → About → **"Count this install in Zugzwang's anonymous daily total"**. With it off the
+app sends no dates and nothing is counted; updates work the same. Development builds of the app never send them.
+
 ## Who else handles the data
 
-- **Cloudflare** runs the server and its database (as our processor). Like any web host it receives the
-  network address your requests come from in order to answer them and to count requests against abuse
-  limits; our code does not store it. Cloudflare's own logs and retention are described in Cloudflare's
+- **Cloudflare** runs the server and its database (as our processor), for Friends and for the update check.
+  Like any web host it receives the network address your requests come from in order to answer them and to
+  count requests against abuse limits; our code does not store it. Cloudflare's own logs and retention are described in Cloudflare's
   privacy policy (https://www.cloudflare.com/privacypolicy/). Deleted rows can remain in the database's
   automatic point-in-time backups for up to 30 days before they are gone for good.
+- **GitHub** hosts Zugzwang's releases: an update is downloaded from GitHub, and the app asks GitHub for the
+  latest release in the cases named in "The update check and the anonymous install count" above. GitHub's privacy statement
+  (https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) applies to those requests.
 - **Chess.com and Lichess.** The app fetches your friends' public games and ratings straight from those
   sites' public APIs, from your computer, so those sites see the request as any visitor's. Their own
   privacy policies apply to what they publish and log.
@@ -76,6 +103,8 @@ not your friends can learn only whether a handle is taken.
   checked, in the app's settings file, until the link is made or cancelled, or the code expires.
 - Your friends' **public games and ratings**, fetched from Chess.com and Lichess, kept in their own
   tables of the app's database, apart from your games. They never appear in your Games or Insights.
+- For the update check's count: the count switch, and the last day, week and month the app sent, in the
+  app's own storage.
 - Your **games against friends**, saved to your library like your other games (the "Friends" source),
   with both players' ratings at the game's start when the app could find them. The chat is not saved.
 
@@ -88,6 +117,8 @@ not your friends can learn only whether a handle is taken.
 - **Delete it:** Settings → Friends → **Delete account** removes every row about you from the server
   (your handle, links, friends, requests, blocks, presence, switches and challenges) at once;
   a game you are playing is resigned, and kept only until your opponent's app has saved it. Your games stay on your computer.
+- **The install count:** turn it off in Settings → About ("Count this install in Zugzwang's anonymous daily
+  total"); it is on until you do.
 - **Recovery code:** it is the only way back into your account on another computer. We cannot recover it
   or reset it for you, because we never had it.
 
@@ -98,11 +129,13 @@ belongs to someone younger, we delete it.
 
 ## Security
 
-There are no passwords to steal: every request is signed by a key made on your computer, and the server
-keeps only the public half. Requests are sent over HTTPS and are valid for one minute.
+There are no passwords to steal: every Friends request about your account is signed by a key made on your
+computer, and the server keeps only the public half; signed requests are valid for one minute. The update check
+is not signed: it carries no account and nothing about you beyond the app's version, platform and the dates above.
+Every request is sent over HTTPS.
 
 ## Changes
 
 If this policy changes, the new version will be in the app and at
-https://github.com/SolomonSherrill/zugzwang-app with its date, and the app will say so before you use
-Friends again.
+https://github.com/SolomonSherrill/zugzwang-app with its date, and the notes of the release that brings it
+("What's new") will say so.

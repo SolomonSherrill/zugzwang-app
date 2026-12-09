@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "version": "0.1.0-beta.31",
+  "version": "0.1.0-beta.32",
   "identifier": "dev.zugzwang.desktop",
   "build": {
     "beforeBuildCommand": "npm run build:beta"
@@ -33,6 +33,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVBOTRGRUM1OTBFNTQ5NEYKUldSUFNlV1F4ZjZVNm1PS1FWdFJEeU5wRjh6R3Jrd0Z4a3JQOUJEcFBEckFFV0pMN1JKMm9SR0sK",
       "endpoints": [
+        "https://api.zugzwangapp.com/v1/updates/{{target}}/{{arch}}/{{current_version}}/latest.json",
         "https://github.com/SolomonSherrill/zugzwang-app/releases/latest/download/latest.json"
       ],
       "windows": {

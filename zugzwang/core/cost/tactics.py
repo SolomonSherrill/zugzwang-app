@@ -14,13 +14,15 @@ from zugzwang.core import themes as TH
 P, N, B, R, Q, K = chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN, chess.KING
 NAME = {P: "pawn", N: "knight", B: "bishop", R: "rook", Q: "queen", K: "king"}
 WINDOW = 5
-ORDER = ("mate", "fork", "skewer", "pin", "discovered", "hanging", "attack")
+ORDER = ("mate", "fork", "skewer", "pin", "discovered", "hanging", "loose", "removed", "overloaded", "attack")
 #: COST-3 B, the trigger (his COST-2 read, 8: "wasn't qg3 what let black win the bishop?"): in the punishment, a move of the other side
 #: that attacks one of his pieces, before the loss, is named first. False leaves the trigger out (COST-2's tactics only).
 TRIGGER = True
 #: Q4: today's card already names the tactic when it has one of these words
 WORDS = {"mate": ("back rank", "back-rank", "smother"), "fork": ("fork",), "skewer": ("skewer",), "pin": ("pin",),
-         "discovered": ("discover",), "hanging": ("hanging", "loose"), "attack": ("attack", "hits")}
+         "discovered": ("discover",), "hanging": ("hanging", "loose"), "attack": ("attack", "hits"),
+         # COST-4 B (V3.1): the kinds the extended search adds
+         "loose": ("hanging", "loose"), "removed": ("guard", "defender"), "overloaded": ("overload", "deflect")}
 _ORDINAL = {1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth"}
 
 
@@ -92,7 +94,7 @@ def _skewer(tl):
     return None
 
 
-def _pin(tl, root: chess.Board):
+def _pin(tl, root: chess.Board, strict: bool = False):
     if not fires("pin", tl):
         return None
     me = tl.attacker
@@ -100,6 +102,12 @@ def _pin(tl, root: chess.Board):
         b = tl.after(i)
         for sq, p in b.piece_map().items():
             if p.color == me or not b.is_pinned(p.color, sq):
+                continue
+            # COST-4 B, checker B (1): with the extended search, the pin is the move's that makes it: the piece was not pinned on the
+            # board before X's move (a piece that stepped into a pin on its own move is not X's tactic of that later move)
+            if strict and tl.before(i).piece_at(sq) == p and tl.before(i).is_pinned(p.color, sq):
+                continue
+            if strict and tl.before(i).piece_at(sq) != p:
                 continue
             # COST-2 B (decided): a pin already on the line's root board, same piece on the same square, is not the move's tactic
             # (his COST-1 13: "the rook was pinned the whole time")
@@ -274,22 +282,110 @@ def balance_now(line, i: int) -> int:
     return bal(line.boards[i]) - bal(line.boards[0])
 
 
+def _loose(tl, s: int):
+    """COST-4 B (V3.1), the move's own immediate cost: X's first move in the punishment takes a piece of his (not by en passant, not the
+    king) that nothing of his side defended (`themes.loose`), the piece his move left loose or the piece it moved there. Only X's first
+    move: a loose piece taken later in the line only restated the material (B's half A sample: "takes their loose pawn on d5 (23.
+    Rxd5): it wins a pawn (23. Rxd5)"). A line X starts has none (its first move is the move itself, COST-1's P5)."""
+    out = []
+    for i in tl.mine():
+        if s == 0 or i != 0 or tl.setup is None or tl.setup_from is None:
+            continue
+        m = tl.moves[i]
+        b = tl.before(i)
+        victim = tl.captured_at(i)
+        if victim is None or b.is_en_passant(m) or victim.piece_type == K:
+            continue
+        if not TH.loose(b, m.to_square):
+            continue
+        # checker B (2): his move captured on that square: X's capture takes back, it is not a loose piece
+        if tl.setup.to_square == m.to_square and tl.setup_from.is_capture(tl.setup):
+            continue
+        # checker B (3): his move left it loose: the piece he moved there, or a piece that was defended (or not attacked by X) before
+        # his move; a piece already loose and attacked before it was not this move's doing
+        was = tl.setup_from.piece_at(m.to_square)
+        if was is not None and was == b.piece_at(m.to_square) and tl.setup.from_square != m.to_square \
+                and TH.loose(tl.setup_from, m.to_square) and tl.setup_from.attackers(tl.attacker, m.to_square):
+            continue
+        out.append({"kind": "loose", "i": i, "victim": victim.piece_type, "square": m.to_square})
+    return out
+
+
+def _removed(tl):
+    """COST-4 B (V3.1), the removed defender (the app's `capturingDefender`, its loop): X's capture at i - 2 takes a piece that guarded the
+    square of a piece X takes, loose, at i (not a recapture, no check between); the defender and the piece won are named."""
+    out = []
+    for i in list(tl.mine())[1:]:
+        m = tl.moves[i]
+        victim = tl.captured_at(i)
+        if victim is None or tl.moved_type(i) == K or victim.piece_type == K:
+            continue
+        if not TH.loose(tl.before(i), m.to_square) or tl.moves[i - 1].to_square == m.to_square:
+            continue
+        prev = tl.moves[i - 2]
+        if tl.after(i - 2).is_check() or prev.to_square == m.from_square:
+            continue
+        init = tl.before(i - 2)
+        d = init.piece_at(prev.to_square)
+        if d is None or d.color == tl.attacker or init.is_check():
+            continue
+        if prev.to_square in init.attackers(d.color, m.to_square):
+            out.append({"kind": "removed", "i": i - 2, "capture": i, "defender": d.piece_type, "victim": victim.piece_type,
+                        "square": m.to_square})
+    return out
+
+
+def _overloaded(tl):
+    """COST-4 B (V3.1), the overloaded defender (the app's `deflection`, its loop): X's move at i - 2 (a check, or a piece offered and
+    taken) draws the other side's piece that guarded a square away, and X takes on that square at i; the defender drawn away and the
+    piece won are named. Promotions are left out (no piece is won)."""
+    out = []
+    for i in list(tl.mine())[1:]:
+        m = tl.moves[i]
+        victim = tl.captured_at(i)
+        if victim is None or victim.piece_type == K or VALUE_OF(victim.piece_type) > VALUE_OF(tl.moved_type(i)):
+            continue
+        mine_prev, reply = tl.moves[i - 2], tl.moves[i - 1]
+        took = tl.before(i - 2).piece_at(mine_prev.to_square)
+        if took is not None and VALUE_OF(took.piece_type) >= VALUE_OF(tl.moved_type(i - 2)):
+            continue
+        sq = m.to_square
+        if sq in (reply.to_square, mine_prev.to_square):
+            continue
+        if not (reply.to_square == mine_prev.to_square or tl.after(i - 2).is_check()):
+            continue
+        if tl.before(i - 1).piece_type_at(reply.from_square) == K:
+            continue                    # B's half A sample: "deflects their king from their pawn on f7" after a capture with check
+        if sq in tl.after(i - 2).attacks(reply.from_square) and sq not in tl.after(i - 1).attacks(reply.to_square):
+            out.append({"kind": "overloaded", "i": i - 2, "capture": i, "defender": tl.before(i - 1).piece_type_at(reply.from_square),
+                        "victim": victim.piece_type, "square": sq})
+    return out
+
+
+def VALUE_OF(pt: int) -> int:  # noqa: N802  (the detectors' own values)
+    return TH.VALUE[pt]
+
+
 def find(line, s: int) -> dict | None:
     """The immediate tactic of X's from index s, or None: the earliest tactic move, ties by ORDER."""
     got = find_all(line, s)
     return got[0] if got else None
 
 
-def find_all(line, s: int) -> list[dict]:
+def find_all(line, s: int, window: int = WINDOW, extended: bool = False) -> list[dict]:
     """Every tactic the detectors find from index s, the earliest tactic move first, ties by ORDER (checker B: when the first wins
-    nothing, the next is tried)."""
+    nothing, the next is tried). COST-4 B (V3.1): *window* half-moves (Q4's WINDOW unless given), and with *extended* the kinds
+    `loose`, `removed` and `overloaded` as well."""
     if s >= len(line.moves) or line.boards[s].turn != line.x:
         return []
-    tl = theme_line(line, s)
+    tl = theme_line(line, s, window)
     found = []
-    for kind, f in (("mate", _mate), ("fork", _fork), ("skewer", _skewer), ("pin", lambda t: _pin(t, line.boards[0])),
+    for kind, f in (("mate", _mate), ("fork", _fork), ("skewer", _skewer), ("pin", lambda t: _pin(t, line.boards[0], extended)),
                     ("discovered", _discovered), ("hanging", _hanging),
-                    ("attack", lambda t: _attack(t, line, s) if TRIGGER and s == 1 else None)):
+                    ("attack", lambda t: _attack(t, line, s) if TRIGGER and s == 1 else None),
+                    ("loose", lambda t: _loose(t, s) if extended else None),
+                    ("removed", lambda t: _removed(t) if extended else None),
+                    ("overloaded", lambda t: _overloaded(t) if extended else None)):
         got = f(tl)
         for d in (got if isinstance(got, list) else [got]):
             if d is None:

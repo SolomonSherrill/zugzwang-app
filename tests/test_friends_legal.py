@@ -23,7 +23,9 @@ def test_the_versions_and_no_drafts():
     for name in ("PRIVACY.md", "TERMS.md"):
         text = (ROOT / "legal" / name).read_text()
         assert "DRAFT" not in text and "draft 2" not in text
-    assert "Version 2, effective the day Zugzwang 0.1.0-beta.6 is published" in (ROOT / "legal/PRIVACY.md").read_text()
+    # STATS-1 (owner, 2026-12-09; STATS.md): the policy's version 3 adds the update check's anonymous install count, effective
+    # with beta.32 (the owner approves it by publishing that release, ruling L11)
+    assert "Version 3, effective the day Zugzwang 0.1.0-beta.32 is published" in (ROOT / "legal/PRIVACY.md").read_text()
     # BETA-6 ruling L10 (owner, 2026-11-23): Terms version 2, "(when they arrive)" removed in both places
     terms = (ROOT / "legal/TERMS.md").read_text()
     assert "Version 2, effective the day Zugzwang 0.1.0-beta.6 is published" in terms
@@ -50,7 +52,7 @@ def test_the_policy_covers_every_server_table():
     sql = "".join(p.read_text() for p in sorted((ROOT / "server/migrations").glob("*.sql")))
     dropped = re.findall(r"DROP TABLE (\w+)", sql)
     tables = [t for t in re.findall(r"CREATE TABLE (\w+)", sql) if t not in dropped]
-    assert tables == ["accounts", "linked_accounts", "friend_requests", "friendships", "blocks", "presence"]
+    assert tables == ["accounts", "linked_accounts", "friend_requests", "friendships", "blocks", "presence", "install_counts"]
     columns = [c for c in re.findall(r"ADD COLUMN (\w+)", sql) if c not in re.findall(r"DROP COLUMN (\w+)", sql)]
     assert columns == ["chat_on"]
     policy = " ".join((ROOT / "legal/PRIVACY.md").read_text().lower().split())
@@ -67,3 +69,8 @@ def test_the_policy_covers_every_server_table():
         assert made == names, src
     for never in ("email", "password", "ip address", "chat messages"):
         assert never in policy
+    # STATS-1 (rulings S2, S5, S6): the install count, what it stores, what it never stores, and the switch by its words
+    for words in ("anonymous count of active installs", "day=2026-12-09, week=2026-w50, month=2026-12",
+                  "no network address, no identifier of your computer or of your install, no account and no user agent",
+                  "count this install in zugzwang's anonymous daily total", "development builds of the app never send them"):
+        assert words in policy, words
