@@ -24,8 +24,8 @@ def test_the_versions_and_no_drafts():
         text = (ROOT / "legal" / name).read_text()
         assert "DRAFT" not in text and "draft 2" not in text
     # STATS-1 (owner, 2026-12-09; STATS.md): the policy's version 3 adds the update check's anonymous install count, effective
-    # with beta.32 (the owner approves it by publishing that release, ruling L11)
-    assert "Version 3, effective the day Zugzwang 0.1.0-beta.32 is published" in (ROOT / "legal/PRIVACY.md").read_text()
+    # with beta.33 (the owner approves it by publishing that release, ruling L11; beta.32 was tagged and never released)
+    assert "Version 3, effective the day Zugzwang 0.1.0-beta.33 is published" in (ROOT / "legal/PRIVACY.md").read_text()
     # BETA-6 ruling L10 (owner, 2026-11-23): Terms version 2, "(when they arrive)" removed in both places
     terms = (ROOT / "legal/TERMS.md").read_text()
     assert "Version 2, effective the day Zugzwang 0.1.0-beta.6 is published" in terms

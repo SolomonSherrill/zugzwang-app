@@ -127,7 +127,11 @@ describe('the periods', () => {
     expect(localPeriods(at(2026, 3, 1))).toEqual({ day: '2026-03-01', week: '2026-W09', month: '2026-03' })
   })
   it("is the server's isoWeek, line for line (server/src/updates.ts), so both name a week alike", () => {
-    const body = (src: string) => src.slice(src.indexOf('export function isoWeek'), src.indexOf('\n}\n', src.indexOf('export function isoWeek')))
+    // CRLF on a Windows checkout (git's autocrlf): compared as LF, or the slice runs to the end (beta.32's Windows tests)
+    const body = (raw: string) => {
+      const src = raw.replace(/\r\n/g, '\n')
+      return src.slice(src.indexOf('export function isoWeek'), src.indexOf('\n}\n', src.indexOf('export function isoWeek')))
+    }
     const server = readFileSync(resolve(here, '..', '..', '..', 'server', 'src', 'updates.ts'), 'utf8')
     const app = readFileSync(resolve(here, 'installCount.ts'), 'utf8')
     expect(body(app).length).toBeGreaterThan(200)

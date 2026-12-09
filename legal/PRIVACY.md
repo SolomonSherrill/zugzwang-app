@@ -1,6 +1,6 @@
 # Zugzwang Friends — Privacy policy
 
-Version 3, effective the day Zugzwang 0.1.0-beta.32 is published
+Version 3, effective the day Zugzwang 0.1.0-beta.33 is published
 (https://github.com/SolomonSherrill/zugzwang-app/releases). Version 3 adds the anonymous count of active
 installs made through the update check. Version 2 (effective with 0.1.0-beta.6) added games against friends:
 challenges, live games and chat.
@@ -65,12 +65,12 @@ GitHub; if that server cannot be reached, does not start answering within 20 sec
 with JSON that is not a release's description, the app asks GitHub directly. (Zugzwang's server answers only with GitHub's
 own description, read whole and checked, or with an error.) If an answer starts and then breaks off, that check ends there,
 and the next one asks again. The address the app asks Zugzwang's server names
-the app's version and platform (for example `0.1.0-beta.32` and `darwin-aarch64`); GitHub's address names neither.
+the app's version and platform (for example `0.1.0-beta.33` and `darwin-aarch64`); GitHub's address names neither.
 
 On the first update check of a calendar day, of a week (Monday to Sunday) and of a month, by your computer's calendar, the
 app also sends that day, week or month, for example `day=2026-12-09, week=2026-W50, month=2026-12`. The server adds 1 to
 the count kept for that period, version and platform, and stores **nothing else**: a count reads, for example, "12
-installs of 0.1.0-beta.32 on darwin-aarch64 checked for updates on 9 December 2026". No network address, no identifier
+installs of 0.1.0-beta.33 on darwin-aarch64 checked for updates on 9 December 2026". No network address, no identifier
 of your computer or of your install, no account and no user agent is stored with it, so a count cannot tell one install
 from another, or whose it is. The counts are kept as totals, without an end date. If the app has to ask GitHub directly,
 that request carries the same dates (and so does each of GitHub's own redirects it follows, to GitHub's download host),

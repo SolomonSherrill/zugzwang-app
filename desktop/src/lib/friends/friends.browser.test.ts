@@ -328,7 +328,7 @@ describe.skipIf(!ready)(`Friends screens (FRIENDS-1) [${harnessBrowserName}]`, (
     expect(await page.getByText(/Share the games/).count()).toBe(0)
     expect(await page.getByRole('switch', { name: /Chat in friend games/ }).getAttribute('aria-checked')).toBe('true')
     await page.getByRole('button', { name: 'Privacy policy' }).click()
-    await page.getByRole('dialog', { name: 'Privacy policy' }).getByText(/Version 3, effective the day Zugzwang 0.1.0-beta.32 is published/).waitFor()
+    await page.getByRole('dialog', { name: 'Privacy policy' }).getByText(/Version 3, effective the day Zugzwang 0.1.0-beta.33 is published/).waitFor()
     await page.getByRole('button', { name: 'Close' }).click()
     // ruling S4: Delete account is red (--loss text on the --danger-border outline), and so is its confirmation
     const red = (b: Element) => [getComputedStyle(b).color, getComputedStyle(b).borderTopColor].join(' ')

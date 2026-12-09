@@ -2,7 +2,7 @@
 -- days (the last 90), then ISO weeks (the last 53), then months (the last 36), each with its split by platform and
 -- version. A day's row counts each active install once that day, a week's once that week, a month's once that month
 -- (each app sends its marker on its first update check of the period, by its own calendar). Installs with the count
--- switched off, dev builds and betas before 0.1.0-beta.32 are not in it.
+-- switched off, dev builds and betas before 0.1.0-beta.33 are not in it.
 WITH totals AS (
   SELECT
     CASE WHEN period LIKE '%-W%' THEN 'week' WHEN length(period) = 7 THEN 'month' ELSE 'day' END AS kind,

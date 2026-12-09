@@ -8,7 +8,7 @@ Fetches `latest.json` from the fixed address compiled into every beta build (`ta
 downloads the update file from its `url` and verifies its `signature` against the app's
 public key (`plugins.updater.pubkey`) — the check Tauri's updater makes before it
 installs anything. `--dir` checks local artifacts (`*.sig` beside each file) instead of
-downloading. STATS-1: builds from 0.1.0-beta.32 ask Zugzwang's counter first (the first endpoint); unless `--url` or
+downloading. STATS-1: builds from 0.1.0-beta.33 ask Zugzwang's counter first (the first endpoint); unless `--url` or
 `--no-counter` is given, the counter's answer for each platform (no count marker sent, so nothing is counted) must be the
 same feed. Exit status 1 on any failure.
 
