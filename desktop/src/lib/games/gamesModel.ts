@@ -264,6 +264,14 @@ export function playerLines(
   return [line('white'), line('black')]
 }
 
+/** UX-1 C (playgames#1): a row's full text, as the title of its open button. The row's cells let the pointer through to that
+ *  button, so their own titles never show: both players with their ratings, the opening unshortened, and why an analysis
+ *  stopped ("Analysis stopped" alone on the row otherwise). */
+export function rowTitle(lines: readonly Pick<PlayerLine, 'name' | 'detail'>[], opening: string | null, error?: string): string {
+  const players = lines.map((l) => (l.detail ? `${l.name} ${l.detail}` : l.name)).join(' – ')
+  return [players, opening, error ? `Analysis stopped: ${error}` : null].filter(Boolean).join(' · ')
+}
+
 /** The line under the opening: what the row's analysis is doing, or "Not analysed" (with the
  *  row's Analyse beside it on hover or focus); null for an analysed game. */
 export function analysisNote(

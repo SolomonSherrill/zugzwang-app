@@ -25,7 +25,7 @@
     gap: 6px 18px;
     margin-top: 10px;
     color: var(--text-2);
-    font-size: 12.5px;
+    font: var(--secondary);
   }
   .legend.barpad {
     padding-left: 36px;

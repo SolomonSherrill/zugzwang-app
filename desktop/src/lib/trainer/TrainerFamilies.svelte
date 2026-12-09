@@ -24,10 +24,12 @@
     /** open an opening's page, in this colour */
     onselect: (f: TrainerFamilySummary, color?: Color) => void
     onsettings: () => void
-    /** OPEN-2: Review the lines due (the queue, oldest due first) */
-    onreview?: () => void
+    /** OPEN-2: Review the lines due (the queue, oldest due first); the lobby's families go with it (no second trainer_lobby) */
+    onreview?: (families: TrainerFamilySummary[]) => void
+    /** UX-1 C: Review could not start: shown at the top, where its button is (it was printed below the whole lobby) */
+    reviewError?: string | null
   }
-  let { onselect, onreview = () => {} }: Props = $props()
+  let { onselect, onreview = () => {}, reviewError = null }: Props = $props()
 
   let rep = $state<RepertoirePayload | null>(null)
   let explore = $state<ExplorePayload | null>(null)
@@ -36,6 +38,8 @@
   let levelJob = $state<{ done: number; total: number } | null>(null)
   let levelError = $state<string | null>(null)
   const tab = $derived<OpeningsTab>(kept.tab ?? initialTab(rep))
+  /** the tab the bar marks: none while it is not known yet (the tabs show with the skeleton: UX-1 C) */
+  const barTab = $derived<OpeningsTab | null>(kept.tab ?? (rep ? initialTab(rep) : null))
 
   let loaded = $state(false)
   let error = $state<string | null>(null)
@@ -94,11 +98,20 @@
     kept.at = { uci: g.uci, text: gapLine(g) }
     kept.tab = 'explore'
   }
+  function markSaved(name: string, color: Color, on: boolean) {
+    if (explore) explore = { ...explore, families: explore.families.map((x) => (x.name === name ? { ...x, saved: { ...x.saved, [color]: on } } : x)) }
+  }
   async function save(o: ExploreOpening, color: Color, on: boolean) {
     if (!explore) return
-    explore = { ...explore, families: explore.families.map((x) => (x.name === o.name ? { ...x, saved: { ...x.saved, [color]: on } } : x)) }
+    markSaved(o.name, color, on)
     try {
       await (on ? api.repertoireSave(o.name, color) : api.repertoireRemove(o.name, color))
+    } catch (e) {
+      markSaved(o.name, color, !on) // UX-1 C: not saved, so not shown as saved
+      tabError = e instanceof Error ? e.message : String(e)
+      return
+    }
+    try {
       rep = await api.repertoire()
     } catch (e) {
       tabError = e instanceof Error ? e.message : String(e)
@@ -228,27 +241,16 @@
   {#if loaded && bookAvailable && !indexing && !error}
     <div class="tabs" role="tablist" aria-label="Openings">
       {#each [['repertoire', 'Your repertoire'], ['explore', 'Explore']] as [v, l] (v)}
-        <button type="button" role="tab" aria-selected={tab === v} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}>{l}</button>
+        <button type="button" role="tab" aria-selected={barTab === v} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}>{l}</button>
       {/each}
     </div>
   {/if}
   <main>
+    {#if reviewError}<p class="err top" role="alert">Review could not start: {reviewError}</p>{/if}
     {#if error}
       <EmptyState tone="error" sentence="The opening book could not be read." sub={error} action={{ label: 'Try again', run: refresh }} />
     {:else if !loaded}
-      <!-- POLISH-1 D, OPEN-6: the screen as it will stand: the two columns of cards, each value a placeholder -->
-      <div data-testid="skeleton" role="status" aria-busy="true" aria-label="Loading the opening book">
-        <div class="skc" aria-hidden="true">
-          {#each [0, 1] as c (c)}
-            <div>
-              <div class="skh"><Placeholder w="90px" /></div>
-              {#each [0, 1] as i (i)}
-                <div class="skcard"><span class="skb"></span><span class="skt"><Placeholder w="{55 + ((i + c) * 17) % 30}%" /><Placeholder w="40%" /><Placeholder w="70%" /></span></div>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      </div>
+      {@render skeleton('Loading the opening book')}
     {:else if !bookAvailable && download}
       <EmptyState
         sentence={`Downloading the ${trainerBook?.label ?? 'Standard'} book for the opening trainer. This happens once.`}
@@ -279,12 +281,13 @@
     {:else if tabError && !rep}
       <EmptyState tone="error" sentence="Your openings could not be read." sub={tabError} action={{ label: 'Try again', run: loadTabs }} />
     {:else if !rep || !explore}
-      <div role="status" aria-busy="true" aria-label="Reading your games" class="reading"><Placeholder w="220px" /></div>
+      <!-- UX-1 C: the same skeleton until the tabs' data is in (it was a one-line placeholder: a second jump) -->
+      {@render skeleton('Reading your games')}
     {:else if tab === 'repertoire'}
       <RepertoireTab
         data={rep}
         ontrain={(f, c) => onselect(familyOf(f), c)}
-        {onreview}
+        onreview={() => onreview(families)}
         onfind={find}
         onremove={remove}
         onchangecolor={changeColor}
@@ -307,6 +310,32 @@
     {#if tabError && rep}<p class="err" role="alert">{tabError}</p>{/if}
   </main>
 </div>
+
+{#snippet skeleton(label: string)}
+  <!-- POLISH-1 D, OPEN-6: the screen as it will stand, each value a placeholder: the two columns of cards, or Explore's grid
+       when Openings comes back to Explore (UX-1 C) -->
+  <div data-testid="skeleton" role="status" aria-busy="true" aria-label={label}>
+    {#if kept.tab === 'explore'}
+      <div class="skbar" aria-hidden="true"><Placeholder w="320px" /></div>
+      <div class="skg" aria-hidden="true">
+        {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
+          <div class="skgc"><span class="skgb"></span><Placeholder w="{50 + (i * 17) % 35}%" /><Placeholder w="70%" /><Placeholder w="90%" /></div>
+        {/each}
+      </div>
+    {:else}
+      <div class="skc" aria-hidden="true">
+        {#each [0, 1] as c (c)}
+          <div>
+            <div class="skh"><Placeholder w="90px" /></div>
+            {#each [0, 1] as i (i)}
+              <div class="skcard"><span class="skb"></span><span class="skt"><Placeholder w="{55 + ((i + c) * 17) % 30}%" /><Placeholder w="40%" /><Placeholder w="70%" /></span></div>
+            {/each}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <style>
   .fams {
@@ -356,6 +385,9 @@
     font-weight: 500;
     border-bottom-color: var(--yours);   /* OPEN-6 E (P1): the selected tab is where you are */
   }
+  .tabs button:hover:not([aria-selected='true']) {
+    color: var(--text);
+  }
   .tabs button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
@@ -395,12 +427,38 @@
     flex-direction: column;
     gap: 8px;
   }
-  .reading {
-    padding: 8px 0;
+  /* Explore's bar and grid (ExploreTab .bar, .grid, .card), empty */
+  .skbar {
+    display: flex;
+    align-items: center;
+    height: 29px;
+    margin-bottom: 14px;
+  }
+  .skg {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .skgc {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    padding: 10px;
+  }
+  .skgb {
+    aspect-ratio: 1;
+    border-radius: var(--radius-board);
+    background: var(--border);
+    margin-bottom: 4px;
   }
   .err {
     margin: 12px 0 0;
     color: var(--loss);
     font: var(--secondary);
+  }
+  .err.top {
+    margin: 0 0 12px;
   }
 </style>

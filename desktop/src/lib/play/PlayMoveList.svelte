@@ -62,7 +62,7 @@
     gap: 4px;
     min-height: 34px;
     font-size: 15px;
-    border-bottom: 1px solid #1f2024;
+    border-bottom: 1px solid var(--divider);
   }
   .num {
     color: var(--text-3);

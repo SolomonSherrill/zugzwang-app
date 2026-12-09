@@ -504,6 +504,12 @@
   .back:disabled {
     cursor: default;
   }
+  /* UX-1 C (playgames#15): as Puzzles' breadcrumb */
+  .back:hover:not(:disabled),
+  .ctoggle:hover,
+  .mute:hover {
+    color: var(--text);
+  }
   .ctc {
     color: var(--text-3);
   }

@@ -27,12 +27,14 @@
     showTrain: boolean
     onnav: (route: 'play' | 'games' | 'trainer' | 'settings') => void
     onanalyze: () => void
+    /** UX-1 C: "Import PGN" opens Games' Import PGN popover (App); without it, the Games list */
+    onimport?: () => void
     onopen: (gameId: number) => void
     onopenat: (gameId: number, ply: number, action: 'try' | 'best') => void
     /** OPEN-2: the trainer's Review (the lines due) */
     onreview?: () => void
   }
-  let { showTrain, onnav, onanalyze, onopen, onopenat, onreview = () => {} }: Props = $props()
+  let { showTrain, onnav, onanalyze, onimport, onopen, onopenat, onreview = () => {} }: Props = $props()
   /** OPEN-2 (ruling 22c: "Home may show 'due'"): Review's queue length, the lobby's count; the card only when it is > 0 */
   let due = $state(0)
 
@@ -107,12 +109,16 @@
   })
   const pending = $derived(sync ? (sync.chesscom?.pending ?? 0) + (sync.lichess?.pending ?? 0) : 0)
   let resuming = $state(false)
+  /** UX-1 C: why "Analyse now" did not start (it used to fail without a word) */
+  let resumeError = $state<string | null>(null)
   async function resume() {
     resuming = true
+    resumeError = null
     try {
       await api.analyzePending()
-    } catch {
+    } catch (e) {
       resuming = false
+      resumeError = e instanceof Error ? e.message : String(e)
     }
   }
 
@@ -153,7 +159,7 @@
     <h1>Home{#if slow && !summary}<span class="slow" role="status">Still loading your games…</span>{/if}</h1>
     <div class="actions">
       <Button variant="quiet" onclick={onanalyze}>Analyse a game</Button>
-      <Button variant="quiet" onclick={() => onnav('games')}>Import PGN</Button>
+      <Button variant="quiet" onclick={() => (onimport ? onimport() : onnav('games'))}>Import PGN</Button>
       {#if showTrain}<Button variant="quiet" onclick={() => onnav('trainer')}>Train</Button>{/if}
       <span class="div" aria-hidden="true"></span>
       <Button variant="primary" kbd="N" onclick={() => onnav('play')}>New game</Button>
@@ -181,6 +187,7 @@
             {:else}
               <span class="what"><Placeholder w="260px" /></span>
             {/if}
+            {#if resumeError}<span class="err" role="alert">Analysis could not start: {resumeError}</span>{/if}
           </span>
           <Button disabled={resuming || !syncKnown} onclick={resume}>{resuming ? 'Started' : 'Analyse now'}</Button>
         </div>
@@ -460,6 +467,11 @@
     color: var(--text-2);
     font-weight: 400;
   }
+  .err {
+    display: block;
+    color: var(--loss);
+    font: var(--secondary);
+  }
   .n.yours {
     color: var(--yours);                         /* OPEN-6 E: lines due, waiting for you */
   }
@@ -551,7 +563,7 @@
     color: var(--disabled);
     cursor: default;
   }
-  .link:hover {
+  .link:hover:not(:disabled) {
     color: var(--text);
   }
   .hint {
@@ -638,7 +650,7 @@
   .mini-ph {
     width: 100%;
     aspect-ratio: 1;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     background: #202126;
   }
   /* the "%" a percentage will carry: its smaller font sets the metric line's height (3 px) */

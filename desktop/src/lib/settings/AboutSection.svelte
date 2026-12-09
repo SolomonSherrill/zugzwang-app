@@ -18,6 +18,7 @@
   let info = $state<AppInfo | null>(null)
   let error = $state<string | null>(null)
   let revealError = $state<string | null>(null)
+  let linkError = $state<string | null>(null)
   let licence = $state<{ name: string; text: string } | null>(null)
   // OPEN-3: the opening descriptions the owner approved (none until he has; then the credit below shows)
   let descriptions = $state<{ count: number; adapted: number; licenceUrl: string } | null>(null)
@@ -42,6 +43,15 @@
       revealError = e instanceof Error ? e.message : String(e)
     }
   }
+  /** UX-1 C settings#17: a link the system could not open is said, not left as an unhandled rejection */
+  async function open(url: string) {
+    linkError = null
+    try {
+      await openUrl(url)
+    } catch (e) {
+      linkError = e instanceof Error ? e.message : String(e)
+    }
+  }
   // The licence texts ship in the app (public/licenses/).
   async function showLicence(name: string, file: string) {
     if (licence?.name === name) {
@@ -63,7 +73,7 @@
 {:else}
   <!-- OPEN-5 F2 (POLISH-1's rule for every screen, its decided item 14 undone): while the build's details are read, the
        section's own layout, each value a placeholder in its place and the fixed words as they will stand -->
-  <div class="about" data-section="about" data-testid={info ? undefined : 'skeleton'} aria-busy={!info} aria-label={info ? undefined : "Reading the build's details"}>
+  <div class="about" data-section="about" data-testid={info ? undefined : 'skeleton'} role={info ? undefined : 'status'} aria-busy={!info} aria-label={info ? undefined : "Reading the build's details"}>
   <div class="strong" data-part="version">
     {#if info}Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}{:else}<Placeholder w={BETA ? '250px' : '90px'} />{/if}
   </div>
@@ -71,9 +81,9 @@
 
   {#if BETA}
     <dl class="files">
-      <div><dt>Log file</dt><dd title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
-      <div><dt>Flags</dt><dd title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
-      <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
+      <div><dt>Log file</dt><dd title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
+      <div><dt>Flags</dt><dd title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
+      <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
       <div>
         <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts.'}</dd>
         <Button size="sm" disabled={!updateState.checkNow} onclick={() => updateState.checkNow?.()}>Check now</Button>
@@ -145,22 +155,23 @@
        (one flex row of ten put "Maia-3 source" alone on the second line); harness/open6AboutShots.ts checks it at every width -->
   <div class="rows">
   <div class="acts" data-part="licences">
-    <Button size="sm" onclick={() => showLicence('own', 'zugzwang-LICENSE.txt')}>Zugzwang licence</Button>
-    <Button size="sm" onclick={() => showLicence('gpl', 'stockfish-COPYING.txt')}>Stockfish licence</Button>
-    <Button size="sm" onclick={() => showLicence('sounds', 'sounds.txt')}>Sound licences</Button>
-    <Button size="sm" onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds, Maia-3)</Button>
-    <Button size="sm" onclick={() => showLicence('numpy', 'numpy-LICENSE.txt')}>numpy licence</Button>
-    <Button size="sm" onclick={() => showLicence('third', 'THIRD-PARTY.txt')}>All third-party software</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'own'} onclick={() => showLicence('own', 'zugzwang-LICENSE.txt')}>Zugzwang licence</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'gpl'} onclick={() => showLicence('gpl', 'stockfish-COPYING.txt')}>Stockfish licence</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'sounds'} onclick={() => showLicence('sounds', 'sounds.txt')}>Sound licences</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'agpl'} onclick={() => showLicence('agpl', 'agpl-3.0.txt')}>AGPL licence (the sounds, Maia-3)</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'numpy'} onclick={() => showLicence('numpy', 'numpy-LICENSE.txt')}>numpy licence</Button>
+    <Button size="sm" ariaExpanded={licence?.name === 'third'} onclick={() => showLicence('third', 'THIRD-PARTY.txt')}>All third-party software</Button>
   </div>
   <div class="acts" data-part="links">
     {#if descriptions && descriptions.count > 0}
-      <Button size="sm" variant="quiet" onclick={() => openUrl(descriptions!.licenceUrl)}>CC BY-SA 4.0 (opening descriptions)</Button>
+      <Button size="sm" variant="quiet" onclick={() => open(descriptions!.licenceUrl)}>CC BY-SA 4.0 (opening descriptions)</Button>
     {/if}
-    <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.source)}>Source code</Button>
-    <Button size="sm" variant="quiet" onclick={() => info && openUrl(info.stockfishSource)}>Stockfish 18 source</Button>
-    <Button size="sm" variant="quiet" onclick={() => openUrl(MAIA3_SOURCE)}>Maia-3 source</Button>
+    <Button size="sm" variant="quiet" disabled={!info} onclick={() => info && open(info.source)}>Source code</Button>
+    <Button size="sm" variant="quiet" disabled={!info} onclick={() => info && open(info.stockfishSource)}>Stockfish 18 source</Button>
+    <Button size="sm" variant="quiet" onclick={() => open(MAIA3_SOURCE)}>Maia-3 source</Button>
   </div>
   </div>
+  {#if linkError}<p class="err">The link could not be opened: {linkError}</p>{/if}
   {#if licence}<pre class="lic">{licence.text}</pre>{/if}
   </div>
 {/if}
@@ -194,10 +205,10 @@
     grid-template-columns: 92px minmax(0, 1fr) auto;
     gap: var(--space-4);
     align-items: center;
-    padding: 8px 12px;
+    padding: var(--space-3) var(--space-4);
   }
   .count {
-    padding: 8px 12px;
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }

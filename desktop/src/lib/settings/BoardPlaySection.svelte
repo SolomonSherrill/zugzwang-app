@@ -64,7 +64,7 @@
   <div class="sw"><Switch label="Tenths of a second under 10 seconds" checked={prefs.tenths} onchange={(v) => setPref('tenths', v)} /></div>
   <div class="sw"><Switch label="Zen mode" sub="Hide ratings and names while you play." checked={prefs.zen} onchange={(v) => setPref('zen', v)} /></div>
   <div class="sw">
-    <Switch label="Follow the system’s reduced motion" sub="Badges instead of the king tipping over, no shimmer or sliding." checked={prefs.followReducedMotion} onchange={(v) => setPref('followReducedMotion', v)} />
+    <Switch label="Follow the system's reduced motion" sub="Badges instead of the king tipping over, no shimmer or sliding." checked={prefs.followReducedMotion} onchange={(v) => setPref('followReducedMotion', v)} />
   </div>
 </div>
 
@@ -72,12 +72,12 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .line {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-5);
     flex-wrap: wrap;
   }
   .cap {

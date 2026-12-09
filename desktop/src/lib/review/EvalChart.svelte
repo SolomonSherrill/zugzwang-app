@@ -184,7 +184,7 @@
     outline-offset: 1px;
   }
   .axis {
-    fill: #5a5b62;
+    fill: var(--text-3);
     font-size: 9px;
     font-family: var(--sans);
   }

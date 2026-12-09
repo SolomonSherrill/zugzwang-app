@@ -98,6 +98,36 @@ def _analyse_with(it: dict, role: str, R: dict, tactics: list[dict]) -> dict:
     return CA.analyse(it, role, {**R, role: rd}, EV.ALL)
 
 
+MATE_PATTERN_ONLY = True   # D1 (the markers, R1-013, R1-015, R1-034, R1-039, R1-055): a mate is said with its pattern only
+HORIZON = 10          # D2 (the markers, R1-023, R1-050, R1-074, R1-076): a gain at the eleventh half-move or later is past five moves
+
+
+def _holds(t: dict, g: dict, line) -> bool:
+    """COST-4 D, the markers' round 1 (decided, for the owner to confirm): the tactic is what wins the material.
+    - discovered (no check): right after the uncovering move the slider attacks the square it takes on (R1-027, R1-052: the line was
+      still blocked);
+    - attack ("hit … when it moves"): the piece hit guarded the piece lost and, moved, guards it no longer; the piece lost is not the
+      piece hit (R1-066, R1-081, R1-083: the queen still guarded it; R1-049: the same knight);
+    - loose: the line wins the loose piece and nothing more, whatever it gives for it (R1-070, R1-098: a knight or a rook lost by
+      another tactic)."""
+    k = t["kind"]
+    gi = g.get("index")
+    if k == "discovered" and not t.get("check") and t.get("capture") is not None:
+        cap = line.moves[t["capture"]]
+        return cap.to_square in line.boards[t["i"] + 1].attacks(cap.from_square)
+    if k == "attack" and t.get("moved"):
+        if gi is None or gi >= len(line.moves) or t["i"] + 2 > len(line.moves) - 1:
+            return False
+        lost = line.moves[gi].to_square
+        reply = line.moves[t["i"] + 1]
+        if lost == reply.to_square:
+            return False
+        return lost in line.boards[t["i"] + 1].attacks(t["square"]) and lost not in line.boards[t["i"] + 2].attacks(reply.to_square)
+    if k == "loose":
+        return list(t.get("took") or []) == [chess.piece_symbol(t["victim"])]
+    return True
+
+
 def candidates(it: dict, role: str, R: dict, sw) -> tuple[list[dict], dict]:
     """The candidates of the line (V3.2), nearest first: {"i": first move's index, "worth": pawns (inf a mate), "tactic" | "event"}, with
     the COST-3 analysis of the line (its silences: a line silenced there has no candidates)."""
@@ -117,11 +147,15 @@ def candidates(it: dict, role: str, R: dict, sw) -> tuple[list[dict], dict]:
         if tt["kind"] == "mate":
             if (tt.get("n") or 99) > MATE_MAX and not tt.get("pattern"):
                 continue
+            if N in sw and MATE_PATTERN_ONLY and not tt.get("pattern"):
+                continue                                   # D1: a bare mate count is what the score shows
             worth = MATE
         else:
             g = t.get("gain") or {}
-            if N in sw and g.get("index", 0) > rd["c"]:
-                continue                                   # the cap: nothing named past five moves
+            if N in sw and (g.get("index", 0) > rd["c"] or g.get("index", 0) >= HORIZON):
+                continue                                   # the cap: nothing named past five moves (D2: ten half-moves)
+            if N in sw and not _holds(tt, g, rd["line"]):
+                continue
             worth = float(_letters_value(tt.get("took", [])) - _letters_value(tt.get("gave", [])))
             if N in sw and tt["kind"] in ("fork", "pin", "skewer", "discovered", "attack") and g.get("index") == tt["i"]:
                 # decided at B on half A's sample: the gain completes on the tactic's own move, so the capture won it, not the tactic
@@ -140,8 +174,12 @@ def candidates(it: dict, role: str, R: dict, sw) -> tuple[list[dict], dict]:
                 continue                                   # V3.1: no bare queen trade
             worth = 0.0
         elif k == "E3":
+            if N in sw and e["index"] >= HORIZON:
+                continue                                   # D2
             worth = PROMOTION
         elif k == "E4":
+            if N in sw and e["index"] >= HORIZON:
+                continue                                   # D2: the trapped piece taken past ten half-moves
             worth = float(_piece_value(e.get("piece", "")))
             if N in sw and rd["net"] < worth:
                 # decided at B on the named items (COST-2's R2-058, R2-111): "trap the rook on h8 and win it" where the line gives a
@@ -150,6 +188,8 @@ def candidates(it: dict, role: str, R: dict, sw) -> tuple[list[dict], dict]:
         elif k == "E5":
             if e.get("how") != "mate":
                 continue
+            if N in sw and MATE_PATTERN_ONLY and not e.get("pattern"):
+                continue                                   # D1
             worth = MATE
         else:
             continue

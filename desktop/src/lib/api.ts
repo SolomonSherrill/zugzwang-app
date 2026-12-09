@@ -422,7 +422,7 @@ export interface LineCheckedEvent {
   title?: string
   sentences?: string[]
   rows?: { index: number; label: string; side: 'you' | 'they'; ok: boolean | null; reason: string }[]
-  marks?: { fen: string; kind: 'arrow' | 'square'; from?: string; to?: string; square?: string; colour: 'red' | 'green' }[]
+  marks?: { fen: string; kind: 'arrow' | 'square'; from?: string; to?: string; square?: string; colour: 'red' | 'green' | 'purple' }[]
   show?: { label: string; fromIndex: number; moves: string[] } | null
   at?: number | null
   depth?: number

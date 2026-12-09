@@ -211,10 +211,14 @@
     font-weight: 600;
     cursor: pointer;
   }
+  /* UX-1 C: a text link's hover, as the app's other links in --yours (EngineLinesPanel .more, AnalysisScreen .oplink) */
+  .whybtn:hover {
+    color: var(--text);
+  }
   .trail {
     margin: 8px 0 0;
     padding: 8px 10px;
-    border-left: 2px solid var(--border-strong, #2a2b30);
+    border-left: 2px solid var(--border-strong);
     color: var(--text-2);
     font: var(--secondary);
     overflow-wrap: anywhere;
@@ -251,8 +255,6 @@
     padding-top: 1px;
     color: var(--text-3);
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     white-space: nowrap;
   }
   .lk {
@@ -291,16 +293,23 @@
   /* the purple accent (DESIGN.md Round 8, 6) */
   .pri {
     background: var(--yours);                    /* OPEN-6 E: kept, by Round 8, 6 (the token, not the hex) */
-    color: #0c0d0f;
+    color: var(--q-ink);
     border: 0;
   }
   /* pressed while its line is on the board (S5, S6) */
   .pri.on {
     background: color-mix(in srgb, var(--yours) 88%, #000);
   }
+  /* UX-1 C: hovers, as ui/Button's (the primary lightens; a bordered button takes a fill one step up from the card's) */
+  .pri:hover:not(.on) {
+    background: color-mix(in srgb, var(--yours) 92%, #fff);
+  }
+  .sec:hover {
+    background: var(--raised);
+  }
   .sec {
     background: transparent;
     color: var(--text);
-    border: 1px solid var(--border-strong, #2a2b30);
+    border: 1px solid var(--border-strong);
   }
 </style>

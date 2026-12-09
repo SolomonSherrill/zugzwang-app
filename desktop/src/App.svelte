@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import PlayView from './lib/play/PlayView.svelte'
   import { playState } from './lib/play/playState.svelte'
   import type { SparConfig } from './lib/spar/sparModel'
@@ -21,7 +21,7 @@
   import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte'
   import FrameMeter from './lib/shell/FrameMeter.svelte'
   import { isShortcut } from './lib/shell/shortcuts'
-  import { commandMenu, registerCommands } from './lib/shell/commands.svelte'
+  import { commandMenu, commandsFor, registerCommands } from './lib/shell/commands.svelte'
   import GameReview from './lib/review/GameReview.svelte'
   import ScreenBoundary from './lib/shell/ScreenBoundary.svelte'
   import AnalysisScreen from './lib/analysis/AnalysisScreen.svelte'
@@ -103,6 +103,24 @@
 
   // ── Analyse a position, as a dialog (Home's "Analyse a game"; UI-BUILD-3 E) ──────
   let positionDialog = $state(false)
+  /** UX-1 C: where focus was when the dialog opened; Cancel, Esc or a click outside puts it back */
+  let positionBack: HTMLElement | null = null
+  function openPositionDialog() {
+    positionBack = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    positionDialog = true
+  }
+  function cancelPositionDialog() {
+    positionDialog = false
+    const b = positionBack
+    positionBack = null
+    if (b?.isConnected) b.focus({ preventScroll: true })
+  }
+  /** UX-1 C: Home's "Import PGN" opens Games with its Import PGN popover open, through Games' own ⌘K action */
+  async function importFromHome() {
+    navTo('games')
+    await tick()
+    commandsFor('').find((c) => c.id === 'games-import')?.run()
+  }
 
   // The app is dark only (DESIGN.md); the old light theme is gone (UI-BUILD A6).
   document.documentElement.removeAttribute('data-theme')
@@ -157,12 +175,20 @@
     openAnalysis({ fen, origin })
   }
   function openFriend(handle: string) {
+    friendGameError = null
     friendHandle = handle
     route = 'friend'
   }
+  /** UX-1 C: a friend's game that cannot be fetched says so (it was an unhandled rejection, and the click did nothing) */
+  let friendGameError = $state<string | null>(null)
   async function analyseFriendGame(id: number, label: string) {
-    const g = await friendsApi.game(id)
-    openAnalysis({ fen: g.startFen, moves: g.moves, title: label, origin: 'friend' })
+    friendGameError = null
+    try {
+      const g = await friendsApi.game(id)
+      openAnalysis({ fen: g.startFen, moves: g.moves, title: label, origin: 'friend' })
+    } catch (e) {
+      friendGameError = e instanceof Error ? e.message : String(e)
+    }
   }
   function playFromFen(fen: string) {
     route = 'play'
@@ -179,6 +205,7 @@
     play?.startSpar(cfg)
   }
   function navTo(r: Route) {
+    friendGameError = null
     if (r === 'analysis' && route !== 'analysis') analysisTarget = { fen: null, key: ++analysisKey }
     route = r
     if (r !== 'review') reviewTarget = null
@@ -392,7 +419,7 @@
        on its loading state -->
   <main class="content">
     {#if spawnError}
-      <div class="spawn-error">Could not start the engine sidecar: {spawnError}</div>
+      <div class="spawn-error">Zugzwang could not start its engine: {spawnError}. Quit and reopen Zugzwang.</div>
     {:else}
       <!-- FRIENDS-2: challenges to you, on any screen (ruling S2); BETA-6 (S6): a floating card, in no screen's flow;
            FIX-B6 (S8): where it would cover a control, a strip at the top of the content instead -->
@@ -423,7 +450,8 @@
           <HomeView
             showTrain={SHOW_TRAINER}
             onnav={(r) => navTo(r)}
-            onanalyze={() => (positionDialog = true)}
+            onanalyze={openPositionDialog}
+            onimport={importFromHome}
             onopen={openFromHomeList}
             onopenat={openFromHome}
             onreview={() => {
@@ -566,9 +594,17 @@
   </div>
 {/if}
 
+<!-- only while the backend is up: when it is not, the backend banner above says so in the same place -->
+{#if friendGameError && route === 'friend' && backend === 'up'}
+  <div class="backend-banner down" role="alert">
+    Could not open that game: {friendGameError}
+    <button class="banner-x" onclick={() => (friendGameError = null)}>Dismiss</button>
+  </div>
+{/if}
+
 {#if positionDialog}
   <!-- Home's door to Analyse a position: the Games popover, shown as a dialog -->
-  <div class="dialog-veil" role="presentation" onclick={() => (positionDialog = false)}>
+  <div class="dialog-veil" role="presentation" onclick={cancelPositionDialog}>
     <div class="dialog" role="presentation" onclick={(e) => e.stopPropagation()}>
       <PositionPopover
         onanalyse={(fen) => {
@@ -579,7 +615,7 @@
           positionDialog = false
           playFromFen(fen)
         }}
-        oncancel={() => (positionDialog = false)}
+        oncancel={cancelPositionDialog}
       />
     </div>
   </div>
@@ -623,7 +659,7 @@
     align-items: center;
     gap: 8px;
     padding: 9px 16px;
-    font-size: 13px;
+    font: var(--body);
     color: var(--text);
     background: var(--bg-surface);
     border: 1px solid var(--border);
@@ -643,7 +679,7 @@
     padding: 0 0 0 6px;
     color: var(--accent);
     cursor: pointer;
-    font-size: 12.5px;
+    font: var(--secondary);
   }
   .backend-banner.down {
     color: var(--danger);
@@ -654,7 +690,7 @@
   .dialog-veil {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
     display: grid;
     place-items: center;
     background: rgba(0, 0, 0, 0.55);

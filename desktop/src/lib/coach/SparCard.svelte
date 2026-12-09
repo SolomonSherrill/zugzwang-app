@@ -11,6 +11,7 @@
   import { api, sidecar, type SparFocusItem, type SparSetup } from '../api'
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import Kbd from '../ui/Kbd.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { PLAY_TIME_CONTROLS, tcLabel } from '../play/playModel'
   import { maia, refreshMaia, firstGameLine, jobLine } from '../maia/maiaState.svelte'
   import {
@@ -186,7 +187,12 @@
     <div class="ph">
       <h2 id="spar-games-h">Your Spar games</h2>
     </div>
-    {#if !setup || setup.games.length === 0}
+    {#if !setup && !error}
+      <!-- UX-1 C: not "No Spar games yet" before spar_setup has answered -->
+      <p class="none" role="status" aria-busy="true" aria-label="Reading your Spar games"><Placeholder w="60%" /></p>
+    {:else if !setup}
+      <p class="none">Your Spar games could not be read.</p>
+    {:else if setup.games.length === 0}
       <p class="none">{NO_SPAR_GAMES}</p>
     {:else}
       <ul aria-label="Spar games">

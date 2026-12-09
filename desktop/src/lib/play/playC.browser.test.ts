@@ -207,6 +207,38 @@ describe.skipIf(!ready)(`BOARD-1 C, Play and the sheet [${harnessBrowserName}]`,
     await page.close()
   }, 60_000)
 
+  it('UX-1 C (playgames#2, #11): Play from here takes the focus, Esc and Cancel give it back, a click outside closes it; disabled at a mate, it says why', async () => {
+    const fen = 'r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4'
+    const page = await open('/?screen=review&fen=' + encodeURIComponent(fen))
+    const active = () => page.evaluate(() => ({ role: document.activeElement?.getAttribute('role'), checked: document.activeElement?.getAttribute('aria-checked'), text: document.activeElement?.textContent?.trim() }))
+    const trigger = page.getByRole('button', { name: 'Play from here' })
+    const pop = page.locator('[data-testid="play-from-here"]')
+    await trigger.click()
+    await pop.waitFor()
+    expect(await active()).toMatchObject({ role: 'radio', checked: 'true', text: 'White' })
+    await page.keyboard.press('Escape')
+    await expect.poll(() => pop.count()).toBe(0)
+    expect((await active()).text).toBe('Play from here')
+    await page.keyboard.press('Enter')
+    await pop.waitFor()
+    await pop.getByRole('button', { name: 'Cancel' }).click()
+    await expect.poll(() => pop.count()).toBe(0)
+    expect((await active()).text).toBe('Play from here')
+    await trigger.click()
+    await pop.waitFor()
+    const b = await box(page, 'cg-board:visible')
+    await page.mouse.click(b.x + b.width / 2, b.y + 4)
+    await expect.poll(() => pop.count()).toBe(0)
+    expect(await sent(page, 'new_game')).toEqual([])
+    await page.close()
+
+    const mate = await open('/?screen=review&fen=' + encodeURIComponent('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3'))
+    const off = mate.getByRole('button', { name: 'Play from here' })
+    expect(await off.isDisabled()).toBe(true)
+    expect(await off.getAttribute('title')).toBe('The game is over in this position')
+    await mate.close()
+  }, 60_000)
+
   for (const [w, h] of [[1440, 940], [1920, 1080]]) {
     it(`C5 at ${w} x ${h}: Review's Eval / Time switch shows each move's time with a bar scaled to the longest; nothing overflows`, async () => {
       const page = await open('/?screen=review&game=main&ply=20', w, h)

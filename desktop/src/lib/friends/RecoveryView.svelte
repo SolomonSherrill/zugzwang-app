@@ -81,8 +81,9 @@
       <h2>Save your recovery code</h2>
       <p class="lead">It's the only way back into your account on another computer, or if this one is lost. Zugzwang can't recover it for you.</p>
     </div>
-    <div class="code" aria-label="Recovery code">{code}</div>
-    <div class="row">
+    <!-- UX-1 C (friends#27): a group, so its label is read; the row's live region says "Copied" when the label flips -->
+    <div class="code" role="group" aria-label="Recovery code">{code}</div>
+    <div class="row" aria-live="polite">
       <Button onclick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
       <Button disabled={saving} onclick={saveFile}>{saving ? 'Saving…' : 'Save as a file'}</Button>
     </div>

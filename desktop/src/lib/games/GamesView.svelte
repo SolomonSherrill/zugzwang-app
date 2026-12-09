@@ -59,6 +59,7 @@
     toggleSpeed,
     withMonths,
     appendPage,
+    rowTitle,
   } from './gamesModel'
   import { clearFilters, gamesView } from './gamesState.svelte'
   import ImportPopover from './ImportPopover.svelte'
@@ -163,10 +164,38 @@
     { value: 'classical', label: 'Classical' },
     { value: 'daily', label: 'Daily' },
   ]
+  // UX-1 C (playgames#6): the sort menu takes the focus on its chosen item, ↑ / ↓ move, Esc closes it wherever the focus is,
+  // and closing gives the focus back to its button
   let sortOpen = $state(false)
+  let sortBtn: HTMLButtonElement | undefined = $state()
+  let sortMenu: HTMLElement | undefined = $state()
+  async function openSort() {
+    sortOpen = true
+    await tick()
+    sortMenu?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+  }
+  async function closeSort() {
+    sortOpen = false
+    await tick()
+    sortBtn?.focus()
+  }
+  function sortKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      void closeSort()
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const items = [...(sortMenu?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+      const i = items.indexOf(document.activeElement as HTMLElement)
+      const n = items.length
+      const next = i < 0 ? (e.key === 'ArrowDown' ? 0 : n - 1) : (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n
+      items[next]?.focus()
+    }
+  }
   function setSort(s: GamesSort) {
     gamesView.filters.sort = s
-    sortOpen = false
+    void closeSort()
   }
   function searchKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -341,14 +370,28 @@
     const below = r.bottom + 6 + 200 < globalThis.innerHeight
     sharing = { id, style: `position: fixed; left: ${left}px; ${below ? `top: ${r.bottom + 6}px` : `bottom: ${globalThis.innerHeight - r.top + 6}px`}` }
   }
+  // UX-1 C (playgames#7): a popover closed (Esc, Cancel, a click outside, Import) gives the focus back to the header button
+  let positionBtn: HTMLButtonElement | undefined = $state()
+  let importBtn: HTMLButtonElement | undefined = $state()
+  async function closePopover() {
+    const was = popover
+    popover = null
+    await tick()
+    ;(was === 'import' ? importBtn : was === 'position' ? positionBtn : undefined)?.focus()
+  }
   function imported(res: ImportResult, stay: boolean) {
-    if (!stay) popover = null
+    if (!stay) void closePopover()
     void load('refresh')
     if (res.gameIds.length) analyseImported(res.gameIds)
   }
 
   // ── keys ────────────────────────────────────────────────────────────────────
   function onKey(e: KeyboardEvent) {
+    if (sortOpen && !commandMenu.open && e.key === 'Escape') {
+      e.preventDefault()
+      void closeSort()
+      return
+    }
     if (commandMenu.open || popover || sortOpen) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (alreadyHandled(e)) return
@@ -415,10 +458,10 @@
     <h1>Games</h1>
     <div class="actions">
       {#if synced}<span class="synced">{synced}</span>{/if}
-      <button type="button" class="zq" aria-haspopup="dialog" aria-expanded={popover === 'position'} onclick={() => (popover = popover === 'position' ? null : 'position')}>
+      <button type="button" class="zq" bind:this={positionBtn} aria-haspopup="dialog" aria-expanded={popover === 'position'} onclick={() => (popover = popover === 'position' ? null : 'position')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18M3 15h18M9 3v18M15 3v18"></path></svg>Analyse a position
       </button>
-      <button type="button" class="zq" aria-haspopup="dialog" aria-expanded={popover === 'import'} onclick={() => (popover = popover === 'import' ? null : 'import')}>
+      <button type="button" class="zq" bind:this={importBtn} aria-haspopup="dialog" aria-expanded={popover === 'import'} onclick={() => (popover = popover === 'import' ? null : 'import')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>Import PGN
       </button>
       <span class="div" aria-hidden="true"></span>
@@ -480,24 +523,13 @@
         </button>
         <span class="grow"></span>
         <div class="sortwrap">
-          <button type="button" class="zq small" aria-haspopup="menu" aria-expanded={sortOpen} onclick={() => (sortOpen = !sortOpen)}>
+          <button type="button" class="zq small" bind:this={sortBtn} aria-haspopup="menu" aria-expanded={sortOpen} onclick={() => (sortOpen ? void closeSort() : void openSort())}>
             {SORT_LABEL[f.sort]}
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
           </button>
           {#if sortOpen}
-            <button type="button" class="veil" aria-label="Close the sort menu" tabindex="-1" onclick={() => (sortOpen = false)}></button>
-            <div
-              class="menu"
-              role="menu"
-              tabindex="-1"
-              aria-label="Sort"
-              onkeydown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  sortOpen = false
-                }
-              }}
-            >
+            <button type="button" class="veil" aria-label="Close the sort menu" tabindex="-1" onclick={() => void closeSort()}></button>
+            <div class="menu" role="menu" tabindex="-1" aria-label="Sort" bind:this={sortMenu} onkeydown={sortKey}>
               {#each Object.entries(SORT_LABEL) as [value, text] (value)}
                 <button type="button" role="menuitemradio" aria-checked={f.sort === value} onclick={() => setSort(value as GamesSort)}>{text}</button>
               {/each}
@@ -601,7 +633,7 @@
             sentence={runSentence}
             sub="You can keep using the app; new games appear as they are analysed."
             progress={progressFraction(run.progress)}
-            action={{ label: 'Cancel', run: () => void api.cancelSync() }}
+            action={{ label: 'Cancel', run: () => void api.cancelSync().catch(() => void refreshStatus()) }}
           />
         {:else if run.phase === 'failed'}
           <EmptyState
@@ -677,7 +709,8 @@
                   <button
                     type="button"
                     class="open"
-                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}`}
+                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}${note?.canAnalyse && rowErrors[g.id] ? `; analysis stopped: ${rowErrors[g.id]}` : ''}`}
+                    title={rowTitle(lines, g.openingName, note?.canAnalyse ? rowErrors[g.id] : undefined)}
                     onclick={() => open(i)}
                   ></button>
                   <span class="res"><span class="dot {res.tone ?? 'none'}" aria-hidden="true"></span>{res.word}</span>
@@ -739,10 +772,10 @@
     <SharePgn gameId={sharing.id} style={sharing.style} onclose={() => (sharing = null)} />
   {/if}
   {#if popover}
-    <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => (popover = null)}></button>
+    <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => void closePopover()}></button>
     <div class="anchor {popover}">
       {#if popover === 'import'}
-        <ImportPopover onimported={imported} oncancel={() => (popover = null)} />
+        <ImportPopover onimported={imported} oncancel={() => void closePopover()} />
       {:else}
         <PositionPopover
           onanalyse={(fen) => {
@@ -753,7 +786,7 @@
             popover = null
             onplayfen(fen)
           }}
-          oncancel={() => (popover = null)}
+          oncancel={() => void closePopover()}
         />
       {/if}
     </div>
@@ -1037,6 +1070,9 @@
     text-underline-offset: 3px;
     text-decoration-color: var(--yours-mid);
   }
+  .link:hover {
+    text-decoration-color: var(--yours);
+  }
   .table {
     /* a block: Tailwind's `table` utility would make it display: table, shrink-to-fit (BETA-4 C) */
     display: block;
@@ -1233,6 +1269,10 @@
     padding: 0 8px;
     color: var(--text);
     font: var(--secondary);
+  }
+  .an:hover {
+    background: var(--surface);
+    border-color: var(--border-strong);
   }
   .row:hover .an,
   .row:focus-within .an {

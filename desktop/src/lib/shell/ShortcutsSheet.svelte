@@ -11,9 +11,21 @@
   let { onclose }: Props = $props()
   const groups = sheet()
   let box: HTMLElement | undefined = $state()
+  let closeBtn: HTMLButtonElement | undefined = $state()
+  // UX-1 C: focus goes back where it was when the sheet closes
+  const back = document.activeElement instanceof HTMLElement ? document.activeElement : null
   $effect(() => {
     box?.focus()
   })
+  $effect(() => () => {
+    if (back?.isConnected) back.focus({ preventScroll: true })
+  })
+  /** UX-1 C: the sheet is modal, so Tab stays in it (its one control is Esc) */
+  function trap(e: KeyboardEvent) {
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    closeBtn?.focus()
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -27,10 +39,11 @@
     bind:this={box}
     data-testid="shortcuts-sheet"
     onclick={(e) => e.stopPropagation()}
+    onkeydown={trap}
   >
     <div class="head">
       <h2>Keyboard shortcuts</h2>
-      <button type="button" class="close" aria-label="Close" onclick={onclose}>Esc</button>
+      <button type="button" class="close" aria-label="Close" bind:this={closeBtn} onclick={onclose}>Esc</button>
     </div>
     <div class="cols">
       {#each groups as g (g.screen)}
@@ -55,7 +68,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 100;
+    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
   }
   .sheet {
     width: min(880px, calc(100vw - 48px));
@@ -63,7 +76,7 @@
     overflow-y: auto;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: var(--radius-panel);
     padding: 20px 24px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
     outline: none;
@@ -76,17 +89,19 @@
   }
   h2 {
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
+    font: var(--heading);
   }
   .close {
     background: transparent;
     border: 1px solid var(--border-strong, #2a2b30);
-    border-radius: 5px;
+    border-radius: var(--radius-board);
     color: var(--text-3);
-    font-size: 11px;
+    font: var(--kbd);
     padding: 1px 6px;
     cursor: pointer;
+  }
+  .close:hover {
+    color: var(--text);
   }
   .cols {
     columns: 2 320px;
@@ -105,17 +120,18 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
+    /* UX-1 C: a key label wider than 96 px ("Right-drag, or A + drag") widens its own column instead of running over the words */
+    grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
     gap: 10px;
     align-items: baseline;
     padding: 3px 0;
   }
   kbd {
+    font: var(--kbd);
     font-family: inherit;
-    font-size: 11px;
     color: var(--text-2);
-    border: 1px solid var(--border-strong, #2a2b30);
-    border-radius: 4px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-board);
     padding: 0 5px;
     justify-self: start;
     white-space: nowrap;

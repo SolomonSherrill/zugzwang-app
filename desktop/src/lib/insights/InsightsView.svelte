@@ -80,12 +80,16 @@
   })
 
   let pendingStarted = $state(false)
+  /** UX-1 C: a failed start says so (it reset the button silently) */
+  let pendingError = $state<string | null>(null)
   async function analyseNow() {
     pendingStarted = true
+    pendingError = null
     try {
       await api.analyzePending()
-    } catch {
+    } catch (e) {
       pendingStarted = false
+      pendingError = e instanceof Error ? e.message : String(e)
     }
   }
 
@@ -232,7 +236,7 @@
         <div class="two" data-section="row1" aria-hidden="true">
           <section class="panel">
             <div class="ph"><h2>Accuracy over time</h2><span>{byDay ? 'By day' : 'By month'}, games below</span></div>
-            <figure class="chart"><svg viewBox="0 0 {CH.w} {CH.h}" width="100%"><rect x="0" y={CH.top} width={CH.w - CH.right} height={CH.plot} rx="3" fill="#1c1d21" /><rect x="0" y={CH.barTop} width={CH.w - CH.right} height={CH.barH} rx="2" fill="#1c1d21" /></svg></figure>
+            <figure class="chart"><svg viewBox="0 0 {CH.w} {CH.h}" width="100%"><rect x="0" y={CH.top} width={CH.w - CH.right} height={CH.plot} rx="3" fill="var(--raised)" /><rect x="0" y={CH.barTop} width={CH.w - CH.right} height={CH.barH} rx="2" fill="var(--raised)" /></svg></figure>
           </section>
           <section class="panel" style:height={lastPatternsH ? `${lastPatternsH}px` : undefined}>
             <div class="ph"><h2>Patterns</h2><span>Shown only when the gap holds on these filters</span></div>
@@ -305,8 +309,10 @@
     {:else if data.overview.analyzed === 0}
       <EmptyState
         sentence="Insights appear once your games are analysed."
-        sub="{fmtInt(data.overview.pending)} {data.overview.pending === 1 ? 'game is' : 'games are'} waiting for analysis at depth 14."
-        action={{ label: pendingStarted ? 'Started' : 'Analyse now', run: analyseNow, primary: true }}
+        sub={pendingError
+          ? `The analysis could not start: ${pendingError}`
+          : `${fmtInt(data.overview.pending)} ${data.overview.pending === 1 ? 'game is' : 'games are'} ${pendingStarted ? 'being analysed' : 'waiting for analysis'} at depth 14.`}
+        action={pendingStarted ? null : { label: 'Analyse now', run: analyseNow, primary: true }}
       />
     {:else}
       <div class="body" class:stale={loading}>
@@ -644,6 +650,12 @@
   .seg button:disabled {
     color: var(--disabled);
     cursor: default;
+  }
+  /* UX-1 C: hover as the shared segmented control (ui/SegmentedControl) */
+  .seg button:hover:not(:disabled):not([aria-pressed='true']),
+  .chip:hover:not([aria-pressed='true']),
+  .reset:hover:not(:disabled) {
+    color: var(--text);
   }
   .chips {
     display: flex;

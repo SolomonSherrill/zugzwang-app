@@ -16,7 +16,7 @@
     font-family: inherit;
     color: var(--text-3);
     border: 1px solid var(--border-control);
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     padding: 0 5px;
   }
   kbd.plain {

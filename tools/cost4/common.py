@@ -51,10 +51,59 @@ def items(path: Path = ITEMS4):
 
 
 _SET = re.compile(r"^\S+ (\S+) ply \d+ ")
+_SET_PLY = re.compile(r"^\S+ (\S+) ply (\d+) ")
+
+
+def _seen_files(but: str | None = None) -> list[Path]:
+    files = [ROOT / "review" / "scratch" / "cost1" / n for n in ("marks.set.txt", "marks2.set.txt", "read.set.txt")]
+    files += [ROOT / "review" / "scratch" / "cost2" / n for n in ("marks.set.txt", "marks2.set.txt", "read.set.txt")]
+    files += [ROOT / "review" / "scratch" / "cost3" / n for n in ("d_changed.out", "d2_changed.out")]
+    return files + sorted(p for p in SCRATCH.glob("*.set.txt") if p.name != but)
+
+
+def seen_items(but: str | None = None) -> set[tuple[str, int]]:
+    """COST-4 D's fresh sample (decided, for the owner to confirm): every move (platform game id, ply) an earlier round showed (*but*: a
+    set file of COST-4's own left out, the draw that wrote it, so that it can be re-run)."""
+    out: set[tuple[str, int]] = set()
+    for p in _seen_files(but):
+        if p.exists():
+            for line in p.read_text().splitlines():
+                m = _SET_PLY.match(line)
+                if m and not line.startswith("#"):
+                    out.add((m.group(1), int(m.group(2))))
+    return out
+
+
+def cost4_games(but: str | None = None) -> set[str]:
+    """The games of COST-4's own sets (its markers' rounds, his read): the fixes were made on them (*but*: as `seen_items`)."""
+    out: set[str] = set()
+    for p in sorted(p for p in SCRATCH.glob("*.set.txt") if p.name != but):
+        for line in p.read_text().splitlines():
+            m = _SET.match(line)
+            if m and not line.startswith("#"):
+                out.add(m.group(1))
+    return out
+
+
+_TOKEN = re.compile(r"[A-Za-z0-9_:-]+")
+
+
+def checker_games(known: set[str]) -> set[str]:
+    """The games the checkers' answers name (`review/scratch/cost{1,2,3,4}/check-*.md`, free text): every word there that is a game key
+    of the copy (*known*: platform ids, `local-N`, `friends:…`). F's read excludes them too (V8; checker C+D, rounds 2 and 3: digits
+    alone missed `local-3445`)."""
+    out: set[str] = set()
+    for n in ("cost1", "cost2", "cost3", "cost4"):
+        for p in sorted((ROOT / "review" / "scratch" / n).glob("check-*.md")):
+            words = set(_TOKEN.findall(p.read_text()))
+            out |= {w.strip(":-") for w in words} & known | (words & known)
+    return out
 
 
 def seen_games() -> set[str]:
-    """V6 and V8: every game a COST-1, COST-2, COST-3 or COST-4 marker item, read card or checker item came from: never drawn again."""
+    """V6 and V8: every game a COST-1, COST-2, COST-3 or COST-4 marker item or read card came from, and COST-3's D items: never drawn
+    again. The checkers' files (`check-*.md`, free text) are not read (checker C+D: one COST-2 checker game and one move came into
+    COST-4's draws; EXPLANATIONS.md "COST-4 D")."""
     out: set[str] = set()
     files = [ROOT / "review" / "scratch" / "cost1" / n for n in ("marks.set.txt", "marks2.set.txt", "read.set.txt")]
     files += [ROOT / "review" / "scratch" / "cost2" / n for n in ("marks.set.txt", "marks2.set.txt", "read.set.txt")]

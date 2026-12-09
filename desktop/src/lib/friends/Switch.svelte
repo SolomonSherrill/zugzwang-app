@@ -34,6 +34,10 @@
     cursor: default;
     opacity: 0.6;
   }
+  /* UX-1 C (settings#11): the row is the button, so the pointer over it brightens the knob a step (text-3 to text-2) */
+  .sw:hover:not(:disabled) .track:not(.on) .knob {
+    background: var(--text-2);
+  }
   .sw:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;

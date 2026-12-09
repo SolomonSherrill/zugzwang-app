@@ -90,6 +90,10 @@
     font: var(--body);
     cursor: pointer;
   }
+  /* UX-1 C (friends#19): a hover, as ui/SegmentedControl and the time controls below */
+  .seg button:hover:not([aria-checked='true']) {
+    color: var(--text);
+  }
   .seg button[aria-checked='true'] {
     background: var(--border);
     color: var(--text);

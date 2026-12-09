@@ -8,7 +8,7 @@
   import { floating } from '../ui/floating'
   import LinkedAccounts from './LinkedAccounts.svelte'
   import { friendsApi, type FriendsList, type Linked } from './friendsApi'
-  import { ago, dayLabel, handleShape, onlineFirst, presence, ratingCell, recordLabel } from './friendsModel'
+  import { agoLabel, dayLabel, handleShape, onlineFirst, presence, ratingCell, recordLabel } from './friendsModel'
   import { errorText, friendsState, refreshList } from './friendsState.svelte'
 
   interface Props {
@@ -86,7 +86,7 @@
             <span class="strong">{r.handle}</span>
             <span class="text2">{r.dir === 'in' ? 'wants to be friends' : 'Request sent'}</span>
             <span class="grow"></span>
-            <span class="when">{ago(r.created, now)}</span>
+            <span class="when">{agoLabel(r.created, now)}</span>
             {#if r.dir === 'in'}
               <span class="pair">
                 <Button onclick={() => act(() => friendsApi.answer(r.id, true))}>Accept</Button>
@@ -231,7 +231,7 @@
     width: 320px;
     padding: 5px 10px;
     box-sizing: border-box;
-    border: 1px solid var(--border);
+    border: 1px solid var(--border-control);                         /* UX-1 C (friends#24): an input's border */
     border-radius: var(--radius-control);
     background: var(--surface);
     color: var(--text-3);

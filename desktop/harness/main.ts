@@ -9,6 +9,7 @@
  *   ?maia=none|installed|both|unavailable|fail|off    COACH-3 C: the humanlike model's state (maiaHarness.ts)
  *   ?spar=none|games|report|lost                       COACH-3 D/E: Spar's games, the report's marks, the end (sparHarness.ts)
  *   ?latency=<ms>                                      delay every answer (loading states)
+ *   ?fail=<method>[,<method>…]                         UX-1 C: these methods answer with an error (error states)
  *   ?descriptions=test                                 OPEN-3: a test bundle with a few descriptions approved (open3Harness.ts)
  *   ?descriptions=open5                                OPEN-5: the bundle as reviewed: a short text, a paragraph, an edit, a borrowed one
  *   ?state=open6                                       OPEN-6 C: Openings' tabs as recorded on the 30 Nov copy (open6Harness.ts)
@@ -124,10 +125,16 @@ const withOpen5 = (hs: Parameters<typeof open5Handlers>[1]) => ({ ...hs, ...open
 const withSpar = (hs: Parameters<typeof sparHandlers>[2]) => ({ ...hs, ...sparHandlers(q.get('spar'), fx.meta.mainGameId, hs) })
 /** FIX-1 E: the new-install states over the handlers chosen above (welcomeHarness.ts) */
 const withWelcome = (hs: NonNullable<Parameters<typeof welcomeHandlers>[3]>) => ({ ...hs, ...welcomeHandlers(fx, scenario, Number(q.get('syncMs') ?? 600), hs) })
+/** UX-1 C: ?fail=… makes these methods answer with an error, over every handler chosen above */
+const failing = (q.get('fail') ?? '').split(',').filter(Boolean)
+const withFail = <T extends object>(hs: T): T => ({
+  ...hs,
+  ...Object.fromEntries(failing.map((m) => [m, () => { throw new Error(`harness: ${m} failed (?fail)`) }])),
+})
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario), ...costHandlers(costFx, scenario) }))),
+    handlers: withFail(withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario), ...costHandlers(costFx, scenario) })))),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })

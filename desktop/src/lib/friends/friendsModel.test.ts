@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ago, dayLabel, deltaLabel, handleShape, initial, onlineFirst, presence, ratingCell, recordLabel, scoutingNote,
+  ago, agoLabel, dayLabel, deltaLabel, handleShape, initial, onlineFirst, presence, ratingCell, recordLabel, scoutingNote,
   shortOpening, tcLabel, wdlWidths,
 } from './friendsModel'
 
@@ -19,7 +19,14 @@ describe('friends model', () => {
     expect(presence({ online: false, last_seen: NOW - 2 * 3600_000 }, NOW).text).toBe('Last seen 2 h ago')
     expect(presence({ online: false, last_seen: null }, NOW).text).toBe('Offline')
     expect(ago(NOW - 12 * 60_000, NOW)).toBe('12 min ago')
-    expect(ago(NOW - 30 * 3600_000, NOW)).toBe('Yesterday')
+    // UX-1 C (friends#7): lower case inside a sentence, sentence case alone; one year, not "1 years"
+    expect(ago(NOW - 30 * 3600_000, NOW)).toBe('yesterday')
+    expect(presence({ online: false, last_seen: NOW - 30 * 3600_000 }, NOW).text).toBe('Last seen yesterday')
+    expect(ago(NOW - 400 * 86400_000, NOW)).toBe('1 year ago')
+    expect(ago(NOW - 800 * 86400_000, NOW)).toBe('2 years ago')
+    expect(agoLabel(NOW - 10_000, NOW)).toBe('Just now')
+    expect(agoLabel(NOW - 30 * 3600_000, NOW)).toBe('Yesterday')
+    expect(agoLabel(NOW - 3 * 86400_000, NOW)).toBe('3 days ago')
     expect(ago(NOW - 3 * 86400_000, NOW)).toBe('3 days ago')
     expect(ago(NOW - 15 * 86400_000, NOW)).toBe('2 weeks ago')
   })

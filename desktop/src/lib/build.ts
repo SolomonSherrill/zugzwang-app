@@ -25,7 +25,8 @@ export const SHOW_LINE_CHECK: boolean = true
 
 /** COST-3 C (owner, 2026-12-07: "go", EXPLANATIONS.md "COST-3"): the move's cost, an opening or endgame mistake's sentence after
  *  Review's card and the good-and-bad line under a bad move (Review and Analysis), in a dev build only; a packaged (beta) build
- *  shows exactly what beta.30 shows. The sidecar's switch is config.COST_ENABLED. */
+ *  shows exactly what beta.30 shows. The sidecar's switch is config.COST_ENABLED. COST-4 E (EXPLANATIONS.md "COST-4 E"): the same
+ *  sentence slot carries a good move's and a missed chance's sentence (the sidecar's sets), dev builds only. */
 export const SHOW_COST: boolean = !BETA
 
 /** LEVEL-1 D3 (FIXPLAN LV1-GLYPHS; his words: "explorer stops annotating moves with glyphs for some reason when i wait a bit between

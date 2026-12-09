@@ -10,7 +10,7 @@ const TALL = { width: 1440, height: 1240 }
 async function signupFilled(p: Page): Promise<void> {
   await p.locator('#hdl').fill('pawn_one')
   await p.getByText('Available').waitFor()
-  await p.getByLabel('I’m 13 or older').check()
+  await p.getByLabel("I'm 13 or older").check()
   await p.locator('label.cb').nth(1).locator('input').check()
 }
 

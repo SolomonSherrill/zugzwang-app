@@ -24,9 +24,9 @@
     <span class="cap">Volume</span>
     <input type="range" min="0" max="1" step="0.05" value={prefs.volume} disabled={prefs.soundSet === 'none'} aria-label="Volume"
       oninput={(e) => setPref('volume', Number((e.currentTarget as HTMLInputElement).value))} />
-    <span class="val">{Math.round(prefs.volume * 100)}%</span>
+    <span class="val" class:off={prefs.soundSet === 'none'}>{Math.round(prefs.volume * 100)}%</span>
   </label>
-  <p class="note">Each set’s source and licence are listed under About.</p>
+  <p class="note">Each set's source and licence are listed under About.</p>
 </div>
 
 <style>
@@ -38,7 +38,7 @@
   .line {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-5);
     flex-wrap: wrap;
   }
   .cap {
@@ -49,10 +49,26 @@
   input[type='range'] {
     width: 220px;
   }
+  /* UX-1 C settings#8, #9: the slider's disabled state (sound set None) as a disabled Button draws it, and the focus ring
+     every other control has (README Accessibility: 2px focus, 1px offset) */
+  input[type='range']:disabled {
+    cursor: default;
+  }
+  input[type='range']:disabled::-webkit-slider-thumb {
+    background: var(--disabled);
+    cursor: default;
+  }
+  input[type='range']:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .val {
     width: 40px;
     color: var(--text-2);
     font-variant-numeric: tabular-nums;
+  }
+  .val.off {
+    color: var(--disabled);
   }
   .note {
     margin: 0;

@@ -242,12 +242,16 @@
     font: var(--body);
     cursor: pointer;
   }
+  /* UX-1 C: the field lights up under the pointer, as the rail's search button does */
+  .search:hover {
+    color: var(--text);
+  }
   kbd {
     font: var(--kbd);
     font-family: inherit;
     color: var(--text-3);
     border: 1px solid var(--border-control);
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     padding: 0 5px;
   }
   .item {
@@ -417,7 +421,7 @@
     white-space: nowrap;
     font: var(--secondary);
     color: var(--text);
-    background: var(--surface);
+    background: var(--raised);                   /* tokens.css: --raised is the tooltips' fill */
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     box-shadow: var(--shadow-popover);

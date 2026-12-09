@@ -114,6 +114,7 @@
   let runDone = $state<SyncDoneEvent[]>([])
   let runErrors = $state<string[]>([])
   let warnings = $state<SyncWarning[]>([])
+  let cancelError = $state<string | null>(null)
   const sources = $derived(connected(accounts))
   // COACH-2 D (ruling CB2): a status never revives a run whose end was announced, and one saying nothing runs closes
   // a card still showing one
@@ -145,6 +146,7 @@
     runDone = []
     runErrors = []
     warnings = []
+    cancelError = null
     progress = { phase: 'fetching', done: 0, total: 0 }
     phase = 'running'
     guard.started()
@@ -155,6 +157,12 @@
       phase = 'failed'
       progress = null
     }
+  }
+
+  /** UX-1 C settings#17: a cancel the backend refused is said under the progress, not left as an unhandled rejection */
+  function cancelSync() {
+    cancelError = null
+    api.cancelSync().catch((e) => (cancelError = e instanceof Error ? e.message : String(e)))
   }
 
   const label = (s: string) => SOURCE_NAME[s as Source] ?? ''
@@ -190,6 +198,7 @@
   let picking = $state(false)
   let pickError = $state<string | null>(null)
   let pickNote = $state<string | null>(null)
+  let pickFail = $state<string | null>(null)
   async function refreshEngine() {
     try {
       engine = await api.engineStatus()
@@ -199,9 +208,19 @@
     }
   }
   async function chooseEngine() {
+    // UX-1 C settings#18: "Checking…" does not open the picker again
+    if (picking) return
     pickError = null
     pickNote = null
-    const path = await pickEngine()
+    pickFail = null
+    // UX-1 C settings#17: a picker that fails to open is said, not left as an unhandled rejection
+    let path: string | null
+    try {
+      path = await pickEngine()
+    } catch (e) {
+      pickFail = `The file picker did not open: ${e instanceof Error ? e.message : String(e)}`
+      return
+    }
     if (path === null) return
     picking = true
     try {
@@ -379,8 +398,9 @@
               sentence={progressText(progress)}
               sub="You can keep using the app; new games appear as they are analysed."
               progress={progressFraction(progress)}
-              action={{ label: 'Cancel', run: () => void api.cancelSync() }}
+              action={{ label: 'Cancel', run: cancelSync }}
             />
+            {#if cancelError}<p class="quiet err">The sync could not be cancelled: {cancelError}</p>{/if}
           {:else if phase === 'finished'}
             <EmptyState
               sentence={finishedText(runDone)}
@@ -447,6 +467,7 @@
           />
         {/if}
         {#if pickNote}<p class="quiet">{pickNote}</p>{/if}
+        {#if pickFail}<p class="quiet err">{pickFail}</p>{/if}
       </div>
     </section>
 
@@ -514,7 +535,7 @@
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    padding: 0 16px 0 28px;
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -522,7 +543,7 @@
     font: var(--body-strong);
   }
   main {
-    padding: 4px var(--space-8) var(--space-8);
+    padding: var(--space-1) var(--space-8) var(--space-8);
     max-width: 900px;
     width: 100%;
     box-sizing: border-box;
@@ -542,7 +563,7 @@
     font: var(--body-strong);
   }
   .lead p {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -592,7 +613,7 @@
   .check {
     display: inline-flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-2);
     color: var(--text-2);
   }
   .check::before {
@@ -600,7 +621,7 @@
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     transform: translateY(-1px);
     background: var(--draw);
   }
@@ -650,12 +671,12 @@
   .dotted {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .dot {
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     flex: none;
   }
   .dot.win {

@@ -16,16 +16,44 @@
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') onclose()
   }
+  /** UX-1 C (friends#6, settings#7): the dialog is modal (aria-modal), so it takes the focus when it opens, keeps Tab
+   *  inside it (the Close button and the text, which scrolls by keyboard), and gives the focus back when it closes */
+  function modal(node: HTMLElement) {
+    const back = document.activeElement as HTMLElement | null
+    queueMicrotask(() => node.focus())
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return
+      const els = [...node.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]')]
+      if (!els.length) return
+      const first = els[0]
+      const last = els[els.length - 1]
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === node)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    node.addEventListener('keydown', onTab)
+    return {
+      destroy() {
+        node.removeEventListener('keydown', onTab)
+        if (back && back !== document.body && back.isConnected) queueMicrotask(() => back.focus())
+      },
+    }
+  }
 </script>
 
 <svelte:window onkeydown={key} />
 <div class="veil" role="presentation" onclick={onclose}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label={TITLE[doc]} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+  <div class="dialog" role="dialog" aria-modal="true" aria-label={TITLE[doc]} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}} use:modal>
     <header>
       <h2>{TITLE[doc]}</h2>
       <Button variant="quiet" onclick={onclose}>Close</Button>
     </header>
-    <pre>{text}</pre>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <pre tabindex="0">{text}</pre>
   </div>
 </div>
 
@@ -70,5 +98,9 @@
     font: var(--body);
     color: var(--text-2);
     user-select: text;
+  }
+  pre:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
   }
 </style>

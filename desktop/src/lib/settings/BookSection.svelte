@@ -16,6 +16,7 @@
   let job = $state<BookJob | null>(null)
   let failed = $state<{ id: string; message: string } | null>(null)
   let done = $state<string | null>(null)
+  let cancelError = $state<string | null>(null)
   /** what the click started or why it was refused, under the list (LEVEL-1 D2: scrolled into view after the click; the
    *  wrapper has no box of its own, display: contents, so its first child is what is scrolled to) */
   let answer = $state<HTMLElement | null>(null)
@@ -47,6 +48,12 @@
     // click started, or why it was refused, was written below the window. Bring it into view (only after a click).
     await tick()
     answer?.firstElementChild?.scrollIntoView({ block: 'nearest' })
+  }
+
+  /** UX-1 C settings#17: a cancel the backend refused is said under the progress, not left as an unhandled rejection */
+  function cancel() {
+    cancelError = null
+    api.bookCancel().catch((e) => (cancelError = e instanceof Error ? e.message : String(e)))
   }
 
   const name = (id: string) => status?.books.find((b) => b.id === id)?.label ?? id
@@ -89,6 +96,8 @@
       </li>
     {/each}
   </ul>
+  <!-- UX-1 C settings#3: the fixed line under the list, as it will stand -->
+  <p class="quiet">{BOOK_SWITCH_LINE}</p>
 {:else}
   {#if !status.active && !job}
     <p class="none">No book is installed, so no move in your games is marked as book and the opening trainer has no lines.</p>
@@ -115,8 +124,9 @@
       sentence={jobText(job, status.books)}
       sub={job.phase === 'download' ? 'The book in use stays until the new one is downloaded and checked.' : 'A backup was taken first; this runs to the end.'}
       progress={jobFraction(job)}
-      action={job.phase === 'download' ? { label: 'Cancel download', run: () => void api.bookCancel() } : null}
+      action={job.phase === 'download' ? { label: 'Cancel download', run: cancel } : null}
     />
+    {#if cancelError}<p class="quiet err">The download could not be cancelled: {cancelError}</p>{/if}
   {:else if failed}
     <EmptyState
       tone="error"
@@ -166,7 +176,7 @@
   .radio {
     width: 12px;
     height: 12px;
-    border-radius: 6px;
+    border-radius: var(--radius-round);
     border: 1.5px solid var(--disabled);
     box-sizing: border-box;
   }
@@ -197,14 +207,14 @@
   .inuse {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     font: var(--secondary);
     color: var(--text);
   }
   .dot {
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--win);
   }
   .none {
@@ -217,5 +227,8 @@
     margin: 0;
     color: var(--text-3);
     font: var(--secondary);
+  }
+  .err {
+    color: var(--loss);
   }
 </style>

@@ -8,8 +8,17 @@ the markers' bar (COST-2 round 2, his read 18 of 20 ok):
   Lichess's divider (`review_extras.phase_of_plies`): the punishment's and the missed line's sentences, after today's card;
 - **L**, his bad move (inaccuracy, mistake, miss or blunder): the good-and-bad line ("develops your knight, but lets them win …").
 
-Middlegame mistakes, good moves and missed chances say nothing here (COST-2: below the bar). His moves only (the game's side); a game
-whose side is unknown says nothing.
+COST-4 (EXPLANATIONS.md "COST-4 E"): the sets that met COST-4's bars on the markers' fresh sample (0.90 true, 0.80 the real reason),
+with COST-4's rules (`reason.sentences`):
+
+- **G**, his good move (best, excellent, great or brilliant) in every phase: the tactic it plays, against the second-best stored line
+  ("; the next best, …, wins nothing");
+- **C**, his missed chance (their move before it a mistake or blunder, his not the best) in every phase, where M is not in the move's
+  sets (an opening or endgame mistake with no card or an under-explained one keeps M, even where M's sentence is silent): their
+  mistake and the punishment's first move and tactic.
+
+Middlegame mistakes say nothing here (COST-2 and COST-4: below the bar). His moves only (the game's side); a game whose side is unknown
+says nothing.
 
 The reads (COST-2's Q3 and Q7): `needs_end` names the boards whose depth-18 end read an event needs, `needs_stable` the lines whose
 depth-22 stable read a forecast needs; `say` makes the texts with what has been filled in. Without a read a claim that needs it is not
@@ -30,6 +39,10 @@ GOOD = frozenset({"best", "excellent", "great", "brilliant"})
 BAD = frozenset({"inaccuracy", "mistake", "miss", "blunder"})
 #: COST-3: the phases whose mistakes met the bar on COST-2's fresh sample (opening 37/40, endgame 38/40; the middlegame 35/40 did not)
 M_PHASES = frozenset({"opening", "endgame"})
+#: COST-4: the sets with COST-4's rules that met its bars (G 30/30 the real reason, C 27/30; M middlegame 31/40 did not)
+COST4_SETS = frozenset({"G", "C"})
+#: a mate for the line's side as an end read stores it (`end_score`: X's view, 1e9)
+MATE_READ = 1e9
 #: COST-1's P3: a score clipped to +-10 pawns (a mate +-10)
 CLIP = 10.0
 
@@ -72,19 +85,32 @@ def under_explained(sentence: str | None, drop: float | None) -> bool:
     return bool(sentence) and amt is not None and drop is not None and amt < drop / 2.0
 
 
-def lines_for(fen: str, played: str, best: str | None, pv: list[str], after: list[str]) -> dict[str, EV1.Line]:
+def lines_for(fen: str, played: str, best: str | None, pv: list[str], after: list[str], own: bool = False) -> dict[str, EV1.Line]:
     """COST-1's P4: the punishment (his move, then the stored line after it; X the opponent) and the missed line (the stored best line,
-    its first move not the move played and the stored best move; X him)."""
+    its first move not the move played and the stored best move; X him); with *own* (COST-4's G), the move's own line (the stored best
+    line where it starts with the move played, else the move and the stored line after it; X him)."""
     mover = chess.Board(fen).turn
     out = {"punish": EV1.make_line(fen, [played, *after], not mover)}
     if pv and pv[0] != played and pv[0] == best:
         out["missed"] = EV1.make_line(fen, pv, mover)
+    if own:
+        out["own"] = EV1.make_line(fen, pv if pv and pv[0] == played else [played, *after], mover)
     return out
 
 
+def second_line(lines: list | None, played: str, fen: str, colour: str) -> dict | None:
+    """COST-4's V3.3 (`tools/cost4/build.py`): the first stored line (the analysis's MultiPV before the move) whose first move is not the
+    move played; its score the side to move's (his)."""
+    for ln in lines or []:
+        u = ln.get("uci") or []
+        if u and u[0] != played:
+            return {"root": fen, "ucis": list(u), "x": colour, "cp": ln.get("cp"), "mate": ln.get("mate")}
+    return None
+
+
 def read_item(by_ply: dict, ply: int, final_lines: list | None, player_color: str | None, today: str | None) -> dict | None:
-    """The move at *ply* as COST-2's run.py made its item (no reads yet), with `sets`: "M" and/or "L", the sets the app shows for it;
-    None where it is in neither (not his move, a book move, a good move, a middlegame mistake with nothing for L, …)."""
+    """The move at *ply* as COST-2's run.py made its item (no reads yet), with `sets`: "M", "L", "C" and/or "G", the sets the app shows
+    for it; None where it is in none (not his move, a book move, a good move with no second stored line, …)."""
     from zugzwang.core.move_effects import line as ML
     from zugzwang.core.review_extras import phase_of_plies
     m = by_ply.get(ply)
@@ -105,7 +131,7 @@ def read_item(by_ply: dict, ply: int, final_lines: list | None, player_color: st
         kinds.append("G")
     if label in BAD:
         kinds.append("L")
-    if "M" not in kinds and "L" not in kinds:
+    if "M" not in kinds and "L" not in kinds and not (COST4_SETS & set(kinds)):
         return None
     plies = sorted(by_ply)
     phase = phase_of_plies([by_ply[p].fen_before for p in plies])[plies.index(ply)]
@@ -128,11 +154,21 @@ def read_item(by_ply: dict, ply: int, final_lines: list | None, player_color: st
                                          today is not None), m.fen_before, player_color)
         it["effect"] = eff
         sets.append("L")
+    if "C" in kinds and "C" in COST4_SETS and "M" not in sets:
+        sets.append("C")
+    if "G" in kinds and "G" in COST4_SETS:
+        it["second"] = second_line(getattr(m, "lines", None), m.played_uci, m.fen_before, mover)
+        if it["second"] is not None:
+            sets.append("G")
     if not sets:
         return None
     it["sets"] = sets
     it["lines"] = {}
-    for role, ln in lines_for(m.fen_before, m.played_uci, m.best_uci, (m.pv_uci or "").split(), after).items():
+    # the lines its sets read (COST-4: a good move alone reads its own line only, so the cost engine searches no more than it needs)
+    roles = ({"punish", "missed"} if {"M", "L", "C"} & set(sets) else set()) | ({"own"} if "G" in sets else set())
+    for role, ln in lines_for(m.fen_before, m.played_uci, m.best_uci, (m.pv_uci or "").split(), after, "G" in sets).items():
+        if role not in roles:
+            continue
         it["lines"][role] = {"root": ln.root_fen, "ucis": [mv.uci() for mv in ln.moves], "x": "white" if ln.x else "black",
                              "sc": None, "sc_how": None, "stable": None}
     return it
@@ -182,9 +218,27 @@ def _line(lj: dict) -> EV1.Line:
     return EV1.make_line(lj["root"], lj["ucis"], lj["x"] == "white")
 
 
+def could_say(it: dict) -> bool:
+    """COST-4 E (decided, for the owner to confirm): a good move alone (G, no other set) is read only where its sentence could be said:
+    with every missing end read taken at its best for the line's side (a mate, or +10 pawns), COST-4's rules still say something. Most good moves
+    say nothing (0.3% of his are said), and a read cannot make a silent one speak (a better read only makes more claims hold), so the
+    cost engine is spared their searches."""
+    if set(it.get("sets") or ()) != {"G"}:
+        return True
+    from zugzwang.core.cost import reason as RS
+    for v in (MATE_READ, CLIP):          # a mate for the line's side (as the reads store one), then +10 pawns
+        best = dict(it)
+        best["lines"] = {r: (dict(lj, sc=v, sc_how="best case") if lj.get("sc_how") is None else lj) for r, lj in it["lines"].items()}
+        if RS.sentences(best, "G"):
+            return True
+    return False
+
+
 def needs_end(it: dict) -> dict[str, chess.Board]:
     """The lines (by role) whose whole line's end read (COST-1's P6, depth 18) an event needs and that have none: their end boards."""
     out = {}
+    if not could_say(it):
+        return out
     for role, lj in it["lines"].items():
         if not lj["ucis"] or lj.get("sc_how") is not None:
             continue
@@ -251,7 +305,8 @@ def pending(it: dict) -> bool:
 
 
 def say(it: dict) -> dict:
-    """The texts, with the reads filled in so far: "sentence", the M sentences that follow today's card (None where none); "line",
+    """The texts, with the reads filled in so far: "sentence", the M sentences that follow today's card, or COST-4's C or G sentence
+    (None where none); "line",
     the good-and-bad line with the move's name first and a full stop (None where no cost is found); "form", the line's Q10 form."""
     R = CA.reads(it, EV.ALL)
     sentence = None
@@ -270,4 +325,9 @@ def say(it: dict) -> dict:
             # COST-3 C (decided, for the owner to confirm): where the card already says the M sentence, the line's cost alone would
             # say the same thing again under it ("17. Qe3 lets Black …" / "17. Qe3 lets them …"); the "but" line keeps the effect
             line = None
+    for k in ("C", "G"):
+        if sentence is None and k in it["sets"]:
+            from zugzwang.core.cost import reason as RS
+            new = RS.sentences(it, k, RS.ALL, R)
+            sentence = " ".join(new) if new else None
     return {"sentence": sentence, "line": line, "form": form}

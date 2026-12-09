@@ -128,7 +128,9 @@
           <h2 id="coach-practice">Practice</h2>
           <span>Positions from your games</span>
         </div>
-        {#if !ps}
+        {#if !ps && practice.error}
+          <p class="quiet pq" role="alert">Practice could not be read: {practice.error} <button type="button" class="link" onclick={refreshPractice}>Try again</button></p>
+        {:else if !ps}
           <p class="quiet pq">Reading your practice…</p>
         {:else}
           <div class="pbody">

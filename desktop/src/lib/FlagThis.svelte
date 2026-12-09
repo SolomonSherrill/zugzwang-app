@@ -73,7 +73,7 @@
       <span class="saved">
         Flagged ·
         <button class="link" onclick={() => savedPath && revealItemInDir(savedPath)}
-          >show file</button
+          >Show in folder</button
         >
       </span>
     {:else}
@@ -95,7 +95,7 @@
     gap: 6px;
     margin-left: 6px;
     vertical-align: middle;
-    font-size: 11.5px;
+    font: var(--secondary);
   }
   .btn-flag {
     border: none;
@@ -128,12 +128,21 @@
     border: none;
     background: none;
     padding: 0;
-    font-size: 11.5px;
+    font: var(--secondary);
     cursor: pointer;
     color: var(--accent);
   }
   .cancel {
     color: var(--text-muted);
+  }
+  /* UX-1 C: hover and disabled as the quiet Button */
+  .cancel:hover,
+  .link:hover {
+    color: var(--text);
+  }
+  .go:disabled {
+    color: var(--disabled);
+    cursor: default;
   }
   .link {
     text-decoration: underline;

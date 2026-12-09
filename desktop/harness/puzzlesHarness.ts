@@ -115,10 +115,16 @@ export function puzzleHandlers(pf: PuzzleFixtures | null, scenario: string | und
       if (!r || pf.meta.outcomes[at] !== p.outcome) throw new Error('harness: no recorded rate_puzzle answer for this run')
       return r
     },
-    save_puzzle_attempt: () => ({ attemptId: ++ids }),
+    save_puzzle_attempt: () => {
+      // UX-1 C (playgames#5): ?state=puzzles-save-fails, an attempt that cannot be saved
+      if (scenario === 'puzzles-save-fails') throw new Error('database is locked')
+      return { attemptId: ++ids }
+    },
     start_puzzle_session: () => ({ sessionId: ++ids }),
     update_puzzle_session: () => ({ ok: true }),
     count_theme_puzzles: (p) => {
+      // UX-1 C (playgames#4): ?state=puzzles-count-fails, a themed start whose count fails
+      if (scenario === 'puzzles-count-fails') throw new Error('database is locked')
       const t = (p.themes as string[]) ?? []
       if (pf.noPuzzleThemes && t.length === pf.noPuzzleThemes.length && t.every((x) => pf.noPuzzleThemes!.includes(x))) return { count: 0 }
       if (t.length === 1 && t[0] in pf.themeCounts) return { count: pf.themeCounts[t[0]] }

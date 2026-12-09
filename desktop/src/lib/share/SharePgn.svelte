@@ -7,6 +7,7 @@
    */
   import { api } from '../api'
   import { pickSavePath } from '../pick'
+  import { copyText } from './clipboard'
   import Button from '../ui/Button.svelte'
 
   interface Props {
@@ -56,41 +57,18 @@
     if (!explanations) prepare().catch(() => {})
   })
 
-  /** the selection's copy: works where navigator.clipboard is missing or refused (as RecoveryView's) */
-  function copyBySelection(text: string): boolean {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.setAttribute('readonly', '')
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    let ok = false
-    try {
-      ok = document.execCommand('copy')
-    } catch {
-      ok = false
-    }
-    ta.remove()
-    return ok
-  }
-  async function write(text: string): Promise<boolean> {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text)
-        return true
-      }
-    } catch {
-      /* refused: the selection's copy */
-    }
-    return copyBySelection(text)
-  }
   async function copy() {
     status = null
     failed = false
+    const have = ready?.key === keyOf()
+    // UX-1 C (review#12): the explanations take a few seconds to prepare: say so, and hold both buttons meanwhile
+    if (!have) {
+      busy = true
+      status = 'Preparing the PGN…'
+    }
     try {
-      const text = ready?.key === keyOf() ? ready.pgn : (await prepare()).pgn
-      if (await write(text)) status = 'Copied'
+      const text = have ? ready!.pgn : (await prepare()).pgn
+      if (await copyText(text)) status = 'Copied'
       else {
         failed = true
         status = 'The PGN could not be copied: the clipboard refused it. Save it as a file instead.'
@@ -98,6 +76,8 @@
     } catch (e) {
       failed = true
       status = `The PGN could not be copied: ${e instanceof Error ? e.message : String(e)}`
+    } finally {
+      busy = false
     }
   }
   async function saveAs() {
@@ -179,6 +159,11 @@
     accent-color: var(--text);
     color-scheme: dark;
   }
+  /* UX-1 C: the focus ring of every control (design system, Accessibility) */
+  .opt input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .note {
     margin: 4px 0 0;
     padding: 2px 8px 8px;
@@ -198,6 +183,6 @@
     font: var(--secondary);
   }
   .status.failed {
-    color: var(--danger);
+    color: var(--loss);
   }
 </style>

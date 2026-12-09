@@ -90,7 +90,7 @@
     align-items: start;
   }
   .pieces {
-    margin-top: 6px;
+    margin-top: var(--space-2);
   }
   .cap {
     color: var(--text-3);
@@ -106,7 +106,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     background: none;
     border: 0;
     padding: 0;

@@ -164,7 +164,7 @@
     white-space: nowrap;
     font: var(--secondary);
     color: var(--text);
-    background: var(--surface);
+    background: var(--raised);                   /* tokens.css: --raised is the tooltips' fill */
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     box-shadow: var(--shadow-popover);

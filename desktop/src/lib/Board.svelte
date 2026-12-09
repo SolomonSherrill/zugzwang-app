@@ -501,12 +501,12 @@
         {@const p = pct(b.sq)}
         <span class="end-badge end-{b.badge}" style="left: calc({p.left + 12.5}% - 21px); top: calc({p.top}% + 3px)" data-square={b.sq} data-badge={b.badge} role="img" aria-label={b.badge === 'crown' ? 'Winner' : b.badge === 'mate' ? 'Checkmated' : b.badge === 'resign' ? 'Resigned' : b.badge === 'time' ? 'Lost on time' : b.badge === 'draw' ? 'Draw' : 'Lost'}>
           {#if b.badge === 'crown'}
-            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-5 4.2L12 5l-2.4 7.2-5-4.2z" fill="#0C0D0F" /></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18l-1.6-10-5 4.2L12 5l-2.4 7.2-5-4.2z" fill="currentColor" /></svg>
           {:else if b.badge === 'mate'}#
           {:else if b.badge === 'resign'}
-            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H7v9z" fill="#0C0D0F" /></svg>
+            <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H7v9z" fill="currentColor" /></svg>
           {:else if b.badge === 'time'}
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#0C0D0F" stroke-width="2.6" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2" /></svg>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2" /></svg>
           {:else if b.badge === 'draw'}½
           {:else}–{/if}
         </span>
@@ -592,7 +592,7 @@
     bottom: -16px !important;
   }
   .board-wrap.coords-out :global(coords coord) {
-    color: var(--text-tertiary, #85858f) !important;
+    color: var(--text-3) !important;
   }
   .ovl {
     position: absolute;
@@ -610,12 +610,12 @@
     position: absolute;
     width: 18px;
     height: 18px;
-    border-radius: 9px;
+    border-radius: var(--radius-round);
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f87171;
-    color: #0c0d0f;
+    background: var(--loss);
+    color: var(--q-ink);                         /* the marks inside (currentColor) */
     font-size: 11px;
     font-weight: 800;
     line-height: 1;
@@ -623,11 +623,11 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
   .end-badge.end-crown {
-    background: #ededef;
+    background: var(--text);
   }
   .end-badge.end-draw,
   .end-badge.end-lost {
-    background: #a1a1aa;
+    background: var(--text-2);
   }
   /* the king that tips over: chessground's own is hidden and the overlay draws it on its square, turned 90°
      (rotating chessground's piece pivoted it round the board's corner: visual-check, 2026-11-29) */

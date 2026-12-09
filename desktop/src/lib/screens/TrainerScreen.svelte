@@ -20,10 +20,12 @@
   /** OPEN-2 Review: the due lines, oldest due first (the sidecar's trainer_due), one after another as Tests */
   let review = $state<{ queue: TrainerDueItem[]; index: number; families: TrainerFamilySummary[] } | null>(null)
   let reviewError = $state<string | null>(null)
-  async function startReview() {
+  /** known: the lobby's families when Openings has them (its Review button); Home's Review asks the lobby itself */
+  async function startReview(known?: TrainerFamilySummary[]) {
     reviewError = null
     try {
-      const [{ queue }, { families }] = await Promise.all([api.trainerDue(), api.trainerLobby()])
+      // UX-1 C: no second trainer_lobby (seconds on a large library) when the lobby on screen already has the families
+      const [{ queue }, { families }] = await Promise.all([api.trainerDue(), known?.length ? { families: known } : api.trainerLobby()])
       if (!queue.length) return
       review = { queue, index: 0, families }
       family = familyFor(queue[0])
@@ -135,14 +137,5 @@
     }} {onplayfen} />
   {/key}
 {:else}
-  <TrainerFamilies onselect={(f, c) => ((startColor = c ?? null), (family = f))} {onsettings} onreview={() => void startReview()} />
-  {#if reviewError}<p class="err" role="alert">Review could not start: {reviewError}</p>{/if}
+  <TrainerFamilies onselect={(f, c) => ((startColor = c ?? null), (family = f))} {onsettings} onreview={(fs) => void startReview(fs)} {reviewError} />
 {/if}
-
-<style>
-  .err {
-    margin: 0 28px;
-    color: var(--loss);
-    font: var(--secondary);
-  }
-</style>

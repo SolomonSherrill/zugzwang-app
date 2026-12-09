@@ -26,7 +26,7 @@ export function jobText(job: BookJob, books: BookInfo[]): string {
     return `Downloading ${name}: ${formatBytes(job.done)} of ${formatBytes(job.total)} (${pct}%)`
   }
   if (job.phase === 'backup') return `Backing up your database before switching to ${name}…`
-  return `Marking book moves in your games: ${job.done} of ${job.total} analysed games`
+  return `Marking book moves in your games: ${job.done.toLocaleString('en-US')} of ${job.total.toLocaleString('en-US')} analysed games`
 }
 
 /** 0–1 for a progress bar. */

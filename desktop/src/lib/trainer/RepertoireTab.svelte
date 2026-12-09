@@ -8,6 +8,7 @@
   import CoverBar from './CoverBar.svelte'
   import MiniBoard from './MiniBoard.svelte'
   import { count, coverText, dueText, gapSub, moreText, stateText } from './repertoireModel'
+  import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
 
   interface Props {
     data: RepertoirePayload
@@ -25,13 +26,24 @@
   function closeMenu(e: MouseEvent) {
     if (!(e.target as HTMLElement).closest?.('.more')) menu = null
   }
+  /** UX-1 C: ↵ starts the review the Review button's hint names (a focused control keeps its own Enter) */
+  function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') {
+      menu = null
+      return
+    }
+    if (e.key !== 'Enter' || data.due.count === 0 || alreadyHandled(e)) return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || ownsEnter(e.target as HTMLElement | null)) return
+    e.preventDefault()
+    onreview()
+  }
   const colours: { c: Color; label: string }[] = [
     { c: 'white', label: 'White' },
     { c: 'black', label: 'Black' },
   ]
 </script>
 
-<svelte:window onclick={closeMenu} onkeydown={(e) => e.key === 'Escape' && (menu = null)} />
+<svelte:window onclick={closeMenu} onkeydown={onKey} />
 
 <div class="rep" data-testid="repertoire">
   {#if data.due.count > 0}
@@ -59,7 +71,7 @@
                 <div class="mv">{s.moves}</div>
                 <div class="prog">
                   <CoverBar covered={s.progress.covered} learning={s.progress.coveredLearning} width={140} />
-                  <span class="pt">{coverText(s)}</span>
+                  <span class="pt" title={coverText(s)}>{coverText(s)}</span>
                 </div>
                 <div class="state">
                   {st.learning}{#if st.due}{' · '}<span class:duen={s.progress.due > 0} data-testid="card-due">{st.due}</span>{/if}<span class="mu">{' · '}in {count(s.games)} of your games</span>
@@ -68,13 +80,13 @@
               <div class="acts">
                 <Button variant={s.progress.due > 0 ? 'primary' : 'ghost'} onclick={() => ontrain(s.family, c)}>Train</Button>
                 <span class="more">
-                  <button type="button" class="dots" aria-label="More for {s.family}" aria-haspopup="menu" aria-expanded={menu === key(s)}
+                  <button type="button" class="dots" aria-label="More for {s.family}" aria-expanded={menu === key(s)}
                     onclick={() => (menu = menu === key(s) ? null : key(s))}>⋯</button>
                   {#if menu === key(s)}
-                    <div class="menu" role="menu">
-                      <button type="button" role="menuitem" onclick={() => ((menu = null), onchangecolor(s.family, c))}
+                    <div class="menu" role="group" aria-label="More for {s.family}">
+                      <button type="button" onclick={() => ((menu = null), onchangecolor(s.family, c))}
                         >Change colour: as {c === 'white' ? 'Black' : 'White'}</button>
-                      <button type="button" role="menuitem" class="rm" onclick={() => ((menu = null), onremove(s.family, c))}>Remove</button>
+                      <button type="button" class="rm" onclick={() => ((menu = null), onremove(s.family, c))}>Remove</button>
                     </div>
                   {/if}
                 </span>
@@ -236,6 +248,9 @@
   }
   .name:hover {
     text-decoration: underline;
+  }
+  .dots:hover {
+    color: var(--text);
   }
   .name:focus-visible,
   .dots:focus-visible,

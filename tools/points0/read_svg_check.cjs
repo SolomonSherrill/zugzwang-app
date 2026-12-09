@@ -1,0 +1,5 @@
+const pw=require(process.argv[2]);(async()=>{for(const n of ['chromium','webkit']){const b=await pw[n].launch({headless:true});const p=await (await b.newContext({viewport:{width:900,height:900}})).newPage();await p.goto('file://'+process.argv[3]);
+const r=await p.evaluate(()=>{const s=document.querySelector('.chartc svg');const vb=s.viewBox.baseVal;const out=[];s.querySelectorAll('text').forEach(t=>{const bb=t.getBBox();if(bb.x<0||bb.x+bb.width>vb.width||bb.y<0||bb.y+bb.height>vb.height)out.push([t.textContent,Math.round(bb.x),Math.round(bb.x+bb.width)]);});
+const labels=[...s.querySelectorAll('g text[text-anchor=end]')].map(t=>{const bb=t.getBBox();return Math.round(bb.x);});
+return {outside:out,minLabelX:Math.min(...labels),flipOk:document.body.innerHTML.includes('d.flips[0]')||[...document.scripts].some(x=>x.text.includes('d.flips[0]'))};});
+console.log(JSON.stringify({browser:n,...r}));await b.close();}})();

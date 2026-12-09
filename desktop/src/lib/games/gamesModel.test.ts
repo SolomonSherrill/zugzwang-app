@@ -18,6 +18,7 @@ import {
   analysisNote,
   recordText,
   resultCell,
+  rowTitle,
   step,
   syncedText,
   timeText,
@@ -249,5 +250,20 @@ describe('appendPage (FIX-B7)', () => {
   })
   it('appends a page with nothing in common as it is', () => {
     expect(appendPage([{ id: 2 }], [{ id: 1 }]).map((g) => g.id)).toEqual([2, 1])
+  })
+})
+
+describe('rowTitle (UX-1 C playgames#1)', () => {
+  it('names both players with their ratings and the full opening', () => {
+    const lines = playerLines(game({ white: 'alice', black: 'bob', whiteElo: 1500, blackElo: 1612 }))
+    expect(rowTitle(lines, "Sicilian Defense: Najdorf Variation, English Attack")).toBe(
+      `${lines[0].name} ${lines[0].detail} – ${lines[1].name} ${lines[1].detail} · Sicilian Defense: Najdorf Variation, English Attack`,
+    )
+  })
+  it('leaves out a missing rating and opening, and adds why the analysis stopped', () => {
+    expect(rowTitle([{ name: 'You', detail: null }, { name: 'Stockfish', detail: '(Level 8)' }], null)).toBe('You – Stockfish (Level 8)')
+    expect(rowTitle([{ name: 'a', detail: null }, { name: 'b', detail: null }], 'French Defense', 'the engine stopped')).toBe(
+      'a – b · French Defense · Analysis stopped: the engine stopped',
+    )
   })
 })

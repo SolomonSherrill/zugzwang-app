@@ -106,7 +106,7 @@ describe.skipIf(!ready)(`Games against friends (FRIENDS-2) [${harnessBrowserName
   it('a challenge shows on any screen, Accept before Decline, neither red nor green; Accept opens the game', async () => {
     for (const screen of ['home', 'games', 'settings']) {
       const page = await open(`/?screen=${screen}&state=friends-challenge`)
-      const banner = page.getByRole('alertdialog', { name: 'Challenge from maxk' })
+      const banner = page.getByRole('group', { name: 'Challenge from maxk' })
       await banner.waitFor()
       const text = (await banner.textContent())!.replace(/\s+/g, ' ')
       expect(text).toContain('maxk challenges you to a 5+0 game. You play Black.')
@@ -122,7 +122,7 @@ describe.skipIf(!ready)(`Games against friends (FRIENDS-2) [${harnessBrowserName
         await banner.getByRole('button', { name: 'Accept' }).click()
         await page.locator('.crumb .title', { hasText: 'maxk' }).waitFor()
         expect(await page.locator('.crumb').textContent()).toMatch(/5\+0\s*Unrated/)
-        expect(await page.getByRole('alertdialog', { name: 'Challenge from maxk' }).count()).toBe(0)
+        expect(await page.getByRole('group', { name: 'Challenge from maxk' }).count()).toBe(0)
         expect(await calls(page)).toContainEqual(['accept', 'c'.repeat(16)])
       }
       await page.context().close()
@@ -131,7 +131,7 @@ describe.skipIf(!ready)(`Games against friends (FRIENDS-2) [${harnessBrowserName
 
   it('Decline sends the answer and the banner goes', async () => {
     const page = await open('/?screen=home&state=friends-challenge')
-    const banner = page.getByRole('alertdialog', { name: 'Challenge from maxk' })
+    const banner = page.getByRole('group', { name: 'Challenge from maxk' })
     await banner.getByRole('button', { name: 'Decline' }).click()
     await banner.waitFor({ state: 'detached' })
     expect(await calls(page)).toContainEqual(['decline', 'c'.repeat(16)])

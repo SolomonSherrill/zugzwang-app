@@ -49,7 +49,7 @@
 
 <style>
   .sk {
-    padding: 24px;
+    padding: var(--space-7);
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -57,8 +57,8 @@
   .line,
   .bars span {
     display: block;
-    border-radius: 6px;
-    background: linear-gradient(90deg, #1c1d21 0%, #26272c 50%, #1c1d21 100%);
+    border-radius: var(--radius-control);
+    background: linear-gradient(90deg, var(--raised) 0%, #26272c 50%, var(--raised) 100%);
     background-size: 200% 100%;
     animation: shimmer 1.2s ease-in-out infinite;
   }
@@ -82,7 +82,7 @@
     grid-template-columns: repeat(8, 1fr);
     width: min(320px, 40%);
     aspect-ratio: 1;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     overflow: hidden;
     flex: none;
   }
@@ -93,7 +93,7 @@
     background: #202126;
   }
   .board span.alt {
-    background: #2a2b30;
+    background: var(--selected);
   }
   .game .lines {
     flex: 1;
@@ -106,7 +106,7 @@
   }
   .bars span {
     flex: 1;
-    border-radius: 4px 4px 0 0;
+    border-radius: var(--radius-board) var(--radius-board) 0 0;
   }
   .words {
     margin: 0;

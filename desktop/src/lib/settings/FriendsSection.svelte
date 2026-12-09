@@ -4,10 +4,13 @@
    *  policy and the Terms of use, and Delete account. Delete is red, as its confirmation is (ruling S4,
    *  2026-11-21: destructive buttons are red; replaces FRIENDS-1's plain button). */
   import Button from '../ui/Button.svelte'
+  import EmptyState from '../ui/EmptyState.svelte'
   import Switch from '../friends/Switch.svelte'
   import LegalDialog from '../friends/LegalDialog.svelte'
   import { friendsApi } from '../friends/friendsApi'
   import { errorText, friendsState, refreshStatus } from '../friends/friendsState.svelte'
+  import { tick } from 'svelte'
+  import { escCloses, focusFirstButton, focusLastButton } from './confirm'
 
   let code = $state<string | null>(null)
   let error = $state<string | null>(null)
@@ -15,12 +18,27 @@
   let confirming = $state(false)
   let deleting = $state(false)
   const st = $derived(friendsState.status)
+  let delRow: HTMLDivElement | undefined = $state()
+  let pair: HTMLSpanElement | undefined = $state()
+
+  async function ask() {
+    confirming = true
+    await tick()
+    focusLastButton(pair)
+  }
+  async function keep() {
+    if (deleting) return
+    confirming = false
+    await tick()
+    focusFirstButton(delRow)
+  }
 
   $effect(() => {
     if (!friendsState.status) void refreshStatus()
   })
   async function toggleCode() {
     if (code) return void (code = null)
+    error = null
     try {
       code = (await friendsApi.recoveryCode()).code
     } catch (e) {
@@ -28,6 +46,7 @@
     }
   }
   async function set(p: { chatEnabled?: boolean }) {
+    error = null
     try {
       friendsState.status = await friendsApi.setSettings(p)
     } catch (e) {
@@ -61,7 +80,10 @@
 </script>
 
 <div class="friends">
-  {#if !st}
+  {#if !st && friendsState.error}
+    <!-- UX-1 C settings#5: a status that could not be read is said, with a way to ask again (it stayed on "Opening…") -->
+    <EmptyState tone="error" sentence="Your Friends account could not be read." sub={friendsState.error} action={{ label: 'Try again', run: () => void refreshStatus() }} />
+  {:else if !st}
     <p class="quiet">Opening…</p>
   {:else if !st.signedIn}
     <p class="quiet">No Friends account on this computer. Make one, or bring yours back with its recovery code, on the Friends screen.</p>
@@ -73,33 +95,33 @@
     <div class="kv"><span class="k">Handle</span><span>{st.handle}</span><span></span></div>
     <div class="kv">
       <span class="k">Recovery code</span>
-      {#if code}<span class="code">{code}</span>{:else}<span class="dots" aria-label="Hidden">••••-••••-••••-••••-••••</span>{/if}
+      {#if code}<span class="code">{code}</span>{:else}<span class="dots" role="img" aria-label="Hidden">••••-••••-••••-••••-••••</span>{/if}
       <Button size="sm" onclick={toggleCode}>{code ? 'Hide' : 'Show'}</Button>
     </div>
     <!-- BETA-6 (FRIENDS.md ruling SG1): "Share the games you play in Zugzwang" is hidden until a screen shows
          shared games; its stored value is kept, unused -->
-    <Switch checked={st.settings.appearOffline} label="Appear offline" sub="Friends see you as offline and can’t challenge you." onchange={offline} />
+    <Switch checked={st.settings.appearOffline} label="Appear offline" sub="Friends see you as offline and can't challenge you." onchange={offline} />
     <Switch
       checked={st.settings.chatEnabled}
       label="Chat in friend games"
-      sub="Off: you don’t see or send messages, and friends see that your chat is off. Messages are never saved: they’re deleted when the game ends."
+      sub="Off: you don't see or send messages, and friends see that your chat is off. Messages are never saved: they're deleted when the game ends."
       onchange={(v) => set({ chatEnabled: v })}
     />
     <div class="links">
       <button type="button" class="link" onclick={() => (legal = 'privacy')}>Privacy policy</button>
       <button type="button" class="link" onclick={() => (legal = 'terms')}>Terms of use</button>
     </div>
-    <div class="del">
+    <div class="del" bind:this={delRow}>
       <span
         ><span class="block">Delete account</span><span class="sub">Removes your handle, friends and requests from the server. Your games stay on this computer.</span></span
       >
       {#if confirming}
-        <span class="pair">
+        <span class="pair" bind:this={pair} use:escCloses={keep}>
           <Button variant="danger" disabled={deleting} onclick={del}>{deleting ? 'Deleting…' : 'Delete it'}</Button>
-          <Button variant="quiet" onclick={() => (confirming = false)}>Keep it</Button>
+          <Button variant="quiet" onclick={keep}>Keep it</Button>
         </span>
       {:else}
-        <Button variant="danger" onclick={() => (confirming = true)}>Delete account</Button>
+        <Button variant="danger" onclick={ask}>Delete account</Button>
       {/if}
     </div>
   {/if}
@@ -118,7 +140,7 @@
     display: grid;
     grid-template-columns: 140px minmax(0, 1fr) auto;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .k {
     color: var(--text-2);
@@ -135,7 +157,7 @@
   .links {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-5);
     font: var(--secondary);
   }
   .link {
@@ -147,12 +169,20 @@
     font: inherit;
     cursor: pointer;
   }
+  /* UX-1 C settings#10: the hover other text links have (FlagThis, Insights' patterns), and the focus ring (--focus) */
+  .link:hover {
+    color: var(--text);
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .del {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding-top: 12px;
+    gap: var(--space-5);
+    padding-top: var(--space-4);
     border-top: 1px solid var(--divider);
   }
   .block {

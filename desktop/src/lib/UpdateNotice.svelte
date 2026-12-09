@@ -59,7 +59,7 @@
     gap: 10px;
     max-width: min(680px, calc(100vw - 32px));
     padding: 10px 14px;
-    font-size: 13px;
+    font: var(--body);
     color: var(--text);
     background: var(--bg-surface);
     border: 1px solid var(--accent);
@@ -76,7 +76,10 @@
     background: none;
     color: var(--text-muted);
     cursor: pointer;
-    font-size: 12.5px;
+    font: var(--secondary);
+  }
+  .later:hover {
+    color: var(--text);                          /* UX-1 C: as the quiet Button */
   }
   .err {
     color: var(--danger);

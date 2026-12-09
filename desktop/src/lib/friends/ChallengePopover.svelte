@@ -28,7 +28,15 @@
 
   $effect(() => {
     const t = tc
-    friendsApi.ratings(handle, t).then((r) => (ratings = r)).catch(() => (ratings = null))
+    // UX-1 C (friends#18): a reply for a time control no longer chosen is dropped, so the line never labels one speed's ratings with another's
+    friendsApi
+      .ratings(handle, t)
+      .then((r) => {
+        if (t === tc) ratings = r
+      })
+      .catch(() => {
+        if (t === tc) ratings = null
+      })
   })
   async function go() {
     busy = true
@@ -52,8 +60,13 @@
       void cancel()
     }
   }
+  // UX-1 C (friends#13): closing (Esc, Cancel, Close, a click outside) gives the focus back to where it was, the Challenge button
+  const back = typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
   onMount(() => (ticker = setInterval(() => (now = Date.now()), 250)))
-  onDestroy(() => clearInterval(ticker))
+  onDestroy(() => {
+    clearInterval(ticker)
+    if (back && back !== document.body && back.isConnected) queueMicrotask(() => back.focus())
+  })
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -118,7 +131,7 @@
     font: var(--secondary);
   }
   .st.on {
-    color: var(--online, #4ade80);
+    color: var(--win);
   }
   .note {
     padding: 10px 12px;

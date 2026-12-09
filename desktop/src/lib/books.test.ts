@@ -28,6 +28,9 @@ describe('opening books', () => {
       .toBe('Backing up your database before switching to Standard…')
     expect(jobText({ id: 'all-20', phase: 'relabel', done: 10, total: 40 }, books))
       .toBe('Marking book moves in your games: 10 of 40 analysed games')
+    // UX-1 C settings#19: counts with a thousands separator, as the rest of the screen writes them
+    expect(jobText({ id: 'all-20', phase: 'relabel', done: 1234, total: 3615 }, books))
+      .toBe('Marking book moves in your games: 1,234 of 3,615 analysed games')
     expect(jobFraction({ id: 'all-20', phase: 'relabel', done: 10, total: 40 })).toBe(0.25)
     expect(jobFraction({ id: 'all-20', phase: 'backup', done: 0, total: 0 })).toBe(0)
   })

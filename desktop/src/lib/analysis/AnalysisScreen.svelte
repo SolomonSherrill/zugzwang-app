@@ -52,6 +52,7 @@
   import EvalBar from '../board/EvalBar.svelte'
   import { holdDeeper, type EvalValue } from '../board/evalBar'
   import { prefs, setPref } from '../prefs.svelte'
+  import { copyText } from '../share/clipboard'
   import {
     COMMENT_MAX, GLYPHS, STUDY_KEY, START_FEN, glyphClass, hasContent, labelPhrase, mainKey, nodeKey, packStudy, sameBoard,
     toPgn, unpackStudy, type Glyph, type Notes, type SavedLabels,
@@ -156,6 +157,34 @@
   /** a confirmation takes the focus on its first button, so Enter or Tab acts inside it */
   function focusFirst(node: HTMLElement) {
     queueMicrotask(() => node.querySelector<HTMLButtonElement>('button')?.focus())
+  }
+  /** UX-1 C (review#19): a dialog keeps Tab inside it (aria-modal), and gives the focus back to where it was when it closes */
+  function modal(node: HTMLElement, opts: { trap?: boolean } = {}) {
+    const back = document.activeElement as HTMLElement | null
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !opts.trap) return
+      const els = [...node.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)')]
+      if (!els.length) return
+      const first = els[0]
+      const last = els[els.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      } else if (!node.contains(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    node.addEventListener('keydown', onTab)
+    return {
+      destroy() {
+        node.removeEventListener('keydown', onTab)
+        if (back && back.isConnected) queueMicrotask(() => back.focus())
+      },
+    }
   }
   function askClearVariations() {
     const varNotes = Object.keys(notes).filter((k) => k.startsWith('n')).length
@@ -521,16 +550,20 @@
 
   // ── actions, keys, commands ───────────────────────────────────────────────────
   let copied = $state<'fen' | 'pgn' | null>(null)
+  /** UX-1 C (review#14): a refused copy says so in the button's place, as "Copied" does */
+  let copyFailed = $state<'fen' | 'pgn' | null>(null)
   function copy(what: 'fen' | 'pgn') {
     const text = what === 'fen' ? boardFen : toPgn(startFen, main, tree, notes)
-    void navigator.clipboard
-      ?.writeText(text)
-      .then(() => {
-        copied = what
-        setTimeout(() => (copied = null), 1500)
-      })
-      .catch(() => {})
+    void copyText(text).then((ok) => {
+      copied = ok ? what : null
+      copyFailed = ok ? null : what
+      setTimeout(() => {
+        copied = null
+        copyFailed = null
+      }, 1500)
+    })
   }
+  const copyLabel = (what: 'fen' | 'pgn') => (copied === what ? 'Copied' : copyFailed === what ? 'Failed' : null)
   const playIt = () => onplayfen(boardFen)
   const illegal = $derived(startError ?? refused)
 
@@ -720,12 +753,13 @@
       <!-- ANALYSIS-2 B5: always visible; asks first when the board has moves or annotations -->
       <Button onclick={resetBoard}>Reset board</Button>
     {#if !illegal}
-        <Button onclick={() => copy('fen')}>{copied === 'fen' ? 'Copied' : 'Copy FEN'}</Button>
-        <Button onclick={() => copy('pgn')}>{copied === 'pgn' ? 'Copied' : 'Copy PGN'}</Button>
+        <!-- UX-1 C (review#32): the labels share one cell, so "Copied" keeps the button's width and nothing beside it moves -->
+        <Button onclick={() => copy('fen')}>{@render swap('Copy FEN', copyLabel('fen'))}</Button>
+        <Button onclick={() => copy('pgn')}>{@render swap('Copy PGN', copyLabel('pgn'))}</Button>
         {#if onplayfrom}
           <PlayFromHere fen={boardFen} disabled={!!endHere} onplay={onplayfrom} />
         {:else}
-          <Button onclick={playIt} disabled={!!endHere}>Play from here</Button>
+          <Button onclick={playIt} disabled={!!endHere} title={endHere ? 'The game is over in this position' : undefined}>Play from here</Button>
         {/if}
         <Button kbd="F" onclick={flip}>Flip</Button>
     {/if}
@@ -876,7 +910,7 @@
 {#if editing}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={() => closeNote(true)}></div>
-  <div class="note-pop" role="dialog" aria-label="Annotate {editing.san}" style:left="{editing.x}px" style:top="{editing.y}px">
+  <div class="note-pop" role="dialog" aria-label="Annotate {editing.san}" use:modal style:left="{editing.x}px" style:top="{editing.y}px">
     <div class="np-head">Annotate <strong>{editing.san}</strong></div>
     <div class="glyphs" role="group" aria-label="Glyph">
       {#each GLYPHS as g (g)}
@@ -905,10 +939,14 @@
   </div>
 {/if}
 
+{#snippet swap(base: string, now: string | null)}
+  <span class="swap"><span class:off={!!now}>{base}</span>{#if now}<span>{now}</span>{/if}</span>
+{/snippet}
+
 {#if replaceAsk && incoming}
   <!-- ANALYSIS-2 B4: opening another position or game asks before it replaces a board with moves or annotations -->
   <div class="scrim dim"></div>
-  <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" data-testid="replace-ask" tabindex="-1" use:focusFirst>
+  <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" data-testid="replace-ask" tabindex="-1" use:focusFirst use:modal={{ trap: true }}>
     <h2 id="cf-t">Replace your analysis board?</h2>
     <p>{whatGoes().replace(' will be cleared.', ' will be replaced by the new position.')}</p>
     <div class="cf-actions">
@@ -924,7 +962,7 @@
 {:else if confirmAsk}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim dim" onclick={() => (confirmAsk = null)}></div>
-  <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" data-testid="confirm-ask" tabindex="-1" use:focusFirst>
+  <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" data-testid="confirm-ask" tabindex="-1" use:focusFirst use:modal={{ trap: true }}>
     <h2 id="cf-t">{confirmAsk.title}</h2>
     <p>{confirmAsk.body}</p>
     <div class="cf-actions">
@@ -980,8 +1018,18 @@
     padding: 18px 18px 14px;
     background: var(--raised);
     border: 1px solid var(--border-strong);
-    border-radius: 10px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-popover);
+  }
+  .swap {
+    display: inline-grid;
+  }
+  .swap > span {
+    grid-area: 1 / 1;
+    text-align: center;
+  }
+  .swap > span.off {
+    visibility: hidden;
   }
   .confirm h2 {
     margin: 0 0 6px;
@@ -1428,6 +1476,17 @@
     background: var(--primary);
     border: 1px solid var(--primary);
     color: var(--primary-ink);
+  }
+  /* UX-1 C: hovers, as ui/Button's (ghost: surface and text; primary: white) */
+  .glyphs button:hover:not([aria-pressed='true']),
+  .np-quiet:hover {
+    background: var(--surface);
+  }
+  .np-quiet:hover {
+    color: var(--text);
+  }
+  .np-done:hover {
+    background: #ffffff;
   }
   .glyphs button:focus-visible,
   .np-quiet:focus-visible,

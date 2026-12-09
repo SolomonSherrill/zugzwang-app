@@ -61,6 +61,8 @@
   let allThemes = $state(false)
   let noThemePuzzles = $state(false)
   let starting = $state(false)
+  /** UX-1 C (playgames#4): why a themed start could not count its puzzles */
+  let startError = $state('')
 
   // COACH-2 D: the sync's race, found here too (puzzle_import_done arrived while the import's thread lived, and the
   // status asked on it said importing): an announced end is never revived
@@ -135,10 +137,12 @@
   function toggleTheme(tag: string) {
     themes = themes.includes(tag) ? themes.filter((t) => t !== tag) : [...themes, tag]
     noThemePuzzles = false
+    startError = ''
   }
   async function startRated() {
     if (starting) return
     const ratingRange = Number(range)
+    startError = ''
     if (themes.length) {
       starting = true
       try {
@@ -147,6 +151,9 @@
           noThemePuzzles = true
           return
         }
+      } catch (e) {
+        startError = e instanceof Error ? e.message : String(e)
+        return
       } finally {
         starting = false
       }
@@ -260,7 +267,7 @@
         sentence={progressLine(importProgress, finishing)}
         sub="You can use the rest of the app while it runs."
         progress={share}
-        action={finishing ? null : { label: 'Cancel', run: () => void api.cancelPuzzleImport() }}
+        action={finishing ? null : { label: 'Cancel', run: () => void api.cancelPuzzleImport().catch(() => void refresh()) }}
       />
     {:else if !status.imported}
       {#if importError}
@@ -352,6 +359,9 @@
                 action={{ label: 'Clear themes', run: () => { themes = []; noThemePuzzles = false } }}
               />
             {/if}
+            {#if startError}
+              <EmptyState tone="error" sentence="Puzzles could not be counted." sub={startError} action={{ label: 'Try again', run: () => void startRated() }} />
+            {/if}
           </div>
           <div class="cf"><Button variant="primary" kbd="↵" disabled={starting} onclick={() => void startRated()}>Start rated</Button></div>
         </section>
@@ -411,7 +421,7 @@
               </div>
             {/if}
             {#if !finishing}
-              <div class="dbact"><Button size="sm" onclick={() => void api.cancelPuzzleImport()}>Cancel</Button></div>
+              <div class="dbact"><Button size="sm" onclick={() => void api.cancelPuzzleImport().catch(() => void refresh())}>Cancel</Button></div>
             {/if}
           {:else}
             <p class="dbline">{copyLine(status)}</p>

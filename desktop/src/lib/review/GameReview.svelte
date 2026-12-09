@@ -32,6 +32,7 @@
   import Board from '../Board.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
+  import Kbd from '../ui/Kbd.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -43,6 +44,7 @@
   import MovesTab from './MovesTab.svelte'
   import DepthMenu from './DepthMenu.svelte'
   import SharePgn from '../share/SharePgn.svelte'
+  import { copyText } from '../share/clipboard'
   import {
     api,
     sidecar,
@@ -778,10 +780,25 @@
   const isAgain = (b: HTMLButtonElement) => b.getAttribute('aria-haspopup') === 'dialog' && /^\s*Analyse/.test(b.textContent ?? '')
   const isShare = (b: HTMLButtonElement) => b.getAttribute('aria-haspopup') === 'dialog' && (b.textContent ?? '').trim().startsWith('Share')
   let overflow = $state(false)
+  /** UX-1 C: why the engine's buttons are off (the empty state's words: "Choose a Stockfish binary in Settings") */
+  const NEEDS_STOCKFISH = 'Needs Stockfish: choose a Stockfish binary in Settings'
+  const isMore = (b: HTMLButtonElement) => b.getAttribute('aria-label') === 'More actions'
+  /** UX-1 C: a header popover closed from the keyboard gives the focus back to the button that opened it */
+  function refocus(test: (b: HTMLButtonElement) => boolean) {
+    void tick().then(() => [...(headerEl?.querySelectorAll<HTMLButtonElement>('.actions button') ?? [])].find(test)?.focus())
+  }
+  function closeDepth() {
+    depthMenu = false
+    refocus(isAgain)
+  }
+  function closeShare() {
+    sharing = false
+    refocus(isShare)
+  }
   let run = $state<{ state: 'running' | 'error'; done: number; total: number; depth: number; message?: string } | null>(null)
   let pendingRun: number | null = null
   async function analyse(depth: number) {
-    depthMenu = false
+    if (depthMenu) closeDepth()
     try {
       const r = await api.analyzeGame(gameId, depth)
       pendingRun = r.runId
@@ -825,7 +842,8 @@
 
   // ── commands, keys ──────────────────────────────────────────────────────
   function copyFen() {
-    void navigator.clipboard?.writeText(boardFen).catch(() => {})
+    if (!game) return // UX-1 C: no position to copy while the game opens
+    void copyText(boardFen)
   }
   function flip() {
     orientation = orientation === 'white' ? 'black' : 'white'
@@ -919,7 +937,15 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (commandMenu.open || depthMenu) return
+    if (commandMenu.open) return
+    if (depthMenu) {
+      // UX-1 C: Esc closes the depth menu wherever the focus is (its own handler covers a focus inside it)
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault()
+        closeDepth()
+      }
+      return
+    }
     // A focused chart, split handle or radiogroup already acted on the key (B6).
     if (alreadyHandled(e)) return
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'c') {
@@ -949,7 +975,7 @@
         if (tryTarget) startTry(tryTarget)
         break
       case 'review.threat':
-        if (engineOk && !trying) threat.toggle()
+        if (engineOk && !trying && game) threat.toggle()
         break
       case 'review.arrow':
         // FIX-1 G1: on a tap of A (no board press while it was held: that draws)
@@ -970,7 +996,10 @@
       case 'review.escape':
         if (lc.open) lc.close()
         else if (trying) stopTry(false)
-        else if (overflow) overflow = false
+        else if (overflow) {
+          overflow = false
+          refocus(isMore)
+        }
         else if (onVar || lineActive) leaveVariation()
         else return
         break
@@ -1056,10 +1085,10 @@
     {/if}
     <div class="actions">
       <Button kbd="F" onclick={flip}>Flip</Button>
-      <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying} onclick={() => threat.toggle()}>Show threat</Button>
+      <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => threat.toggle()}>Show threat</Button>
       <!-- POLISH-1 D: drawn (disabled) while the game opens, so the buttons beside it do not move when it arrives -->
-      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
-      <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} onclick={() => { sharing = false; depthMenu = !depthMenu }}
+      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} reason={!engineOk ? NEEDS_STOCKFISH : undefined} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
+      <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => { sharing = false; overflow = false; depthMenu = !depthMenu }}
         >{!game || game.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
       >
@@ -1068,21 +1097,23 @@
         >Share
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
       >
-      <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => { sharing = false; overflow = !overflow }}>···</Button>
+      <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => { sharing = false; depthMenu = false; overflow = !overflow }}>···</Button>
     </div>
     {#if sharing && game}
       <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => (sharing = false)}></button>
-      <SharePgn {gameId} runId={game.analysis?.runId ?? null} style={under(isShare, 52)} onclose={() => (sharing = false)} />
+      <SharePgn {gameId} runId={game.analysis?.runId ?? null} style={under(isShare, 52)} onclose={closeShare} />
     {/if}
     {#if depthMenu && game}
-      <DepthMenu currentDepth={analysed?.basis.depth ?? null} plies={n} onanalyse={analyse} oncancel={() => (depthMenu = false)} style={under(isAgain, 116)} />
+      <DepthMenu currentDepth={analysed?.basis.depth ?? null} plies={n} onanalyse={analyse} oncancel={closeDepth} style={under(isAgain, 116)} />
     {/if}
     {#if overflow}
       <div class="over" role="menu">
         {#if onanalysis && game}
           <button type="button" role="menuitem" onclick={() => { overflow = false; openInAnalysis() }}>Open in Analysis</button>
         {/if}
-        <button type="button" role="menuitem" onclick={() => { overflow = false; copyFen() }}>Copy the position as FEN</button>
+        {#if game}
+          <button type="button" role="menuitem" onclick={() => { overflow = false; copyFen() }}>Copy the position as FEN</button>
+        {/if}
         {#if onplayfrom && game && game.source === 'local' && game.playerColor}
           <!-- C7: a rematch against Stockfish, colours swapped, the same level and time control -->
           <button type="button" role="menuitem" onclick={() => { overflow = false; onplayfrom(game!.startFen, game!.playerColor === 'white' ? 'black' : 'white', game!.skillLevel, analysed?.basis.timeControl ?? extras?.clock.timeControl ?? null) }}>Rematch, colours swapped</button>
@@ -1090,7 +1121,7 @@
         {#if tree.nodes.size}
           <button type="button" role="menuitem" onclick={() => { overflow = false; clearVariations() }}>Clear variations</button>
         {/if}
-        <button type="button" role="menuitem" onclick={() => { overflow = false; commandMenu.open = true }}>Command menu <kbd>⌘K</kbd></button>
+        <button type="button" role="menuitem" onclick={() => { overflow = false; commandMenu.open = true }}>Command menu <Kbd keys="⌘K" /></button>
       </div>
     {/if}
   </header>
@@ -1234,6 +1265,12 @@
           {#if tab === 'report'}<ReportSkeleton metaH={lastMetaH} />{:else}<Skeleton words="Still opening this game…" rows={4} />{/if}
         </div>
       {:else if tab === 'moves'}
+        {#if run?.state === 'error'}
+          <!-- UX-1 C: a failed Analyse says so on this tab too (the Report tab's state, word for word) -->
+          <div class="pad runerr" data-testid="moves-run-error">
+            <EmptyState tone="error" sentence="The analysis stopped." sub={run.message ?? null} action={{ label: 'Try again', run: () => analyse(run!.depth), primary: true }} />
+          </div>
+        {/if}
         <MovesTab
           {game}
           series={analysed?.series ?? []}
@@ -1467,11 +1504,6 @@
   .over button:hover {
     background: var(--raised);
   }
-  .over kbd {
-    font: var(--kbd);
-    font-family: inherit;
-    color: var(--text-3);
-  }
   .body {
     flex: 1;
     display: flex;
@@ -1515,7 +1547,7 @@
     gap: 6px 18px;
     margin-top: 10px;
     color: var(--text-2);
-    font-size: 12.5px;
+    font: var(--secondary);
   }
   .legend.barpad {
     padding-left: 36px;
@@ -1712,6 +1744,9 @@
     font: var(--body);
     cursor: pointer;
   }
+  .tabs button:hover {
+    color: var(--text-2);                         /* UX-1 C: a hover, one step up from text-3 */
+  }
   .tabs button[aria-selected='true'] {
     border-bottom-color: var(--yours);           /* OPEN-6 E: the selected tab's underline */
     color: var(--text);
@@ -1741,7 +1776,7 @@
     background: #202126;
   }
   .board-ph span.alt {
-    background: #2a2b30;
+    background: var(--border-control);
   }
   .bar-ph {
     flex: none;
@@ -1754,6 +1789,9 @@
     display: flex;
     flex-direction: column;
     gap: 18px;
+  }
+  .runerr {
+    flex: none;
   }
   .unan {
     display: flex;

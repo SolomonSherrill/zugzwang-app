@@ -69,7 +69,12 @@
   {@render head?.()}
   <div>
     <div id="fr-l" class="lbl">Friend</div>
-    {#if !friends.length}
+    <!-- UX-1 C (playgames#3): "No friends yet" only for a list that came back empty -->
+    {#if !friendsState.list && friendsState.error}
+      <p class="none" role="alert">Your friends could not be loaded: {friendsState.error} <button type="button" class="link" onclick={() => void refreshList()}>Try again</button></p>
+    {:else if !friendsState.list}
+      <p class="none" role="status">Loading your friends…</p>
+    {:else if !friends.length}
       <p class="none">No friends yet. <button type="button" class="link" onclick={() => onfriends?.()}>Add one on Friends</button>; they accept in their app.</p>
     {:else}
       <div class="list" role="radiogroup" aria-labelledby="fr-l">
@@ -150,6 +155,9 @@
   button.fr {
     cursor: pointer;
   }
+  button.fr:hover:not([aria-checked='true']) {
+    background: var(--surface);
+  }
   button.fr[aria-checked='true'] {
     background: var(--border);
     box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E: the selected row */
@@ -165,7 +173,7 @@
     flex: none;
   }
   .dot.on {
-    background: var(--online, #4ade80);
+    background: var(--win); /* the same #4ade80 the undefined --online fell back to */
   }
   .h {
     flex: 1;
@@ -216,6 +224,9 @@
     color: var(--primary-ink);
     font: var(--body-strong);
     cursor: pointer;
+  }
+  .startbtn:hover:not(:disabled) {
+    background: #ffffff; /* as Play's Start game */
   }
   .startbtn:disabled {
     opacity: 0.5;

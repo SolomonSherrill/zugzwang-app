@@ -5,13 +5,19 @@
  */
 import { api, sidecar, type PracticeStatus } from '../api'
 
-export const practice = $state<{ status: PracticeStatus | null }>({ status: null })
+/** error: the last read failed (UX-1 C: the Coach page said "Reading your practice…" for ever); cleared by the next answer */
+export const practice = $state<{ status: PracticeStatus | null; error: string | null }>({ status: null, error: null })
 
 export function refreshPractice(): void {
   api
     .practiceStatus()
-    .then((s) => (practice.status = s))
-    .catch(() => {})
+    .then((s) => {
+      practice.status = s
+      practice.error = null
+    })
+    .catch((e: unknown) => {
+      practice.error = e instanceof Error ? e.message : String(e)
+    })
 }
 
 let started = false
@@ -19,8 +25,10 @@ export function startPractice(): () => void {
   if (started) return () => {}
   started = true
   const onUpdated = (d: Record<string, unknown>) => {
-    if (typeof d.due === 'number') practice.status = d as unknown as PracticeStatus
-    else refreshPractice()
+    if (typeof d.due === 'number') {
+      practice.status = d as unknown as PracticeStatus
+      practice.error = null
+    } else refreshPractice()
   }
   const onCoach = () => refreshPractice()
   sidecar.on('practice_updated', onUpdated)

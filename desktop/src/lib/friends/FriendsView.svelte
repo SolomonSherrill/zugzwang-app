@@ -26,12 +26,13 @@
       meError = errorText(e)
     }
   }
-  onMount(async () => {
-    const s = friendsState.status ?? (await refreshStatus())
+  async function start(again = false) {
+    const s = (!again && friendsState.status) || (await refreshStatus())
     if (s?.signedIn) {
       await Promise.all([refreshList(), loadMe()])
     }
-  })
+  }
+  onMount(() => start())
   const st = $derived(friendsState.status)
   async function done() {
     friendsState.recoveryCode = null
@@ -45,7 +46,15 @@
     {#if st?.signedIn && st.handle}<span class="mine">Your handle <span class="h">{st.handle}</span></span>{/if}
   </header>
   {#if !st}
-    <div class="pad"><EmptyState sentence={friendsState.error ? 'Friends could not start.' : 'Opening Friends…'} sub={friendsState.error} /></div>
+    <!-- UX-1 C (friends#15): Try again, as the error below has -->
+    <div class="pad">
+      <EmptyState
+        sentence={friendsState.error ? 'Friends could not start.' : 'Opening Friends…'}
+        sub={friendsState.error}
+        tone={friendsState.error ? 'error' : 'quiet'}
+        action={friendsState.error ? { label: 'Try again', run: () => void start(true) } : null}
+      />
+    </div>
   {:else if !st.enabled}
     <div class="pad"><EmptyState sentence="Friends is not in this build of Zugzwang yet." /></div>
   {:else if !st.configured}

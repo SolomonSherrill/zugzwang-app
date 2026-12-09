@@ -70,23 +70,33 @@
   onDestroy(() => clearInterval(ticker))
 </script>
 
-{#if list.length}
-  <div class="banners" class:room={mode === 'room'} class:measure={mode === 'measure'} data-mode={mode} aria-label="Challenges" bind:this={box}>
-    {#each list as c (c.id)}
-      {@const r = ratings[c.id]}
-      <ChallengeBanner
-        from={c.from_handle}
-        timeControl={c.tc}
-        youPlay={youPlay(c)}
-        rematch={c.rematch_of != null}
-        note={(errors[c.id] ? errors[c.id] + ' ' : '') + 'Unrated. ' + ratingsLine(r?.you ?? null, r?.them ?? null, c.from_handle, c.tc)}
-        expiresIn={secondsLeft(c, now)}
-        onaccept={() => answer(c, true)}
-        ondecline={() => answer(c, false)}
-      />
-    {/each}
-  </div>
-{/if}
+<!-- UX-1 C (friends#14, checker round 1): the live region is always there, so the first challenge added to it is announced;
+     with none it is an empty fixed box, 0 px high, and takes no room (never "room" or "measure" while empty) -->
+<div
+  class="banners"
+  class:room={list.length > 0 && mode === 'room'}
+  class:measure={list.length > 0 && mode === 'measure'}
+  class:none={!list.length}
+  data-mode={list.length ? mode : undefined}
+  aria-label="Challenges"
+  aria-live="polite"
+  aria-relevant="additions"
+  bind:this={box}
+>
+  {#each list as c (c.id)}
+    {@const r = ratings[c.id]}
+    <ChallengeBanner
+      from={c.from_handle}
+      timeControl={c.tc}
+      youPlay={youPlay(c)}
+      rematch={c.rematch_of != null}
+      note={(errors[c.id] ? errors[c.id] + ' ' : '') + 'Unrated. ' + ratingsLine(r?.you ?? null, r?.them ?? null, c.from_handle, c.tc)}
+      expiresIn={secondsLeft(c, now)}
+      onaccept={() => answer(c, true)}
+      ondecline={() => answer(c, false)}
+    />
+  {/each}
+</div>
 
 <style>
   /* fixed, so it takes no room in any screen's flow; 16 px in from the window's right edge and 8 px below the
@@ -108,8 +118,13 @@
   .banners :global(.banner) {
     max-width: none;
   }
+  /* no challenges: nothing to see or click, the region kept for the next one */
+  .banners.none {
+    pointer-events: none;
+  }
+  /* opacity, not visibility, so a banner added while measuring stays in the accessibility tree and the live region reads it */
   .banners.measure {
-    visibility: hidden;
+    opacity: 0;
     pointer-events: none;
   }
   /* S8: making room. A strip at the top of the content (the first child of main.content, a column), the cards in a

@@ -311,6 +311,11 @@ def _loose(tl, s: int):
     return out
 
 
+#: COST-4 D's round-1 fixes in the extended kinds (D4, D5), each a switch so its test can take it away
+REMOVED_NO_RECAPTURE = True
+OVERLOADED_ONLY_GUARD = True
+
+
 def _removed(tl):
     """COST-4 B (V3.1), the removed defender (the app's `capturingDefender`, its loop): X's capture at i - 2 takes a piece that guarded the
     square of a piece X takes, loose, at i (not a recapture, no check between); the defender and the piece won are named."""
@@ -324,6 +329,13 @@ def _removed(tl):
             continue
         prev = tl.moves[i - 2]
         if tl.after(i - 2).is_check() or prev.to_square == m.from_square:
+            continue
+        # COST-4 D, the markers (R1-054: "removed the guard … (19... Bxf6)", a forced recapture): X's capture of the guard is not a
+        # recapture on the square the other side just captured on
+        last = tl.moves[i - 3] if i >= 3 else (tl.setup if i - 2 == 0 else None)
+        last_board = tl.before(i - 3) if i >= 3 else (tl.setup_from if i - 2 == 0 else None)
+        if REMOVED_NO_RECAPTURE and last is not None and last_board is not None and last.to_square == prev.to_square \
+                and last_board.is_capture(last):
             continue
         init = tl.before(i - 2)
         d = init.piece_at(prev.to_square)
@@ -356,6 +368,10 @@ def _overloaded(tl):
             continue
         if tl.before(i - 1).piece_type_at(reply.from_square) == K:
             continue                    # B's half A sample: "deflects their king from their pawn on f7" after a capture with check
+        # COST-4 D, the markers (R1-040: "deflect your queen from your pawn on f2" where a rook and the king still guarded it): the piece
+        # drawn away was the square's only guard
+        if OVERLOADED_ONLY_GUARD and set(tl.after(i - 2).attackers(not tl.attacker, sq)) != {reply.from_square}:
+            continue
         if sq in tl.after(i - 2).attacks(reply.from_square) and sq not in tl.after(i - 1).attacks(reply.to_square):
             out.append({"kind": "overloaded", "i": i - 2, "capture": i, "defender": tl.before(i - 1).piece_type_at(reply.from_square),
                         "victim": victim.piece_type, "square": sq})

@@ -202,6 +202,9 @@
     color: var(--primary-ink);
     font-weight: 500;
   }
+  .primary:hover:not(:disabled) {
+    background: #ffffff; /* as ui/Button's primary (UX-1 C playgames#20) */
+  }
   button:disabled {
     cursor: default;
     color: var(--disabled);

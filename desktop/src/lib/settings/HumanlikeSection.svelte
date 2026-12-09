@@ -36,12 +36,17 @@
   <ul class="models" data-section="maia" role="status" aria-busy="true" aria-label="Reading the humanlike model">
     {#each [0, 1] as i (i)}
       <li>
-        <span class="what"><span class="label"><Placeholder w="{[96, 96][i]}px" /></span> <span class="floor"><Placeholder w="120px" /></span></span>
+        <span class="what"
+          ><span class="label"><Placeholder w="{[96, 96][i]}px" /></span> <span class="floor"><Placeholder w="120px" /></span
+          >{#if i === 1}<span class="note">{LARGER_MODEL_SENTENCE}</span>{/if}</span
+        >
         <span class="size"><Placeholder w="48px" /></span>
         <span class="act"><Button size="sm" disabled>Download</Button></span>
       </li>
     {/each}
   </ul>
+  <!-- UX-1 C settings#2: the fixed sentence and the plays line as they will stand, so nothing below moves on the reply -->
+  <p class="quiet"><Placeholder w="320px" /></p>
 {:else if !st.enabled}
   <p class="quiet">The humanlike model is off in this build: Spar and Humanlike play Stockfish.</p>
 {:else if !st.available}
@@ -126,7 +131,7 @@
   }
   .note {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -144,7 +149,7 @@
   .inuse {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     font: var(--secondary);
     color: var(--text);
     white-space: nowrap;
@@ -152,7 +157,7 @@
   .dot {
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--win);
   }
   .none {

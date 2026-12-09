@@ -1,5 +1,6 @@
 """COST-3 C (EXPLANATIONS.md "COST-3"): what a move's line costs, in Review's card and under the move in Review and Analysis, in dev
-builds only (config.COST_ENABLED; the frontend's switch is build.SHOW_COST). The texts are `zugzwang/core/cost/item.py`'s.
+builds only (config.COST_ENABLED; the frontend's switch is build.SHOW_COST). The texts are `zugzwang/core/cost/item.py`'s: COST-3's sets
+and COST-4's (a good move, a missed chance; EXPLANATIONS.md "COST-4 E").
 
 No card waits on the engine. `move_cost` and `move_cost_line` answer at once: the texts where no search is needed (or they are known),
 "none" where the move is in no set the app shows, else "pending"; a pending move's reads (the depth-18 end read, COST-1's P6, and the
@@ -197,7 +198,8 @@ class CostMixin:
         return {"key": key, "pending": True}
 
     def rpc_move_cost(self, gameId: int, ply: int, key: str, runId: int | None = None) -> dict:
-        """Review: the cost of the stored move at *ply* (his moves only): the sentence after the card (an opening or endgame mistake)
+        """Review: the cost of the stored move at *ply* (his moves only): the sentence after the card (an opening or endgame mistake; COST-4:
+        a good move, a missed chance)
         and the good-and-bad line under the move (a bad move). At once where no search is needed or the texts are known; else
         {"pending": true} and a `move_cost` event for *key* when the reads are done."""
         from zugzwang.core.cost import item as IT

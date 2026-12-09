@@ -5,7 +5,7 @@
 
 import { SHOW_LINE_CHECK } from '../build'
 
-export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analyse a position' | 'Play'
+export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analysis' | 'Play'
 
 export interface Shortcut {
   id: string
@@ -25,7 +25,7 @@ export interface Shortcut {
 export const SHORTCUTS: Shortcut[] = [
   { id: 'help', screen: 'Everywhere', keys: ['?'], does: 'Show these shortcuts' },
   { id: 'command', screen: 'Everywhere', keys: [], label: '⌘K', does: 'Search or jump to' },
-  { id: 'meter', screen: 'Everywhere', keys: ['`'], label: '`', does: 'Frame meter: frames per second and the worst frame (BOARD-2)' },
+  { id: 'meter', screen: 'Everywhere', keys: ['`'], label: '`', does: 'Frame meter: frames per second and the worst frame' },
   { id: 'board.arrow', screen: 'Board', keys: [], label: 'Right-drag, or A + drag', does: 'Draw an arrow (yellow; Ctrl/⌘ red, Alt blue, Shift green)' },
   { id: 'board.square', screen: 'Board', keys: [], label: 'Right-click, or A + click', does: 'Highlight a square (red; Ctrl/⌘ yellow, Alt blue, Shift green)' },
   { id: 'review.back', screen: 'Review', keys: ['ArrowLeft'], label: '←', does: 'Previous move (in a line: its previous move)' },
@@ -40,16 +40,16 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'review.escape', screen: 'Review', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; leave the line, the try or the variation', doesWithoutLineCheck: 'Leave the line, the try or the variation' },
   { id: 'review.check', screen: 'Review', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
   { id: 'review.answer', screen: 'Review', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
-  { id: 'analyse.back', screen: 'Analyse a position', keys: ['ArrowLeft'], label: '←', does: 'Previous move' },
-  { id: 'analyse.forward', screen: 'Analyse a position', keys: ['ArrowRight'], label: '→', does: 'Next move' },
-  { id: 'analyse.start', screen: 'Analyse a position', keys: ['Home'], does: 'Start' },
-  { id: 'analyse.end', screen: 'Analyse a position', keys: ['End'], does: 'End' },
-  { id: 'analyse.flip', screen: 'Analyse a position', keys: ['f'], label: 'F', does: 'Flip the board' },
-  { id: 'analyse.threat', screen: 'Analyse a position', keys: ['x'], label: 'X', does: 'Show threat' },
-  { id: 'analyse.arrow', screen: 'Analyse a position', keys: ['a'], label: 'A', does: 'Best-move arrow on or off (on by default; a tap: A held while you press the board draws)' },
-  { id: 'analyse.escape', screen: 'Analyse a position', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; back to the main line', doesWithoutLineCheck: 'Back to the main line' },
-  { id: 'analyse.check', screen: 'Analyse a position', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
-  { id: 'analyse.answer', screen: 'Analyse a position', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
+  { id: 'analyse.back', screen: 'Analysis', keys: ['ArrowLeft'], label: '←', does: 'Previous move' },
+  { id: 'analyse.forward', screen: 'Analysis', keys: ['ArrowRight'], label: '→', does: 'Next move' },
+  { id: 'analyse.start', screen: 'Analysis', keys: ['Home'], does: 'Start' },
+  { id: 'analyse.end', screen: 'Analysis', keys: ['End'], does: 'End' },
+  { id: 'analyse.flip', screen: 'Analysis', keys: ['f'], label: 'F', does: 'Flip the board' },
+  { id: 'analyse.threat', screen: 'Analysis', keys: ['x'], label: 'X', does: 'Show threat' },
+  { id: 'analyse.arrow', screen: 'Analysis', keys: ['a'], label: 'A', does: 'Best-move arrow on or off (on by default; a tap: A held while you press the board draws)' },
+  { id: 'analyse.escape', screen: 'Analysis', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; back to the main line', doesWithoutLineCheck: 'Back to the main line' },
+  { id: 'analyse.check', screen: 'Analysis', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
+  { id: 'analyse.answer', screen: 'Analysis', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
   { id: 'play.back', screen: 'Play', keys: ['ArrowLeft'], label: '←', does: 'Previous move (the board is view-only off the live position)' },
   { id: 'play.forward', screen: 'Play', keys: ['ArrowRight'], label: '→', does: 'Next move' },
   { id: 'play.start', screen: 'Play', keys: ['Home'], does: 'First position' },
@@ -77,7 +77,7 @@ export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<Keybo
 /** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (`SHOW_LINE_CHECK`: every
  *  build since FIX-2 C; CHECK-2 B had it off in a packaged build). */
 export function sheet(lineCheck: boolean = SHOW_LINE_CHECK): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
-  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play']
+  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analysis', 'Play']
   return order.map((screen) => ({
     screen,
     items: SHORTCUTS.filter((s) => s.screen === screen && (lineCheck || !s.lineCheck)).map((s) => ({

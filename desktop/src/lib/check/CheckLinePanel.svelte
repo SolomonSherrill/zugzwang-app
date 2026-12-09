@@ -9,6 +9,7 @@
   import type { LineExpect } from '../api'
   import { lineLabels, lineText } from './checkModel'
   import type { LineCheck } from './lineCheck.svelte'
+  import Kbd from '../ui/Kbd.svelte'
 
   interface Props {
     lc: LineCheck
@@ -73,7 +74,7 @@
       {#if lc.canAnswer || lc.answering}
         <div class="answer">
           <button type="button" class="yours" disabled={lc.answering} onclick={() => void lc.answer()} data-testid="check-answer"
-            >Let them answer <kbd>R</kbd></button
+            >Let them answer <Kbd keys="R" /></button
           >
           <span class="hint">{lc.answering ? 'Finding their best reply…' : 'or drag their reply'}</span>
         </div>
@@ -124,7 +125,7 @@
         <div class="rows">
           {#each lc.result.rows ?? [] as r (r.index)}
             <div class="row">
-              <span class="mk" class:ok={r.ok === true} class:no={r.ok === false} class:unsettled={unsettled(r.index)} aria-label={r.ok === true ? 'holds' : r.ok === false ? 'fails' : unsettled(r.index) ? 'unclear' : 'not judged'}
+              <span class="mk" role="img" class:ok={r.ok === true} class:no={r.ok === false} class:unsettled={unsettled(r.index)} aria-label={r.ok === true ? 'holds' : r.ok === false ? 'fails' : unsettled(r.index) ? 'unclear' : 'not judged'}
                 >{r.ok === true ? '✓' : r.ok === false ? '✗' : unsettled(r.index) ? '?' : '–'}</span
               >
               <span class="mv">{r.label}</span>
@@ -309,6 +310,12 @@
     font: var(--body);
     resize: none;
   }
+  /* UX-1 C: the focus ring of every control (design system, Accessibility) */
+  .typed input:focus-visible,
+  .note textarea:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .typed {
     margin-bottom: 8px;
   }
@@ -338,6 +345,21 @@
   .acts .ghost {
     color: var(--text);
     font-weight: 500;
+  }
+  /* UX-1 C: hovers, as ui/Button's (primary, ghost, quiet) */
+  .primary:hover:not(:disabled) {
+    background: #ffffff;
+  }
+  .ghost:hover:not(:disabled),
+  .yours:hover:not(:disabled) {
+    color: var(--text);
+    background: var(--raised);
+  }
+  .quiet:hover,
+  .quieter:hover,
+  .undo:hover:not(:disabled),
+  .link:hover {
+    color: var(--text);
   }
   .err {
     margin-top: 8px;

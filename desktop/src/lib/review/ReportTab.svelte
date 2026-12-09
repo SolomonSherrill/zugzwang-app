@@ -262,7 +262,7 @@
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={open ? 'var(--text-2)' : 'var(--text-3)'} stroke-width="2.2" aria-hidden="true"
                 ><path d={open ? 'm6 9 6 6 6-6' : 'm9 6 6 6-6 6'} /></svg
               >
-              <span class="av" class:you={m.side === you} aria-label={m.side === you ? 'You' : names[m.side]}>{initial(m.side)}</span>
+              <span class="av" class:you={m.side === you} role="img" aria-label={m.side === you ? 'You' : names[m.side]}>{initial(m.side)}</span>
               <span class="mv"><MoveQualityIcon cls={m.classification} />{m.san ? moveLabel(m.ply, m.san, startsWhite) : m.label}</span>
               <span class="sw">{swingWords(m)}</span>
               <span class="kind">
@@ -615,7 +615,7 @@
     flex: none;
     padding: 1px 6px;
     border: 1px solid var(--border-strong, var(--border));
-    border-radius: var(--radius-chip, 4px);
+    border-radius: var(--radius-board);
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -624,7 +624,7 @@
     flex: none;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius-chip, 4px);
+    border-radius: var(--radius-board);
     padding: 1px 6px;
     color: var(--text-2);
     font: var(--secondary);

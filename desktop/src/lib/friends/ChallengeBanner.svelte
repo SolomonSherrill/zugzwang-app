@@ -22,7 +22,8 @@
   const left = $derived(`${Math.floor(Math.max(0, expiresIn) / 60)}:${String(Math.max(0, expiresIn) % 60).padStart(2, '0')}`)
 </script>
 
-<div class="banner" role="alertdialog" aria-label="Challenge from {from}">
+<!-- UX-1 C (friends#14): a group, not an alertdialog: nothing takes the focus and it is not modal; ChallengeBanners announces it -->
+<div class="banner" role="group" aria-label="Challenge from {from}">
   <Avatar handle={from} size={28} online={true} />
   <div class="text">
     <div>

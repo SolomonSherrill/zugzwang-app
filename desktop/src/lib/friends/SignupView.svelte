@@ -112,7 +112,7 @@
         any time.
       </div>
       <div class="boxes">
-        <label class="cb"><input type="checkbox" bind:checked={age} />I’m 13 or older</label>
+        <label class="cb"><input type="checkbox" bind:checked={age} />I'm 13 or older</label>
         <label class="cb"
           ><input type="checkbox" bind:checked={terms} /><span
             >I agree to the <button type="button" class="link" onclick={() => (legal = 'terms')}>Terms of use</button> and the
@@ -132,7 +132,8 @@
         <input type="text" spellcheck="false" autocomplete="off" aria-label="Recovery code" bind:value={code} placeholder="XXXX-XXXX-XXXX-…" />
       </div>
       {#if error}<p class="err" role="alert">{error}</p>{/if}
-      <Button variant="primary" disabled={busy || code.trim().length < 36} onclick={recover}>{busy ? 'Checking…' : 'Restore account'}</Button>
+      <!-- UX-1 C (friends#21): the disabled button says why, in the sidecar's own words (core/friends/identity.py) -->
+      <Button variant="primary" disabled={busy || code.trim().length < 36} title={!busy && code.trim().length < 36 ? 'A recovery code has 36 letters and numbers.' : undefined} onclick={recover}>{busy ? 'Checking…' : 'Restore account'}</Button>
       <button type="button" class="link small" onclick={() => ((recovering = false), (error = null))}>Make a new account instead</button>
     {/if}
   </div>

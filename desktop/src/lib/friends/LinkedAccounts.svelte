@@ -223,6 +223,11 @@
     color: var(--text);
     font: var(--body);
   }
+  /* UX-1 C (friends#9): the focus ring every control draws, not the engine's own */
+  .name:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .err {
     margin: 0;
     padding: 0 16px 12px;

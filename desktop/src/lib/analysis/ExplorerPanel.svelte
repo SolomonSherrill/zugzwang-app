@@ -77,6 +77,9 @@
 
   let seq = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  /** UX-1 C (review#21): the position a lookup failed on, so a failure shows even while the last position's rows are kept */
+  let failedKey: string | null = $state(null)
+  const curKey = $derived(`${source}|${speed ?? ''}|${band ?? ''}|${fen}`)
   $effect(() => {
     const key = `${source}|${speed ?? ''}|${band ?? ''}|${fen}`
     void version
@@ -100,7 +103,10 @@
           }
         })
         .catch((e: unknown) => {
-          if (my === seq) failed = e instanceof Error ? e.message : String(e)
+          if (my === seq) {
+            failed = e instanceof Error ? e.message : String(e)
+            failedKey = key
+          }
         })
     }, 40)
   })
@@ -187,7 +193,7 @@
     </div>
   {/if}
 
-  {#if failed && !res}
+  {#if failed && (!res || failedKey === curKey)}
     <p class="note">The explorer could not answer: {failed}</p>
   {:else if need.ids.length}
     <div class="dl">
@@ -196,7 +202,7 @@
         <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.floor((100 * job.done) / Math.max(1, job.total))}>
           <span style:width="{(100 * job.done) / Math.max(1, job.total)}%"></span>
         </div>
-        <button type="button" class="quiet" onclick={() => api.explorerCancel()}>Cancel</button>
+        <button type="button" class="quiet" onclick={() => void api.explorerCancel().catch((e: unknown) => (downloadError = e instanceof Error ? e.message : String(e)))}>Cancel</button>
       {:else}
         <p>
           {source === 'elite' ? 'The elite explorer' : `Your level (${need.ids.length} file${need.ids.length === 1 ? '' : 's'})`} is a {mb(need.bytes)} download,
@@ -241,6 +247,9 @@
         {/if}
       </div>
     {/if}
+  {:else if !res}
+    <!-- UX-1 C (review#21): the first answer on its way -->
+    <p class="note" role="status"><span class="pulse" aria-hidden="true"></span>Looking up this position…</p>
   {/if}
 </div>
 
@@ -290,6 +299,9 @@
     color: var(--text-2);
     white-space: nowrap;
     cursor: pointer;
+  }
+  .tabs button:hover:not([aria-selected='true']) {
+    color: var(--text);                           /* UX-1 C: a hover */
   }
   .tabs button[aria-selected='true'] {
     background: var(--selected);
@@ -486,7 +498,7 @@
     color: #f4f4f5;
   }
   .wdb .b {
-    background: #1c1d21;
+    background: var(--raised);
     color: #d4d4d8;
   }
   .note {

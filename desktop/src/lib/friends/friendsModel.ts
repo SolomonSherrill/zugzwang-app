@@ -21,17 +21,25 @@ const MIN = 60_000
 const HOUR = 60 * MIN
 const DAY = 24 * HOUR
 
-/** "just now", "12 min ago", "2 h ago", "Yesterday", "3 days ago", "2 weeks ago", "3 months ago" */
+/** "just now", "12 min ago", "2 h ago", "yesterday", "3 days ago", "2 weeks ago", "3 months ago", "1 year ago": lower case,
+ *  for inside a sentence ("Last seen yesterday", "Updated 2 h ago"); agoLabel for one standing alone (UX-1 C, friends#7) */
 export function ago(ms: number, now: number): string {
   const d = Math.max(0, now - ms)
   if (d < MIN) return 'just now'
   if (d < HOUR) return `${Math.floor(d / MIN)} min ago`
   if (d < DAY) return `${Math.floor(d / HOUR)} h ago`
-  if (d < 2 * DAY) return 'Yesterday'
+  if (d < 2 * DAY) return 'yesterday'
   if (d < 14 * DAY) return `${Math.floor(d / DAY)} days ago`
   if (d < 60 * DAY) return `${Math.floor(d / (7 * DAY))} weeks ago`
   if (d < 365 * DAY) return `${Math.floor(d / (30 * DAY))} months ago`
-  return `${Math.floor(d / (365 * DAY))} years ago`
+  const y = Math.floor(d / (365 * DAY))
+  return y === 1 ? '1 year ago' : `${y} years ago`
+}
+
+/** ago() standing alone, in sentence case: "Just now", "Yesterday", "3 days ago" (the requests' time column) */
+export function agoLabel(ms: number, now: number): string {
+  const s = ago(ms, now)
+  return s[0].toUpperCase() + s.slice(1)
 }
 
 /** The friend's line under their name: Online, Last seen …, or Offline (appearing offline). */

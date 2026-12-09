@@ -16,7 +16,8 @@
   let mode = $state<'eval' | 'material'>('eval')
 </script>
 
-<div class="report" aria-hidden="true">
+<!-- UX-1 C: inert, so the drawn switch below is neither a Tab stop nor clickable while it is only a placeholder -->
+<div class="report" aria-hidden="true" inert>
   <div class="head">
     <h1><Placeholder w="78%" /></h1>
     <p class="sub"><Placeholder w="60%" /></p>
@@ -27,7 +28,7 @@
       <SegmentedControl label="Chart" bind:value={mode} options={[{ value: 'eval', label: 'Eval' }, { value: 'material', label: 'Material' }]} />
       <span class="hint">Click to jump</span>
     </div>
-    <svg class="chart" viewBox="0 0 380 134" width="100%"><rect x="0" y="8" width="380" height="104" rx="3" fill="#1c1d21" /></svg>
+    <svg class="chart" viewBox="0 0 380 134" width="100%"><rect x="0" y="8" width="380" height="104" rx="3" fill="var(--raised)" /></svg>
   </figure>
   <div class="acc">
     <div class="cols"><span></span><span><Placeholder w="36px" /></span><span><Placeholder w="36px" /></span></div>

@@ -216,6 +216,11 @@
     dests = computeDests()
   }
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  /** UX-1 C (playgames#5): a puzzle's end whose rating, session or attempt could not be saved says so under its result */
+  let saveError = $state('')
+  const keep = (e: unknown) => {
+    saveError = errText(e)
+  }
 
   // ── session lifecycle ────────────────────────────────────────────────────
 
@@ -259,6 +264,7 @@
   }
 
   async function loadNext() {
+    saveError = ''
     if (prefetch.length === 0) {
       sstate = 'loading'
       try {
@@ -446,17 +452,21 @@
     note = null
     if (failing) await failing
     if (isRatedLike && !f.failed) {
-      const res = await api.ratePuzzle(a.puzzle.rating, a.puzzle.ratingDeviation, 1.0)
-      rating = res.rating
-      a.ratingBefore = res.before ?? a.ratingBefore // the rating its own update started from (W35: a late answer)
+      try {
+        const res = await api.ratePuzzle(a.puzzle.rating, a.puzzle.ratingDeviation, 1.0)
+        rating = res.rating
+        a.ratingBefore = res.before ?? a.ratingBefore // the rating its own update started from (W35: a late answer)
+      } catch (e) {
+        keep(e)
+      }
     }
     score += 1
     if (config.mode === 'survival') {
       difficultyOffset += PUZZLE_SURVIVAL_STEP
-      if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a.puzzle.rating)
+      if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a.puzzle.rating).catch(keep)
     }
     recordResult(a, !f.failed)
-    await saveAttempt(a, true, f)
+    await saveAttempt(a, true, f).catch(keep)
     if (cur !== a) return // already moved on (W35): the next puzzle is its own
 
     if (config.mode === 'rush') {
@@ -493,7 +503,7 @@
     }
     sstate = 'complete'
     recordResult(a, false)
-    await saveAttempt(a, false, f)
+    await saveAttempt(a, false, f).catch(keep)
   }
 
   async function onViewSolution() {
@@ -509,9 +519,9 @@
     runOver = true
     sstate = 'ended'
     lastRating = a?.puzzle.rating ?? null
-    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a?.puzzle.rating ?? 0)
+    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score, a?.puzzle.rating ?? 0).catch(keep)
     recordResult(a, false)
-    await saveAttempt(a, false, f)
+    await saveAttempt(a, false, f).catch(keep)
   }
 
   function onRushTick() {
@@ -525,7 +535,7 @@
     runOver = true
     sstate = 'ended'
     hintArrow = []
-    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score)
+    if (sessionId !== null) await api.updatePuzzleSession(sessionId, score).catch(keep)
   }
 
   function onNext() {
@@ -597,7 +607,7 @@
       ...(sstate === 'awaiting' && !back
         ? [
             { id: 'pz-hint', group: 'Actions', label: 'Hint', kbd: 'H', run: () => void onHint() },
-            { id: 'pz-solution', group: 'Actions', label: 'View the solution', run: () => void onViewSolution() },
+            { id: 'pz-solution', group: 'Actions', label: 'View solution', run: () => void onViewSolution() },
           ]
         : []),
       ...((sstate === 'complete' || sstate === 'solution') && !runOver
@@ -720,6 +730,7 @@
           {:else}
             <p class="muted">Your best{config.mode === 'rush' ? ` for ${Math.round(config.rushSeconds / 60)} min` : ''} is {prevBest}.</p>
           {/if}
+          {#if saveError}<p class="loss" role="alert">This result could not be saved: {saveError}</p>{/if}
           <div class="acts">
             {#if config.mode === 'survival' && puzzle}<Button onclick={viewSolution}>View solution</Button>{/if}
             <Button variant="primary" kbd="↵" onclick={onagain}>{config.mode === 'rush' ? 'Start another rush' : 'Start another run'}</Button>
@@ -728,6 +739,7 @@
         {:else if sstate === 'solution'}
           <h2 class="state">Solution</h2>
           <p>Step through it with ← and →.{solutionShown ? ' Grey moves are the rest of the solution.' : ''}</p>
+          {#if saveError}<p class="loss" role="alert">This result could not be saved: {saveError}</p>{/if}
           <div class="acts">
             {#if runOver}
               <Button variant="primary" onclick={onagain}>{config.mode === 'rush' ? 'Start another rush' : 'Start another run'}</Button>
@@ -745,6 +757,7 @@
           <p>
             Puzzle rating {puzzle.rating}{#if last && last.change !== null}{@const c = signed(last.change)}<span class="muted">. Your rating</span>{' '}<span class:win={c?.tone === 'win'} class:loss={c?.tone === 'loss'}>{c?.text}</span>{/if}
           </p>
+          {#if saveError}<p class="loss" role="alert">This result could not be saved: {saveError}</p>{/if}
           {#if config.mode !== 'rush'}
             <div class="acts">
               {#if failed}<Button onclick={viewSolution}>View solution</Button>{/if}
@@ -810,7 +823,7 @@
               <li>
                 <ResultDot result={r.clean ? 'solved' : 'missed'} />
                 <span class="pr">{r.rating}</span>
-                <span class="th-list">{puzzleThemes(r.themes).join(', ')}</span>
+                <span class="th-list" title={puzzleThemes(r.themes).join(', ')}>{puzzleThemes(r.themes).join(', ')}</span>
                 <span class="chg" class:win={c?.tone === 'win'} class:loss={c?.tone === 'loss'}>{c?.text ?? ''}</span>
               </li>
             {/each}

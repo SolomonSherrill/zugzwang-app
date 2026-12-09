@@ -288,7 +288,7 @@
 
       <div class="prompt">
         {#if phase === 'error'}
-          <EmptyState tone="error" sentence="This position could not be judged." sub={errorText} action={{ label: 'Try again', run: retry }} />
+          <EmptyState tone="error" sentence={items.length ? 'This position could not be judged.' : "Today's practice could not be read."} sub={errorText} action={{ label: 'Try again', run: retry }} />
         {:else if phase === 'loading'}
           <EmptyState sentence="Reading your practice…" />
         {:else if phase === 'done'}
@@ -442,7 +442,7 @@
   .swatch {
     width: 14px;
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--radius-board);
     flex: none;
     display: inline-block;
   }
@@ -454,7 +454,7 @@
     box-shadow: inset 0 0 0 1.5px var(--text-2);
   }
   aside {
-    flex: 0 1 420px;
+    flex: 0 1 var(--panel-width);
     min-width: 320px;
     min-height: 0;
     box-sizing: border-box;

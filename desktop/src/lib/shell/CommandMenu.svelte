@@ -6,6 +6,8 @@
   let query = $state('')
   let active = $state(0)
   let input: HTMLInputElement | undefined = $state()
+  /** UX-1 C: where focus was when the menu opened; it goes back there when the menu closes */
+  let back: HTMLElement | null = null
 
   const list = $derived.by(() => {
     void commandMenu.version
@@ -23,9 +25,13 @@
 
   $effect(() => {
     if (commandMenu.open) {
+      back = document.activeElement instanceof HTMLElement ? document.activeElement : null
       query = ''
       active = 0
       queueMicrotask(() => input?.focus())
+    } else if (back) {
+      // closed from outside (⌘K again): focus back where it was
+      restore()
     }
   })
   $effect(() => {
@@ -33,8 +39,18 @@
     active = 0
   })
 
+  function restore() {
+    const b = back
+    back = null
+    if (b?.isConnected) b.focus({ preventScroll: true })
+  }
   function close() {
     commandMenu.open = false
+    restore()
+  }
+  /** UX-1 C: the highlighted option stays in view as ↑ / ↓ move it through a list taller than the menu */
+  function reveal() {
+    queueMicrotask(() => document.getElementById(`cmd-${list[active]?.id}`)?.scrollIntoView({ block: 'nearest' }))
   }
   function run(c: Command) {
     close()
@@ -47,10 +63,13 @@
     } else if (e.key === 'ArrowDown') {
       e.preventDefault()
       active = Math.min(list.length - 1, active + 1)
+      reveal()
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       active = Math.max(0, active - 1)
-    } else if (e.key === 'Enter') {
+      reveal()
+    } else if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
+      // (an option reached by Tab runs itself, as a button does)
       e.preventDefault()
       if (list[active]) run(list[active])
     }
@@ -60,8 +79,20 @@
 {#if commandMenu.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" onclick={close}>
+    <!-- UX-1 C: the keys are the menu's, not only the field's (a click on a heading or the footer used to leave Esc dead), and a
+         click on the menu's chrome keeps focus in the field -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="menu" role="dialog" aria-label="Command menu" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+    <div
+      class="menu"
+      role="dialog"
+      aria-label="Command menu"
+      tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={key}
+      onmousedown={(e) => {
+        if (e.target !== input) e.preventDefault()
+      }}
+    >
       <label class="q">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"
           ><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg
@@ -73,7 +104,6 @@
           aria-label="Search moves and actions"
           aria-controls="cmd-list"
           aria-activedescendant={list[active] ? `cmd-${list[active].id}` : undefined}
-          onkeydown={key}
           spellcheck="false"
           autocomplete="off"
         />
@@ -103,7 +133,7 @@
           <p class="empty">Nothing matches “{query}”.</p>
         {/each}
       </div>
-      <div class="foot"><span>↑ ↓ to choose</span><span>↵ to open</span><span>esc to close</span></div>
+      <div class="foot"><span>↑ ↓ to choose</span><span>↵ to open</span><span>Esc to close</span></div>
     </div>
   </div>
 {/if}
@@ -117,14 +147,14 @@
     justify-content: center;
     align-items: flex-start;
     padding-top: 120px;
-    z-index: 50;
+    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
   }
   .menu {
     width: 600px;
     max-width: calc(100% - 32px);
     background: var(--surface);
     border: 1px solid var(--border-control);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
     overflow: hidden;
   }
@@ -191,8 +221,8 @@
     font: var(--kbd);
     font-family: inherit;
     color: var(--text-2);
-    border: 1px solid var(--border-strong);
-    border-radius: 4px;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-board);
     padding: 1px 6px;
   }
   .empty {

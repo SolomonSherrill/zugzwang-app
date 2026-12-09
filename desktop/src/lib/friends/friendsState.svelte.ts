@@ -46,6 +46,7 @@ export function errorText(e: unknown): string {
 export async function refreshStatus(): Promise<FriendsStatus | null> {
   try {
     friendsState.status = await friendsApi.status()
+    friendsState.error = null
   } catch (e) {
     friendsState.error = errorText(e)
   }

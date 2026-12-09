@@ -26,6 +26,14 @@
  *   ?screen=play&state=fgame-grow         … BOARD-2 D3: the 60-move game arriving a ply every 250 ms from its 2nd (Play's list
  *                                        growing to 60 moves); each arrival's main-thread time in window.__zzGrowWork
  *   window.__zzFriendsCalls records the game messages and challenges sent
+ *
+ * UX-1 C (friends): failures, for the error states
+ *   ?state=friends-status-fails           friends_status fails until window.__zzStatusOk is set (Try again)
+ *   ?state=friends-refresh-fails          a friend's Refresh and Load older are refused
+ *   ?state=friends-answer-fails&challenge=1  Accept / Decline of a challenge fails
+ *   ?state=friends-livegame-fails&challenge=1  Accept is taken, then the new game cannot be read (friends_live_game fails)
+ *   ?state=friends-profile-empty          a friend's profile with linked accounts and no games yet
+ *   ?state=friends-cc-none                your Chess.com not proven and no link pending: the username field
  */
 import { Chess } from 'chess.js'
 type Handler = (params: Record<string, unknown>, emit: (e: string, d: Record<string, unknown>) => void) => unknown
@@ -194,6 +202,7 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
       return snapshot()
     },
     friends_live_game: (p, emit) => {
+      if (scenario === 'friends-livegame-fails') throw new Error('The game could not be read.')
       if (scenario === 'fgame-grow') setTimeout(() => grow(emit), 1500)
       if (scenario === 'fgame-collapsed' && !collapsedSent) {
         collapsedSent = true
@@ -212,6 +221,7 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     friends_challenge_cancel: (p) => (calls().push(['cancel', String(p.id)]), { status: 'cancelled' }),
     friends_challenge_answer: (p) => {
       calls().push([p.accept ? 'accept' : 'decline', String(p.id)])
+      if (scenario === 'friends-answer-fails') return { error: { code: 'unreachable', message: 'The Friends server could not be reached.' } }
       incoming.splice(0, incoming.length)
       if (!p.accept) return { status: 'declined' }
       game = baseGame(NEW_GID, [], { you: 'black', white: { handle: 'maxk', linked: [] }, black: { handle: me(), linked: [] } })
@@ -279,7 +289,10 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     },
     friends_game_close: () => ({ ok: true }),
     friends_rematch: () => ({ challenge: { id: 'r'.repeat(16), from_handle: fx.handle, to_handle: 'maxk', tc: '10+0', colour: 'black', created: Date.now(), expires: Date.now() + 60_000, rematch_of: GID } }),
-    friends_status: () => state(),
+    friends_status: () => {
+      if (scenario === 'friends-status-fails' && !(globalThis as unknown as { __zzStatusOk?: boolean }).__zzStatusOk) throw new Error('The sidecar could not read the Friends settings.')
+      return state()
+    },
     friends_check_handle: (p) => {
       const h = String(p.handle ?? '')
       const taken = h.toLowerCase() === 'maxk'
@@ -299,15 +312,27 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
       // a pending Chess.com link: the name is on the server, not yet proven
       linked: scenario?.startsWith('friends-cc-') ? [{ site: 'chesscom', username: 'you_demo', verified: false }] : fx.me_linked,
     }),
-    friends_list: () => list,
+    friends_list: () => {
+      // UX-1 C (playgames#3): ?state=friends-list-fails, the list cannot be fetched
+      if (scenario === 'friends-list-fails') throw new Error('The friends server could not be reached.')
+      return list
+    },
     friends_profile: (p) => {
       const prof = fx.profiles[String(p.handle)]
       if (!prof) return { error: { code: 'not_friends', message: 'You are not friends with that handle.' } }
       const n = Number(p.recentLimit ?? 10)
+      if (scenario === 'friends-profile-empty') {
+        const pr = prof as unknown as { endings: Record<string, unknown> }
+        return { ...prof, recent: [], recentTotal: 0, bySpeed: [], endings: { ...pr.endings, games: 0, draws: { games: 0, pct: 0 } } }
+      }
       return { ...prof, recent: prof.recent.slice(0, n) }
     },
     friends_game: (p) => fx.games[String(p.id)] ?? Object.values(fx.games)[0],
-    friends_refresh: () => ({ started: true }),
+    friends_refresh: () => {
+      // the sidecar raises before it starts anything (sidecar/features/friends.py), so the RPC itself fails
+      if (scenario === 'friends-refresh-fails') throw new Error('Open the friends list first.')
+      return { started: true }
+    },
     friends_request: (p) => ({ status: 'sent', handle: p.handle }),
     friends_answer: (p) => {
       list.incoming = list.incoming.filter((r) => r.id !== p.id)

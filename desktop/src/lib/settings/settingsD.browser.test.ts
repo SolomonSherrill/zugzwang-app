@@ -113,7 +113,7 @@ describe.skipIf(!ready)(`BOARD-1 D, Settings and sound [${harnessBrowserName}]`,
         expect(b.x + b.width, id).toBeLessThanOrEqual(1440)
       }
     }
-    expect(await page.getByText('Each set’s source and licence are listed under About.').count()).toBe(1)
+    expect(await page.getByText("Each set's source and licence are listed under About.").count()).toBe(1)
     await page.close()
   }, 60_000)
 

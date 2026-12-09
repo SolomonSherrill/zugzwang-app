@@ -185,8 +185,16 @@ export function forgetSent(handle: string): void {
 
 export async function answerChallenge(c: Challenge, accept: boolean): Promise<string | null> {
   live.snapshot.challenges = live.snapshot.challenges.filter((x) => x.id !== c.id)
+  let out: Awaited<ReturnType<typeof friendsApi.challengeAnswer>>
   try {
-    const out = await friendsApi.challengeAnswer(c.id, accept)
+    out = await friendsApi.challengeAnswer(c.id, accept)
+  } catch (e) {
+    // UX-1 C (friends#4): the answer itself failed, so the challenge comes back while it is still open, and its banner shows
+    // the error. Only here: once the server has the answer, the challenge is gone for good (checker round 1)
+    if (!live.snapshot.challenges.some((x) => x.id === c.id) && secondsLeft(c) > 0) live.snapshot.challenges = [...live.snapshot.challenges, c]
+    return errorText(e)
+  }
+  try {
     if (accept && out.game) {
       live.activeId = out.game.id
       live.chatOpen = true
@@ -196,6 +204,7 @@ export async function answerChallenge(c: Challenge, accept: boolean): Promise<st
     }
     return null
   } catch (e) {
+    // the answer was taken but the game could not be read: returned as before, the challenge not brought back
     return errorText(e)
   }
 }

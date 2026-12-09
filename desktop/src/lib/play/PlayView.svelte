@@ -1220,6 +1220,9 @@
     font: var(--body);
     cursor: pointer;
   }
+  .seg button:hover:not([aria-checked='true']) {
+    color: var(--text); /* as ui/SegmentedControl (UX-1 C playgames#13) */
+  }
   .seg button[aria-checked='true'] {
     background: var(--border);
     color: var(--text);
@@ -1353,49 +1356,6 @@
     color: var(--text-3);
     font: var(--secondary);
     margin-top: 2px;
-  }
-  .moves {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 8px 12px;
-  }
-  .mrow {
-    display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-    gap: 4px;
-    min-height: 30px;
-  }
-  .num {
-    color: var(--text-3);
-    padding-left: 8px;
-    font-variant-numeric: tabular-nums;
-  }
-  .cell {
-    padding: 4px 8px;
-    border-radius: var(--radius-control);
-    background: transparent;
-    border: 0;
-    color: var(--text);
-    font: var(--body);
-    text-align: left;
-    cursor: pointer;
-  }
-  .cell:hover {
-    background: var(--raised);
-  }
-  .cell.sel {
-    background: var(--selected);
-    box-shadow: inset 0 0 0 1px var(--border-strong);
-    font-weight: 600;
-  }
-  .cell.empty {
-    color: var(--text-3);
-    cursor: default;
-  }
-  .cell.empty:hover {
-    background: transparent;
   }
   .foot {
     flex: none;

@@ -505,8 +505,21 @@
     }
   }
 
+  /** UX-1 C: a book call that fails ends the wait with a line saying so (it hung on "The book is replying…") */
+  function bookFailed(gen: number, e: unknown) {
+    if (gen !== generation) return
+    busy = false
+    feedback = { text: `The book could not be read: ${e instanceof Error ? e.message : String(e)}`, kind: 'info' }
+  }
+
   async function playOpponentMove(gen: number) {
-    const reply = await api.bookReply(chess.fen(), replies)
+    let reply: { uci: string | null }
+    try {
+      reply = await api.bookReply(chess.fen(), replies)
+    } catch (e) {
+      bookFailed(gen, e)
+      return
+    }
     if (gen !== generation) return
     if (reply.uci === null) {
       void bookEnd(gen)
@@ -518,7 +531,13 @@
   }
 
   async function afterOpponentMove(gen: number) {
-    const res = await api.bookMoves(chess.fen(), threshold())
+    let res: { accepted: string[] }
+    try {
+      res = await api.bookMoves(chess.fen(), threshold())
+    } catch (e) {
+      bookFailed(gen, e)
+      return
+    }
     if (gen !== generation) return
     if (res.accepted.length === 0) {
       void bookEnd(gen)
@@ -553,7 +572,14 @@
       return
     }
     busy = true
-    const res = await api.bookMoves(chess.fen(), threshold())
+    let res: { accepted: string[] }
+    try {
+      res = await api.bookMoves(chess.fen(), threshold())
+    } catch (e) {
+      bookFailed(gen, e)
+      board?.sync()
+      return
+    }
     if (gen !== generation) return
     const match = res.accepted.find((u) => u === uci)
     if (match) {
@@ -608,8 +634,17 @@
   async function hint() {
     if (busy || phase !== 'train' || !line || learn) return
     let shown: string[]
+    const gen = generation
     if (inSteering()) shown = [steerLine[steerIdx]]
-    else shown = (await api.bookMoves(chess.fen(), threshold())).accepted.slice(0, 4)
+    else {
+      try {
+        shown = (await api.bookMoves(chess.fen(), threshold())).accepted.slice(0, 4)
+      } catch (e) {
+        bookFailed(gen, e)
+        return
+      }
+      if (gen !== generation) return
+    }
     arrows = shown.map(arrowFor)
     markHere({ hint: true })
     if (!hintUsedThisPos) {
@@ -644,10 +679,15 @@
     result = { title: 'End of the book', detail: `${right} of ${yourMoves} right${hintsShown ? `, ${hintsShown} ${hintsShown === 1 ? 'hint' : 'hints'}` : ''}.` }
     if (!line) return
     void recordRun(gen, review ? 'review' : 'test', yourMoves, errors, hintsUsed, 'book_end', scheduleOf(line))
-    const res = await api.trainerComplete({
-      eco: line.eco, name: line.name, color, mode: replies, terminal_fen: terminalFen,
-      moves_played: movesPlayed, errors_made: errors, accuracy,
-    })
+    let res: Awaited<ReturnType<typeof api.trainerComplete>>
+    try {
+      res = await api.trainerComplete({
+        eco: line.eco, name: line.name, color, mode: replies, terminal_fen: terminalFen,
+        moves_played: movesPlayed, errors_made: errors, accuracy,
+      })
+    } catch {
+      return // UX-1 C: the result is on screen already; only the line's progress mark is not updated
+    }
     if (gen !== generation || !fam) return
     fam.lines[selectedIdx].progress = res.progress
   }
@@ -1044,7 +1084,7 @@
             {@const cp = coverParts(fam.progress, fam.level?.installed ?? false)}
             <div class="hrow">
               <span class="headline" data-testid="cover-headline">{cp.head}</span><span class="dim">{cp.rest}</span>
-              {#if fam.level}<span class="info" role="img" data-testid="level-info" aria-label={levelText(fam.level)} title={levelText(fam.level)}>{@html INFO_SVG}</span>{/if}
+              {#if fam.level}<button type="button" class="info" data-testid="level-info" aria-label={levelText(fam.level)} title={levelText(fam.level)}>{@html INFO_SVG}</button>{/if}
             </div>
             <div class="bar" title={barTitle(fam.progress)}><CoverBar covered={fam.progress.covered} learning={fam.progress.coveredLearning} width="100%" height={6} /></div>
             <div class="cnt dim small" data-testid="opening-count">{countLine(fam.progress)}</div>
@@ -1058,7 +1098,7 @@
         </div>
         <div class="lsec">
           <div class="sh">
-            <span class="dim small shl">Lines, most played first <span class="info" role="img" data-testid="lines-info" aria-label={linesInfo(color, lineReplies)} title={linesInfo(color, lineReplies)}>{@html INFO_SVG}</span></span>
+            <span class="dim small shl">Lines, most played first <button type="button" class="info" data-testid="lines-info" aria-label={linesInfo(color, lineReplies)} title={linesInfo(color, lineReplies)}>{@html INFO_SVG}</button></span>
             <span class="shr">
               {#if anyMistake}<button type="button" class="filt" aria-pressed={mistakesOnly} title="Only the lines whose most common reply at your level is a mistake" onclick={() => (mistakesOnly = !mistakesOnly)}>Common mistakes</button>{/if}
               <span class="dim">{fam.lines.length}</span>
@@ -1388,9 +1428,9 @@
     background: var(--text);
   }
   aside {
-    flex: 0 0 420px;
+    flex: 0 0 var(--panel-width);
     min-width: 0;          /* TRAINER-2: a long one-line text (Also known as) never widens the panel */
-    max-width: 420px;
+    max-width: var(--panel-width);
     border-left: 1px solid var(--border);
     display: flex;
     flex-direction: column;
@@ -1482,7 +1522,6 @@
     margin: 0;
     font: var(--heading);
     font-size: 16px;
-    font-weight: 700;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1507,8 +1546,12 @@
     font-size: 16px;
     font-weight: 600;
   }
+  /* UX-1 C: a button, so the keyboard reaches what it says (it was a span with a title only) */
   .info {
     display: inline-flex;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--text-3);
     cursor: help;
   }
@@ -1763,6 +1806,10 @@
     background: var(--border);
     color: var(--text);
   }
+  .filt:hover:not([aria-pressed='true']) {
+    color: var(--text);
+    background: var(--surface);
+  }
   .chk {
     margin: 0 0 6px;
   }
@@ -1907,6 +1954,9 @@
     background: var(--border);
     color: var(--text);
     font-weight: 600;
+  }
+  .seg button:hover:not(:disabled):not([aria-pressed='true']) {
+    color: var(--text);
   }
   .seg button:disabled {
     color: var(--disabled);

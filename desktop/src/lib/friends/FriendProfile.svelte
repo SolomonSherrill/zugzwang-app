@@ -3,7 +3,7 @@
    *  (Chess.com and Lichess games between your linked accounts), scouting, results by time control, how
    *  their games end, and their recent games with Analyse on request. All from the games' headers and
    *  moves; no engine runs here. Data over an hour old refreshes on open; Refresh does it now. */
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { sidecar } from '../api'
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -63,13 +63,18 @@
     try {
       await friendsApi.refresh(handle)
     } catch (e) {
+      // UX-1 C (friends#5): no friend_data event comes when the call itself fails, so "Updating…" ends here
       error = errorText(e)
+      if (profile) profile.data.fetching = false
     }
   }
   async function older() {
     if (!profile) return
     profile.data.fetching = true
-    await friendsApi.refresh(handle, true).catch((e) => (error = errorText(e)))
+    await friendsApi.refresh(handle, true).catch((e) => {
+      error = errorText(e)
+      if (profile) profile.data.fetching = false
+    })
   }
   async function more() {
     recentLimit += 50
@@ -78,6 +83,32 @@
   function toggleMenu() {
     menu = !menu
     asking = null
+  }
+  // UX-1 C (friends#3): the ··· menu closes on Esc or a click outside; the question takes the focus on Keep, and closing
+  // gives it back to the ··· button
+  let moreEl: HTMLDivElement | undefined = $state()
+  const moreButton = () => moreEl?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+  function closeMenu(refocus: boolean) {
+    menu = false
+    asking = null
+    if (refocus) void tick().then(() => moreButton()?.focus())
+  }
+  function ask(kind: 'remove' | 'block') {
+    asking = kind
+    void tick().then(() => moreEl?.querySelector<HTMLButtonElement>('.menu.asking .pair button:last-child')?.focus())
+  }
+  function menuKeys(e: KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('[role=menuitem]')]
+    const i = items.indexOf(document.activeElement as HTMLButtonElement)
+    e.preventDefault()
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+  }
+  function onWindowKey(e: KeyboardEvent) {
+    if (menu && e.key === 'Escape') {
+      e.preventDefault()
+      closeMenu(true)
+    }
   }
   async function removeOrBlock(kind: 'remove' | 'block') {
     acting = true
@@ -93,6 +124,18 @@
     } finally {
       acting = false
     }
+  }
+
+  const SCOUT_TABS: [typeof tab, string][] = [['asWhite', 'As White'], ['vsE4', 'Against 1.e4'], ['vsD4', 'Against 1.d4']]
+  function scoutKeys(e: KeyboardEvent) {
+    const i = SCOUT_TABS.findIndex(([v]) => v === tab)
+    let next: number | null = null
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % SCOUT_TABS.length
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i + SCOUT_TABS.length - 1) % SCOUT_TABS.length
+    if (next === null) return
+    e.preventDefault()
+    tab = SCOUT_TABS[next][0]
+    ;(e.currentTarget as HTMLElement).closest('[role=tablist]')?.querySelector<HTMLElement>(`[data-v="${tab}"]`)?.focus()
   }
 
   const f = $derived(profile?.friend)
@@ -115,6 +158,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onWindowKey} />
+
 <div class="screen">
   <header>
     <div class="crumb">
@@ -133,23 +178,24 @@
           {/if}
         </div>
       {/if}
-      <div class="more">
+      <div class="more" bind:this={moreEl}>
         <Button variant="quiet" ariaLabel="More: Remove friend, Block" ariaExpanded={menu} ariaHaspopup="menu" onclick={toggleMenu}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
         </Button>
         {#if menu}
+          <div class="veil menu-veil" role="presentation" onclick={() => closeMenu(false)}></div>
           {#if asking}
             <div class="menu asking" role="alertdialog" aria-labelledby="ask-q">
-              <p id="ask-q" class="q">{asking === 'remove' ? `Remove ${handle} as a friend?` : `Block ${handle}?`}</p>
+              <p id="ask-q" class="ask">{asking === 'remove' ? `Remove ${handle} as a friend?` : `Block ${handle}?`}</p>
               <div class="pair">
                 <Button variant="danger" disabled={acting} onclick={() => removeOrBlock(asking!)}>{asking === 'remove' ? 'Remove' : 'Block'}</Button>
-                <Button variant="quiet" onclick={() => ((asking = null), (menu = false))}>Keep</Button>
+                <Button variant="quiet" onclick={() => closeMenu(true)}>Keep</Button>
               </div>
             </div>
           {:else}
-            <div class="menu" role="menu">
-              <button type="button" role="menuitem" class="danger" onclick={() => (asking = 'remove')}>Remove friend</button>
-              <button type="button" role="menuitem" class="danger" onclick={() => (asking = 'block')}>Block</button>
+            <div class="menu" role="menu" tabindex="-1" onkeydown={menuKeys}>
+              <button type="button" role="menuitem" class="danger" onclick={() => ask('remove')}>Remove friend</button>
+              <button type="button" role="menuitem" class="danger" onclick={() => ask('block')}>Block</button>
             </div>
           {/if}
         {/if}
@@ -234,12 +280,15 @@
           <section class="panel" aria-labelledby="sc-h">
             <div class="ph">
               <h2 id="sc-h">Scouting</h2>
+              <!-- UX-1 C (friends#10): tabs as the tabs pattern has them: one Tab stop, the arrows choose, the rows their tabpanel -->
               <div class="seg" role="tablist" aria-label="Scouting view">
-                {#each [['asWhite', 'As White'], ['vsE4', 'Against 1.e4'], ['vsD4', 'Against 1.d4']] as [v, l] (v)}
-                  <button type="button" role="tab" aria-selected={tab === v} class:on={tab === v} onclick={() => (tab = v as typeof tab)}>{l}</button>
+                {#each SCOUT_TABS as [v, l] (v)}
+                  <button type="button" role="tab" id="sc-tab-{v}" aria-selected={tab === v} aria-controls="sc-panel" tabindex={tab === v ? 0 : -1} data-v={v}
+                    class:on={tab === v} onclick={() => (tab = v)} onkeydown={scoutKeys}>{l}</button>
                 {/each}
               </div>
             </div>
+            <div id="sc-panel" role="tabpanel" aria-labelledby="sc-tab-{tab}">
             {#if rows.length}
               <div class="srow colhead" aria-hidden="true"><span>Opening</span><span class="r">Games</span><span>Won, drawn, lost</span><span class="r">Score</span></div>
               {#each rows as r (r.opening)}
@@ -256,6 +305,7 @@
             {:else}
               <p class="none">No games of this kind.</p>
             {/if}
+            </div>
             <div class="pfoot muted">{scoutingNote(handle, profile.scouting.sites, profile.scouting.oldest, new Date(now))}</div>
           </section>
         </div>
@@ -272,10 +322,16 @@
                 >
                 <span class="r">{Math.round(s.score ?? 0)}%</span>
               </div>
+            {:else}
+              <p class="none">{profile.data.fetching ? 'Loading their games…' : 'No games yet.'}</p>
             {/each}
           </section>
           <section class="panel" aria-labelledby="end-h">
-            <div class="ph"><h2 id="end-h">How their games end</h2><span class="muted">Draws {profile.endings.draws.pct}%</span></div>
+            <div class="ph"><h2 id="end-h">How their games end</h2>{#if profile.endings.games}<span class="muted">Draws {profile.endings.draws.pct}%</span>{/if}</div>
+            {#if !profile.endings.games}
+              <!-- UX-1 C (friends#11): no games, no 0% figures -->
+              <p class="none">{profile.data.fetching ? 'Loading their games…' : 'No games yet.'}</p>
+            {:else}
             <div class="ends">
               {#each [['Won', profile.endings.won], ['Lost', profile.endings.lost]] as [label, s] (label)}
                 {@const sp = s as typeof profile.endings.won}
@@ -288,6 +344,7 @@
                 </div>
               {/each}
             </div>
+            {/if}
           </section>
         </div>
 
@@ -303,7 +360,7 @@
                 <span class="res"><span class="rdot {g.result}" aria-hidden="true"></span>{outcomeWord(g.result)}</span>
                 <span class="players">
                   {#each [['white', g.white, g.white_elo], ['black', g.black, g.black_elo]] as [c, n, e] (c)}
-                    <span class="el pl"><span class="sq {c}" aria-hidden="true"></span><span class="el"><span class:them={side === c} class:opp={side !== c}>{n}</span> <span class="muted">{e ? `(${e})` : ''}</span></span></span>
+                    <span class="el pl"><span class="sq {c}" aria-hidden="true"></span><span class="el" title={e ? `${n} (${e})` : String(n ?? '')}><span class:them={side === c} class:opp={side !== c}>{n}</span> <span class="muted">{e ? `(${e})` : ''}</span></span></span>
                   {/each}
                 </span>
                 <span class="op"><span class="el t2" title={g.opening}>{shortOpening(g.opening)} <span class="muted">{g.eco ?? ''}</span></span>
@@ -399,6 +456,15 @@
   }
   .more {
     position: relative;
+    z-index: 20;
+  }
+  /* the ··· menu's backdrop (as the Challenge popover's): under the menu and its button, so the button still closes it */
+  .menu-veil {
+    z-index: 19;
+  }
+  .more > :global(.btn) {
+    position: relative;
+    z-index: 21;
   }
   .menu {
     position: absolute;
@@ -434,7 +500,8 @@
     padding: 12px;
     gap: 10px;
   }
-  .q {
+  /* UX-1 C (friends#1): its own class; it took the footer buttons' .q (12 px, text-2, a hover fill and a pointer) */
+  .ask {
     margin: 0;
     color: var(--text);
     font: var(--body);
@@ -607,7 +674,7 @@
     padding: 8px 16px;
     border-top: 1px solid var(--divider);
   }
-  .rrow:hover {
+  .rrow:not(.colhead):hover {
     background: var(--surface);
   }
   .rrow:not(.colhead) {
@@ -616,12 +683,13 @@
   .chev {
     color: var(--text-3);
   }
+  /* UX-1 C (friends#2): opacity, not visibility, so Tab still reaches the button (the keyboard's way to Analyse) */
   .rrow .op :global(button) {
-    visibility: hidden;
+    opacity: 0;
   }
   .rrow:hover .op :global(button),
   .rrow:focus-within .op :global(button) {
-    visibility: visible;
+    opacity: 1;
   }
   .op {
     display: flex;
@@ -673,7 +741,7 @@
   .rdot {
     width: 7px;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     background: var(--draw);
   }
   .rdot.won {
@@ -751,6 +819,9 @@
     color: var(--text-3);
     font: var(--secondary);
     cursor: pointer;
+  }
+  .seg button:hover:not(.on) {
+    color: var(--text);
   }
   .seg button.on {
     background: var(--selected);

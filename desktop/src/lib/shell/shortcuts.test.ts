@@ -17,8 +17,12 @@ describe('the keyboard registry (BOARD-1 C8)', () => {
   it('the sheet lists every shortcut once, by screen', () => {
     const s = sheet()
     expect(s.flatMap((g) => g.items).length).toBe(SHORTCUTS.length)
-    expect(s.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Analyse a position', 'Play'])
+    expect(s.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Analysis', 'Play'])
     expect(new Set(SHORTCUTS.map((x) => x.id)).size).toBe(SHORTCUTS.length)
+  })
+  it('UX-1 C: the sheet names no run code and calls the Analysis screen by its sidebar name', () => {
+    expect(SHORTCUTS.filter((s) => /\([A-Z0-9]+-[A-Z0-9]+\)/.test(s.does)).map((s) => s.id)).toEqual([])
+    expect(sheet().map((g) => g.screen)).not.toContain('Analyse a position')
   })
   it('CHECK-2 B: where Check my line is off (SHOW_LINE_CHECK false) the sheet has none of it; where it is on (every build since FIX-2 C) it has L and R', () => {
     const off = sheet(false).flatMap((g) => g.items)

@@ -40,15 +40,15 @@
     bottom: 12px;
     z-index: 9999;
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: rgba(12, 13, 15, 0.86);
     border: 1px solid var(--border, #222327);
-    color: #a1a1aa;
+    color: var(--text-2);
     font: 500 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
   .slow {
-    color: #f87171;
+    color: var(--loss);
   }
 </style>

@@ -74,7 +74,7 @@
     <div class="seg" role="group" aria-label="Sort">
       {#each sorts as [v, l] (v)}
         <button type="button" aria-pressed={sort === v} disabled={v === 'score' && !data.levelInstalled}
-          title={v === 'score' && !data.levelInstalled ? 'Needs the "Your level" explorer files (Settings → Openings)' : undefined}
+          title={v === 'score' && !data.levelInstalled ? 'Needs the "Your level" explorer files: Download, under this bar' : undefined}
           onclick={() => (sort = v)}>{l}</button>
       {/each}
     </div>
@@ -191,6 +191,16 @@
     opacity: 0.6;
     cursor: default;
   }
+  /* UX-1 C: hover as the shared segmented control (ui/SegmentedControl) and Button's ghost */
+  .seg button:hover:not(:disabled):not([aria-pressed='true']),
+  .chip button:hover,
+  .i:hover,
+  .save:hover:not([aria-pressed='true']) {
+    color: var(--text);
+  }
+  .dl:hover {
+    background: var(--surface);
+  }
   input {
     width: 222px;
     padding: 4px 10px;
@@ -292,6 +302,11 @@
   }
   .card:hover {
     background: var(--selected);
+  }
+  /* UX-1 C: never text-3 on selected (tokens.css, README Colour): text-2 while the card is hovered */
+  .card:hover .k,
+  .card:hover .mv {
+    color: var(--text-2);
   }
   .open {
     display: flex;

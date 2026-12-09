@@ -89,7 +89,7 @@
     font-family: 'Noto Sans Symbols 2', 'Apple Symbols', 'Segoe UI Symbol', sans-serif;
     font-size: 15px;
     line-height: 1;
-    color: #a1a1aa;
+    color: var(--text-2);
   }
   .cap.same {
     margin-left: -5px;
@@ -148,7 +148,7 @@
     font-size: 14px;
     font-weight: 500;
     padding: 3px 8px;
-    border-radius: 5px;
+    border-radius: var(--radius-control);
     background: var(--surface);
     border: 1px solid var(--border);
     font-variant-numeric: tabular-nums;
@@ -162,7 +162,7 @@
     height: 44px;
   }
   .avatar.engine {
-    border-radius: 5px;
+    border-radius: var(--radius-control);
   }
   .lg .clock {
     font: var(--clock);

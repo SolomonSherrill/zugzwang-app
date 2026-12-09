@@ -33,6 +33,17 @@
       oncancel()
     }
   }
+  /** UX-1 C: the radio group pattern, as ui/SegmentedControl: one Tab stop, the arrow keys move and choose */
+  function arrow(e: KeyboardEvent) {
+    const dir = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0
+    if (!dir) return
+    e.preventDefault()
+    const open = OPTIONS.filter((o) => enabled(o.depth))
+    const at = open.findIndex((o) => o.depth === choice)
+    const next = open[(at + dir + open.length) % open.length]
+    choice = next.depth
+    box?.querySelector<HTMLElement>(`[data-depth="${next.depth}"]`)?.focus()
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -46,9 +57,12 @@
         type="button"
         role="radio"
         aria-checked={on}
+        tabindex={on ? 0 : -1}
+        data-depth={o.depth}
         disabled={!enabled(o.depth)}
         class:on
         onclick={() => (choice = o.depth)}
+        onkeydown={arrow}
       >
         <span class="radio" aria-hidden="true"></span>
         <span class="d">{o.depth}</span>
@@ -141,6 +155,10 @@
   .x {
     color: var(--text-3);
     font: var(--secondary);
+  }
+  /* UX-1 C: text-3 is not for a selected row (tokens.css: fails 4.5:1); text-2, as the name above lifts to text */
+  .on .x {
+    color: var(--text-2);
   }
   .rule {
     margin: 6px 0;

@@ -4,12 +4,14 @@
    * database backed up first, then the chosen one put in its place by the backend's next start, which the app causes
    * (the backend stopped, the window reloaded). The app backs up weekly by itself and before every update installs.
    */
-  import { onMount } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import Button from '../ui/Button.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import { api, type BackupInfo, type BackupStatus } from '../api'
   import { whenText } from './settingsModel'
   import { BACKUP_KIND, backupDate, sizeText } from '../welcome/welcomeModel'
   import { restart } from './restart'
+  import { escCloses, focusFirstButton, focusLastButton } from './confirm'
 
   let status = $state<BackupStatus | null>(null)
   let error = $state<string | null>(null)
@@ -17,6 +19,20 @@
   let note = $state<string | null>(null)
   let chosen = $state('')
   let confirming = $state(false)
+  let restoreRow: HTMLDivElement | undefined = $state()
+  let confirmBox: HTMLDivElement | undefined = $state()
+
+  async function ask() {
+    confirming = true
+    await tick()
+    focusLastButton(confirmBox)
+  }
+  async function cancel() {
+    if (busy !== null) return
+    confirming = false
+    await tick()
+    focusFirstButton(restoreRow)
+  }
 
   const when = (b: BackupInfo) => {
     const d = backupDate(b.at)
@@ -82,7 +98,13 @@
   onMount(() => void load())
 </script>
 
-<div class="rows" data-testid="settings-backups">
+<div
+  class="rows"
+  data-testid="settings-backups"
+  role={status || error ? undefined : 'status'}
+  aria-busy={!status && !error}
+  aria-label={status || error ? undefined : 'Reading your backups'}
+>
   {#if error && !status}
     <p class="note err">Your backups could not be read: {error}</p>
     <div><Button size="sm" onclick={load}>Try again</Button></div>
@@ -93,7 +115,7 @@
       <Button size="sm" disabled={busy !== null} onclick={backUpNow}>{busy === 'backup' ? 'Backing up…' : 'Back up now'}</Button>
     </div>
     {#if status.backups.length}
-      <div class="line">
+      <div class="line" bind:this={restoreRow}>
         <span class="cap">Restore</span>
         <span class="pick">
           <select aria-label="Backup to restore" bind:value={chosen} disabled={busy !== null} onchange={() => (confirming = false)}>
@@ -101,14 +123,14 @@
           </select>
           <svg class="chev" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
         </span>
-        <Button size="sm" disabled={busy !== null || !chosen || confirming} onclick={() => (confirming = true)}>Restore…</Button>
+        <Button size="sm" disabled={busy !== null || !chosen || confirming} onclick={ask}>Restore…</Button>
       </div>
       {#if confirming && picked}
-        <div class="confirm" role="alertdialog" aria-label="Restore a backup">
+        <div class="confirm" role="alertdialog" aria-label="Restore a backup" bind:this={confirmBox} use:escCloses={cancel}>
           <p>Put the backup from {when(picked)} in place of your current games and analysis? They are backed up first, then the app restarts its backend.</p>
           <div class="act">
             <Button variant="danger" size="sm" disabled={busy !== null} onclick={restore}>{busy === 'restore' ? 'Restoring…' : 'Restore and restart'}</Button>
-            <Button size="sm" disabled={busy !== null} onclick={() => (confirming = false)}>Cancel</Button>
+            <Button size="sm" disabled={busy !== null} onclick={cancel}>Cancel</Button>
           </div>
         </div>
       {/if}
@@ -116,6 +138,19 @@
     {#if note}<p class="note" role="status">{note}</p>{/if}
     {#if lastRestore}<p class="note {lastRestore.tone}">{lastRestore.text}</p>{/if}
     <p class="note">The app backs up your games weekly and before every update, and keeps its newest {keepWord(status.keep)}.</p>
+  {:else}
+    <!-- UX-1 C settings#4: the rows as they will stand while the reply is read, so nothing below moves when it lands -->
+    <div class="line">
+      <span class="cap">Last backup</span>
+      <span class="val"><Placeholder w="220px" /></span>
+      <Button size="sm" disabled>Back up now</Button>
+    </div>
+    <div class="line">
+      <span class="cap">Restore</span>
+      <span class="val"><Placeholder w="260px" /></span>
+      <Button size="sm" disabled>Restore…</Button>
+    </div>
+    <p class="note">The app backs up your games weekly and before every update, and keeps its newest <Placeholder w="36px" />.</p>
   {/if}
 </div>
 
@@ -130,7 +165,7 @@
     display: grid;
     grid-template-columns: 140px minmax(0, 1fr) 96px;
     align-items: center;
-    column-gap: 16px;
+    column-gap: var(--space-5);
   }
   .line > :global(.btn) {
     justify-self: stretch;
@@ -187,9 +222,9 @@
     color: var(--text-2);
   }
   .act {
-    margin-top: 12px;
+    margin-top: var(--space-4);
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .note {
     margin: 0;

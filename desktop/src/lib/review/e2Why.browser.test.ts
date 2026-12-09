@@ -79,7 +79,8 @@ describe.skipIf(!ready)(`EXPLAIN-2 D: "Why?" on the card [${harnessBrowserName}]
     await expect.poll(() => trail.count()).toBe(1)
     expect(await toggle.getAttribute('aria-expanded')).toBe('true')
     expect(await trail.locator('.grp').evaluateAll((els) => els.map((e) => e.getAttribute('data-group')))).toEqual(['board', 'engine', 'game', 'inference'])
-    expect(await trail.locator('.gh').allInnerTexts()).toEqual(['ON THE BOARD', 'FROM THE ENGINE', 'FROM THE GAME', 'REASONING'])
+    // UX-1 C (review#2): drawn as written, in sentence case (design system "Words": no all-caps labels)
+    expect(await trail.locator('.gh').allInnerTexts()).toEqual(['On the board', 'From the engine', 'From the game', 'Reasoning'])
     const m = await trail.evaluate((el) => {
       const card = el.closest('[data-testid="move-card"]') as HTMLElement
       const cr = card.getBoundingClientRect()
