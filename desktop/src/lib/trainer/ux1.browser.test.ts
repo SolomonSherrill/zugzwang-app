@@ -4,7 +4,7 @@
  * line saying so; a bookmark that did not save is not shown as saved; Review's error shows where its button is; Coach's
  * Practice panel and Your Spar games say when they could not be read; a Practice session that did not load says so. And:
  * ↵ starts Your repertoire's review (the Review button's hint), with no second trainer_lobby; the ⋯ menu's items are plain
- * buttons; the opening page's ⓘs are buttons; the skeleton holds until the tabs' data is in (the tab bar comes with the content: shown with the skeleton it vanished again with no book, while indexing or on an error).
+ * buttons; the opening page's ⓘs are buttons; the skeleton holds until the tabs' data is in (the tab bar with it since UX-2, which keeps it in every state: ux2Trainer.browser.test.ts).
  * Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit; skipped without the private fixtures.
  */
 import { existsSync } from 'node:fs'
@@ -132,11 +132,11 @@ describe.skipIf(!ready)(`UX-1 C: Openings and Coach [${harnessBrowserName}]`, ()
     await page.close()
   }, 60_000)
 
-  it('loading: the skeleton holds until the tabs have their data; no tab bar with it', async () => {
+  it('loading: the skeleton holds until the tabs have their data; the tab bar with it (UX-2: it stays in every state)', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await page.goto(base + '/?screen=trainer&state=open6&latency=1500')
     await page.getByTestId('skeleton').waitFor({ timeout: 15_000 })
-    expect(await page.getByRole('tablist', { name: 'Openings' }).count()).toBe(0)
+    expect(await page.getByRole('tablist', { name: 'Openings' }).isVisible()).toBe(true)
     // the lobby has answered and the tabs' data is asked for: still the skeleton, never a one-line placeholder
     await expect.poll(() => sent(page, 'repertoire').then((r) => r.length)).toBeGreaterThan(0)
     expect(await page.getByTestId('skeleton').count()).toBe(1)
@@ -159,8 +159,8 @@ describe.skipIf(!ready)(`UX-1 C: Openings and Coach [${harnessBrowserName}]`, ()
     expect(await page.evaluate(() => document.activeElement?.getAttribute('data-testid'))).toBe('lines-info')
     expect(await page.getByTestId('lines-info').evaluate((e) => getComputedStyle(e).outlineColor)).toBe('rgb(139, 143, 248)')
     await page.locator('.lines button', { has: page.locator('.lnn', { hasText: /^Berlin Defense$/ }) }).click()
-    await page.getByRole('group', { name: 'Accept' }).getByRole('button', { name: 'Popular moves' }).click()
-    await page.getByRole('group', { name: 'Start' }).getByRole('button', { name: 'Line start' }).click()
+    await page.getByRole('radiogroup', { name: 'Accept' }).getByRole('radio', { name: 'Popular moves' }).click()
+    await page.getByRole('radiogroup', { name: 'Start' }).getByRole('radio', { name: 'Line start' }).click()
     await page.getByTestId('train-line').click()
     const fb = page.locator('aside .fb')
     await page.waitForTimeout(1500)

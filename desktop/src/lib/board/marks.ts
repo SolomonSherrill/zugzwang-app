@@ -7,18 +7,34 @@
  * Pure: tested in Node (marks.test.ts). Board units: one square is 1, a8's top-left corner (White's view) is 0,0.
  */
 import type { Key } from 'chessground/types'
+import type { BoardThemeId } from './boardThemes'
 
-export type MarkColor = 'yellow' | 'red' | 'blue' | 'green' | 'grey' | 'purple'
+export type MarkColor = 'yellow' | 'red' | 'blue' | 'green' | 'purple' | 'grey'
 
-/** B1's four drawing colours, and Round 8's grey and purple. No card draws them since BOARD-2 (no mark of the move played,
- *  the line played as a variation); Check my line draws purple: the line's move on its start position (line_check.py, CK2). */
+/** The one place the mark colours are written (UX-2 B, UX-1 marks F11): the arrows draw MARK_HEX, the square tints and the
+ *  premove and check highlights read the CSS variables markVars() sets on the board's wrapper (app.css: var(--mk-*)), and the
+ *  legends' swatches are swatchFill(). marks.test.ts fails if a mark's colour is written anywhere else under src/.
+ *  B1's four drawing colours, purple, and grey. Round 8's grey (the move played) was retired (UX-2 B, UX-1 marks F3): no screen
+ *  drew it; WHY-NOW-2 E brings grey back for one mark only, their last move in "why it works now" (EXPLANATIONS.md Y7). */
 export const MARK_HEX: Record<MarkColor, string> = {
   yellow: '#FACC15',
   red: '#F87171',
   blue: '#60A5FA',
   green: '#4ADE80',
-  grey: '#A1A1AA',
+  /** Purple means "yours" on the board (UX-2, his read of UX-1 item 7, 2026-12-09): your move in Check my line (the line's
+   *  move on its start position: line_check.py, CK2) and your queued premove in Play (app.css: --mk-purple-rgb). No card
+   *  draws it (BOARD-2: no mark of the move played). A new use of purple on a board must be something of yours. */
   purple: '#8B8FF8',
+  /** WHY-NOW-2 E (Y7, dev builds only): their last move, the arrow with the short tip, in the WHY-NOW mockups' darker grey (Round 8's
+   *  #A1A1AA was faint on the stone board: checked on WN1 to WN3). No card draws a grey square. */
+  grey: '#3F3F46',
+}
+
+/** UX-2 B (his read of UX-1 item 4, the narrow form): on the Blue theme the blue square ("what the explanation rests on")
+ *  is a deeper blue, at the same 42 %. #60A5FA measured ΔE 6.4 against Blue's dark square (CIEDE2000; 13.4 on its light
+ *  square); #1E40AF measures 11.6 and 22.0 (review/scratch/ux2/fixes-marks.md). Arrows and the other themes keep MARK_HEX. */
+export const SQUARE_HEX_BY_THEME: Partial<Record<BoardThemeId, Partial<Record<MarkColor, string>>>> = {
+  blue: { blue: '#1E40AF' },
 }
 
 export interface ArrowMark {
@@ -52,9 +68,33 @@ export const GAP = 12 / 78
 export const SHORT_TIP = 0.3
 export const SHORT_HEAD = 0.75
 export const SQUARE_OPACITY = 0.42
-/** The mockups' opacities: grey 0.7, every other arrow 0.88. */
-export function arrowOpacity(c: MarkColor): number {
-  return c === 'grey' ? 0.7 : 0.88
+/** The mockups' arrow opacity (a check's dashed arrow is opaque: Board.svelte). */
+export const ARROW_OPACITY = 0.88
+/** The legends' square swatches, stronger than the board's 42 % on the dark UI (UX-1 marks F9: kept, his read item 9). */
+export const SWATCH_OPACITY = 0.72
+
+/** "#F87171" → "248, 113, 113" */
+export function rgbOf(hex: string): string {
+  const h = hex.replace('#', '')
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)).join(', ')
+}
+
+/** A square mark's colour on a board theme. */
+export function squareHex(c: MarkColor, theme?: BoardThemeId | null): string {
+  return (theme ? SQUARE_HEX_BY_THEME[theme]?.[c] : undefined) ?? MARK_HEX[c]
+}
+
+/** The CSS variables a board's wrapper sets for the marks (app.css reads them): --mk-<colour>, the square tint at
+ *  SQUARE_OPACITY, and --mk-<colour>-rgb, the plain colour for chessground's own highlights (premove, check). */
+export function markVars(theme?: BoardThemeId | null): string {
+  return (Object.keys(MARK_HEX) as MarkColor[])
+    .map((c) => `--mk-${c}: rgba(${rgbOf(squareHex(c, theme))}, ${SQUARE_OPACITY}); --mk-${c}-rgb: ${rgbOf(MARK_HEX[c])};`)
+    .join(' ')
+}
+
+/** A legend's square swatch for a mark colour. */
+export function swatchFill(c: MarkColor): string {
+  return `rgba(${rgbOf(MARK_HEX[c])}, ${SWATCH_OPACITY})`
 }
 
 type Pt = { x: number; y: number }

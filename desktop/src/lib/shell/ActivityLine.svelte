@@ -65,7 +65,7 @@
   .job {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: var(--space-1);                         /* UX-2 (42): was 5px */
     padding: 6px 8px;
     border: 0;
     border-radius: var(--radius-control);
@@ -121,7 +121,7 @@
   }
   .detail {
     color: var(--text-2);
-    font-size: 12px;
+    font: var(--secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -130,7 +130,7 @@
     display: block;
     height: 4px;
     border-radius: 2px;
-    background: #232429;
+    background: var(--raised);                   /* UX-2 (42): every progress track on --raised (was #232429, on no token) */
     overflow: hidden;
   }
   .bar span {
@@ -160,7 +160,7 @@
     left: calc(100% + 10px);
     top: 50%;
     transform: translateY(-50%);
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-3);      /* UX-2 (42): was 5px 9px, as the rail's tooltips */
     white-space: nowrap;
     font: var(--secondary);
     color: var(--text);

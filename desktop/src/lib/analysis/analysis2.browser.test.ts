@@ -54,7 +54,9 @@ async function twoMoves(page: Page) {
   await grid(page).locator('.cell').first().waitFor()
   await page.waitForTimeout(150)
   await explorer(page).locator('button.row').first().click()
-  await grid(page).locator('.cell').nth(1).waitFor()
+  // UX-2 B review: the second move itself (`.cell` nth(1) also matched the empty cell beside the first move, so ← could
+  // race the second move; with that race the explorer's late-answer bug, fixed in ExplorerPanel, timed "gap 3" out)
+  await grid(page).locator('.cell[data-ply="1"][aria-selected="true"]').waitFor({ timeout: 10000 })
 }
 
 describe.skipIf(!ready)(`ANALYSIS-2 B, the Analysis board [${harnessBrowserName}]`, () => {
@@ -289,7 +291,7 @@ describe.skipIf(!ready)(`ANALYSIS-2 B, the Analysis board [${harnessBrowserName}
     await page.close()
   }, 60_000)
 
-  it('B4, B5: ⌘K New board and Clear variations ask first when something would go', async () => {
+  it('B4, B5: ⌘K Reset board and Clear variations ask first when something would go (UX-2, 17: ⌘K named as the button)', async () => {
     const page = await open('/?screen=analysis', { explorerSource: 'elite' })
     await twoMoves(page)
     await page.keyboard.press('ArrowLeft')
@@ -307,7 +309,8 @@ describe.skipIf(!ready)(`ANALYSIS-2 B, the Analysis board [${harnessBrowserName}
     await ask.getByRole('button', { name: 'Cancel' }).click()
     expect(await page.locator('.vmove').count()).toBe(1)
     await page.keyboard.press('ControlOrMeta+k')
-    await page.getByRole('option', { name: /New board/ }).click()
+    expect(await page.getByRole('option', { name: /New board/ }).count()).toBe(0)
+    await page.getByRole('option', { name: /Reset board/ }).click()
     await page.getByRole('alertdialog').waitFor()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click()
     expect(await grid(page).locator('.cell').count()).toBe(2)

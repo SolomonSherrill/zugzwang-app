@@ -47,11 +47,13 @@ def fingerprint(db) -> dict:
 
     c = db._conn
     owner_col = "not_owner" if db.attribution_migrated else "0"
+    # UX-2 C: whether each game is his ("This is my game"); turning one off or on changes the key
+    mine_col = "mine" if db.mine_sql() != "1" else "1"
     games = c.execute(
         f"""SELECT count(*), coalesce(max(id), 0),
                    total((id % 100003) * (1 + unicode(coalesce(player_color, '-')) + 3 * unicode(result)
                          + 5 * unicode(source) + 7 * length(coalesce(speed, '')) + 11 * coalesce(rated, 2)
-                         + 13 * {owner_col} + 17 * length(played_at)))
+                         + 13 * {owner_col} + 17 * length(played_at) + 19 * {mine_col}))
             FROM games"""
     ).fetchone()
     runs = c.execute(

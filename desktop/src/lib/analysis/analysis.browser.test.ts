@@ -118,8 +118,11 @@ describe.skipIf(!ready)(`ANALYSIS-1 C, the Analysis section [${harnessBrowserNam
     expect(await explorer(page).innerText()).not.toMatch(/games from this position|Lichess open database|nikonoel/)
     await page.close()
     page = await open('/?screen=analysis&state=explorer-games-pending', { explorerSource: 'games' })
-    await explorer(page).getByText('Your games are being indexed').waitFor()
+    await explorer(page).getByText('Your games are being indexed').waitFor({ timeout: 10_000 })
+    // UX-2 D: the fake holds the indexing until the test ends it (fakeExplorer.ts), so a loaded machine cannot skip the note
+    await page.evaluate(() => (window as unknown as { __explorerGamesReady: () => void }).__explorerGamesReady())
     await explorer(page).locator('button.row').first().waitFor({ timeout: 4000 })
+    expect(await explorer(page).getByText('Your games are being indexed').count()).toBe(0)
     await page.close()
   }, 30_000)
 
@@ -160,6 +163,7 @@ describe.skipIf(!ready)(`ANALYSIS-1 C, the Analysis section [${harnessBrowserNam
     await page.goto(base + '/?screen=review&game=main&ply=8')
     await page.locator('cg-board:visible').first().waitFor({ timeout: 5000 })
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     // a variation: the first move of an engine line that is not the game's own next move
     const on = Number(await page.locator('[role="grid"][aria-label="Moves"] .cell[aria-selected="true"]').getAttribute('data-ply'))
     const next = (await page.locator(`[role="grid"][aria-label="Moves"] .cell[data-ply="${on + 1}"] .san`).innerText()).trim()

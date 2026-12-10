@@ -206,6 +206,11 @@ export function opponentCell(g: Pick<GamesItem, 'source' | 'playerColor' | 'whit
   return { name, detail: ratingOf(g, side) }
 }
 
+/** UX-2 C: a game he turned off ("This is my game"): its row says "Not yours" (an older sidecar sends no `mine`: his). */
+export function notYours(g: { mine?: boolean }): boolean {
+  return g.mine === false
+}
+
 export function userAccuracy(g: Pick<GamesItem, 'analyzed' | 'playerColor' | 'whiteAccuracy' | 'blackAccuracy'>): number | null {
   if (!g.analyzed || !g.playerColor) return null
   return g.playerColor === 'white' ? g.whiteAccuracy : g.blackAccuracy

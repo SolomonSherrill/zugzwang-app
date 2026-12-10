@@ -206,7 +206,7 @@
     box-sizing: border-box;
     background: var(--sidebar);
     border-right: 1px solid var(--border);
-    padding: 12px 10px;
+    padding: var(--space-4) var(--space-3);      /* UX-2 (42): the spacing scale (was 12px 10px) */
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -233,7 +233,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);               /* UX-2 (42): was 10px */
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -257,7 +257,7 @@
   .item {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (42): icon to label (was 10px) */
     padding: 6px 8px;
     border-radius: var(--radius-control);
     color: var(--text-2);
@@ -290,7 +290,7 @@
     outline-offset: 1px;
   }
   .section {
-    padding: 18px 8px 6px;
+    padding: var(--space-5) var(--space-3) var(--space-2);   /* UX-2 (42): was 18px 8px 6px */
     font: var(--secondary);
     color: var(--text-3);
   }
@@ -352,8 +352,7 @@
     border-radius: 9px;
     background: var(--yours-soft);               /* OPEN-6 E (P1): a count waiting for you */
     color: var(--yours);
-    font: var(--secondary);
-    font-size: 11px;
+    font: var(--kbd);                            /* UX-2 (42): the scale's 11 px (was --secondary at 11px) */
     font-weight: 600;                            /* P1: the count bold */
     display: inline-flex;
     align-items: center;
@@ -365,8 +364,7 @@
     right: 0;
     min-width: 16px;
     height: 16px;
-    font-size: 10px;
-    padding: 0 4px;
+    padding: 0 4px;                              /* UX-2 (42): the type is the count's --kbd (was 10px) */
   }
 
   /* ── the icon rail, below 1440 wide (fifth rulings, 2) ── */
@@ -397,7 +395,7 @@
     flex: none;
   }
   .rail .search {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);
     color: var(--text-2);
   }
   .rail .search:hover {
@@ -417,7 +415,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 9px;
+    padding: var(--space-1) var(--space-3);      /* UX-2 (42): was 5px 9px */
     white-space: nowrap;
     font: var(--secondary);
     color: var(--text);

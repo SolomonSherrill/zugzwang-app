@@ -43,7 +43,7 @@ const states: State[] = [
   { name: 'openings-explore', url: 'real.html?screen=trainer', act: click('Explore') },
   { name: 'coach-practice', url: 'real.html?screen=coach', act: click('Practice') },
   { name: 'coach-spar', url: 'real.html?screen=coach', act: click('Spar') },
-  { name: 'play-in-progress', url: 'real.html?screen=play', act: seq(click(/Start game/)) },
+  { name: 'play-in-progress', url: 'real.html?screen=play', act: seq(click(/Start the game/)) },
   { name: 'puzzles-rated', url: 'real.html?screen=puzzles', act: click(/^Rated|Start rated|Rated/) },
   { name: 'settings-about', url: 'real.html?screen=settings', act: click('About') },
 ]

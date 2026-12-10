@@ -42,6 +42,9 @@ const THEME_LABELS: Record<string, string> = {
   masterVsMaster: 'Master vs master',
 }
 
+/** UX-2 (49): the lobby's stats row's cell count at its last open (its skeleton draws as many) */
+export const STATS_CELLS_KEY = 'zugzwang-puzzles-stats-cells'
+
 export function themeLabel(tag: string): string {
   if (THEME_LABELS[tag]) return THEME_LABELS[tag]
   const words = tag.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()

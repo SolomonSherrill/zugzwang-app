@@ -96,6 +96,7 @@ describe.skipIf(!ready)(`Review: one arrow key, one ply (B6) [${harnessBrowserNa
   it('the Moves graph, clicked then →, steps one ply', async () => {
     const page = await openReview()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     const graph = page.getByRole('slider', { name: /^Evaluation through the game\. \d+ notable moves/ })
     const box = (await graph.boundingBox())!
     await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5)
@@ -122,6 +123,7 @@ describe.skipIf(!ready)(`Review: one arrow key, one ply (B6) [${harnessBrowserNa
   it('the Report has no "Tactical errors" row (ruling D10, FIX-B8; it replaced UI-BUILD-4 E\'s "N of M" check)', async () => {
     const page = await openReview()
     await page.getByRole('tab', { name: 'Report' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.locator('.row.top').first().waitFor()
     expect(await page.locator('.row.err').count()).toBe(0)
     expect(await page.evaluate(() => document.body.innerText)).not.toContain('Tactical errors')
@@ -143,6 +145,7 @@ describe.skipIf(!ready)(`Review: one arrow key, one ply (B6) [${harnessBrowserNa
   it('exploring: an engine line played to its third move is a variation; arrows step in it, Esc returns', async () => {
     const page = await openReview()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     const at = await position(page)
     await page.locator('.lines .line').nth(1).click()
     await page.locator('.lines .lw').nth(1).locator('button.san').nth(2).click()

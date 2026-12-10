@@ -14,10 +14,13 @@
   import { QUALITY, effectsLineShown, isQualityClass } from '../ui/moveQuality'
   import { WHY_HEADINGS, whyOf, whySquares } from './cardModel'
   import { api } from '../api'
-  import { SHOW_COST } from '../build'
+  import { SHOW_COST, SHOW_WHY_NOW } from '../build'
   import { cardWithCost, lineWithCost, reviewCostKey } from './costModel'
   import { moveCosts } from './moveCost.svelte'
+  import { cardWithWhyNow, whyNowKey, whyNowSaid } from './whyNowModel'
+  import { whyNows } from './whyNow.svelte'
   import LevelLines from './LevelLines.svelte'
+  import Button from '../ui/Button.svelte'
 
   interface Props {
     gameId: number
@@ -54,7 +57,16 @@
   const todayCard = $derived(
     mine?.card ?? (mine?.claims?.length ? { source: mine.claims[0].source, sentence: mine.claims[0].text as string, grey: null, marks: [], line: null, fen: '' } : null),
   )
-  const card = $derived(cardWithCost(todayCard, cost, SHOW_COST))
+  // WHY-NOW-2 E (dev builds only): "why it works now", asked once the move's explanation is here; where it speaks it takes the card's
+  // sentence slot (today's card, the cost's sentence with it) and the grey "what the move does" line is not shown
+  const wnKey = $derived(SHOW_WHY_NOW && mine ? whyNowKey(gameId, runId, ply) : null)
+  $effect(() => {
+    const k = wnKey
+    if (k) whyNows.ask(k, () => api.moveWhyNow(k, gameId, ply, runId))
+  })
+  const wn = $derived(whyNows.get(wnKey))
+  const wnSays = $derived(!!whyNowSaid(wn, SHOW_WHY_NOW))
+  const card = $derived(cardWithWhyNow(cardWithCost(todayCard, cost, SHOW_COST), wn, SHOW_WHY_NOW))
   // EXPLAIN-2 D: "Why?" opens what the sentence rests on, grouped by source type (core/card.py why_of); closed on every move
   const why = $derived(whyOf(card))
   let whyOpen = $state(false)
@@ -71,7 +83,7 @@
   // book move (the sidecar sends none); FIX-2 B: never on a mistake, miss or blunder (the sidecar sends none there either)
   // COST-3 C (dev builds only): the good-and-bad line where a cost is found ("12. Nc3 develops your knight, but lets them …"), on
   // a mistake, miss or blunder too; else as FIX-2 left it
-  const effects = $derived(lineWithCost(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null, cost, SHOW_COST))
+  const effects = $derived(wnSays ? null : lineWithCost(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null, cost, SHOW_COST))
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
   // LEVEL-1 C: on his misses, players at his level and his time (null without the Maia model)
   const level = $derived(mine?.level ?? null)
@@ -81,7 +93,7 @@
   )
 </script>
 
-<section class="card why" aria-label="The selected move" data-testid="move-card" data-has-card={card ? '1' : '0'}>
+<section class="card why" aria-label="The selected move" data-testid="move-card" data-has-card={card ? '1' : '0'} data-source={card?.source ?? null}>
   <div class="top">
     <span class="mv">
       {#if name && cls}<MoveQualityIcon cls={cls as never} decorative />{/if}
@@ -96,7 +108,7 @@
   </div>
   {#if guessing && card}
     <p class="grey">Guess first: play the move you would have played.</p>
-    <div class="acts"><button type="button" class="sec" onclick={() => onreveal?.()}>Show the explanation</button></div>
+    <div class="acts"><Button onclick={() => onreveal?.()}>Show the explanation</Button></div>
   {:else if card}
     <p class="say" data-testid="card-sentence">{card.sentence}</p>
     {#if card.grey}<p class="grey" data-testid="card-grey">{card.grey}</p>{/if}
@@ -130,8 +142,9 @@
     {#if card.line || ontry || onnext}
       <div class="acts">
         {#if card.line}<button type="button" class="pri" class:on={showing} aria-pressed={showing} data-testid="card-show" onclick={() => onstep?.()}>{card.line.label}</button>{/if}
-        {#if ontry}<button type="button" class="sec" onclick={() => ontry?.()}>Try it yourself</button>{/if}
-        {#if onnext}<button type="button" class="sec" onclick={() => onnext?.()}>Next moment</button>{/if}
+        <!-- UX-2 (22): the secondary buttons are ui/Button's; the purple one stays the card's own (Round 8, 6) at Button's metrics -->
+        {#if ontry}<Button onclick={() => ontry?.()}>Try it yourself</Button>{/if}
+        {#if onnext}<Button onclick={() => onnext?.()}>Next moment</Button>{/if}
       </div>
     {/if}
   {:else}
@@ -151,7 +164,7 @@
     padding: 14px 16px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);              /* UX-2 (22): was 10 px */
     max-height: 260px;
     overflow-y: auto;
     scrollbar-width: thin;
@@ -283,18 +296,23 @@
     gap: 8px;
     margin-top: 12px;
   }
-  .acts button {
-    border-radius: 7px;
-    padding: 6px 12px;
-    font-weight: 600;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  /* the purple accent (DESIGN.md Round 8, 6) */
+  /* the purple accent (DESIGN.md Round 8, 6), at ui/Button's primary metrics (UX-2 (22): was radius 7 px, weight 600, no border) */
   .pri {
+    display: inline-flex;
+    align-items: center;
+    border-radius: var(--radius-control);
+    padding: 6px 12px;
+    font: var(--body);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
     background: var(--yours);                    /* OPEN-6 E: kept, by Round 8, 6 (the token, not the hex) */
     color: var(--q-ink);
-    border: 0;
+    border: 1px solid var(--yours);
+  }
+  .pri:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
   /* pressed while its line is on the board (S5, S6) */
   .pri.on {
@@ -303,13 +321,5 @@
   /* UX-1 C: hovers, as ui/Button's (the primary lightens; a bordered button takes a fill one step up from the card's) */
   .pri:hover:not(.on) {
     background: color-mix(in srgb, var(--yours) 92%, #fff);
-  }
-  .sec:hover {
-    background: var(--raised);
-  }
-  .sec {
-    background: transparent;
-    color: var(--text);
-    border: 1px solid var(--border-strong);
   }
 </style>

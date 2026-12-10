@@ -14,6 +14,9 @@ import '../src/lib/styles/tokens.css'
 import '../src/app.css'
 import App from '../src/App.svelte'
 import { sidecar } from '../src/lib/api'
+import { setBoardTheme } from '../src/lib/board/appearance.svelte'
+import { accounts } from '../src/lib/settings.svelte'
+import type { BoardThemeId } from '../src/lib/board/boardThemes'
 import type { SidecarTransport } from '../src/lib/sidecar'
 import { lineSplitter } from './lineSplit'
 
@@ -64,6 +67,13 @@ sidecar.useTransport(transport)
 const q = new URLSearchParams(location.search)
 type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
 // LEVEL-1 C: ?game=<id>&ply=<n> opens Review on a game (the screenshots of harness/lv1Shots.ts)
+// UX-2 B marks: ?boardTheme=<id> sets the board theme (Settings → Appearance) for the shot; each state is a fresh context
+const theme = q.get('boardTheme')
+if (theme) setBoardTheme(theme as BoardThemeId)
+// UX-2 C (ux2/mine): ?chesscom=<name>&lichess=<name> sets the linked usernames (Settings → Accounts) for the shot, read by
+// "This is my game"'s name match; the state file reads the name from the copy at run time, so no name is committed
+if (q.get('chesscom') !== null) accounts.chesscom = q.get('chesscom') ?? ''
+if (q.get('lichess') !== null) accounts.lichess = q.get('lichess') ?? ''
 const game = q.get('game')
 const ply = q.get('ply')
 mount(App, {

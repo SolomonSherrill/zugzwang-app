@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Avatar from './Avatar.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import ChallengePopover from './ChallengePopover.svelte'
   import { floating } from '../ui/floating'
   import { sparkline } from '../home/homeModel'
@@ -33,6 +34,9 @@
   /** Remove friend and Block ask first, like Delete account (BETA-5 ruling S5) */
   let asking = $state<'remove' | 'block' | null>(null)
   let acting = $state(false)
+  // UX-2 (61, friends#32): a failed Remove or Block says so inside its question; a failed Refresh in the place of "Updated …"
+  let askError = $state<string | null>(null)
+  let refreshError = $state<string | null>(null)
   let allTogether = $state(false)
   // FRIENDS-2 (MinimalFriend-challenge.html): Challenge, for a friend online (C2)
   let challenging = $state(false)
@@ -60,11 +64,12 @@
   async function refresh() {
     if (!profile) return
     profile.data.fetching = true
+    refreshError = null
     try {
       await friendsApi.refresh(handle)
     } catch (e) {
       // UX-1 C (friends#5): no friend_data event comes when the call itself fails, so "Updating…" ends here
-      error = errorText(e)
+      refreshError = errorText(e)
       if (profile) profile.data.fetching = false
     }
   }
@@ -83,6 +88,7 @@
   function toggleMenu() {
     menu = !menu
     asking = null
+    askError = null
   }
   // UX-1 C (friends#3): the ··· menu closes on Esc or a click outside; the question takes the focus on Keep, and closing
   // gives it back to the ··· button
@@ -91,10 +97,12 @@
   function closeMenu(refocus: boolean) {
     menu = false
     asking = null
+    askError = null
     if (refocus) void tick().then(() => moreButton()?.focus())
   }
   function ask(kind: 'remove' | 'block') {
     asking = kind
+    askError = null
     void tick().then(() => moreEl?.querySelector<HTMLButtonElement>('.menu.asking .pair button:last-child')?.focus())
   }
   function menuKeys(e: KeyboardEvent) {
@@ -112,6 +120,7 @@
   }
   async function removeOrBlock(kind: 'remove' | 'block') {
     acting = true
+    askError = null
     try {
       if (kind === 'remove') await friendsApi.remove(handle)
       else await friendsApi.block(handle)
@@ -120,7 +129,7 @@
       await refreshList()
       onback()
     } catch (e) {
-      error = errorText(e)
+      askError = errorText(e)
     } finally {
       acting = false
     }
@@ -167,7 +176,8 @@
       <h1>{handle}</h1>
     </div>
     <div class="actions">
-      <span class="upd">{profile?.data.fetching ? 'Updating…' : updated}</span>
+      {#if refreshError && !profile?.data.fetching}<span class="upd bad" role="alert">{refreshError}</span>
+      {:else}<span class="upd">{profile?.data.fetching ? 'Updating…' : updated}</span>{/if}
       <Button variant="quiet" disabled={!profile || profile.data.fetching} onclick={refresh}>Refresh</Button>
       {#if profile?.friend.online}
         <div class="chal">
@@ -187,6 +197,7 @@
           {#if asking}
             <div class="menu asking" role="alertdialog" aria-labelledby="ask-q">
               <p id="ask-q" class="ask">{asking === 'remove' ? `Remove ${handle} as a friend?` : `Block ${handle}?`}</p>
+              {#if askError}<p class="askerr" role="alert">{askError}</p>{/if}
               <div class="pair">
                 <Button variant="danger" disabled={acting} onclick={() => removeOrBlock(asking!)}>{asking === 'remove' ? 'Remove' : 'Block'}</Button>
                 <Button variant="quiet" onclick={() => closeMenu(true)}>Keep</Button>
@@ -206,7 +217,26 @@
   {#if error && !profile}
     <div class="pad"><EmptyState sentence="Could not open {handle}'s profile." sub={error} tone="error" action={{ label: 'Try again', run: () => load(true) }} /></div>
   {:else if !profile || !f || !p}
-    <div class="pad"><EmptyState sentence="Opening {handle}'s profile…" /></div>
+    <!-- UX-2 (64, friends#28): the profile's head and strip drawn empty while it loads, the words kept for a screen reader -->
+    <main class="page" data-testid="profile-skeleton">
+      <p class="vh" role="status">Opening {handle}'s profile…</p>
+      <div class="who" aria-hidden="true">
+        <Avatar {handle} size={40} />
+        <div class="grow">
+          <div class="name">{handle}</div>
+          <div class="facts"><span><Placeholder w="64px" /></span><span><Placeholder w="150px" /></span><span><Placeholder w="130px" /></span><span><Placeholder w="120px" /></span></div>
+        </div>
+      </div>
+      <div class="strip" aria-hidden="true">
+        {#each [0, 1, 2, 3] as i (i)}
+          <div class="cell">
+            <div class="lab"><Placeholder w="60%" /></div>
+            <div class="metric"><Placeholder w="64px" /></div>
+            <div class="sm"><Placeholder w="45%" /></div>
+          </div>
+        {/each}
+      </div>
+    </main>
   {:else}
     <main class="page">
       <div class="who">
@@ -473,8 +503,8 @@
     z-index: 20;
     min-width: 160px;
     padding: 4px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: var(--raised);                         /* UX-2 (65, friends#30): the app's popover, as the Challenge popover beside it */
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
     display: flex;
@@ -491,14 +521,20 @@
     cursor: pointer;
   }
   .menu button:hover {
-    background: var(--raised);
+    background: var(--selected);                         /* UX-2 (65): --raised no longer shows on the menu's own --raised */
     color: var(--text);
   }
   /* ruling S5: the question, then the red confirming button and a quiet Keep */
   .menu.asking {
     width: 240px;
     padding: 12px;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (66, friends#23): was 10px */
+  }
+  .askerr {
+    margin: 0;
+    color: var(--loss);
+    font: var(--secondary);
+    overflow-wrap: anywhere;
   }
   /* UX-1 C (friends#1): its own class; it took the footer buttons' .q (12 px, text-2, a hover fill and a pointer) */
   .ask {
@@ -531,14 +567,29 @@
   .who {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#23): 14px → 12 */
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
   .name {
     font: var(--heading);
   }
   .facts {
     display: flex;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.facts) 14px → 12 */
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -561,7 +612,7 @@
     overflow: hidden;
   }
   .cell {
-    padding: 14px 16px;
+    padding: var(--space-4) var(--space-5);                         /* UX-2 (66, friends#23): was 14px 16px */
     border-left: 1px solid var(--border);
   }
   .cell:first-child {
@@ -571,7 +622,7 @@
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (66, friends#23): gap (.cell.rating) 10px → 8 */
     min-width: 0;
   }
   .cv {
@@ -637,7 +688,7 @@
     box-sizing: content-box;
     display: grid;
     grid-template-columns: 72px 12px 44px minmax(0, 1fr) 84px 64px;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.hrow) 14px → 12 */
     align-items: center;
     padding: 0 16px;
     height: 38px;
@@ -647,7 +698,7 @@
     box-sizing: content-box;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 44px 120px 52px;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.srow) 14px → 12 */
     align-items: center;
     padding: 0 16px;
     height: 40px;
@@ -657,7 +708,7 @@
     box-sizing: content-box;
     display: grid;
     grid-template-columns: 72px 84px minmax(0, 1fr) 52px;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.trow) 14px → 12 */
     align-items: center;
     padding: 0 16px;
     height: 40px;
@@ -694,13 +745,13 @@
   .op {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (66, friends#23): gap (.op) 10px → 8 */
     min-width: 0;
   }
   .players {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-1);                         /* UX-2 (66, friends#23): gap (.players) 3px → 4 */
     min-width: 0;
   }
   .pl {
@@ -797,7 +848,7 @@
   }
   .legend {
     display: flex;
-    gap: 18px;
+    gap: var(--space-5);                         /* UX-2 (66, friends#23): gap (.legend) 18px → 16 */
     margin-top: 6px;
     color: var(--text-3);
     font: var(--secondary);
@@ -828,7 +879,7 @@
     color: var(--text);
   }
   .pfoot {
-    padding: 9px 16px;
+    padding: var(--space-3) var(--space-5);                         /* UX-2 (66, friends#23): was 9px 16px */
     border-top: 1px solid var(--divider);
   }
   .pfoot.center {
@@ -860,6 +911,9 @@
   }
   .err {
     margin: 0;
+    color: var(--loss);
+  }
+  .upd.bad {
     color: var(--loss);
   }
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
   // CHECK-1 B3: the legend under the board for a check's marks (boards CK1, CK2), on Analysis; Review shows the same
   // items in its card legend
-  import { MARK_HEX } from '../board/marks'
+  import { MARK_HEX, swatchFill, type MarkColor } from '../board/marks'
   import { checkLegend } from './checkModel'
 
   let { marks, barpad = false }: { marks: { kind: string; color: string }[]; barpad?: boolean } = $props()
@@ -12,7 +12,7 @@
   <div class="legend" class:barpad data-testid="card-legend">
     {#each items as l (l.label)}
       <span class="lg"
-        ><span class="sw {l.swatch}" style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.72)' : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span
+        ><span class="sw {l.swatch}" style:background={l.swatch === 'square' ? swatchFill(l.color as MarkColor) : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span
       >
     {/each}
   </div>

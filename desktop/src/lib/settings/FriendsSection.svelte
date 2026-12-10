@@ -4,6 +4,7 @@
    *  policy and the Terms of use, and Delete account. Delete is red, as its confirmation is (ruling S4,
    *  2026-11-21: destructive buttons are red; replaces FRIENDS-1's plain button). */
   import Button from '../ui/Button.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Switch from '../friends/Switch.svelte'
   import LegalDialog from '../friends/LegalDialog.svelte'
@@ -84,7 +85,13 @@
     <!-- UX-1 C settings#5: a status that could not be read is said, with a way to ask again (it stayed on "Opening…") -->
     <EmptyState tone="error" sentence="Your Friends account could not be read." sub={friendsState.error} action={{ label: 'Try again', run: () => void refreshStatus() }} />
   {:else if !st}
-    <p class="quiet">Opening…</p>
+    <!-- UX-2 B (the read's 57): until the status says signed in or out, a neutral skeleton (the signed-out state's
+         sentence, two lines at this width, and its links row, each as tall as its line will be) in place of the visible "Opening…", which stays as
+         the words a screen reader hears -->
+    <div class="skel" data-testid="skeleton" data-section="friends" role="status" aria-busy="true" aria-label="Opening…">
+      <p class="quiet"><Placeholder w="100%" /><Placeholder w="40%" /></p>
+      <div class="links"><Placeholder w="180px" /></div>
+    </div>
   {:else if !st.signedIn}
     <p class="quiet">No Friends account on this computer. Make one, or bring yours back with its recovery code, on the Friends screen.</p>
     <div class="links">
@@ -134,7 +141,12 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-5); /* UX-2 B (58): 14 px → 16 px, as Board and play's and Review's rows */
+  }
+  .skel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
   }
   .kv {
     display: grid;

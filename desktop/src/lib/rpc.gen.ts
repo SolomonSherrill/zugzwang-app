@@ -89,7 +89,7 @@ export interface RpcParams {
   get_puzzle_rating: Record<string, never> // sidecar/features/puzzles.py
   get_state: Record<string, never> // sidecar/features/play.py
   home_summary: { now?: string | null } // sidecar/features/games.py
-  import_pgn: { pgn?: string; usernames?: unknown[] | null; path?: string | null } // sidecar/features/games.py
+  import_pgn: { pgn?: string; usernames?: unknown[] | null; path?: string | null; mine?: boolean | null; side?: string | null } // sidecar/features/games.py
   import_puzzles: { csv_path?: string | null } // sidecar/features/puzzles.py
   insights: { color?: string; speeds?: string[] | null; since?: string | null; rated?: string; include_local?: boolean; view?: string } // sidecar/features/insights.py
   judge_move: { fen: string; uci: string } // sidecar/features/review.py
@@ -106,6 +106,7 @@ export interface RpcParams {
   maia_unload: Record<string, never> // sidecar/features/maia.py
   move_cost: { gameId: number; ply: number; key: string; runId?: number | null } // sidecar/features/cost.py
   move_cost_line: { key: string; startFen: string; moves: unknown[]; index: number; label: string } // sidecar/features/cost.py
+  move_why_now: { gameId: number; ply: number; key: string; runId?: number | null } // sidecar/features/whynow.py
   new_game: { color?: string; skill?: number; fen?: string | null; time_control?: string | null } // sidecar/features/play.py
   next_puzzles: { target_rating: number; rating_range: number; themes?: string[] | null; limit?: number } // sidecar/features/puzzles.py
   opening_at: { fen: string } // sidecar/features/trainer.py
@@ -134,6 +135,7 @@ export interface RpcParams {
   save_game_pgn: { game_id: number; path: string; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
   save_puzzle_attempt: { puzzle_id: string; session_id: number | null; mode: string; solved: boolean; failed: boolean; used_hint: boolean; gave_up: boolean; solve_time_s: number | null; rating_before: number | null; rating_after: number | null } // sidecar/features/puzzles.py
   set_active_screen: { screen?: string | null } // sidecar/features/app.py
+  set_game_mine: { game_id: number; mine: boolean; side?: string | null; usernames?: unknown[] | null } // sidecar/features/games.py
   set_stockfish_path: { path: string } // sidecar/features/app.py
   spar_games: { opponent?: string; limit?: number } // sidecar/features/spar.py
   spar_new_game: { opponent?: string; color?: string; time_control?: string; option?: string; aim?: string; rating?: number | null; fallback_reason?: string | null } // sidecar/features/spar.py
@@ -261,6 +263,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'maia_unload',
   'move_cost',
   'move_cost_line',
+  'move_why_now',
   'new_game',
   'next_puzzles',
   'opening_at',
@@ -289,6 +292,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'save_game_pgn',
   'save_puzzle_attempt',
   'set_active_screen',
+  'set_game_mine',
   'set_stockfish_path',
   'spar_games',
   'spar_new_game',
@@ -415,6 +419,7 @@ export function rpcClient(transport: RpcTransport) {
     maia_unload: <T>(params?: RpcParams['maia_unload']) => transport.request<T>('maia_unload', params),
     move_cost: <T>(params: RpcParams['move_cost']) => transport.request<T>('move_cost', params),
     move_cost_line: <T>(params: RpcParams['move_cost_line']) => transport.request<T>('move_cost_line', params),
+    move_why_now: <T>(params: RpcParams['move_why_now']) => transport.request<T>('move_why_now', params),
     new_game: <T>(params?: RpcParams['new_game']) => transport.request<T>('new_game', params),
     next_puzzles: <T>(params: RpcParams['next_puzzles']) => transport.request<T>('next_puzzles', params),
     opening_at: <T>(params: RpcParams['opening_at']) => transport.request<T>('opening_at', params),
@@ -443,6 +448,7 @@ export function rpcClient(transport: RpcTransport) {
     save_game_pgn: <T>(params: RpcParams['save_game_pgn']) => transport.request<T>('save_game_pgn', params),
     save_puzzle_attempt: <T>(params: RpcParams['save_puzzle_attempt']) => transport.request<T>('save_puzzle_attempt', params),
     set_active_screen: <T>(params?: RpcParams['set_active_screen']) => transport.request<T>('set_active_screen', params),
+    set_game_mine: <T>(params: RpcParams['set_game_mine']) => transport.request<T>('set_game_mine', params),
     set_stockfish_path: <T>(params: RpcParams['set_stockfish_path']) => transport.request<T>('set_stockfish_path', params),
     spar_games: <T>(params?: RpcParams['spar_games']) => transport.request<T>('spar_games', params),
     spar_new_game: <T>(params?: RpcParams['spar_new_game']) => transport.request<T>('spar_new_game', params),

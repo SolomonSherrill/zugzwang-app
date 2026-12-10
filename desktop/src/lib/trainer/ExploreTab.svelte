@@ -6,6 +6,7 @@
    */
   import type { Color, ExploreOpening, ExplorePayload, OpeningDescription } from '../api'
   import MiniBoard from './MiniBoard.svelte'
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
   import {
     exploreShown, exploreSort, gamesText, levelScore, scoreText, yourScore,
     type ExploreSort, type FirstMove,
@@ -41,6 +42,13 @@
   )
   const firsts: [FirstMove, string][] = [['all', 'All'], ['e4', '1.e4'], ['d4', '1.d4'], ['other', 'Other']]
   const sorts: [ExploreSort, string][] = [['played', 'Most played'], ['score', 'Best score'], ['yours', 'Your results'], ['name', 'Name']]
+  const sortOptions = $derived(
+    sorts.map(([value, label]) => {
+      const off = value === 'score' && !data.levelInstalled
+      return { value, label, disabled: off, title: off ? 'Needs the "Your level" explorer files: Download, under this bar' : undefined }
+    }),
+  )
+  const COLOURS: { value: Color; label: string }[] = [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }]
   const levelText = $derived(
     data.placement?.label || 'the games at your level',
   )
@@ -54,30 +62,17 @@
 <div class="ex" data-testid="explore">
   <div class="bar" data-section="bar">
     <span class="lab">Play as</span>
-    <div class="seg" role="group" aria-label="Play as">
-      {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
-        <button type="button" aria-pressed={color === v} onclick={() => oncolor(v as Color)}>{l}</button>
-      {/each}
-    </div>
+    <!-- UX-2 (28): the shared segmented control (ui/SegmentedControl: one choice of a few, a radiogroup) -->
+    <SegmentedControl label="Play as" value={color} options={COLOURS} onchange={oncolor} />
     {#if !at}
-      <div class="seg" role="group" aria-label="First move">
-        {#each firsts as [v, l] (v)}
-          <button type="button" aria-pressed={first === v} onclick={() => (first = v)}>{l}</button>
-        {/each}
-      </div>
+      <SegmentedControl label="First move" bind:value={first} options={firsts.map(([value, label]) => ({ value, label }))} />
     {:else}
       <span class="chip" data-testid="find-chip">After {at.text}<button type="button" aria-label="Show every opening" onclick={onclearat}>×</button></span>
     {/if}
     <input type="search" placeholder="Name, ECO or moves" aria-label="Find an opening" bind:value={query} />
     <span class="grow"></span>
     <span class="lab">Sort</span>
-    <div class="seg" role="group" aria-label="Sort">
-      {#each sorts as [v, l] (v)}
-        <button type="button" aria-pressed={sort === v} disabled={v === 'score' && !data.levelInstalled}
-          title={v === 'score' && !data.levelInstalled ? 'Needs the "Your level" explorer files: Download, under this bar' : undefined}
-          onclick={() => (sort = v)}>{l}</button>
-      {/each}
-    </div>
+    <SegmentedControl label="Sort" bind:value={sort} options={sortOptions} />
     <span class="info">
       <button type="button" class="i" aria-label="What the scores mean" aria-expanded={info} onclick={() => (info = !info)}>ⓘ</button>
       {#if info}
@@ -164,35 +159,7 @@
   .grow {
     flex: 1;
   }
-  .seg {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border-control);
-    border-radius: 7px;
-  }
-  .seg button {
-    background: transparent;
-    border: 0;
-    border-radius: 5px;
-    padding: 3px 9px;
-    font: var(--secondary);
-    color: var(--text-2);
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .seg button[aria-pressed='true'] {
-    background: var(--border-control);
-    color: var(--text);
-    font-weight: 500;
-  }
-  .seg button:disabled {
-    color: var(--text-3);
-    opacity: 0.6;
-    cursor: default;
-  }
   /* UX-1 C: hover as the shared segmented control (ui/SegmentedControl) and Button's ghost */
-  .seg button:hover:not(:disabled):not([aria-pressed='true']),
   .chip button:hover,
   .i:hover,
   .save:hover:not([aria-pressed='true']) {
@@ -222,7 +189,7 @@
     padding: 3px 4px 3px 10px;
     border: 1px solid var(--border-strong);      /* OPEN-6 E: a filter is not yours (was the accent) */
     background: var(--raised);
-    border-radius: 7px;
+    border-radius: var(--radius-control);        /* UX-2 (30): was 7px */
     font: var(--secondary);
     white-space: nowrap;
   }
@@ -241,7 +208,7 @@
     background: transparent;
     color: var(--text-3);
     cursor: pointer;
-    font-size: 14px;
+    font: var(--body);                           /* UX-2 (30): was 14px */
     padding: 2px;
   }
   .pop {
@@ -293,7 +260,7 @@
   }
   .card {
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
     padding: 10px;
     display: flex;
@@ -337,9 +304,9 @@
   }
   .desc {
     margin: 5px 0 0;
+    font: var(--secondary);                      /* UX-2 (30): was 12.5px */
     line-height: 1.45;
     color: var(--text-2);
-    font-size: 12.5px;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -364,7 +331,9 @@
     flex-direction: column;
   }
   .sc .k {
-    font-size: 11.5px;
+    font: var(--secondary);                      /* UX-2 (30): was 11.5px */
+    line-height: inherit;
+    font-variant-numeric: tabular-nums;
   }
   .v {
     font-size: 15px;

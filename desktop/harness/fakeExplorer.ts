@@ -74,6 +74,16 @@ export function explorerHandlers(scenario: string | undefined) {
   for (const sp of SPEEDS) for (let b = 0; b <= 11; b++) files.push({ id: `level-${sp}-${b}`, kind: 'level', band: b as never, speed: sp as never, bytes: 30_000_000 })
   if (scenario !== 'explorer-missing' && scenario !== 'explorer-download-held') for (const f of files) installed.add(f.id)
   let gamesReady = scenario !== 'explorer-games-pending'
+  // UX-2 D: Your games stay "being indexed" until the page calls window.__explorerGamesReady() (the test's step), not on a
+  // 400 ms timer: under load the note came and went before the test began to wait for it, and the wait ran out the test's
+  // 30 s. The gate logs of 30 Nov-9 Dec name only the test (ruling 5's), not the step; this is the one wait in it for something
+  // that can appear and go again (the board and the band picker stay), and a 1.5 s pause before it reproduces the 30 s timeout
+  let pendingEmit: Emit | null = null
+  ;(globalThis as unknown as { __explorerGamesReady?: () => void }).__explorerGamesReady = () => {
+    if (gamesReady) return
+    gamesReady = true
+    pendingEmit?.('explorer_games_ready', { seconds: 0.4 })
+  }
   // CHECK-1 E: the download in flight, reported by explorer_status as the sidecar does (rpc_explorer_status's "job"); a status
   // read after the progress event (the panel reads it when explorer_download answers) no longer clears the bar
   let job: { ids: string[]; done: number; total: number } | null = null
@@ -89,10 +99,7 @@ export function explorerHandlers(scenario: string | undefined) {
       const source = String(p.source)
       if (source === 'games') {
         if (!gamesReady) {
-          setTimeout(() => {
-            gamesReady = true
-            emit('explorer_games_ready', { seconds: 0.4 })
-          }, 400)
+          pendingEmit = emit
           return { source, rows: [], total: 0, white: 0, draws: 0, black: 0, pending: true }
         }
         const rows = fen === A1 ? A1_GAMES : madeUp(fen, 24)

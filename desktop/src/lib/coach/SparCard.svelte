@@ -345,7 +345,7 @@
   }
   .err {
     margin: 10px 0 0;
-    color: var(--text-2);
+    color: var(--loss);                          /* UX-2 (29): an error, red as the area's others (was text-2) */
     font: var(--secondary);
   }
   .go {

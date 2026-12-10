@@ -24,7 +24,7 @@ class CoachMixin:
                 FROM analysis_runs r JOIN games g ON g.id = r.game_id
                 LEFT JOIN coach_moments c ON c.run_id = r.id
                 WHERE r.completed_at IS NOT NULL AND {standard_run_sql('r')}
-                  AND g.player_color IN ('white', 'black')
+                  AND g.player_color IN ('white', 'black') AND {self.mine_sql()}
                 ORDER BY g.played_at DESC, r.id DESC""", (coach_version, themes_version)).fetchall()
         current = {r[0]: r[1] for r in rows if r[2]}
         now = self.coach_input_fingerprints(list(current)) if inputs and current else {}
@@ -85,13 +85,14 @@ class CoachMixin:
 
     def coach_rows(self, coach_version: int, themes_version: int) -> list[tuple]:
         """(game id, source, external id, played_at, player colour, pgn headers' players, run id,
-        moments_json) for every game whose standard run has current moments."""
+        moments_json) for every game of his (UX-2 C: `games.mine`; a game turned off keeps its moments, hidden) whose
+        standard run has current moments."""
         return [tuple(r) for r in self._conn.execute(
             f"""SELECT g.id, g.source, g.external_id, g.played_at, g.player_color, g.pgn, r.id,
                        c.moments_json
                 FROM coach_moments c JOIN analysis_runs r ON r.id = c.run_id JOIN games g ON g.id = r.game_id
                 WHERE r.completed_at IS NOT NULL AND {standard_run_sql('r')}
-                  AND c.coach_version = ? AND c.themes_version = ?
+                  AND c.coach_version = ? AND c.themes_version = ? AND {self.mine_sql()}
                   AND r.id = (SELECT max(r2.id) FROM analysis_runs r2 WHERE r2.game_id = g.id
                               AND r2.completed_at IS NOT NULL AND {standard_run_sql('r2')})""",
             (coach_version, themes_version))]

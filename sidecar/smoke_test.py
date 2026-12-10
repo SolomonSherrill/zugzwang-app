@@ -252,14 +252,19 @@ def main() -> None:
         assert "not_there.pgn" in str(exc), exc
     print("✓ import_pgn from a file path, and a missing file named in the error")
 
-    # O5: no configured handle, on a database that has not run the attribution
-    # migration — refused with the reason, never stored under a guessed colour.
-    try:
-        c.request("import_pgn", {"pgn": pgn})
-        raise AssertionError("an unattributable game should be refused before the migration")
-    except RuntimeError as exc:
-        assert "cannot be attributed" in str(exc), exc
-    print("✓ an import no handle attributes is refused, not stored as White")
+    # O5, UX-2 C ("This is my game"): no configured handle — never stored as his under a guessed colour. Before UX-2 C it
+    # was refused; now it is stored as someone else's game (no side of his), and Review's switch (set_game_mine) turns it
+    # on: no name matches, so it asks the side; with the side chosen it is his; off again, it is someone else's.
+    res = c.request("import_pgn", {"pgn": pgn})
+    other_id = res["gameId"]
+    assert res["count"] == 1 and res["mineCount"] == 0, res
+    detail = c.request("get_game", {"game_id": other_id})
+    assert detail["mine"] is False and detail["playerColor"] is None, detail
+    assert c.request("set_game_mine", {"game_id": other_id, "mine": True, "usernames": ["zed"]}).get("needsSide") is True
+    assert c.request("set_game_mine", {"game_id": other_id, "mine": True, "side": "black"}) == {"mine": True, "playerColor": "black"}
+    assert c.request("get_game", {"game_id": other_id})["playerColor"] == "black"
+    assert c.request("set_game_mine", {"game_id": other_id, "mine": False}) == {"mine": False, "playerColor": None}
+    print("✓ an import no handle names is stored as someone else's, and set_game_mine turns it on (asking the side) and off")
 
     # ── streaming analysis (low depth for speed) ──────────────────────────────
     t2 = time.monotonic()
@@ -652,15 +657,15 @@ def finish(c: "Client", tmp: Path, t0: float, failed: list[str] | None = None) -
         " WHERE r.completed_at IS NOT NULL").fetchone()[0]
     conn.close()
     # 4 played + 1 imported from text + 1 imported-but-truncated + 1 imported from
-    # a file path. The truncated one is the point of counting here at all: a game
-    # the parser gave up on is stored, so it has to show up.
-    assert len(rows) == 7, f"expected 7 saved games, got {len(rows)}"
+    # a file path + 1 imported with no handle (someone else's, UX-2 C). The truncated one is the point of counting here
+    # at all: a game the parser gave up on is stored, so it has to show up.
+    assert len(rows) == 8, f"expected 8 saved games, got {len(rows)}"
     terms = [r[2] for r in rows[:4]]
     assert terms == ["resignation", "draw_agreed", "timeout", "checkmate"], terms
     assert rows[0][3] is not None, "opening name not populated on save"
     assert n_runs == 1 and n_moves == 9, (n_runs, n_moves)
     assert n_facts == 1, f"expected the run's pattern facts, got {n_facts} rows"
-    print(f"✓ 7 games + 1 analysis run ({n_moves} move rows) persisted to DB "
+    print(f"✓ 8 games + 1 analysis run ({n_moves} move rows) persisted to DB "
           f"(game 1 opening: {rows[0][3]})")
 
     if failed:

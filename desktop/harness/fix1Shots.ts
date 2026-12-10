@@ -107,7 +107,7 @@ const modelDownload = async (p: Page) => {
 const playDownload = async (p: Page) => {
   const setup = p.locator('aside[aria-label="New game"]')
   await setup.getByRole('radio', { name: 'Humanlike' }).click()
-  await setup.getByRole('button', { name: /^Start game|^Download/ }).first().click()
+  await setup.getByRole('button', { name: /^Start the game|^Download/ }).first().click()
   await p.locator('[role=progressbar][aria-label=Download]').waitFor()
   await p.mouse.move(0, 0)
 }

@@ -115,7 +115,7 @@ export const GAMES_SHOTS: Shot[] = [
     url: '/?screen=home',
     storage: STORAGE,
     act: async (p) => {
-      await p.getByRole('button', { name: 'Analyse a game' }).click()
+      await p.getByRole('button', { name: 'Analyse a position' }).click()   // UX-2 (32): Home's button renamed
       await p.getByRole('textbox', { name: 'FEN or PGN' }).fill(FEN)
     },
   },

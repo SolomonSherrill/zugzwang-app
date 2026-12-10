@@ -17,13 +17,16 @@
     /** why it is disabled, as its title; a finished position says so by itself */
     reason?: string
     onplay: (fen: string, side: Color, level: number) => void
+    /** UX-2: told when it opens, so the screen closes its other header popovers (Review's depth menu, Share and ···) */
+    onopen?: () => void
   }
-  let { fen, disabled = false, reason, onplay }: Props = $props()
+  let { fen, disabled = false, reason, onplay, onopen }: Props = $props()
   let open = $state(false)
   let wrap: HTMLElement | undefined = $state()
   const why = $derived(disabled ? (reason ?? (positionEnd(fen) ? 'The game is over in this position' : undefined)) : undefined)
 
   async function show() {
+    onopen?.()
     open = true
     await tick()
     wrap?.querySelector<HTMLElement>('.pop [aria-checked="true"]')?.focus()
@@ -92,7 +95,7 @@
     box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .row {
     display: flex;

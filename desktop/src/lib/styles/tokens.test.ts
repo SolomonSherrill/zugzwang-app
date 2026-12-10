@@ -22,6 +22,28 @@ describe('tokens.css', () => {
     expect(out).toContain('--text-3: #85858f;')
   })
 
+  it('UX-2 (14, 22): the Review tokens: the track, the yours border, the W/D/B bar (its draw figure white, 4.83:1)', () => {
+    for (const line of ['--track: #3a3b42;', '--yours-border: #4a4ea8;', '--wdb-white: #e4e4e7;', '--wdb-white-ink: #18181b;', '--wdb-draw: #71717a;', '--wdb-draw-ink: #ffffff;', '--wdb-black-ink: #d4d4d8;'])
+      expect(css.file).toContain(line)
+  })
+
+  it('UX-2 (39, 42, 44): the shell tokens: the primary hover (1.41:1 against --primary), the scrim, the skeleton greys', () => {
+    for (const line of ['--primary-hover: #c9c9cf;', '--scrim: rgba(0,0,0,0.55);', '--skeleton: #202126;', '--skeleton-shine: #26272c;'])
+      expect(css.file).toContain(line)
+    const lum = (h: string) => {
+      const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    }
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    expect(ratio('#c9c9cf', '#ededef')).toBeGreaterThanOrEqual(1.4)
+    expect(ratio('#101113', '#c9c9cf')).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('UX-2 (31): type tokens for the avatar and the chart labels, at the sizes drawn before (600 11px; 400 10px)', () => {
+    expect(css.file).toContain('--avatar: 600 11px/normal var(--sans);')
+    expect(css.file).toContain('--chart-label: 400 10px/normal var(--sans);')
+  })
+
   it('renders a type style as one font shorthand', () => {
     const t: TokensJson = {
       name: 'x', version: 1,

@@ -183,13 +183,14 @@ cg-board square.lm-dark {
   background-color: var(--lm-dark);
 }
 /* BOARD-1 B2: a highlighted square is its colour at 42 % over the square (layered over any last-move tint);
-   B5: Review's last move in its label's colour (the --q-* tokens) at the same strength. */
-cg-board square.mk-yellow { background-image: linear-gradient(rgba(250, 204, 21, 0.42), rgba(250, 204, 21, 0.42)); }
-cg-board square.mk-red { background-image: linear-gradient(rgba(248, 113, 113, 0.42), rgba(248, 113, 113, 0.42)); }
-cg-board square.mk-blue { background-image: linear-gradient(rgba(96, 165, 250, 0.42), rgba(96, 165, 250, 0.42)); }
-cg-board square.mk-green { background-image: linear-gradient(rgba(74, 222, 128, 0.42), rgba(74, 222, 128, 0.42)); }
-cg-board square.mk-grey { background-image: linear-gradient(rgba(161, 161, 170, 0.42), rgba(161, 161, 170, 0.42)); }
-cg-board square.mk-purple { background-image: linear-gradient(rgba(139, 143, 248, 0.42), rgba(139, 143, 248, 0.42)); }
+   B5: Review's last move in its label's colour (the --q-* tokens) at the same strength. UX-2 B (UX-1 marks F11): the colours
+   are written once, in board/marks.ts; the board's wrapper sets --mk-<colour> (the tint) and --mk-<colour>-rgb (markVars). */
+cg-board square.mk-yellow { background-image: linear-gradient(var(--mk-yellow), var(--mk-yellow)); }
+cg-board square.mk-red { background-image: linear-gradient(var(--mk-red), var(--mk-red)); }
+cg-board square.mk-blue { background-image: linear-gradient(var(--mk-blue), var(--mk-blue)); }
+cg-board square.mk-green { background-image: linear-gradient(var(--mk-green), var(--mk-green)); }
+cg-board square.mk-purple { background-image: linear-gradient(var(--mk-purple), var(--mk-purple)); }
+cg-board square.mk-grey { background-image: linear-gradient(var(--mk-grey), var(--mk-grey)); }
 cg-board square.lq { background-color: color-mix(in srgb, var(--lq) 45%, transparent); }
 cg-board square.lq-brilliant { --lq: var(--q-brilliant); }
 cg-board square.lq-great { --lq: var(--q-great); }
@@ -214,20 +215,20 @@ cg-board square.move-dest:hover {
   background: rgba(16, 17, 19, 0.16);
 }
 cg-board square.premove-dest {
-  background: radial-gradient(rgba(139, 143, 248, 0.45) 19%, rgba(0, 0, 0, 0) 20%);
+  background: radial-gradient(rgba(var(--mk-purple-rgb), 0.45) 19%, rgba(0, 0, 0, 0) 20%);
 }
 cg-board square.oc.premove-dest {
-  background: radial-gradient(transparent 0%, transparent 79%, rgba(139, 143, 248, 0.45) 80%);
+  background: radial-gradient(transparent 0%, transparent 79%, rgba(var(--mk-purple-rgb), 0.45) 80%);
 }
 cg-board square.current-premove {
-  background-color: rgba(139, 143, 248, 0.35);
+  background-color: rgba(var(--mk-purple-rgb), 0.35);
 }
 cg-board square.check {
   background: radial-gradient(
     ellipse at center,
-    rgba(248, 113, 113, 0.9) 0%,
-    rgba(248, 113, 113, 0.45) 40%,
-    rgba(248, 113, 113, 0) 75%
+    rgba(var(--mk-red-rgb), 0.9) 0%,
+    rgba(var(--mk-red-rgb), 0.45) 40%,
+    rgba(var(--mk-red-rgb), 0) 75%
   );
 }
 
@@ -241,13 +242,17 @@ cg-board square.check {
   z-index: 3;
   pointer-events: none;
 }
+/* UX-2 B (UX-1's next pass: the board column clipped by 3 px): the ranks' box is the board's height, so at top: 3px it ran
+   3 px past the board's bottom edge, inside the wrapper's overflow: hidden. The 3 px is now each rank's own top padding:
+   every label sits where it did (each rank is still an eighth of the height) and the box ends on the board's edge. */
 .cg-wrap coords.ranks {
   left: 4px;
   right: auto;
-  top: 3px;
+  top: 0;
 }
 .cg-wrap coords.ranks coord {
   transform: none;
+  padding-top: 3px;
 }
 .cg-wrap coords.files {
   left: auto;
@@ -255,7 +260,11 @@ cg-board square.check {
   bottom: 2px;
   text-align: right;
 }
+/* UX-2 B: the label's line box was the body's 19 px in the files' 16 px box, so it ran 1 px past the board's edge: 17 px
+   and 1 px above it keep each glyph where it was (its line box's centre stays 9.5 px from the box's top) and end on the edge */
 .cg-wrap coords.files coord {
+  line-height: 17px;
+  padding-top: 1px;
   flex: 1;
   padding-left: 0;
   text-align: right;

@@ -28,6 +28,10 @@ export const SHOW_LINE_CHECK: boolean = true
  *  shows exactly what beta.30 shows. The sidecar's switch is config.COST_ENABLED. COST-4 E (EXPLANATIONS.md "COST-4 E"): the same
  *  sentence slot carries a good move's and a missed chance's sentence (the sidecar's sets), dev builds only. */
 export const SHOW_COST: boolean = !BETA
+/** WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in Review's card (the sentence, their last move, the tactic's red
+ *  squares and the yellow "what changed" square) on his good moves and missed chances, in a dev build only; a packaged build shows
+ *  what it shows today. The sidecar's switch is config.WHY_NOW_SETS. */
+export const SHOW_WHY_NOW: boolean = !BETA
 
 /** LEVEL-1 D3 (FIXPLAN LV1-GLYPHS; his words: "explorer stops annotating moves with glyphs for some reason when i wait a bit between
  *  making moves"; not reproduced in the real app over a copy of his data, pauses up to 10 minutes, the page visible and hidden): in a dev

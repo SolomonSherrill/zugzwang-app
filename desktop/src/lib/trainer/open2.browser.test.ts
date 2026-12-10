@@ -109,7 +109,7 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
     expect(await layout(page)).toEqual([])
     await row.click()
     await page.locator('.lines button').first().waitFor()
-    await page.getByRole('button', { name: 'Black', exact: true }).click()
+    await page.getByRole('radio', { name: 'Black', exact: true }).click()
     const states = await page.locator('.lines .lw').allInnerTexts()
     expect(states.slice(0, 5).map((s) => s.replace(/\s+/g, ' ').trim())).toEqual([
       // OPEN-6 D1 (T3Opening): a row shows its state only when not new; Due with when; every line listed
@@ -128,14 +128,14 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await open(page)
     // line 1, as White (new in that colour): 1. e4 d5 2. exd5 Qxd5 3. Nc3 Qa5
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
-    await page.getByRole('button', { name: 'White', exact: true }).click()
-    expect(await page.getByRole('button', { name: 'Popular moves', exact: true }).isDisabled()).toBe(true)
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'White', exact: true }).click()
+    expect(await page.getByRole('radio', { name: 'Popular moves', exact: true }).isDisabled()).toBe(true)
     // Start and Accept: Learn's own (TRAINER-2 B5: the Replies row is the opening's own, At your level / Main line; Replies
     // and Start are under More options, T2Opening drawing three options)
     for (const b of ['Move 1', 'Line start', 'This line only'])
-      expect(await page.getByRole('button', { name: b, exact: true }).isDisabled(), b).toBe(true)
-    expect(await page.getByRole('button', { name: 'Move 1', exact: true }).getAttribute('aria-pressed')).toBe('true')
+      expect(await page.getByRole('radio', { name: b, exact: true }).isDisabled(), b).toBe(true)
+    expect(await page.getByRole('radio', { name: 'Move 1', exact: true }).getAttribute('aria-checked')).toBe('true')
     await page.getByRole('button', { name: /Learn this line/ }).click()
     await yourTurn(page)
     expect(await page.locator('.below').innerText()).toMatch(/Pass 1 of 2/)
@@ -178,9 +178,9 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
   it('Learn on a learned line brings it to tomorrow and lengthens nothing', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await open(page)
-    await page.getByRole('button', { name: 'Black', exact: true }).click()
+    await page.getByRole('radio', { name: 'Black', exact: true }).click()
     await page.locator('.lines button').nth(4).click()         // Valencian: Learned, due 15 Dec, 14 days
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
     await page.getByRole('button', { name: /Learn this line/ }).click()
     for (const pass of [1, 2]) {
       for (const uci of ['d7d5', 'd8d5', 'd5d8']) {
@@ -197,8 +197,8 @@ describe.skipIf(!ready)(`OPEN-2: Learn, Test, Review [${harnessBrowserName}]`, (
   it('Test: a miss brings the line back tomorrow; a clean run on its date lengthens it', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await open(page)
-    await page.getByRole('button', { name: 'Black', exact: true }).click()
-    await page.getByRole('button', { name: 'This line only', exact: true }).click()
+    await page.getByRole('radio', { name: 'Black', exact: true }).click()
+    await page.getByRole('radio', { name: 'This line only', exact: true }).click()
     // line 1: due since 28 Nov (3 days); one wrong move
     await page.getByRole('button', { name: /Train this line/ }).click()
     await yourTurn(page)

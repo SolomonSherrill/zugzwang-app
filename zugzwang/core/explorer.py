@@ -438,15 +438,17 @@ def user_ratings(db_path: Path) -> list[dict]:
         return dict(re.findall(r'\[(WhiteElo|BlackElo)\s+"([^"]*)"\]', pgn or ""))
     con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
+        cols = {r[1] for r in con.execute("PRAGMA table_info(games)")}
+        mine = " AND mine = 1" if "mine" in cols else ""          # UX-2 C: a game he turned off is not his
         rows = con.execute(
             "SELECT source, speed, player_color, played_at, pgn FROM games "
             "WHERE source IN ('lichess', 'chesscom') AND speed IN ('bullet', 'blitz', 'rapid', 'classical') "
-            "AND COALESCE(not_owner, 0) = 0 ORDER BY played_at").fetchall()
+            "AND COALESCE(not_owner, 0) = 0" + mine + " ORDER BY played_at").fetchall()
     except sqlite3.OperationalError:
         rows = con.execute(
             "SELECT source, speed, player_color, played_at, pgn FROM games "
-            "WHERE source IN ('lichess', 'chesscom') AND speed IN ('bullet', 'blitz', 'rapid', 'classical') "
-            "ORDER BY played_at").fetchall()
+            "WHERE source IN ('lichess', 'chesscom') AND speed IN ('bullet', 'blitz', 'rapid', 'classical')" + mine +
+            " ORDER BY played_at").fetchall()
     finally:
         con.close()
     by: dict[tuple[str, str], dict] = {}
@@ -529,9 +531,11 @@ class GamesIndex:
 
     @staticmethod
     def _own(con) -> str:
-        """The WHERE clause for the user's own games: a game attributed to someone else (`not_owner`) is not theirs."""
+        """The WHERE clause for the user's own games: a game attributed to someone else (`not_owner`) is not theirs, nor
+        is one he turned off (UX-2 C, "This is my game": `mine` 0)."""
         cols = {r[1] for r in con.execute("PRAGMA table_info(games)")}
-        return "COALESCE(not_owner, 0) = 0" if "not_owner" in cols else "1"
+        terms = (["COALESCE(not_owner, 0) = 0"] if "not_owner" in cols else []) + (["mine = 1"] if "mine" in cols else [])
+        return " AND ".join(terms) or "1"
 
     @classmethod
     def signature(cls, db_path: Path) -> tuple[int, int]:

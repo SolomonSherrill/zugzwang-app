@@ -161,7 +161,7 @@ for (const size of SIZES) {
     // Learn uses the same list
     await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await page.locator('.lines button', { has: page.locator('.lnn', { hasText: /^Morphy Defense$/ }) }).click()
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
     await page.getByTestId('train-line').click()
     for (const m of ['e2e4', 'g1f3']) { await yourTurn(page); await move(page, m) }
     await yourTurn(page)

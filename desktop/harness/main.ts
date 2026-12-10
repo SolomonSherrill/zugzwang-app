@@ -16,6 +16,9 @@
  *   ?state=welcome[-hold|-empty|-failed], ?syncMs=<ms>   FIX-1 E: a new install's welcome and walkthrough (welcomeHarness.ts)
  *   ?state=backups-none|backups-restored|backups-restore-failed|backups-fail   FIX-1 E4: Settings → Backups (welcomeHarness.ts)
  *   ?state=nocost                                      COST-3 C: the move's cost answers "none" (today's card; fakeCost.ts)
+ *   ?relabel=running|done|error                        UX-2 B shell: the relabel banner (relabel_status's answer; sample figures)
+ *   ?update=offer|backing-up|backup-failed|downloading|installing|error   UX-2 B shell: the updater's notice as a beta build
+ *                                                      shows it (UpdateNotice, sample versions), placed where UpdateCheck puts it
  *   ?cold=1                                            mount the app before the sidecar starts, as
  *                                                      the real app does (FIX-STARTUP; harness/coldStart.ts)
  *   ?spawnMs=<ms>                                      how long the spawn takes (with cold, the window
@@ -131,10 +134,22 @@ const withFail = <T extends object>(hs: T): T => ({
   ...hs,
   ...Object.fromEntries(failing.map((m) => [m, () => { throw new Error(`harness: ${m} failed (?fail)`) }])),
 })
+/** UX-2 B shell: ?relabel=…, the relabel banner's three states (sample figures, no owner data) */
+const relabelQ = q.get('relabel')
+const relabelHandlers = relabelQ
+  ? {
+      relabel_status: () =>
+        relabelQ === 'running'
+          ? { state: 'running', done: 1, total: 4, result: null, error: null }
+          : relabelQ === 'done'
+            ? { state: 'done', done: 4, total: 4, result: { runs: 4, labelsChanged: 12, backup: 'backups/sample.db', integrity: null, unstamped: 0, from: [] }, error: null }
+            : { state: 'error', done: 0, total: 0, result: null, error: 'sample error' },
+    }
+  : {}
 const transport = fakeTransport(fx, {
     scenario,
     latencyMs: Number(q.get('latency') ?? 0),
-    handlers: withFail(withWelcome(withSpar(withOpen5({ ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario), ...costHandlers(costFx, scenario) })))),
+    handlers: withFail(withWelcome(withSpar(withOpen5({ ...relabelHandlers, ...jobsHandlers(fx, q.get('jobs')), ...coachHandlers(fx, scenario), ...puzzleHandlers(pfx, scenario), ...gamesHandlers(gfx, scenario, fx.meta.mainGameId), ...scenarioHandlers(fx, scenario), ...promotionHandlers(fx, scenario, gameParam), ...friendsHandlers(ffx, scenario), ...soundsHandlers(fx, scenario), ...open3Handlers(q.get('descriptions')), ...open6Handlers(scenario), ...maiaHandlers(q.get('maia')), ...backupsHandlers(scenario), ...costHandlers(costFx, scenario) })))),
     ready: scenarioReady(scenario),
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })
@@ -162,3 +177,18 @@ mount(App, {
     },
   },
 })
+// UX-2 B shell: ?update=<phase>: the updater's notice (beta builds only in the app), mounted where UpdateCheck renders it: the
+// bottom notices' stack when there is one, else the page (the notice then places itself, as before UX-2)
+const updateQ = q.get('update')
+if (updateQ) {
+  const { default: UpdateNotice } = await import('../src/lib/UpdateNotice.svelte')
+  await new Promise((r) => setTimeout(r, 0))
+  mount(UpdateNotice, {
+    target: document.querySelector('[data-testid="notice-stack"]') ?? document.body,
+    props: {
+      phase: updateQ as 'offer', version: '0.1.0-beta.27', current: '0.1.0-beta.26', got: 3_200_000, total: 9_600_000,
+      error: updateQ === 'backup-failed' ? 'disk full' : updateQ === 'error' ? 'the download was interrupted' : '',
+      oninstall: () => {}, onanyway: () => {}, onlater: () => {},
+    },
+  })
+}

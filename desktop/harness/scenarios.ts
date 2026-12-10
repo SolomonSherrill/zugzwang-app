@@ -167,6 +167,26 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
           return p.game_id === main ? { ...r, moments: null } : r
         },
       }
+    case 'no-moments':
+      // UX-2 B review (13, P9): the main game's report with no key moments: the heading stays and says so
+      return {
+        game_report: (p) => {
+          const r = fx.responses[fixtureKey('game_report', p)] as Record<string, unknown>
+          return p.game_id === main ? { ...r, moments: { groups: [], shown: [], total: 0 } } : r
+        },
+      }
+    case 'long-label': {
+      // UX-2 B review (19): a constructed long key-moment label, a three-digit move with a promotion ("104... exd1=Q+"),
+      // in the first moment's place (its san cleared, so the row shows the label as given)
+      return {
+        game_report: (p) => {
+          const r = fx.responses[fixtureKey('game_report', p)] as { moments: { shown: Record<string, unknown>[] } } & Record<string, unknown>
+          if (p.game_id !== main) return r
+          const shown = r.moments.shown.map((m, i) => (i === 0 ? { ...m, san: '', label: '104... exd1=Q+' } : m))
+          return { ...r, moments: { ...r.moments, shown } }
+        },
+      }
+    }
     case 'coach-throws-once': {
       // FIX-B7 (ruling HF2): the Coach page's first overview throws while drawing (no focus list); "Try again"
       // redraws the screen, which asks again and gets the harness's usual overview
@@ -300,6 +320,9 @@ export function scenarioHandlers(fx: Fixtures, scenario: string | undefined): Re
         }),
       }
     }
+    // UX-2 B trainer: the one-time indexing of the book (Openings' tab bar stays)
+    case 'trainer-indexing':
+      return { trainer_lobby: () => ({ ...(fx.responses[fixtureKey('trainer_lobby', {})] as object), indexed: false, indexing: true }) }
     case 'trainer-book-download':
     case 'trainer-book-failed': {
       // BOOK1 (FIX-B10): the trainer's first open with no trainer book downloads the Standard book

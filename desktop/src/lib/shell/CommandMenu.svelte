@@ -142,12 +142,12 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim);
     display: flex;
     justify-content: center;
     align-items: flex-start;
     padding-top: 120px;
-    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
+    z-index: 1060;                               /* UX-2 (43): a modal, above every notice (1050) */
   }
   .menu {
     width: 600px;
@@ -161,8 +161,8 @@
   .q {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 14px 16px;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--border);
     color: var(--text-3);
   }
@@ -186,7 +186,7 @@
     overflow-y: auto;
   }
   .group {
-    padding: 8px 10px 4px;
+    padding: var(--space-3) var(--space-4) var(--space-1);
     font: var(--secondary);
     color: var(--text-3);
   }
@@ -194,8 +194,8 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
@@ -205,7 +205,11 @@
     cursor: pointer;
   }
   button.active {
-    background: var(--border);
+    background: var(--selected);                 /* UX-2 (34): the highlighted row, as a selected one */
+  }
+  /* UX-2 (34): on --selected the hint's usual border (--border-control, the same #2a2b30) would vanish */
+  button.active kbd {
+    border-color: var(--border-strong);
   }
   .label {
     flex: 1;
@@ -227,7 +231,7 @@
   }
   .empty {
     margin: 0;
-    padding: 12px 10px;
+    padding: var(--space-4);
     color: var(--text-3);
   }
   .foot {

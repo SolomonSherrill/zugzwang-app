@@ -14,6 +14,7 @@
   import Button from '../ui/Button.svelte'
   import Chip from '../ui/Chip.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import {
     api,
@@ -32,7 +33,7 @@
   import { dayWord, sparkline } from '../home/homeModel'
   import {
     RATED_THEMES, RATED_THEMES_SHOWN, ratingSubLine, rushBest, sessionModeLabel, sessionRatingText,
-    sessionSolvedText, shareOfTries, themeLabel,
+    sessionSolvedText, shareOfTries, themeLabel, STATS_CELLS_KEY,
     copyLine, doneLine, progressLine, progressShare, updateLine, type ImportDone, type ImportProgress,
   } from './puzzlesModel'
 
@@ -175,6 +176,11 @@
   const cells = $derived(
     1 + (summary && summary.tries > 0 ? 1 : 0) + (rush3 !== null || rush5 !== null ? 1 : 0) + (summary?.survivalBest != null ? 1 : 0),
   )
+  /** UX-2 (49): the stats row's cells at the last open, so the skeleton's row is drawn as the loaded one will be */
+  const skeletonCells = Math.min(4, Math.max(1, Number(globalThis.localStorage?.getItem(STATS_CELLS_KEY)) || 2))
+  $effect(() => {
+    if (summary) globalThis.localStorage?.setItem(STATS_CELLS_KEY, String(cells))
+  })
   const shownThemes = $derived(
     allThemes ? RATED_THEMES : [...RATED_THEMES.slice(0, RATED_THEMES_SHOWN), ...themes.filter((t) => !RATED_THEMES.slice(0, RATED_THEMES_SHOWN).includes(t))],
   )
@@ -252,6 +258,67 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="page">
+  <!-- the Rated, Rush and Survival cards: loaded, or (UX-2 49) while the hub opens, the same cards with placeholder figures and their
+       Start buttons off until the puzzle database answers -->
+  {#snippet cards(loading: boolean)}
+      <div class="cards" data-testid="puzzle-cards">
+        <section class="card" aria-labelledby="rated-h">
+          <div class="ch"><h2 id="rated-h">Rated</h2><span class="hint">Moves your rating</span></div>
+          <div class="cb">
+            <p>Puzzles near your rating. Each result adjusts it.</p>
+            <div class="field">
+              <span class="lbl">Difficulty</span>
+              <SegmentedControl
+                label="Difficulty"
+                options={PUZZLE_RATING_RANGES.map((r) => ({ value: String(r), label: `±${r}` }))}
+                bind:value={range}
+                onchange={() => (noThemePuzzles = false)}
+              />
+            </div>
+            <div class="field top">
+              <span class="lbl">Themes</span>
+              <div class="chips" role="group" aria-label="Themes">
+                {#each shownThemes as t (t)}
+                  <Chip selected={themes.includes(t)} onclick={() => toggleTheme(t)}>{themeLabel(t)}</Chip>
+                {/each}
+                {#if hiddenCount > 0}
+                  <button type="button" class="more" onclick={() => (allThemes = true)}>{hiddenCount} more</button>
+                {/if}
+              </div>
+            </div>
+            {#if noThemePuzzles}
+              <EmptyState
+                sentence={`No puzzles have all of ${themes.length === 1 ? 'this theme' : 'these themes'} within ±${range} of your rating.`}
+                sub="Choose fewer themes or a wider difficulty."
+                action={{ label: 'Clear themes', run: () => { themes = []; noThemePuzzles = false } }}
+              />
+            {/if}
+            {#if startError}
+              <EmptyState tone="error" sentence="Puzzles could not be counted." sub={startError} action={{ label: 'Try again', run: () => void startRated() }} />
+            {/if}
+          </div>
+          <div class="cf"><Button variant="primary" kbd="↵" disabled={starting || loading} onclick={() => void startRated()}>Start rated</Button></div>
+        </section>
+
+        <section class="card" aria-labelledby="rush-h">
+          <div class="ch"><h2 id="rush-h">Rush</h2>{#if loading}<span class="hint">Best <Placeholder w="20px" /></span>{:else if rushSel !== null}<span class="hint">Best {rushSel}</span>{/if}</div>
+          <div class="cb">
+            <p>Solve as many as you can against the clock.</p>
+            <div class="wide">
+              <SegmentedControl label="Length" options={PUZZLE_RUSH_TIMES.map(([s, l]) => ({ value: String(s), label: l }))} bind:value={rush} />
+            </div>
+          </div>
+          <div class="cf"><Button disabled={loading} onclick={() => startRush()}>Start rush</Button></div>
+        </section>
+
+        <section class="card" aria-labelledby="surv-h">
+          <div class="ch"><h2 id="surv-h">Survival</h2>{#if loading}<span class="hint">Best <Placeholder w="20px" /></span>{:else if summary?.survivalBest != null}<span class="hint">Best {summary.survivalBest}</span>{/if}</div>
+          <div class="cb"><p>One mistake ends the run. Difficulty climbs as you go.</p></div>
+          <div class="cf"><Button disabled={loading} onclick={startSurvival}>Start survival</Button></div>
+        </section>
+      </div>
+  {/snippet}
+
   <header>
     <h1>Puzzles</h1>
     <span class="hint">From the Lichess puzzle database</span>
@@ -260,8 +327,29 @@
   <main>
     {#if error}
       <EmptyState tone="error" sentence="Puzzles could not load." sub={error} action={{ label: 'Try again', run: refresh }} />
-    {:else if !status}
-      <EmptyState sentence="Opening the puzzle database…" />
+    {:else if !status || (status.imported && !summary)}
+      <!-- UX-2 (49; POLISH-1 D: a skeleton is the screen's own layout, empty): the stats row with as many cells as the last open
+           drew (STATS_CELLS_KEY; two the first time) and the cards, placeholder figures where the figures go; the sentence stays
+           for screen readers -->
+      <p class="sr" role="status">Opening the puzzle database…</p>
+      <dl class="stats" data-testid="puzzles-skeleton" aria-hidden="true" style:grid-template-columns="minmax(0, 1.6fr) repeat({skeletonCells - 1}, minmax(0, 1fr))">
+        <div class="cell rating">
+          <div>
+            <dt>Puzzle rating</dt>
+            <dd class="metric"><Placeholder w="64px" /></dd>
+            <dd class="sub"><Placeholder w="140px" /></dd>
+          </div>
+          <div class="spark"></div>
+        </div>
+        {#each ['Solved', 'Rush best', 'Survival best'].slice(0, skeletonCells - 1) as label (label)}
+          <div class="cell">
+            <dt>{label}</dt>
+            <dd class="metric"><Placeholder w="48px" /></dd>
+            <dd class="sub"><Placeholder w="72px" /></dd>
+          </div>
+        {/each}
+      </dl>
+      {@render cards(true)}
     {:else if !status.imported && importing}
       <EmptyState
         sentence={progressLine(importProgress, finishing)}
@@ -286,9 +374,7 @@
           secondary={{ label: 'Import a file…', run: () => void chooseFile() }}
         />
       {/if}
-    {:else if !summary}
-      <EmptyState sentence="Opening the puzzle database…" />
-    {:else}
+    {:else if summary}
       <dl class="stats" style:grid-template-columns="minmax(0, 1.6fr) repeat({cells - 1}, minmax(0, 1fr))">
         <div class="cell rating">
           <div>
@@ -327,62 +413,7 @@
         {/if}
       </dl>
 
-      <div class="cards">
-        <section class="card" aria-labelledby="rated-h">
-          <div class="ch"><h2 id="rated-h">Rated</h2><span class="hint">Moves your rating</span></div>
-          <div class="cb">
-            <p>Puzzles near your rating. Each result adjusts it.</p>
-            <div class="field">
-              <span class="lbl">Difficulty</span>
-              <SegmentedControl
-                label="Difficulty"
-                options={PUZZLE_RATING_RANGES.map((r) => ({ value: String(r), label: `±${r}` }))}
-                bind:value={range}
-                onchange={() => (noThemePuzzles = false)}
-              />
-            </div>
-            <div class="field top">
-              <span class="lbl">Themes</span>
-              <div class="chips" role="group" aria-label="Themes">
-                {#each shownThemes as t (t)}
-                  <Chip selected={themes.includes(t)} onclick={() => toggleTheme(t)}>{themeLabel(t)}</Chip>
-                {/each}
-                {#if hiddenCount > 0}
-                  <button type="button" class="more" onclick={() => (allThemes = true)}>{hiddenCount} more</button>
-                {/if}
-              </div>
-            </div>
-            {#if noThemePuzzles}
-              <EmptyState
-                sentence={`No puzzles have all of ${themes.length === 1 ? 'this theme' : 'these themes'} within ±${range} of your rating.`}
-                sub="Choose fewer themes or a wider difficulty."
-                action={{ label: 'Clear themes', run: () => { themes = []; noThemePuzzles = false } }}
-              />
-            {/if}
-            {#if startError}
-              <EmptyState tone="error" sentence="Puzzles could not be counted." sub={startError} action={{ label: 'Try again', run: () => void startRated() }} />
-            {/if}
-          </div>
-          <div class="cf"><Button variant="primary" kbd="↵" disabled={starting} onclick={() => void startRated()}>Start rated</Button></div>
-        </section>
-
-        <section class="card" aria-labelledby="rush-h">
-          <div class="ch"><h2 id="rush-h">Rush</h2>{#if rushSel !== null}<span class="hint">Best {rushSel}</span>{/if}</div>
-          <div class="cb">
-            <p>Solve as many as you can against the clock.</p>
-            <div class="wide">
-              <SegmentedControl label="Length" options={PUZZLE_RUSH_TIMES.map(([s, l]) => ({ value: String(s), label: l }))} bind:value={rush} />
-            </div>
-          </div>
-          <div class="cf"><Button onclick={() => startRush()}>Start rush</Button></div>
-        </section>
-
-        <section class="card" aria-labelledby="surv-h">
-          <div class="ch"><h2 id="surv-h">Survival</h2>{#if summary.survivalBest != null}<span class="hint">Best {summary.survivalBest}</span>{/if}</div>
-          <div class="cb"><p>One mistake ends the run. Difficulty climbs as you go.</p></div>
-          <div class="cf"><Button onclick={startSurvival}>Start survival</Button></div>
-        </section>
-      </div>
+      {@render cards(false)}
 
       {#if summary.sessions.length}
         <section aria-labelledby="sess-h">
@@ -488,11 +519,19 @@
     overflow: hidden;
   }
   .cell {
-    padding: 14px 18px;
+    padding: 16px 20px;
     min-width: 0;
   }
   .cell + .cell {
     border-left: 1px solid var(--border);
+  }
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .cell.rating {
     display: grid;
@@ -554,10 +593,10 @@
     font-weight: 500;
   }
   .cb {
-    padding: 14px 16px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
   }
   .cb p {
     margin: 0;
@@ -622,7 +661,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .table {
     /* a block: Tailwind's `table` utility would make it display: table, shrink-to-fit (BETA-4 C) */
@@ -665,7 +704,7 @@
   .dbbox {
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 14px 16px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 6px;

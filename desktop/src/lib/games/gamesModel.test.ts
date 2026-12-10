@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GamesItem, GamesMonth } from '../api'
 import {
+  notYours,
   appendPage,
   shortOpening,
   countPgnGames,
@@ -265,5 +266,13 @@ describe('rowTitle (UX-1 C playgames#1)', () => {
     expect(rowTitle([{ name: 'a', detail: null }, { name: 'b', detail: null }], 'French Defense', 'the engine stopped')).toBe(
       'a – b · French Defense · Analysis stopped: the engine stopped',
     )
+  })
+})
+
+describe('This is my game (UX-2 C)', () => {
+  it('a game he turned off says "Not yours"; one an older sidecar sends with no mine is his', () => {
+    expect(notYours({ mine: false })).toBe(true)
+    expect(notYours({ mine: true })).toBe(false)
+    expect(notYours({})).toBe(false)
   })
 })

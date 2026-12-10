@@ -164,7 +164,7 @@
     grid-template-columns: subgrid;
     column-gap: var(--space-4);
     align-items: center;
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4); /* UX-2 B (58): 10 px 12 px → 8 px 12 px */
     min-height: 26px;
   }
   li + li {

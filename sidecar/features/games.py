@@ -528,10 +528,13 @@ def _game_names(pgn: str | None) -> tuple[str | None, str | None, int | None, in
 
 def _game_dict(rec: GameRecord) -> dict:
     white, black, white_elo, black_elo = _game_names(rec.pgn)
+    mine = bool(getattr(rec, "mine", 1))
     return {
         "id": rec.id,
         "playedAt": rec.played_at,
-        "playerColor": rec.player_color,
+        # UX-2 C: a game he turned off ("This is my game") has no side of his: the app reads it in the sides' names
+        "playerColor": rec.player_color if mine else None,
+        "mine": mine,
         "skillLevel": rec.skill_level,
         "ladderVersion": rec.ladder_version,
         "result": rec.result,
@@ -603,7 +606,9 @@ class GamesMixin:
                       r.white_accuracy AS wa, r.black_accuracy AS ba, r.id IS NOT NULL AS done
                FROM games g LEFT JOIN analysis_runs r
                  ON r.game_id = g.id AND r.completed_at IS NOT NULL
-                    AND """ + standard_run_sql())     # RUNS-DEPTH: depth-14 runs only
+                    AND """ + standard_run_sql()      # RUNS-DEPTH: depth-14 runs only
+            # UX-2 C: a game he turned off ("This is my game") is in none of Home's figures, nor its latest games
+            + " WHERE " + self._db.mine_sql("g"))
         out = HS.summarize(rows, when)
         try:
             attempts = fetch_rows(self._db._conn,
@@ -617,9 +622,14 @@ class GamesMixin:
         return out
 
     def rpc_import_pgn(self, pgn: str = "", usernames: list | None = None,
-                       path: str | None = None) -> dict:
+                       path: str | None = None, mine: bool | None = None, side: str | None = None) -> dict:
         """Import every game in the PGN (Gap A), detecting the user's colour
         from the White/Black headers via *usernames* (Gap B).
+
+        UX-2 C ("This is my game"): each game is his when a linked username (or a former handle) names one of its
+        players, else it is stored as someone else's (`games.mine` 0), never refused. *mine*, the dialog's switch for
+        a single game, overrides the match for every game of the paste: False stores them as someone else's; True as his,
+        on the matched side or *side* (White / Black, asked when no name matched). Review's switch changes it later.
 
         *path* is the file-picker route and takes precedence over *pgn*. The file
         is read here rather than in the webview because an archive export runs to
@@ -657,12 +667,21 @@ class GamesMixin:
             )
 
         game_ids: list[int] = []
+        mines: list[bool] = []
         refused: list[dict] = []
         # The platform game id is stored (FIXPLAN IMPORT-EXTID), so a game already in
         # the library — synced, or imported before, or twice in this file — is skipped
         # and reported, not duplicated. Games 32, 42 and 278 were such duplicates.
         known = self._db.all_external_ids()
+        if mine is True and side not in ("white", "black") and any(pg.player_color is None for pg in parsed):
+            raise RuntimeError("Choose which side was yours.")
         for n, pg in enumerate(parsed):
+            if mine is None:
+                own, colour, foreign = pg.player_color is not None, pg.player_color, pg.not_owner
+            elif mine:
+                own, colour, foreign = True, pg.player_color or side, False
+            else:
+                own, colour, foreign = False, pg.player_color, pg.not_owner
             if pg.external_id and pg.external_id in known:
                 refused.append({"index": n, "label": _pgn_label(pg.pgn),
                                 "reason": f"already in your library (game {pg.external_id})",
@@ -671,7 +690,7 @@ class GamesMixin:
             try:
                 game_ids.append(self._db.save_game(
                     played_at=pg.played_at,
-                    player_color=pg.player_color,
+                    player_color=colour,
                     skill_level=0,
                     result=pg.result,
                     termination=pg.termination,
@@ -682,8 +701,10 @@ class GamesMixin:
                     opening_name=pg.opening_name,
                     source="imported",
                     external_id=pg.external_id,
-                    not_owner=pg.not_owner,
+                    not_owner=foreign,
+                    mine=own,
                 ))
+                mines.append(own)
                 if pg.external_id:
                     known.add(pg.external_id)
             except AttributionPending as exc:
@@ -699,6 +720,8 @@ class GamesMixin:
             "gameId": game_ids[0],
             "gameIds": game_ids,
             "count": len(game_ids),
+            # UX-2 C: how many of them are his (the rest are stored as someone else's)
+            "mineCount": sum(mines),
             "issues": [
                 {
                     "index": i.index,
@@ -709,6 +732,47 @@ class GamesMixin:
                 for i in report.issues
             ] + refused,
         }
+
+    def rpc_set_game_mine(self, game_id: int, mine: bool, side: str | None = None,
+                          usernames: list | None = None) -> dict:
+        """UX-2 C, "This is my game" (Review's switch): mark one game his or someone else's (`Database.set_game_mine`).
+        Off: the cards and the report read it in the sides' names, and Coach, Focus, Practice, Insights, the patterns and
+        Home leave it out (its moments and Practice items hidden, kept). On: his side is *side*, else the player one of
+        *usernames* names, else the stored side of a game played here; with none of them nothing changes and the answer
+        is {"needsSide": true} (Review asks White or Black). The answer: {"mine", "playerColor"[, "needsSide"]}."""
+        out = self._db.set_game_mine(int(game_id), bool(mine), side=side, usernames=[str(u) for u in (usernames or [])])
+        if out.get("needsSide"):
+            return {"mine": False, "playerColor": None, "needsSide": True}
+        if out.get("sideChanged"):
+            # the caches read from his side are stale: the pattern facts (refilled) and Maia's rows (filled again)
+            runs = [r.id for r in self._db.list_complete_runs(int(game_id))]
+            try:
+                for rid in runs:
+                    self._db._conn.execute("DELETE FROM maia_moves WHERE run_id = ?", (rid,))
+                    self._db._conn.execute("DELETE FROM maia_runs WHERE run_id = ?", (rid,))
+                self._db._conn.commit()
+            except Exception:
+                logger.exception("maia rows of game %s not cleared", game_id)
+            try:
+                self._facts_dirty.update(runs)
+                self._refill_dirty_facts()
+            except Exception:
+                logger.exception("pattern facts refill not started")
+        # the coach's moments (a game turned on that has none), Your games in the explorer, Maia's rows, the overview
+        # (Focus and Practice without the game, or with it), Practice's counts
+        for start in ("_start_coach_refill", "_explorer_games_refresh", "_start_level_fill"):
+            try:
+                getattr(self, start)()
+            except Exception:
+                logger.exception("%s after set_game_mine failed", start)
+        coach = getattr(self, "_coach", None)
+        if coach is not None:
+            coach.rebuild(pending=coach.pending)
+        try:
+            common._emit("practice_updated", self._practice_counts())
+        except Exception:
+            logger.exception("practice counts after set_game_mine not sent")
+        return {"mine": bool(out["mine"]), "playerColor": out["playerColor"] if out["mine"] else None}
 
     # ── platform sync ───────────────────────────────────────────────────────────
 

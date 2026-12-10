@@ -231,6 +231,8 @@
     sidecar.off('explorer_error', onLevelError)
   })
   let bookName = $state<string | null>(null)
+  /** the tabs answer a click: while loading and with their data; not with no book, while it downloads or is indexed, or on an error */
+  const tabsLive = $derived(!error && !(loaded && (!bookAvailable || indexing)) && !(tabError && !rep))
 </script>
 
 <div class="fams">
@@ -238,13 +240,14 @@
     <h1>Openings</h1>
     {#if bookAvailable && bookName}<span class="meta">Book: {bookName}</span>{:else if !loaded && !error}<span class="meta"><Placeholder w="84px" /></span>{/if}
   </header>
-  {#if loaded && bookAvailable && !indexing && !error}
-    <div class="tabs" role="tablist" aria-label="Openings">
-      {#each [['repertoire', 'Your repertoire'], ['explore', 'Explore']] as [v, l] (v)}
-        <button type="button" role="tab" aria-selected={barTab === v} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}>{l}</button>
-      {/each}
-    </div>
-  {/if}
+  <!-- UX-2 (UX-1's next pass, trainer#2): the tab bar in every state, so it never comes or goes: with the skeleton (a
+       choice made then is kept and the skeleton follows it), and inert where no tab can show (no book, its download, the
+       indexing, an error) -->
+  <div class="tabs" role="tablist" aria-label="Openings">
+    {#each [['repertoire', 'Your repertoire'], ['explore', 'Explore']] as [v, l] (v)}
+      <button type="button" role="tab" aria-selected={barTab === v} disabled={!tabsLive} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}>{l}</button>
+    {/each}
+  </div>
   <main>
     {#if reviewError}<p class="err top" role="alert">Review could not start: {reviewError}</p>{/if}
     {#if error}
@@ -353,7 +356,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px 0 20px;
+    padding: 0 16px 0 var(--space-8);   /* UX-2 (26): on the page grid, as Home, Games and the other page screens (was 20 px) */
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -385,15 +388,19 @@
     font-weight: 500;
     border-bottom-color: var(--yours);   /* OPEN-6 E (P1): the selected tab is where you are */
   }
-  .tabs button:hover:not([aria-selected='true']) {
+  .tabs button:hover:not([aria-selected='true']):not(:disabled) {
     color: var(--text);
+  }
+  .tabs button:disabled {
+    color: var(--disabled);
+    cursor: default;
   }
   .tabs button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
   main {
-    padding: 22px 28px 32px;
+    padding: var(--space-7) var(--space-8) var(--space-8);   /* UX-2 (26): on the tokens (was 22 px 28 px 32 px) */
     box-sizing: border-box;
     width: 100%;
   }

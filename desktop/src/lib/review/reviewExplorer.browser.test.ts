@@ -52,6 +52,7 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
     await page.goto(`${base}/?screen=review&game=main&ply=${ply}`)
     await page.locator('cg-board:visible').first().waitFor()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.locator('[data-testid="review-pane-switch"]').waitFor()
     return page
   }
@@ -65,6 +66,7 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
     await page.reload()
     await page.locator('cg-board:visible').first().waitFor()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.locator('[data-testid="review-explorer"] button.row').first().waitFor()
     expect(await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).getAttribute('aria-checked')).toBe('true')
     await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Engine lines' }).click()
@@ -134,6 +136,7 @@ describe.skipIf(!ready)(`ANALYSIS-1 D, the explorer in Review [${harnessBrowserN
       await page.goto(`${base}/?screen=review&game=main&ply=8`)
       await page.locator('cg-board:visible').first().waitFor()
       await page.getByRole('tab', { name: 'Moves' }).click()
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
       await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).click()
       const tag = page.locator('[data-testid="review-explorer"] button.row.here .tag')
       await tag.waitFor({ timeout: 10_000 })

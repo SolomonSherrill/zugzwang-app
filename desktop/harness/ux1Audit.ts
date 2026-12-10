@@ -54,6 +54,8 @@ export interface State {
   scope?: string
   /** kill the sidecar after settling: the error state */
   kill?: boolean
+  /** a Playwright selector whose box is recorded (UX-1 D: the box drawn on his read page) */
+  mark?: string
 }
 
 const GAME = Number(process.env.UX1_GAME ?? 3761)
@@ -278,11 +280,20 @@ for (const [w, h] of SIZES) for (const st of states) {
     if (!/hover/.test(st.name)) await o.page.mouse.move(1, h - 1)
     await o.page.waitForTimeout(250)
     await o.page.screenshot({ path: join(outDir, key + '.png') })
+    if (st.mark) {
+      const mb = await o.page.locator(st.mark).first().boundingBox({ timeout: 3000 }).catch(() => null)
+      if (mb) {
+        const pad = 24, x = Math.max(0, mb.x - pad), y = Math.max(0, mb.y - pad)
+        const clip = { x, y, width: Math.min(w - x, mb.width + 2 * pad), height: Math.min(h - y, mb.height + 2 * pad) }
+        await o.page.screenshot({ path: join(outDir, key + '.crop.png'), clip }).catch(() => {})
+      }
+    }
     const active = await o.page.evaluate(() => { const a = document.activeElement as HTMLElement | null; if (!a || a === document.body) return null; const cs = getComputedStyle(a); return { el: a.tagName.toLowerCase() + ' "' + (a.innerText || a.getAttribute('aria-label') || '').trim().slice(0, 30) + '"', outline: cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor, shadow: cs.boxShadow } })
+    const markBox = st.mark ? await o.page.locator(st.mark).first().boundingBox({ timeout: 3000 }).catch(() => null) : null
     const dom = await o.page.evaluate(domChecks, st.scope ?? null)
     const slow = await o.page.evaluate(() => { const l = (window as unknown as { __realLog?: { reqs: { method: string; sent: number; answered: number | null }[]; ready: number | null; spawn: number | null } }).__realLog; if (!l) return null; return { ready: l.ready && l.spawn ? Math.round(l.ready - l.spawn) : null, pending: l.reqs.filter((r) => r.answered === null).map((r) => r.method), slow: l.reqs.filter((r) => r.answered !== null && r.answered - r.sent > 1000).map((r) => r.method + ' ' + Math.round(r.answered! - r.sent) + 'ms'), stillSkeleton: [...document.querySelectorAll('[data-testid="skeleton"], span.ph')].filter((e) => (e as HTMLElement).getBoundingClientRect().width > 0).length } })
     const kb = st.shootAt ? null : await keyboardPass(o.page, st.scope ?? null)
-    results.push({ key, state: st.name, size: [w, h], beta, browser: harnessBrowserName, load, coldMs, slow, active, settledTimeout: settled === null && !st.shootAt, actErr, dom, kb, console: o.console })
+    results.push({ key, state: st.name, size: [w, h], beta, browser: harnessBrowserName, load, coldMs, slow, active, markBox, settledTimeout: settled === null && !st.shootAt, actErr, dom, kb, console: o.console })
     console.log(key, 'cold', coldMs, 'load', load, actErr ? 'ACT ' + actErr : '', 'console', o.console.length)
   } catch (e) {
     results.push({ key, error: String(e).slice(0, 500) })

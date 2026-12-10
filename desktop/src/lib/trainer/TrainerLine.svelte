@@ -5,8 +5,8 @@
    * Choose: the family's lines with their progress word, the selected line, the options in plain
    * words (Colour; Replies Popular / Any book move / Main line; Accept This line only / Popular
    * moves / Any book move; Start Move 1 / Line start), Start training (↵). Train: the options
-   * folded to one line with Change; feedback, the moves, this run's score, Hint (H), Play it out
-   * vs Stockfish. This line only ends at the line's last move; the book modes end where the book
+   * folded to one line with Change; feedback, the moves, this run's score, Hint (H), Play from
+   * here (UX-2 27: was "Play it out vs Stockfish"). This line only ends at the line's last move; the book modes end where the book
    * ends (Off-book is dropped). The run logic is the old workspace's (book_moves, book_reply,
    * trainer_attempt, trainer_complete), unchanged but for those rulings.
    */
@@ -18,6 +18,7 @@
   import { correctMoveSound, playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import { api, sidecar, type Color, type TrainerDueItem, type TrainerFamily, type TrainerFamilySummary, type TrainerLine, type TrainerReplies, type TrainerSchedule, type TrainerStep } from '../api'
   import { registerCommands } from '../shell/commands.svelte'
@@ -768,6 +769,23 @@
     selectedIdx = 0
     if (phase === 'choose') void refreshFamily()
   }
+  /** UX-2 (28): the page's choices as ui/SegmentedControl options (the titles as the buttons had them) */
+  const COLOUR_OPTIONS: { value: Color; label: string }[] = [{ value: 'white', label: 'White' }, { value: 'black', label: 'Black' }]
+  const MODE_OPTIONS: { value: 'learn' | 'test'; label: string; title: string }[] = [
+    { value: 'learn', label: 'Learn', title: 'See the line, then play it back from memory; not scored' },
+    { value: 'test', label: 'Test', title: "Play the line yourself; scored, and it moves the line's next review" },
+  ]
+  /** with titles on the opening's page; without while learning (as before) */
+  function repliesOptions(titled: boolean): { value: TrainerReplies; label: string; title?: string }[] {
+    return [
+      { value: 'level', label: 'At your level', title: titled ? `For every line of this opening: ${fam?.level?.installed ? `the most common replies in ${fam.level.label}` : 'the most common replies at your level, once "Your level" is downloaded in Analysis; until then, the strong players\' main line'}` : undefined },
+      { value: 'elite', label: 'Main line (strong players)', title: titled ? "For every line of this opening: the strong players' main line (elite games)" : undefined },
+    ]
+  }
+  const startOptions = $derived<{ value: 'move1' | 'start'; label: string; disabled: boolean; title?: string }[]>([
+    { value: 'move1', label: 'Move 1', disabled: mode === 'learn', title: mode === 'learn' ? 'Learn plays the line from move 1' : undefined },
+    { value: 'start', label: 'Line start', disabled: accept === 'line' || mode === 'learn', title: mode === 'learn' ? 'Learn plays the line from move 1' : accept === 'line' ? 'This line only ends where Line start begins' : undefined },
+  ])
   async function setReplies(r: TrainerReplies) {
     if (r === lineReplies) return
     lineReplies = r
@@ -1073,11 +1091,8 @@
         <div class="ohead" data-testid="opening-progress">
           <div class="otop">
             <h2 class="oname" data-testid="opening-name">{family.name}</h2>
-            <div class="seg sm" role="group" aria-label="Colour">
-              {#each [['white', 'White'], ['black', 'Black']] as [v, l] (v)}
-                <button type="button" aria-pressed={color === v} onclick={() => setColor(v as Color)}>{l}</button>
-              {/each}
-            </div>
+            <!-- UX-2 (28): the shared segmented control (ui/SegmentedControl, a radiogroup) for every choice on this page -->
+            <SegmentedControl label="Colour" value={color} options={COLOUR_OPTIONS} onchange={setColor} />
           </div>
           {#if description}<div class="desc in"><OpeningDescription d={description} /></div>{/if}
           {#if fam.progress}
@@ -1136,26 +1151,13 @@
           <div class="dim small olh">Line options</div>
           <div class="opts">
             <span class="ol">Mode</span>
-            <div class="seg" role="group" aria-label="Mode">
-              <button type="button" aria-pressed={mode === 'learn'} title="See the line, then play it back from memory; not scored" onclick={() => (mode = 'learn')}>Learn</button>
-              <button type="button" aria-pressed={mode === 'test'} title="Play the line yourself; scored, and it moves the line's next review" onclick={() => (mode = 'test')}>Test</button>
-            </div>
+            <SegmentedControl label="Mode" fill bind:value={mode} options={MODE_OPTIONS} />
             <span class="ol">Accept</span>
-            <div class="seg" role="group" aria-label="Accept">
-              {#each ACCEPT_OPTIONS as o (o.value)}
-                <button type="button" aria-pressed={accept === o.value} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn takes only the line\'s own move' : undefined} onclick={() => (accept = o.value)}>{o.label}</button>
-              {/each}
-            </div>
+            <SegmentedControl label="Accept" fill bind:value={accept} options={ACCEPT_OPTIONS.map((o) => ({ ...o, disabled: mode === 'learn', title: mode === 'learn' ? 'Learn takes only the line\'s own move' : undefined }))} />
             <span class="ol">Replies</span>
-            <div class="seg" role="group" aria-label="Replies">
-              <button type="button" aria-pressed={lineReplies === 'level'} title={`For every line of this opening: ${fam.level?.installed ? `the most common replies in ${fam.level.label}` : 'the most common replies at your level, once "Your level" is downloaded in Analysis; until then, the strong players\' main line'}`} onclick={() => void setReplies('level')}>At your level</button>
-              <button type="button" aria-pressed={lineReplies === 'elite'} title="For every line of this opening: the strong players' main line (elite games)" onclick={() => void setReplies('elite')}>Main line (strong players)</button>
-            </div>
+            <SegmentedControl label="Replies" fill value={lineReplies} options={repliesOptions(true)} onchange={(r) => void setReplies(r)} />
             <span class="ol">Start</span>
-            <div class="seg" role="group" aria-label="Start">
-              <button type="button" aria-pressed={fromMove1 || mode === 'learn'} disabled={mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : undefined} onclick={() => (fromMove1 = true)}>Move 1</button>
-              <button type="button" aria-pressed={!fromMove1 && mode !== 'learn'} disabled={accept === 'line' || mode === 'learn'} title={mode === 'learn' ? 'Learn plays the line from move 1' : accept === 'line' ? 'This line only ends where Line start begins' : undefined} onclick={() => (fromMove1 = false)}>Line start</button>
-            </div>
+            <SegmentedControl label="Start" fill value={fromMove1 || mode === 'learn' ? 'move1' : 'start'} options={startOptions} onchange={(v) => (fromMove1 = v === 'move1')} />
           </div>
         </div>
         <div class="tlwrap">
@@ -1231,10 +1233,7 @@
           {#if learning && fam?.replies}
             <div class="sec opts">
               <span class="ol">Replies</span>
-              <div class="seg" role="group" aria-label="Replies">
-                <button type="button" aria-pressed={lineReplies === 'level'} onclick={() => void setReplies('level')}>At your level</button>
-                <button type="button" aria-pressed={lineReplies === 'elite'} onclick={() => void setReplies('elite')}>Main line (strong players)</button>
-              </div>
+              <SegmentedControl label="Replies" fill value={lineReplies} options={repliesOptions(false)} onchange={(r) => void setReplies(r)} />
             </div>
           {/if}
           {#if learning}
@@ -1289,10 +1288,10 @@
         <div class="foot two" class:fit={!!opening}>
           {#if phase === 'done' && opening}
             <Button onclick={stopOpening}>Stop</Button>
-            <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+            <Button onclick={() => onplayfen(terminalFen)}>Play from here</Button>
             {#if upNext.length}<Button variant="primary" disabled={!!lineCheck} onclick={nextInOpening}>Next line</Button>{:else}<Button variant="primary" onclick={stopOpening}>Done</Button>{/if}
           {:else if phase === 'done' && review}
-            <Button onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+            <Button onclick={() => onplayfen(terminalFen)}>Play from here</Button>
             {#if review.index + 1 < review.queue.length}
               <Button variant="primary" onclick={onreviewnext}>Next due line</Button>
             {:else}
@@ -1305,14 +1304,14 @@
           {:else if phase === 'done'}
             <Button onclick={start}>Again</Button>
             <Button disabled={!!lineCheck} onclick={nextLine}>Next line</Button>
-            <Button variant="primary" onclick={() => onplayfen(terminalFen)}>Play it out vs Stockfish</Button>
+            <Button variant="primary" onclick={() => onplayfen(terminalFen)}>Play from here</Button>
           {:else if learning}
             <Button onclick={opening ? stopOpening : change}>Stop</Button>
-            <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
+            <Button onclick={() => onplayfen(chess.fen())}>Play from here</Button>
           {:else}
             {#if opening}<Button onclick={stopOpening}>Stop</Button>{/if}
             <Button kbd="H" disabled={!yourTurn} onclick={() => void hint()}>Hint</Button>
-            <Button onclick={() => onplayfen(chess.fen())}>Play it out vs Stockfish</Button>
+            <Button onclick={() => onplayfen(chess.fen())}>Play from here</Button>
           {/if}
         </div>
       {/if}
@@ -1402,13 +1401,13 @@
   .av {
     width: 20px;
     height: 20px;
-    border-radius: 10px;
+    border-radius: var(--radius-round);          /* UX-2 (30): the avatars' radius (was 10px: the same circle) */
     background: var(--text);
     color: var(--bg);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font: 600 11px var(--sans);
+    font: var(--avatar);                         /* UX-2 (31): the token named for it, at the size drawn (600 11px) */
   }
   .prog {
     display: flex;
@@ -1520,19 +1519,15 @@
   }
   .oname {
     margin: 0;
-    font: var(--heading);
-    font-size: 16px;
+    font: var(--heading);                        /* UX-2 (30): 15 px (was 16px) */
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .seg.sm {
+  /* UX-2 (28): the colour switch beside the name keeps its width (ui/SegmentedControl) */
+  .otop > :global(.seg) {
     flex: none;
-  }
-  .seg.sm button {
-    flex: none;
-    padding: 3px 10px;
   }
   .hrow {
     display: flex;
@@ -1543,8 +1538,7 @@
   }
   .hrow .headline {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font: var(--heading);                        /* UX-2 (30): 15 px (was 16px) */
   }
   /* UX-1 C: a button, so the keyboard reaches what it says (it was a span with a title only) */
   .info {
@@ -1931,36 +1925,6 @@
   .ol {
     color: var(--text-2);
     font: var(--secondary);
-  }
-  .seg {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-  }
-  .seg button {
-    flex: 1;
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-    padding: 4px 6px;
-    font: var(--secondary);
-    color: var(--text-2);
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .seg button[aria-pressed='true'] {
-    background: var(--border);
-    color: var(--text);
-    font-weight: 600;
-  }
-  .seg button:hover:not(:disabled):not([aria-pressed='true']) {
-    color: var(--text);
-  }
-  .seg button:disabled {
-    color: var(--disabled);
-    cursor: default;
   }
   button:focus-visible {
     outline: 2px solid var(--focus);

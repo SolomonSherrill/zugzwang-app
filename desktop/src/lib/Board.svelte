@@ -11,11 +11,11 @@
   import { pieceVars } from './board/pieceAssets'
   import { choose, openPicker, pickerKey, pickerSquares, staleAfter, type PickerState, type PromotionPiece } from './board/promotion'
   import {
+    ARROW_OPACITY,
     MARK_HEX,
-    SQUARE_OPACITY,
     STROKE,
     arrowGeometry,
-    arrowOpacity,
+    markVars,
     dashedShaft,
     headPoints,
     isDrawPress,
@@ -464,7 +464,7 @@
   data-premoves={ahead.length}
   onmousedowncapture={onPress}
   oncontextmenu={(e) => e.preventDefault()}
-  style={boardThemeVars(boardTheme(theme ?? appearance.boardTheme)) + ' ' + pieceVars(pieces ?? appearance.pieceSet)}
+  style={boardThemeVars(boardTheme(theme ?? appearance.boardTheme)) + ' ' + pieceVars(pieces ?? appearance.pieceSet) + ' ' + markVars(boardTheme(theme ?? appearance.boardTheme).id)}
 >
   <div class="board" bind:this={el}></div>
   {#if ovl}
@@ -473,12 +473,11 @@
         <svg class="marks" viewBox="0 0 800 800" aria-hidden="true" data-testid="board-marks">
           {#each arrows as a, i (i + a.m.from + a.m.to + a.m.color)}
             {@const hex = MARK_HEX[a.m.color]}
-            {@const op = arrowOpacity(a.m.color)}
             {@const ds = a.m.dashed ? dashedShaft(a.g) : null}
             <!-- FIX-1 G3: a check's shaft dashed from its head back (marks.dashedShaft), and the check arrow opaque: its head lands
                  on the king, whose stripes showed through the 0.88 as bands across it, and an opaque head on a 0.88 shaft left a
                  seam at the base -->
-            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={ds ? 1 : op}>
+            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={ds ? 1 : ARROW_OPACITY}>
               <path
                 d={ds ? ds.d : shaftPath(a.g)}
                 fill="none"
@@ -661,7 +660,7 @@
     pointer-events: auto;
     position: absolute;
     inset: 0;
-    background: rgba(10, 8, 5, 0.55);
+    background: var(--scrim);                    /* UX-2 (42): the one scrim tint (was its own warm tint) */
     z-index: 10;
   }
   /* each choice on its square's own colour (the theme's), lifted out of the dimming */
@@ -680,12 +679,14 @@
     background: var(--sq-light);
   }
   /* the focused choice (the queen when the picker opens: Enter takes it) is ringed the same
-     way every time, whatever the browser's focus-visible heuristics say; hover rings too */
+     way every time, whatever the browser's focus-visible heuristics say; hover rings too. UX-2 B (UX-1 item 3, P3): two-tone,
+     a 2 px --focus band at the square's edge and a 2 px --bg band inside it, so one band clears 3:1 on light and dark squares
+     (the 3 px --accent ring measured 1.25:1 on Stone's light square) */
   .promo-choice:hover,
   .promo-choice:focus,
   .promo-choice:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 3px var(--accent);
+    box-shadow: inset 0 0 0 2px var(--focus), inset 0 0 0 4px var(--bg);
   }
   .promo-choice piece {
     position: static;

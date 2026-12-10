@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Play as (White / Random / Black) and the ten live time controls (ruling C1), as both the Challenge
+  /** You play (White / Random / Black; UX-2 46: Play's words) and the ten live time controls (ruling C1), as both the Challenge
    *  popover (MinimalFriend-challenge.html) and Play's "A friend" (MinimalPlaySetup-friend.html) draw them. */
   import { TIME_CONTROLS, type AskedColour, type TimeControl } from './friendsApi'
   interface Props {
@@ -28,7 +28,7 @@
 </script>
 
 <div>
-  <div id="{idPrefix}-as" class="lbl">Play as</div>
+  <div id="{idPrefix}-as" class="lbl">You play</div>
   <div class="seg" role="radiogroup" aria-labelledby="{idPrefix}-as">
     {#each COLOURS as c (c.v)}
       <button
@@ -95,7 +95,7 @@
     color: var(--text);
   }
   .seg button[aria-checked='true'] {
-    background: var(--border);
+    background: var(--selected);                         /* UX-2 (65): ui/SegmentedControl's selected fill, as Scouting's */
     color: var(--text);
   }
   .tcs {

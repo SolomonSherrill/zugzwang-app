@@ -260,6 +260,9 @@ class GameRecord:
     start_black_rating: int | None = None
     start_white_est: int | None = None
     start_black_est: int | None = None
+    # UX-2 C (v36): 1 = his game ("This is my game", Review's switch); 0 = someone else's, read in the sides' names and left
+    # out of every aggregate about him. 1 for every game stored before v36.
+    mine: int = 1
 
 
 def pgn_ply_count(pgn: str | None) -> int:

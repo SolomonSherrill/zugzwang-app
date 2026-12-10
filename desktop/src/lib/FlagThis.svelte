@@ -101,15 +101,13 @@
     border: none;
     background: none;
     padding: 0 3px;
-    color: var(--text-muted);
-    opacity: 0.55;
+    color: var(--text-3);                        /* UX-2 (35): no 0.55 opacity (2.36:1); --text-3 alone */
     cursor: pointer;
     font-size: 12px;
     line-height: 1;
   }
   .btn-flag:hover {
-    opacity: 1;
-    color: var(--accent);
+    color: var(--text);
   }
   .form {
     display: inline-flex;
@@ -122,6 +120,11 @@
     font-size: 12px;
     user-select: text;
   }
+  /* UX-1 next pass: the note field shows where the keys go, as every field (the app's ring) */
+  .form input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
   .go,
   .cancel,
   .link {
@@ -132,10 +135,14 @@
     cursor: pointer;
     color: var(--accent);
   }
+  .go {
+    color: var(--text-2);                        /* UX-2 (44): a dimmer idle colour, so its hover to --text shows */
+  }
   .cancel {
     color: var(--text-muted);
   }
   /* UX-1 C: hover and disabled as the quiet Button */
+  .go:hover:not(:disabled),
   .cancel:hover,
   .link:hover {
     color: var(--text);

@@ -220,8 +220,8 @@ export interface ExplainDescription {
  *  board it is true on (`position`, `step`: the card line's moves played from that root). */
 type MarkWhere = { position?: 'before' | 'after'; step?: number }
 export type CardMark =
-  | ({ kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'yellow'; dashed: boolean; field: string } & MarkWhere)
-  | ({ kind: 'square'; sq: string; color: 'red'; field: string; piece?: string; pieceColor?: 'white' | 'black' } & MarkWhere)
+  | ({ kind: 'arrow'; from: string; to: string; color: 'green' | 'red' | 'yellow' | 'grey'; dashed: boolean; field: string; short?: boolean } & MarkWhere)
+  | ({ kind: 'square'; sq: string; color: 'red' | 'yellow'; field: string; piece?: string; pieceColor?: 'white' | 'black' } & MarkWhere)
 
 /** EXPLAIN-2 D: what a card sentence rests on ("Why?"), grouped by source type; only what the sentence already used. */
 export interface CardWhyItem {
@@ -237,7 +237,9 @@ export interface CardWhy {
 }
 
 export interface ExplainCard {
-  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost'
+  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost' | 'why_now'
+  /** WHY-NOW-2 E (dev builds): where "why it works now" took the sentence's slot, the source of the card it replaced (null: no card) */
+  replaced?: string | null
   sentence: string
   /** what the played move got, from its own stored line; null where nothing is proven */
   grey: string | null
@@ -290,8 +292,12 @@ export type GameSpeed = 'bullet' | 'blitz' | 'rapid' | 'classical'
 export interface GameSummary {
   id: number
   playedAt: string
-  /** null = the user's side could not be attributed (FIXPLAN O5) — never guessed. */
+  /** null = the user's side could not be attributed (FIXPLAN O5) — never guessed; also null for a game he turned off
+   *  (UX-2 C, "This is my game": `mine` false), which the app reads in the sides' names. */
   playerColor: Color | null
+  /** UX-2 C: whether the game is his ("This is my game"); false: read in the sides' names, out of every aggregate about
+   *  him. Absent on an older sidecar's answer: his. */
+  mine?: boolean
   skillLevel: number
   /** Which level→Elo ladder `skillLevel` was chosen on; null = before it was
    *  recorded, so the number can't be compared with a current one. */
@@ -335,6 +341,21 @@ export interface ImportResult {
   gameIds: number[]
   count: number
   issues: ImportIssue[]
+  /** UX-2 C: how many of them are his (by the name match, or the dialog's switch); the rest are someone else's */
+  mineCount?: number
+}
+
+/** UX-2 C: "This is my game" in a dialog: his or not, and his side when no name says it (null: the name match's) */
+export interface MineChoice {
+  mine: boolean
+  side: Color | null
+}
+
+/** UX-2 C: set_game_mine's answer: `needsSide` when no name says which side was his (Review asks White or Black) */
+export interface MineResult {
+  mine: boolean
+  playerColor: Color | null
+  needsSide?: boolean
 }
 
 export interface PlyInfo {
@@ -858,6 +879,22 @@ export interface MoveCost {
   line?: string | null
   lineBody?: string | null
   form?: string | null
+}
+/** WHY-NOW-2 E (dev builds only, build.SHOW_WHY_NOW; EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" for his good move (G) or his
+ *  missed chance (C) (`move_why_now`, and the `move_why_now` event for a pending one). `marks` are true on the board after `uci` (his
+ *  move for G, the missed move for C): their last move, the tactic's pieces (red), the square that changed (yellow, or null) and his
+ *  checks. `none`: no sentence here; `pending`: the test's searches are running, the event follows. */
+export interface MoveWhyNow {
+  key: string
+  none?: boolean
+  pending?: boolean
+  error?: string
+  sentence?: string
+  kind?: 'G' | 'C'
+  uci?: string
+  marks?: { their: string; red: string[]; yellow: string | null; check: [string, string][] }
+  /** C: the missed move's stored line, rooted before his move (the card's where today's line does not start with the missed move) */
+  line?: ExplainCard['line']
 }
 export interface MoveLabelsEvent {
   key: string
@@ -1989,11 +2026,16 @@ export const api = {
       ...(depth ? { depth } : {}),
     }),
   cancelAnalysis: () => rpc.cancel_analysis<{ ok: boolean }>(),
-  importPgn: (pgn: string, usernames: string[] = []) =>
+  /** *choice* (UX-2 C): the dialog's "This is my game" for one game; none, each game by its own name match */
+  importPgn: (pgn: string, usernames: string[] = [], choice?: MineChoice) =>
     rpc.import_pgn<ImportResult>({
       pgn,
       usernames,
+      ...(choice ? { mine: choice.mine, ...(choice.side ? { side: choice.side } : {}) } : {}),
     }),
+  /** UX-2 C: Review's "This is my game": on (his side by *side*, else the name match) or off */
+  setGameMine: (gameId: number, mine: boolean, usernames: string[] = [], side?: Color | null) =>
+    rpc.set_game_mine<MineResult>({ game_id: gameId, mine, usernames, ...(side ? { side } : {}) }),
   /** Import from a file the sidecar opens itself. An archive export runs to tens
    *  of megabytes and there is no reason to carry it through the RPC pipe. */
   importPgnFile: (path: string, usernames: string[] = []) =>
@@ -2009,6 +2051,9 @@ export const api = {
   /** COST-3 C (dev builds): Review's move's cost, at once or pending (then a `move_cost` event for `key`) */
   moveCost: (key: string, gameId: number, ply: number, runId?: number | null) =>
     rpc.move_cost<MoveCost>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
+  /** WHY-NOW-2 E (dev builds): "why it works now" for Review's move, at once or pending (then a `move_why_now` event for `key`) */
+  moveWhyNow: (key: string, gameId: number, ply: number, runId?: number | null) =>
+    rpc.move_why_now<MoveWhyNow>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
   /** COST-3 C (dev builds): Analysis's move's good-and-bad line, from the label worker's searches; at once or pending */
   moveCostLine: (key: string, startFen: string, moves: string[], index: number, label: string) =>
     rpc.move_cost_line<MoveCost>({ key, startFen, moves, index, label }),

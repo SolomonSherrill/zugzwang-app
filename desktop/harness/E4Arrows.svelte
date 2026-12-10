@@ -3,7 +3,7 @@
    *  the card line's first move where the card has a line) with the marks of that board and the legend, as Review shows them
    *  (cardModel.cardMarks, cardModel.legend; GameReview's legend markup). */
   import Board from '../src/lib/Board.svelte'
-  import { MARK_HEX } from '../src/lib/board/marks'
+  import { MARK_HEX, swatchFill } from '../src/lib/board/marks'
   import type { CardMark } from '../src/lib/api'
   import { cardMarks, legend } from '../src/lib/review/cardModel'
   import cases from './e4_arrows_fixtures.json'
@@ -43,7 +43,7 @@
             {#if lg.length}
               <div class="legend" data-testid="card-legend">
                 {#each lg as l (l.label)}
-                  <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? 'rgba(248, 113, 113, 0.72)' : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
+                  <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? swatchFill('red') : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
                 {/each}
               </div>
             {/if}

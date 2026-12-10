@@ -33,7 +33,7 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-5); /* UX-2 B (58): 14 px → 16 px, as Board and play's and Review's rows */
   }
   .line {
     display: flex;

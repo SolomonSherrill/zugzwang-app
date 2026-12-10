@@ -325,6 +325,12 @@
         {/each}
       </ul>
     </section>
+  {:else}
+    <!-- UX-2 (13, P9): the heading stays, with a line saying there are none -->
+    <section class="moments" aria-label="Key moments">
+      <div class="mh"><h2>Key moments</h2></div>
+      <p class="nomoments">No key moments in this game.</p>
+    </section>
   {/if}
 
   {#if report.context?.length}
@@ -344,7 +350,7 @@
   .offer {
     padding: 12px 14px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);
     background: var(--surface);
   }
   .offer p {
@@ -427,9 +433,9 @@
     color: var(--text-2);
     padding-left: 12px;
   }
+  /* UX-2 (22): the accuracy figure on the scale (was 17 px / 500): the heading's 15 px / 600 */
   .big {
-    font-size: 17px;
-    font-weight: 500;
+    font: var(--heading);
   }
   .link {
     background: none;
@@ -454,6 +460,11 @@
     margin: 0;
     font-size: 13px;
     font-weight: 600;
+  }
+  .nomoments {
+    margin: 0;
+    font: var(--secondary);
+    color: var(--text-3);
   }
   .mh span {
     color: var(--text-3);
@@ -485,7 +496,8 @@
     min-width: 0;
     width: 100%;
     display: grid;
-    grid-template-columns: 12px 16px 100px minmax(0, 1fr) auto 36px;
+    /* UX-2 (19): the label's track grows past 100 px for a long label ("104... exd1=Q+", about 117 px) */
+    grid-template-columns: 12px 16px minmax(100px, max-content) minmax(0, 1fr) auto 36px;
     gap: 8px;
     align-items: center;
     padding: 9px 0;
@@ -615,7 +627,7 @@
     flex: none;
     padding: 1px 6px;
     border: 1px solid var(--border-strong, var(--border));
-    border-radius: var(--radius-board);
+    border-radius: var(--radius-control);            /* UX-2 (22): a chip (was 4 px) */
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -624,7 +636,7 @@
     flex: none;
     background: none;
     border: 1px solid var(--border);
-    border-radius: var(--radius-board);
+    border-radius: var(--radius-control);            /* UX-2 (22): a chip (was 4 px) */
     padding: 1px 6px;
     color: var(--text-2);
     font: var(--secondary);

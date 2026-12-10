@@ -66,6 +66,7 @@ from features import explorer as F_explorer  # noqa: E402
 from features import friends as F_friends  # noqa: E402
 from features import check as F_check  # noqa: E402
 from features import cost as F_cost  # noqa: E402
+from features import whynow as F_whynow  # noqa: E402
 from features import level as F_level  # noqa: E402
 from features.books import BookRunner, RelabelRunner  # noqa: E402
 from features.coach import CoachRunner  # noqa: E402
@@ -130,14 +131,14 @@ def _setup_file_logging() -> Path | None:
 # CLEAN-1 C: each feature module lists its own (`DEFERRED`).
 _DEFERRED_METHODS = frozenset().union(*(m.DEFERRED for m in (
     F_app, F_books, F_play, F_games, F_review, F_records, F_coach, F_insights, F_spar, F_maia, F_puzzles, F_trainer,
-    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level)))
+    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level, F_whynow)))
 
 
 class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.GamesMixin, F_review.ReviewMixin,
              F_records.RecordsMixin, F_coach.CoachMixin, F_insights.InsightsMixin, F_spar.SparMixin, F_maia.MaiaMixin,
              F_puzzles.PuzzlesMixin, F_trainer.TrainerMixin, F_repertoire.RepertoireMixin, F_explorer.ExplorerMixin,
              F_friends.FriendsMixin, F_backups.BackupsMixin, F_check.CheckMixin, F_cost.CostMixin,
-             F_level.LevelMixin):
+             F_level.LevelMixin, F_whynow.WhyNowMixin):
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
 
@@ -215,6 +216,8 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
             self._line_check.shutdown()
         if self._cost is not None:
             self._cost.shutdown()
+        if self._why_now is not None:
+            self._why_now.shutdown()
         if getattr(self, "_analysis_live", None) is not None:
             self._analysis_live.shutdown()
         self._sync.shutdown()
@@ -399,6 +402,10 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
         if method in F_cost.COST_METHODS and not C.COST_ENABLED:
             # COST-3 C (owner, 2026-12-07, "go"): the move's cost in dev builds only; a packaged build shows what beta.30 shows
             common._reply_error(req_id, F_cost.NOT_AVAILABLE)
+            return
+        if method in F_whynow.WHY_NOW_METHODS and not C.WHY_NOW_SETS:
+            # WHY-NOW-2 E: "why it works now" in dev builds only (config.WHY_NOW_SETS); a packaged build shows what it shows today
+            common._reply_error(req_id, F_whynow.NOT_AVAILABLE)
             return
         try:
             if method in _DEFERRED_METHODS:

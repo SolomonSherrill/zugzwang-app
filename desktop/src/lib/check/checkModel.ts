@@ -132,6 +132,8 @@ export function checkLegend(marks: { kind: string; color: string }[]): { label: 
   if (has('arrow', 'purple')) out.push({ label: 'the move in the line', swatch: 'line', color: 'purple' })
   if (has('arrow', 'green')) out.push({ label: 'the move that works', swatch: 'line', color: 'green' })
   if (has('arrow', 'red')) out.push({ label: 'the threat', swatch: 'line', color: 'red' })
-  if (has('square', 'red')) out.push({ label: 'attacked squares', swatch: 'square', color: 'red' })
+  // UX-2 B (his read of UX-1 item 6): Check my line's red square is where the answer lands (line_check.py tints the answer
+  // arrow's destination), not "attacked squares" as on a card
+  if (has('square', 'red')) out.push({ label: 'where it answers', swatch: 'square', color: 'red' })
   return out
 }

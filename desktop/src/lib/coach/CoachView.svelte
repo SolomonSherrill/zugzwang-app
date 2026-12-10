@@ -11,6 +11,7 @@
   import { onMount } from 'svelte'
   import { api, sidecar, type CoachOverview, type CoachRow } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import Button from '../ui/Button.svelte'
   import { coachDate, countText, focusSub, recentText, rowTitle, rowsFor, windowText } from './coachModel'
   import PracticeSession from './PracticeSession.svelte'
@@ -76,7 +77,30 @@
     {#if error}
       <EmptyState tone="error" sentence="The coach could not read your games." sub={error} action={{ label: 'Try again', run: load }} />
     {:else if !ready}
-      <EmptyState sentence="Reading your games…" />
+      <!-- UX-2 (24; UX-1 P14): the page's shape while the overview is read (it can take a while: coach_overview answers
+           "building" until it is ready): Focus's three cards and Practice's header, empty. The sentence it replaces stays
+           for screen readers. -->
+      <div class="sk" data-testid="skeleton" role="status" aria-busy="true">
+        <span class="vh">Reading your games…</span>
+        <section class="panel" aria-hidden="true">
+          <div class="ph"><h2>Focus</h2><span><Placeholder w="320px" /></span></div>
+          <div class="cards">
+            {#each [0, 1, 2] as i (i)}
+              <div class="card" data-testid="coach-skeleton-card">
+                <p class="h3"><Placeholder w="70%" /></p>
+                <p class="big"><b><Placeholder w="40%" /></b></p>
+                <p class="sub"><Placeholder w="80%" /></p>
+                <p class="trend"><Placeholder w="60%" /></p>
+                <div class="acts"><span class="skbtn" style:width="74px"></span><span class="skbtn" style:width="82px"></span><span class="skbtn" style:width="116px"></span></div>
+              </div>
+            {/each}
+          </div>
+        </section>
+        <section class="panel" aria-hidden="true">
+          <div class="ph"><h2>Practice</h2><span>Positions from your games</span></div>
+          <p class="quiet pq"><Placeholder w="240px" /></p>
+        </section>
+      </div>
     {:else}
       <section class="panel" aria-labelledby="coach-focus">
         <div class="ph">
@@ -221,6 +245,31 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
+  }
+  .sk {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .card .h3 {
+    margin: 0;
+    font: var(--body-strong);
+  }
+  /* a button's place in the skeleton: its box, empty (Button's height) */
+  .skbtn {
+    height: 31px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+  }
+  /* read by screen readers, not drawn */
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .panel {
     border: 1px solid var(--border);

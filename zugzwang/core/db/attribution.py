@@ -23,12 +23,21 @@ class AttributionMixin:
         """A WHERE term excluding games marked not the user's; `1` before the migration."""
         return f"{alias}.not_owner = 0" if self.attribution_migrated else "1"
 
+    def mine_sql(self, alias: str = "g") -> str:
+        """UX-2 C: a WHERE term keeping only the games he marked his ("This is my game", `games.mine`, v36). Every
+        read-write open adds the column (`_migrate_v36`); a read-only handle on a database no v36 connection has opened
+        reads `1`. Probed, as `attribution_migrated` is."""
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(games)")}
+        return f"{alias}.mine = 1" if "mine" in cols else "1"
+
     def _owned_sql(self, alias: str = "g") -> str:
         """A WHERE term keeping only the user's games with a known side — what every
-        aggregate about the user reads. `1` before the migration."""
+        aggregate about the user reads. Before the attribution migration only `mine`
+        (UX-2 C) is tested."""
+        mine = self.mine_sql(alias)
         if not self.attribution_migrated:
-            return "1"
-        return f"({alias}.not_owner = 0 AND {alias}.player_color IS NOT NULL)"
+            return mine
+        return f"({alias}.not_owner = 0 AND {alias}.player_color IS NOT NULL AND {mine})"
 
     def migrate_attribution(self) -> bool:
         """Let `player_color` be NULL (unknown) and add `games.not_owner`.
@@ -72,17 +81,18 @@ class AttributionMixin:
                     start_white_rating INTEGER,
                     start_black_rating INTEGER,
                     start_white_est    INTEGER,
-                    start_black_est    INTEGER
+                    start_black_est    INTEGER,
+                    mine           INTEGER NOT NULL DEFAULT 1
                 );
                 INSERT INTO games_new
                     (id, played_at, player_color, skill_level, result, termination,
                      move_count, opening_eco, opening_name, pgn, final_fen, source,
                      external_id, speed, rated, ladder_version, start_white_rating,
-                     start_black_rating, start_white_est, start_black_est)
+                     start_black_rating, start_white_est, start_black_est, mine)
                 SELECT id, played_at, player_color, skill_level, result, termination,
                        move_count, opening_eco, opening_name, pgn, final_fen, source,
                        external_id, speed, rated, ladder_version, start_white_rating,
-                       start_black_rating, start_white_est, start_black_est
+                       start_black_rating, start_white_est, start_black_est, mine
                 FROM games;
                 DROP TABLE games;
                 ALTER TABLE games_new RENAME TO games;

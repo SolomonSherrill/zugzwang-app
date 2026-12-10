@@ -58,7 +58,7 @@
   .bars span {
     display: block;
     border-radius: var(--radius-control);
-    background: linear-gradient(90deg, var(--raised) 0%, #26272c 50%, var(--raised) 100%);
+    background: linear-gradient(90deg, var(--raised) 0%, var(--skeleton-shine) 50%, var(--raised) 100%);
     background-size: 200% 100%;
     animation: shimmer 1.2s ease-in-out infinite;
   }
@@ -90,7 +90,7 @@
     width: 100%;
   }
   .board span {
-    background: #202126;
+    background: var(--skeleton);
   }
   .board span.alt {
     background: var(--selected);

@@ -6,7 +6,8 @@
    * says "A new position, not from your games." The theme stays hidden until the answer. Any good move counts: the
    * move is judged as Try it judges (judge_move, core/retry.py), then practice_answer appends the attempt to the log
    * (append-only) and says Right or Not quite, the sentence, the theme, "One of your focus themes" where it is one, and
-   * when it comes back. Hint shows the square to look at; Show the answer counts as not known. "Earlier this session"
+   * when it comes back. Hint marks the piece to move with a green square and says so (UX-2 B, his read of UX-1 item 5: the
+   * quieter hint on purpose; an arrow would give the answer away); Show the answer counts as not known. "Earlier this session"
    * lists the answered ones.
    */
   import { onDestroy, onMount } from 'svelte'
@@ -326,6 +327,7 @@
               <Button kbd="H" disabled={phase !== 'answering' || hint} onclick={() => (hint = true)}>Hint</Button>
               <Button disabled={phase !== 'answering'} onclick={() => void showAnswer()}>Show the answer</Button>
             </div>
+            {#if hint && item.hintSquare && phase === 'answering'}<p class="small" data-testid="practice-hint">Hint: the piece to move is marked in green.</p>{/if}
             {#if phase === 'judging'}<p class="small">Checking your move…</p>{/if}
           {/if}
         {/if}

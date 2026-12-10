@@ -1,13 +1,17 @@
 <script lang="ts" generics="T extends string">
   /** One choice of a few, as the Eval / Material / Time switch: a 1px border box, the
-   *  selected segment filled with border (#222327) and text. A radiogroup; arrow keys move. */
+   *  selected segment filled with --selected (#2a2b30; UX-2 34: was --border, #222327) and text. A radiogroup; arrow keys move. */
   interface Props {
-    options: { value: T; label: string; disabled?: boolean }[]
+    /** title: a segment's tooltip (why it is disabled, what it does) */
+    options: { value: T; label: string; disabled?: boolean; title?: string }[]
     value: T
     label: string
     onchange?: (v: T) => void
+    /** UX-2 (28): the segments share the row's width (the opening page's options, a column of controls) */
+    fill?: boolean
+    testid?: string
   }
-  let { options, value = $bindable(), label, onchange }: Props = $props()
+  let { options, value = $bindable(), label, onchange, fill = false, testid }: Props = $props()
 
   function pick(v: T) {
     value = v
@@ -26,7 +30,7 @@
   }
 </script>
 
-<div class="seg" role="radiogroup" aria-label={label}>
+<div class="seg" class:fill role="radiogroup" aria-label={label} data-testid={testid}>
   {#each options as o, i (o.value)}
     <button
       type="button"
@@ -35,6 +39,7 @@
       tabindex={o.value === value ? 0 : -1}
       data-value={o.value}
       disabled={o.disabled}
+      title={o.title}
       onclick={() => pick(o.value)}
       onkeydown={(e) => key(e, i)}>{o.label}</button
     >
@@ -49,7 +54,14 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
+  .seg.fill {
+    display: flex;
+  }
+  .fill button {
+    flex: 1;
+  }
   button {
+    white-space: nowrap;
     background: transparent;
     color: var(--text-3);
     border: 0;
@@ -62,7 +74,7 @@
     color: var(--text);
   }
   button[aria-checked='true'] {
-    background: var(--border);
+    background: var(--selected);                 /* UX-2 (34): tokens.css names --selected for "a selected segment" */
     color: var(--text);
   }
   button:disabled {

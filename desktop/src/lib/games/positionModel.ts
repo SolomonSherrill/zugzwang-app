@@ -19,6 +19,8 @@ export type PositionRead =
       /** the position has no legal move (mate or stalemate): it can be analysed, not played */
       over: boolean
       check: boolean
+      /** UX-2 C: the moves the PGN plays (0 for a FEN or nothing) */
+      moves: number
     }
   | {
       ok: false
@@ -86,7 +88,14 @@ function done(board: Chess, from: 'start' | 'fen' | 'pgn'): PositionRead {
     from,
     over: board.moves().length === 0,
     check: board.inCheck(),
+    moves: from === 'pgn' ? board.history().length : 0,
   }
+}
+
+/** UX-2 C: what was pasted is a whole game's PGN (moves from the start or a SetUp FEN, at least one): the dialog also offers
+ *  "Analyse the game". */
+export function wholeGame(r: PositionRead): boolean {
+  return r.ok && r.from === 'pgn' && r.moves > 0
 }
 
 /** The first game of a PGN that may hold several (the next one starts at a header after movetext). */

@@ -150,7 +150,7 @@ describe.skipIf(!ready)(`COACH-3 D, Spar [${harnessBrowserName}]`, () => {
     expect(await aside(page).locator('.osub').textContent()).toMatch(/Spar, aiming at all your weak spots$/)
     await yourMove(page)
     await aside(page).getByRole('button', { name: 'Offer a draw' }).click()
-    await aside(page).getByRole('button', { name: 'Confirm the draw' }).click()
+    await aside(page).getByRole('button', { name: 'Confirm the draw offer' }).click()
     await expect.poll(() => aside(page).locator('.note.declined').textContent()).toBe('The coach declined the draw.')
     await resign(page)
     expect(await aside(page).locator('.sum').textContent()).toBe('The coach set up 3 moments. You caught 2.')

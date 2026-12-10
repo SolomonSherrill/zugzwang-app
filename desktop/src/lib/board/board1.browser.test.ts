@@ -226,8 +226,9 @@ describe.skipIf(!ready)(`BOARD-1 B, the board [${harnessBrowserName}]`, () => {
       '/?screen=trainer&state=promotion',
       async (p) => {
         await p.getByRole('button', { name: /^Promotion drill/ }).first().click()
-        await p.getByRole('button', { name: 'White', exact: true }).click()
-        await p.getByRole('button', { name: 'Line start', exact: true }).click()
+        // UX-2 (28): the opening page's choices are a radiogroup (ui/SegmentedControl)
+        await p.getByRole('radio', { name: 'White', exact: true }).click()
+        await p.getByRole('radio', { name: 'Line start', exact: true }).click()
         await p.getByRole('button', { name: /Train this line/ }).click()
         await p.waitForTimeout(500)
       },

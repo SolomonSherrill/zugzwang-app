@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Play, new game, against a friend (MinimalPlaySetup-friend.html; ruling C1): your friends, online first
-   *  (one who appears offline cannot be challenged, C2), Play as, the ten time controls, Send challenge (↵).
+   *  (one who appears offline cannot be challenged, C2; drawn in --text-3 with a grey dot and no hover, UX-2 47), You play,
+   *  the ten time controls, Send challenge (↵).
    *  The answer comes back here: waiting with Cancel, or why it did not start; an accepted challenge opens
    *  the game. */
   import { onDestroy, onMount, type Snippet } from 'svelte'
@@ -121,7 +122,7 @@
     padding: var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 24px;
     overflow-y: auto;
   }
   .lbl {
@@ -140,7 +141,7 @@
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 10px;
     background: transparent;
     border: 0;
@@ -163,7 +164,7 @@
     box-shadow: inset 2px 0 0 var(--yours);     /* OPEN-6 E: the selected row */
   }
   .fr.off {
-    color: var(--disabled);
+    color: var(--text-3);                        /* UX-2 (47): readable (5.2:1); the grey dot and no hover say it cannot be picked */
   }
   .dot {
     width: 8px;
@@ -191,7 +192,7 @@
     white-space: nowrap;
   }
   .fr.off .r {
-    color: var(--disabled);
+    color: var(--text-3);
   }
   .none {
     margin: 0;
@@ -216,7 +217,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
@@ -233,7 +234,7 @@
     cursor: default;
   }
   .saved {
-    margin: 10px 0 0;
+    margin: 12px 0 0;
     text-align: center;
     color: var(--text-3);
     font: var(--secondary);

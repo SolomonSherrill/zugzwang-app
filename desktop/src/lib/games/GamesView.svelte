@@ -60,6 +60,7 @@
     withMonths,
     appendPage,
     rowTitle,
+    notYours,
   } from './gamesModel'
   import { clearFilters, gamesView } from './gamesState.svelte'
   import ImportPopover from './ImportPopover.svelte'
@@ -69,11 +70,13 @@
     onopen: (gameId: number) => void
     /** Analyse a position: App opens the position's analysis */
     onfen: (fen: string) => void
-    /** Play it vs Stockfish: App starts a game from the position */
+    /** Play from here (UX-2 27: was "Play it vs Stockfish"): App starts a game from the position */
     onplayfen: (fen: string) => void
     onnav: (route: 'settings' | 'play') => void
+    /** UX-2 C: Analyse a position's "Analyse the game": App opens the imported game's Review, which analyses it */
+    ongame?: (gameId: number) => void
   }
-  let { onopen, onfen, onplayfen, onnav }: Props = $props()
+  let { onopen, onfen, onplayfen, onnav, ongame }: Props = $props()
 
   const f = $derived(gamesView.filters)
 
@@ -705,11 +708,11 @@
                 {@const opp = opponentCell(g)}
                 {@const lines = playerLines(g)}
                 {@const note = analysisNote(g, rowRun, rowQueue, rowErrors[g.id], jobs.now.analysis)}
-                <li class="zg row" class:sel={gamesView.selected === i} data-index={i}>
+                <li class="zg row" class:sel={gamesView.selected === i} data-index={i} data-game-id={g.id}>
                   <button
                     type="button"
                     class="open"
-                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}${note?.canAnalyse && rowErrors[g.id] ? `; analysis stopped: ${rowErrors[g.id]}` : ''}`}
+                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}${notYours(g) ? ', not yours' : ''}${note?.canAnalyse && rowErrors[g.id] ? `; analysis stopped: ${rowErrors[g.id]}` : ''}`}
                     title={rowTitle(lines, g.openingName, note?.canAnalyse ? rowErrors[g.id] : undefined)}
                     onclick={() => open(i)}
                   ></button>
@@ -729,10 +732,14 @@
                   </span>
                   <span class="stack">
                     <span class="el t2" title={g.openingName ?? undefined}>{shortOpening(g.openingName)}{#if g.openingEco}{' '}<span class="muted">{g.openingEco}</span>{/if}</span>
-                    {#if note}
+                    {#if note || notYours(g)}
                       <span class="note">
-                        <span class="nt" class:not={note.canAnalyse} title={rowErrors[g.id] ?? note.text}>{note.text}</span>
-                        {#if note.canAnalyse}<button type="button" class="an" onclick={() => analyseRow(g.id)}>Analyse</button>{/if}
+                        <!-- UX-2 C: a game he turned off ("This is my game") stays here, said quietly -->
+                        {#if notYours(g)}<span class="nt" data-testid="not-yours">Not yours</span>{/if}
+                        {#if note}
+                          <span class="nt" class:not={note.canAnalyse} title={rowErrors[g.id] ?? note.text}>{note.text}</span>
+                          {#if note.canAnalyse}<button type="button" class="an" onclick={() => analyseRow(g.id)}>Analyse</button>{/if}
+                        {/if}
                       </span>
                     {/if}
                   </span>
@@ -761,7 +768,7 @@
 
       <div class="hints">
         <span><Kbd keys="J" /> <Kbd keys="K" /> move through games</span>
-        <span><Kbd keys="Enter" /> open the review</span>
+        <span><Kbd keys="↵" /> open the review</span>
         <span><Kbd keys="/" /> search</span>
       </div>
     </main>
@@ -772,7 +779,9 @@
     <SharePgn gameId={sharing.id} style={sharing.style} onclose={() => (sharing = null)} />
   {/if}
   {#if popover}
-    <button type="button" class="veil" aria-label="Close" tabindex="-1" onclick={() => void closePopover()}></button>
+    <!-- UX-2 (41): Import PGN and Analyse a position are modal (Tab stays inside them); the veil stays clear, the popovers where
+         they were, and both sit above every notice (z 1060, as the other modals) -->
+    <button type="button" class="veil modal" aria-label="Close" tabindex="-1" onclick={() => void closePopover()}></button>
     <div class="anchor {popover}">
       {#if popover === 'import'}
         <ImportPopover onimported={imported} oncancel={() => void closePopover()} />
@@ -787,6 +796,12 @@
             onplayfen(fen)
           }}
           oncancel={() => void closePopover()}
+          ongame={ongame
+            ? (id) => {
+                popover = null
+                ongame(id)
+              }
+            : undefined}
         />
       {/if}
     </div>
@@ -901,7 +916,7 @@
     padding: 20px 28px 28px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 16px;
     max-width: 1180px;
     box-sizing: border-box;
   }
@@ -1013,12 +1028,12 @@
     padding: 12px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .mf {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     flex-wrap: wrap;
   }
   .mfl {
@@ -1198,7 +1213,7 @@
   .note {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     color: var(--text-3);
     font: var(--secondary);
     min-width: 0;
@@ -1322,7 +1337,7 @@
   .morerow {
     display: flex;
     justify-content: center;
-    padding: 10px;
+    padding: 12px;
     border-top: 1px solid var(--border);
   }
   .loaderr {
@@ -1339,7 +1354,10 @@
   .anchor {
     position: absolute;
     top: 44px;
-    z-index: 5;
+    z-index: 1060;                               /* UX-2 (41, 43): a modal, above every notice (1050) */
+  }
+  .veil.modal {
+    z-index: 1060;
   }
   .anchor.import {
     right: 112px;

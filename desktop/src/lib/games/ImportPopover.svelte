@@ -4,6 +4,8 @@
    * many, or choose a file; the button counts the games pasted, live. The import is the old
    * screen's (import_pgn, colour from the saved usernames, a report of any game that did not come
    * through whole: importReport.ts); the parent then queues the imported games for depth 14.
+   * UX-2 C: one game pasted shows "This is my game", set by the name match (games/mineModel.ts); a paste or a file of several
+   * games sets each by its own match, with no switch here (decided: the simpler), each changeable later in its Review.
    */
   import { onMount } from 'svelte'
   import { api, type ImportIssue, type ImportResult } from '../api'
@@ -11,6 +13,10 @@
   import { pickPgn } from '../pick'
   import { accounts } from '../settings.svelte'
   import { countPgnGames, importLabel } from './gamesModel'
+  import { asksSide, choiceOf, initialMine, linkedUsernames, type MineState } from './mineModel'
+  import MineSwitch from './MineSwitch.svelte'
+  import type { Color } from '../api'
+  import { focusTrap } from '../ui/focusTrap'
 
   interface Props {
     /** the games are stored: refresh and analyse them; `stay` when the popover shows a report */
@@ -30,7 +36,14 @@
 
   onMount(() => field?.focus())
 
-  const usernames = () => [accounts.lichess, accounts.chesscom].filter((u) => u.length > 0)
+  const usernames = () => linkedUsernames(accounts)
+
+  // UX-2 C: one game pasted: whose it is, before it goes (several: each by its own name match)
+  const single = $derived(count === 1)
+  let chosen = $state<{ text: string; s: MineState } | null>(null)
+  const mine = $derived<MineState>(chosen && chosen.text === text ? chosen.s : initialMine(text, usernames()))
+  const setMine = (v: boolean) => (chosen = { text, s: { ...mine, mine: v, side: v ? mine.matched : null } })
+  const setSide = (c: Color) => (chosen = { text, s: { ...mine, side: c } })
 
   async function run(call: () => Promise<ImportResult>) {
     importing = true
@@ -54,7 +67,9 @@
   }
   const importText = () => {
     from = null
-    if (count > 0) void run(() => api.importPgn(text, usernames()))
+    if (count === 0 || (single && asksSide(mine))) return
+    const choice = single ? choiceOf(mine) : undefined
+    void run(() => api.importPgn(text, usernames(), choice))
   }
   async function importFile() {
     const path = await pickPgn()
@@ -74,10 +89,16 @@
   }
 </script>
 
-<div class="pop" role="dialog" aria-label="Import PGN" tabindex="-1" onkeydown={key}>
+<!-- UX-2 (41): modal, as the shortcuts sheet: Tab stays inside it (ui/focusTrap.ts); Esc, a click outside and the focus going back are Games' -->
+<div class="pop" role="dialog" aria-modal="true" aria-label="Import PGN" tabindex="-1" onkeydown={key} use:focusTrap>
   <div class="title">Import PGN</div>
   <textarea bind:this={field} bind:value={text} rows="7" spellcheck="false" aria-label="PGN" disabled={importing}></textarea>
   <div class="hint">Paste one game or many. They are added to your games and analysed at depth 14.</div>
+  {#if single}
+    <MineSwitch checked={mine.mine} asking={mine.mine && mine.matched === null} side={mine.side} disabled={importing} onchange={setMine} onside={setSide} />
+  {:else if count > 1}
+    <div class="hint" data-testid="mine-many">A game is yours when one of its players is one of your usernames. Change it later in its review.</div>
+  {/if}
   {#if error}<div class="error" role="alert">{error}</div>{/if}
   {#if note}
     <div class="note" role="status">{from ? `From ${from}: ` : ''}{note}</div>
@@ -91,7 +112,7 @@
     <button type="button" class="ghost" disabled={importing} onclick={importFile}>Choose a file</button>
     <span class="grow"></span>
     <button type="button" class="quiet" onclick={oncancel}>{note ? 'Close' : 'Cancel'}</button>
-    <button type="button" class="primary" disabled={importing || count === 0} onclick={importText}>
+    <button type="button" class="primary" disabled={importing || count === 0 || (single && asksSide(mine))} onclick={importText}>
       {importing ? 'Importing…' : importLabel(count)}
     </button>
   </div>
@@ -105,10 +126,10 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 14px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font: var(--body);
     color: var(--text);
     font-variant-numeric: tabular-nums;

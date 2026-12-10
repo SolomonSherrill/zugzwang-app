@@ -41,6 +41,12 @@ export class MoveCosts {
   get(key: string | null): MoveCost | null {
     return key ? (this.byKey[key] ?? null) : null
   }
+
+  /** UX-2 C: forget every key starting with *prefix* (a game turned on or off: its costs are asked again, in its voice) */
+  forget(prefix: string): void {
+    for (const k of [...this.asked]) if (k.startsWith(prefix)) this.asked.delete(k)
+    this.byKey = Object.fromEntries(Object.entries(this.byKey).filter(([k]) => !k.startsWith(prefix)))
+  }
 }
 
 /** the app's one store (Review's card and Analysis's move line) */

@@ -41,6 +41,7 @@ async function openCard(prefs?: Record<string, unknown>): Promise<Page> {
   await page.goto(base + '/?screen=review&game=main&ply=1&state=cards')
   await page.locator('cg-board:visible').first().waitFor()
   await page.getByRole('tab', { name: 'Moves' }).click()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
   // step forward to the first move with a card
   for (let i = 0; i < 80; i++) {
     if ((await page.locator('[data-testid="move-card"][data-has-card="1"]').count()) > 0) break
@@ -154,6 +155,7 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     await page.goto(base + '/?screen=review&game=main&ply=1&state=cards')
     await page.locator('cg-board:visible').first().waitFor()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     for (let i = 0; i < 80 && !(await page.getByText('Guess first: play the move you would have played.').count()); i++) {
       await page.keyboard.press('ArrowRight')
       await page.waitForTimeout(60)
@@ -170,6 +172,7 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     await page.goto(base + '/?screen=review&game=main&ply=1&state=cards')
     await page.locator('cg-board:visible').first().waitFor()
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     for (let i = 0; i < 80 && !(await page.getByText('Guess first: play the move you would have played.').count()); i++) {
       await page.keyboard.press('ArrowRight')
       await page.waitForTimeout(60)

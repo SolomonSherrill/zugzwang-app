@@ -1,6 +1,16 @@
+/// <reference types="node" />
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Key } from 'chessground/types'
 import {
+  ARROW_OPACITY,
+  MARK_HEX,
+  SQUARE_OPACITY,
+  markVars,
+  squareHex,
+  swatchFill,
   DASH,
   GAP,
   HEAD_LEN,
@@ -186,5 +196,65 @@ describe('converging arrows (EXPLAIN-4 D)', () => {
     const k = arrowGeometry('e3', 'c2', 'white', true)
     const kf = arrowGeometry('e3', 'c2', 'white')
     expect(Math.hypot(k.tip.x - kf.tip.x, k.tip.y - kf.tip.y)).toBeCloseTo(0.3)
+  })
+})
+
+
+describe('the mark colours, written once (UX-2 B: UX-1 marks F11, F3; his read of items 4 and 7)', () => {
+  // fileURLToPath, not URL.pathname: on Windows .pathname is /D:/… and join() makes D:\D:\… (beta.35's first Windows run, BETA.md)
+  const src = fileURLToPath(new URL('../../', import.meta.url))
+  const appCss = readFileSync(join(src, 'app.css'), 'utf8')
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((f) => {
+      const p = join(dir, f)
+      return statSync(p).isDirectory() ? files(p) : /\.(svelte|ts|css)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []
+    })
+
+  it('six colours: grey back for their last move only (WHY-NOW-2 E, #3F3F46); arrows at 0.88, squares at 0.42', () => {
+    expect(MARK_HEX).toEqual({ yellow: '#FACC15', red: '#F87171', blue: '#60A5FA', green: '#4ADE80', purple: '#8B8FF8', grey: '#3F3F46' })
+    expect(ARROW_OPACITY).toBe(0.88)
+    expect(SQUARE_OPACITY).toBe(0.42)
+  })
+
+  it('the board wrapper sets each square tint and plain colour from MARK_HEX (the values app.css used to write)', () => {
+    const v = markVars('stone')
+    expect(v).toContain('--mk-yellow: rgba(250, 204, 21, 0.42);')
+    expect(v).toContain('--mk-red: rgba(248, 113, 113, 0.42);')
+    expect(v).toContain('--mk-blue: rgba(96, 165, 250, 0.42);')
+    expect(v).toContain('--mk-green: rgba(74, 222, 128, 0.42);')
+    expect(v).toContain('--mk-purple: rgba(139, 143, 248, 0.42);')
+    expect(v).toContain('--mk-purple-rgb: 139, 143, 248;')
+    expect(v).toContain('--mk-red-rgb: 248, 113, 113;')
+  })
+
+  it('item 4: on the Blue theme the blue square is #1E40AF at 42 %; the other themes and the arrows keep #60A5FA', () => {
+    expect(squareHex('blue', 'blue')).toBe('#1E40AF')
+    expect(markVars('blue')).toContain('--mk-blue: rgba(30, 64, 175, 0.42);')
+    expect(markVars('blue')).toContain('--mk-blue-rgb: 96, 165, 250;')
+    for (const t of ['stone', 'slate', 'olive', 'green', 'walnut'] as const) expect(squareHex('blue', t)).toBe('#60A5FA')
+    for (const c of ['yellow', 'red', 'green', 'purple'] as const) expect(squareHex(c, 'blue')).toBe(MARK_HEX[c])
+  })
+
+  it("the legends' square swatches are the mark colours at 0.72 (as written before)", () => {
+    expect(swatchFill('red')).toBe('rgba(248, 113, 113, 0.72)')
+    expect(swatchFill('blue')).toBe('rgba(96, 165, 250, 0.72)')
+  })
+
+  it('app.css reads every mark square, the premove and the check glow from the variables', () => {
+    for (const c of Object.keys(MARK_HEX)) expect(appCss).toContain(`cg-board square.mk-${c} { background-image: linear-gradient(var(--mk-${c}), var(--mk-${c})); }`)
+    expect(appCss).toMatch(/square\.current-premove \{\s*background-color: rgba\(var\(--mk-purple-rgb\), 0\.35\);/)
+  })
+
+  it('no file under src/ writes a mark colour of its own (they drift otherwise): only marks.ts holds them', () => {
+    const triplets = Object.values(MARK_HEX).map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))
+    const hits: string[] = []
+    for (const f of files(src)) {
+      if (/board[\\/]marks\.ts$|styles[\\/]tokens\.css$/.test(f)) continue // marks.ts; tokens.css is generated (--yours-*, not marks); either separator (Windows: \)
+      const text = readFileSync(f, 'utf8')
+      for (const [r, g, b] of triplets) if (new RegExp(`\\b${r},\\s*${g},\\s*${b}\\b`).test(text)) hits.push(`${f.slice(src.length)}: ${r}, ${g}, ${b}`)
+    }
+    for (const line of appCss.split('\n').filter((l) => l.startsWith('cg-board')))
+      for (const h of Object.values(MARK_HEX)) if (line.toLowerCase().includes(h.toLowerCase())) hits.push('app.css: ' + h)
+    expect(hits).toEqual([])
   })
 })

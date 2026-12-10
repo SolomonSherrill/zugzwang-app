@@ -10,7 +10,8 @@
   const dot = $derived(size >= 40 ? 11 : 9)
 </script>
 
-<span class="av" aria-hidden="true" style:width="{size}px" style:height="{size}px" style:font-size="{size >= 40 ? 16 : size >= 28 ? 12 : 11}px"
+<!-- UX-2 (66, friends#22): the initials on the type scale, 15 px (--heading's size) at 40 px and over, 12 px (--secondary's) below; were 16 / 12 / 11 -->
+<span class="av" class:big={size >= 40} aria-hidden="true" style:width="{size}px" style:height="{size}px"
   >{initial(handle)}{#if online !== null}<span class="dot" class:on={online} style:width="{dot}px" style:height="{dot}px"></span>{/if}</span
 >
 
@@ -21,10 +22,14 @@
     border-radius: var(--radius-round);
     background: var(--selected);
     color: var(--text);
+    font: var(--secondary);
     font-weight: 600;
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+  .av.big {
+    font: var(--heading);
   }
   .dot {
     position: absolute;

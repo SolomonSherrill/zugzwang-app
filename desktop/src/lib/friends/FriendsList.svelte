@@ -4,6 +4,7 @@
    *  row opens the Challenge popover (MinimalFriends-challenge.html; ruling C2: none for a friend offline). */
   import Button from '../ui/Button.svelte'
   import Avatar from './Avatar.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
   import ChallengePopover from './ChallengePopover.svelte'
   import { floating } from '../ui/floating'
   import LinkedAccounts from './LinkedAccounts.svelte'
@@ -12,7 +13,8 @@
   import { errorText, friendsState, refreshList } from './friendsState.svelte'
 
   interface Props {
-    list: FriendsList
+    /** null while the list loads: the page drawn empty, its rows as placeholders (UX-2, 64) */
+    list: FriendsList | null
     linked: Linked[] | null
     onopen: (handle: string) => void
     onlinked: () => void
@@ -23,12 +25,13 @@
   let add = $state('')
   let note = $state<{ text: string; bad: boolean } | null>(null)
   let busy = $state(false)
-  const friends = $derived(onlineFirst(list.friends))
+  const friends = $derived(list ? onlineFirst(list.friends) : [])
   const source = $derived(friendsState.status?.ratingSource?.source.split(',')[0] ?? 'ChessGoals')
-  const requests = $derived([
-    ...list.incoming.map((r) => ({ ...r, dir: 'in' as const })),
-    ...list.outgoing.map((r) => ({ ...r, dir: 'out' as const })),
-  ])
+  const requests = $derived(
+    list
+      ? [...list.incoming.map((r) => ({ ...r, dir: 'in' as const })), ...list.outgoing.map((r) => ({ ...r, dir: 'out' as const }))]
+      : [],
+  )
   const needLinks = $derived(linked !== null && !(['chesscom', 'lichess'] as const).every((s) => linked.some((l) => l.site === s && l.verified)))
 
   async function send() {
@@ -51,12 +54,21 @@
       busy = false
     }
   }
-  async function act(fn: () => Promise<unknown>) {
+  // UX-2 (60, friends#31): a row's Accept, Decline, Cancel or Unblock is busy on its own (its buttons off while the call runs, so a
+  // double click sends once) and its error shows in that row, not in the add-friend line at the top. Keyed "in:<id>", "out:<id>", "b:<handle>"
+  let rowBusy = $state<Record<string, boolean>>({})
+  let rowError = $state<Record<string, string>>({})
+  async function act(key: string, fn: () => Promise<unknown>) {
+    if (rowBusy[key]) return
+    rowBusy[key] = true
+    delete rowError[key]
     try {
       await fn()
       await refreshList()
     } catch (e) {
-      note = { text: errorText(e), bad: true }
+      rowError[key] = errorText(e)
+    } finally {
+      delete rowBusy[key]
     }
   }
   // FRIENDS-2: the Challenge popover, open for one friend at a time
@@ -76,24 +88,39 @@
     {#if note}<span class="note" class:bad={note.bad} role="status">{note.text}</span>{/if}
   </div>
 
+  {#if !list && friendsState.incomingHint > 0}
+    <!-- UX-2 (64): the requests the heartbeat has counted, drawn empty while the list loads, so the friends below do not move -->
+    <section class="panel" aria-hidden="true" data-testid="requests-skeleton">
+      <div class="phead bordered"><h2>Requests <span class="count yours">{friendsState.incomingHint}</span></h2></div>
+      <ul>
+        {#each Array(friendsState.incomingHint) as _, i (i)}
+          <li class="req" class:first={i === 0}>
+            <span class="avsk small"></span>
+            <span class="grow"><Placeholder w="{[38, 30, 44][i % 3]}%" /></span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
   {#if requests.length}
     <section class="panel" aria-labelledby="req-h">
       <div class="phead bordered"><h2 id="req-h">Requests <span class="count yours">{requests.length}</span></h2></div>
       <ul>
         {#each requests as r, i (r.dir + r.id)}
+          {@const key = r.dir + ':' + r.id}
           <li class="req" class:first={i === 0}>
             <Avatar handle={r.handle} size={24} />
             <span class="strong">{r.handle}</span>
             <span class="text2">{r.dir === 'in' ? 'wants to be friends' : 'Request sent'}</span>
             <span class="grow"></span>
-            <span class="when">{agoLabel(r.created, now)}</span>
+            {#if rowError[key]}<span class="rowerr" role="alert">{rowError[key]}</span>{:else}<span class="when">{agoLabel(r.created, now)}</span>{/if}
             {#if r.dir === 'in'}
               <span class="pair">
-                <Button onclick={() => act(() => friendsApi.answer(r.id, true))}>Accept</Button>
-                <Button variant="quiet" onclick={() => act(() => friendsApi.answer(r.id, false))}>Decline</Button>
+                <Button disabled={!!rowBusy[key]} onclick={() => act(key, () => friendsApi.answer(r.id, true))}>Accept</Button>
+                <Button variant="quiet" disabled={!!rowBusy[key]} onclick={() => act(key, () => friendsApi.answer(r.id, false))}>Decline</Button>
               </span>
             {:else}
-              <Button variant="quiet" onclick={() => act(() => friendsApi.cancel(r.id))}>Cancel</Button>
+              <Button variant="quiet" disabled={!!rowBusy[key]} onclick={() => act(key, () => friendsApi.cancel(r.id))}>Cancel</Button>
             {/if}
           </li>
         {/each}
@@ -102,8 +129,28 @@
   {/if}
 
   <section class="panel" aria-labelledby="fr-h">
-    <div class="phead"><h2 id="fr-h">Friends <span class="count">{friends.length}</span></h2><span class="muted">Online first</span></div>
-    {#if friends.length}
+    <div class="phead"><h2 id="fr-h">Friends <span class="count">{#if list}{friends.length}{:else}<Placeholder w="14px" />{/if}</span></h2><span class="muted">Online first</span></div>
+    {#if !list}
+      <!-- UX-2 (64, friends#28): the list's own layout, empty, while it loads; the words stay for a screen reader -->
+      <p class="vh" role="status">Opening your friends…</p>
+      <div class="grid colhead" aria-hidden="true"><span>Friend</span><span>Ratings</span><span>Won, drawn, lost</span><span>Last game</span><span></span></div>
+      <ul aria-hidden="true" data-testid="friends-skeleton">
+        {#each [64, 52, 72, 58, 46] as w, i (i)}
+          <li class="fli sk">
+            <div class="grid row four">
+              <span class="who">
+                <span class="avsk"></span>
+                <span class="names"><span class="el strong"><Placeholder w="{w}%" /></span><span class="el sub"><Placeholder w="40%" /></span></span>
+              </span>
+              <span class="el ratings"><Placeholder w="{w + 10}%" /></span>
+              <span><Placeholder w="70%" /></span>
+              <span><Placeholder w="60%" /></span>
+            </div>
+            <span class="end"></span>
+          </li>
+        {/each}
+      </ul>
+    {:else if friends.length}
       <div class="grid colhead" aria-hidden="true"><span>Friend</span><span>Ratings</span><span>Won, drawn, lost</span><span>Last game</span><span></span></div>
       <ul>
         {#each friends as f (f.handle)}
@@ -148,16 +195,17 @@
 
   {#if (needLinks || friendsState.chesscomLink.state === 'linked') && linked}<LinkedAccounts {linked} onchange={onlinked} />{/if}
 
-  {#if list.blocked.length}
+  {#if list?.blocked.length}
     <p class="blocked">
-      Blocked: {#each list.blocked as b, i (b.handle)}{i ? ', ' : ''}{b.handle}
-        <button type="button" class="link" onclick={() => act(() => friendsApi.unblock(b.handle))}>Unblock</button>{/each}
+      Blocked: {#each list.blocked as b, i (b.handle)}{@const key = 'b:' + b.handle}{i ? ', ' : ''}{b.handle}
+        <button type="button" class="link" disabled={!!rowBusy[key]} onclick={() => act(key, () => friendsApi.unblock(b.handle))}>Unblock</button
+        >{#if rowError[key]}<span class="rowerr" role="alert">{rowError[key]}</span>{/if}{/each}
     </p>
   {/if}
-  <p class="foot">
+  {#if list}<p class="foot">
     Ratings come from your friends' linked Chess.com and Lichess accounts. A Lichess-only rating shows as ≈, converted to the Chess.com scale with the
     ChessGoals rating comparison.
-  </p>
+  </p>{/if}
 </main>
 
 <style>
@@ -355,7 +403,7 @@
   .who {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (66, friends#24): was 10px */
     min-width: 0;
   }
   .names {
@@ -377,7 +425,7 @@
   }
   .ratings {
     display: flex;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (66, friends#24): was 14px */
     color: var(--text-2);
   }
   .fig {
@@ -392,6 +440,53 @@
   }
   .empty {
     padding: 0 16px 16px;
+  }
+  .link:disabled {
+    color: var(--text-3);
+    cursor: default;
+  }
+  /* UX-2 (60): a row's own error, in the place of its time (a request) or after its Unblock */
+  .rowerr {
+    color: var(--loss);
+    font: var(--secondary);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .blocked .rowerr {
+    margin-left: var(--space-3);
+  }
+  /* UX-2 (64): the loading rows: an avatar's circle, the row's own size; no pointer, no hover */
+  .fli.sk,
+  .fli.sk:hover {
+    background: transparent;
+  }
+  .fli.sk .row {
+    cursor: default;
+  }
+  .avsk.small {
+    width: 24px;
+    height: 24px;
+  }
+  .fli.sk .names {
+    flex: 1;
+  }
+  .avsk {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-round);
+    background: var(--raised);
+  }
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
   .link {
     background: none;

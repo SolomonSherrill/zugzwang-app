@@ -117,7 +117,6 @@
     padding-left: 12px;
   }
   .big {
-    font-size: 17px;
-    font-weight: 500;
+    font: var(--heading);                            /* UX-2 (22): as the Report's figure (was 17 px / 500) */
   }
 </style>

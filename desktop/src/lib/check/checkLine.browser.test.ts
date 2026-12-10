@@ -45,6 +45,7 @@ async function openReview(viewport = { width: 1440, height: 940 }): Promise<Page
   await page.locator('cg-board:visible').first().waitFor()
   await page.waitForFunction(() => /\d+ of \d+/.test(document.querySelector('.nav .where')?.textContent ?? ''))
   await page.getByRole('tab', { name: 'Moves' }).click()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
   // ?ply=N shows the game after its move N+1 (the case's move, 5... Qxe4+): one back is the position before it
   await page.keyboard.press('ArrowLeft')
   await page.waitForFunction(() => / 9 of \d+/.test(document.querySelector('.nav .where')?.textContent ?? ''))
@@ -144,7 +145,7 @@ describe.skipIf(!ready)(`CHECK-1 B6: Check my line [${harnessBrowserName}]`, () 
     // the attacked square is drawn plain red: the move's quality tint stays off while the verdict's marks are drawn (as
     // under a card's), so it never mixes into another colour (round 4's visual checks: "tan", the legend's red missing)
     await expect.poll(() => page.locator('.board-wrap:visible cg-board square.mk-red').evaluateAll((s) => s.map((e) => /\blq\b/.test(e.className)))).toEqual([false])
-    expect(await page.getByTestId('card-legend').textContent()).toBe('the threatattacked squares')
+    expect(await page.getByTestId('card-legend').textContent()).toBe('the threatwhere it answers')
     expect(await result.locator('.mk.no').count()).toBe(1)
     // the note went with the check and nowhere else
     const sent = await page.evaluate(() => {

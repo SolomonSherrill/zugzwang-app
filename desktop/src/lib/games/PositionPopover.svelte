@@ -2,25 +2,62 @@
   /**
    * Analyse a position (UI-BUILD-3 E; mockup design/mockups/MinimalGames-position.html): paste a
    * FEN, or a PGN to start from its last move; a small board shows it and a line says whether it
-   * is legal. Reusable: Games shows it as a popover under its header button, App as a dialog for
-   * Home's "Analyse a game". Nothing pasted is the starting position.
+   * is legal. Reusable: Games shows it under its header button, App as a dialog for Home's "Analyse a position". Nothing pasted
+   * is the starting position. UX-2 (41): modal in both places, as the shortcuts sheet: Tab stays inside it (ui/focusTrap.ts).
+   * UX-2 C: a whole game's PGN pasted also offers "Analyse the game" (imported, analysed and opened in Review, as an imported
+   * game is), with "This is my game" before it goes, set by the name match (games/mineModel.ts).
    */
   import { onMount } from 'svelte'
   import Board from '../Board.svelte'
-  import { previewPlacement, readPosition } from './positionModel'
+  import { firstGame, previewPlacement, readPosition, wholeGame } from './positionModel'
+  import { asksSide, choiceOf, initialMine, linkedUsernames, type MineState } from './mineModel'
+  import MineSwitch from './MineSwitch.svelte'
+  import { api, type Color } from '../api'
+  import { accounts } from '../settings.svelte'
+  import { focusTrap } from '../ui/focusTrap'
 
   interface Props {
     onanalyse: (fen: string) => void
     onplay: (fen: string) => void
     oncancel: () => void
+    /** UX-2 C: "Analyse the game": the game is imported; its Review opens and analyses it (none: the button is not offered) */
+    ongame?: (gameId: number) => void
   }
-  let { onanalyse, onplay, oncancel }: Props = $props()
+  let { onanalyse, onplay, oncancel, ongame }: Props = $props()
 
   let text = $state('')
   let field: HTMLTextAreaElement | undefined = $state()
   const read = $derived(readPosition(text))
   const placement = $derived(previewPlacement(read))
   const NO_DESTS = new Map()
+
+  // ── UX-2 C: a whole game's PGN ──────────────────────────────────────────────
+  const isGame = $derived(!!ongame && wholeGame(read))
+  const gameText = $derived(isGame ? firstGame(text.trim()) : '')
+  /** his choice for the game pasted now (a new paste starts from its own name match) */
+  let chosen = $state<{ text: string; s: MineState } | null>(null)
+  const mine = $derived<MineState>(chosen && chosen.text === gameText ? chosen.s : initialMine(gameText, linkedUsernames(accounts)))
+  let importing = $state(false)
+  let error = $state<string | null>(null)
+  function setMine(v: boolean) {
+    chosen = { text: gameText, s: { ...mine, mine: v, side: v ? mine.matched : null } }
+  }
+  function setSide(c: Color) {
+    chosen = { text: gameText, s: { ...mine, side: c } }
+  }
+  async function analyseGame() {
+    if (!isGame || !ongame || importing || asksSide(mine)) return
+    importing = true
+    error = null
+    try {
+      const res = await api.importPgn(gameText, linkedUsernames(accounts), choiceOf(mine))
+      ongame(res.gameId)
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    } finally {
+      importing = false
+    }
+  }
 
   onMount(() => field?.focus())
 
@@ -37,12 +74,14 @@
       oncancel()
     } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
-      analyse()
+      // the primary button's action: the game's when a whole game is pasted (UX-2 C), else the position's
+      if (isGame) void analyseGame()
+      else analyse()
     }
   }
 </script>
 
-<div class="pop" role="dialog" aria-label="Analyse a position" tabindex="-1" onkeydown={key}>
+<div class="pop" role="dialog" aria-modal="true" aria-label="Analyse a position" tabindex="-1" onkeydown={key} use:focusTrap>
   <div class="title">Analyse a position</div>
   <textarea
     bind:this={field}
@@ -85,11 +124,26 @@
       <span class="hint">Paste a FEN, or a PGN to start from its last move.</span>
     </div>
   </div>
+  {#if isGame}
+    <!-- UX-2 C: the game itself: whose it is, before it goes -->
+    <div class="game" data-testid="position-game">
+      <MineSwitch checked={mine.mine} asking={mine.mine && mine.matched === null} side={mine.side} disabled={importing} onchange={setMine} onside={setSide} />
+      <span class="grow"></span>
+      <button type="button" class="primary" disabled={importing || asksSide(mine)} onclick={() => void analyseGame()}>
+        {importing ? 'Importing…' : 'Analyse the game'}
+      </button>
+    </div>
+    {#if error}<div class="error" role="alert">{error}</div>{/if}
+  {/if}
   <div class="actions">
-    <button type="button" class="ghost" disabled={!read.ok || read.over} onclick={play}>Play it vs Stockfish</button>
+    <button type="button" class="ghost" disabled={!read.ok || read.over} onclick={play}>Play from here</button>
     <span class="grow"></span>
     <button type="button" class="quiet" onclick={oncancel}>Cancel</button>
-    <button type="button" class="primary" disabled={!read.ok} onclick={analyse}>Analyse</button>
+    {#if isGame}
+      <button type="button" class="ghost" disabled={!read.ok} onclick={analyse}>Analyse the position</button>
+    {:else}
+      <button type="button" class="primary" disabled={!read.ok} onclick={analyse}>Analyse</button>
+    {/if}
   </div>
 </div>
 
@@ -101,10 +155,10 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 14px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font: var(--body);
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -135,7 +189,7 @@
   }
   .body {
     display: flex;
-    gap: 14px;
+    gap: 16px;
     align-items: flex-start;
   }
   .mini {
@@ -166,10 +220,30 @@
     font: var(--secondary);
     margin-top: 6px;
   }
-  .actions {
+  .actions,
+  .game {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* UX-2 C: the game's row, above the position's actions, a hairline between */
+  .game {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .error {
+    font: var(--secondary);
+    color: var(--text);
+  }
+  .error::before {
+    content: '';
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    background: var(--loss);
+    margin-right: 8px;
+    vertical-align: 1px;
   }
   .grow {
     flex: 1;
@@ -203,7 +277,8 @@
     font-weight: 500;
   }
   .primary:hover:not(:disabled) {
-    background: #ffffff; /* as ui/Button's primary (UX-1 C playgames#20) */
+    background: var(--primary-hover); /* as ui/Button's primary (UX-1 C playgames#20; UX-2 39: the token) */
+    border-color: var(--primary-hover);
   }
   button:disabled {
     cursor: default;

@@ -41,12 +41,12 @@ const pair = (ev: Ev[], who: string) => describe(who, pairSounds(ev))
 const PUBLIC = resolve(here, '..', 'public')
 
 const SCEN = [
-  { name: 'Play, Stockfish', url: '/?screen=play', start: async (p: Page) => { await p.getByRole('button', { name: /^Start game/ }).click() } },
+  { name: 'Play, Stockfish', url: '/?screen=play', start: async (p: Page) => { await p.getByRole('button', { name: /^Start the game/ }).click() } },
   { name: 'Play, Humanlike (Maia)', url: '/?screen=play&maia=installed', start: async (p: Page) => {
     const setup = p.locator('aside[aria-label="New game"]')
     await setup.getByRole('radio', { name: 'Humanlike' }).click()
     await setup.getByTestId('humanlike-strength').filter({ hasText: /≈|Maia/ }).waitFor()
-    await setup.getByRole('button', { name: /^Start game/ }).click()
+    await setup.getByRole('button', { name: /^Start the game/ }).click()
   } },
   { name: 'Spar, the coach (Maia)', url: '/?screen=coach&maia=installed&spar=games', start: async (p: Page) => {
     await p.getByTestId('spar-strength').filter({ hasText: '≈' }).waitFor({ timeout: 15_000 })

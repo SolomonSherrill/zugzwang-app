@@ -101,6 +101,8 @@ class Row:
     start_white_est: int | None = None
     start_black_rating: int | None = None
     start_black_est: int | None = None
+    # UX-2 C: 1 his game, 0 someone else's ("This is my game"): read with no side of his (`side`)
+    mine: int = 1
     # derived once
     h: dict = field(default_factory=dict)
     t: datetime | None = None
@@ -110,10 +112,16 @@ class Row:
         self.t = parse_time(self.played_at)
 
     @property
+    def side(self) -> str | None:
+        """His side, or None: unknown, or a game he turned off (UX-2 C), which the list reads as it reads a game whose
+        side is unknown (both names, no result of his, no accuracy of his)."""
+        return self.player_color if self.mine and self.player_color in ("white", "black") else None
+
+    @property
     def outcome(self) -> str | None:
-        if self.player_color not in ("white", "black"):
+        if self.side is None:
             return None
-        return _outcome(self.player_color, self.result)
+        return _outcome(self.side, self.result)
 
     @property
     def time_control(self) -> str | None:
@@ -143,13 +151,13 @@ class Row:
             return n if n in ("Stockfish", "Humanlike") else "Stockfish"
         if self.source == "coach":          # Spar (COACH-3 D)
             return "Coach"
-        side = "white" if self.player_color == "black" else "black"
+        side = "white" if self.side == "black" else "black"
         return self.name(side) or "Unknown"
 
     def user_accuracy(self) -> float | None:
-        if self.run_id is None or self.player_color not in ("white", "black"):
+        if self.run_id is None or self.side is None:
             return None
-        return self.white_accuracy if self.player_color == "white" else self.black_accuracy
+        return self.white_accuracy if self.side == "white" else self.black_accuracy
 
 
 def load_rows(conn) -> list[Row]:
@@ -163,7 +171,7 @@ def load_rows(conn) -> list[Row]:
                     THEN substr(g.pgn, 1, instr(g.pgn, char(10) || char(10)))
                     ELSE g.pgn END AS head,
                r.id AS run_id, r.white_accuracy, r.black_accuracy,
-               g.start_white_rating, g.start_white_est, g.start_black_rating, g.start_black_est
+               g.start_white_rating, g.start_white_est, g.start_black_rating, g.start_black_est, {mine} AS mine
         FROM games g
         LEFT JOIN analysis_runs r ON r.id = (
             SELECT s.id FROM analysis_runs s
@@ -171,6 +179,8 @@ def load_rows(conn) -> list[Row]:
             ORDER BY {standard} DESC, s.id DESC LIMIT 1
         )
     """.replace("{standard}", standard_run_sql("s"))
+    # UX-2 C: `games.mine` (v36); 1 on a database no v36 connection has opened
+    sql = sql.replace("{mine}", "g.mine" if any(r[1] == "mine" for r in conn.execute("PRAGMA table_info(games)")) else "1")
     # POLISH-1 D: in one SQLite step (core/bulk.py), so a start's background threads do not hold every row up
     return [Row(*r) for r in fetch_rows(conn, sql, order_by='"played_at" DESC, "id" DESC')]
 
@@ -221,7 +231,7 @@ def matches(row: Row, q: GamesQuery, since: datetime | None, until: datetime | N
             tz: tzinfo | None = None) -> bool:
     if q.result in ("win", "draw", "loss") and row.outcome != q.result:
         return False
-    if q.color in ("white", "black") and row.player_color != q.color:
+    if q.color in ("white", "black") and row.side != q.color:
         return False
     if q.source != "all" and row.source != q.source:
         return False
@@ -300,7 +310,8 @@ def start_ratings(w: int | None, w_est: int | None, b: int | None, b_est: int | 
 def game_item(r: Row) -> dict:
     """One listed game, in `list_games`'s field names plus `timeControl` and `outcome`."""
     return {
-        "id": r.id, "playedAt": r.played_at, "playerColor": r.player_color,
+        # UX-2 C: a game he turned off has no side of his here (the list reads it as an unknown side's) and says so (mine)
+        "id": r.id, "playedAt": r.played_at, "playerColor": r.side, "mine": bool(r.mine),
         "skillLevel": r.skill_level, "ladderVersion": r.ladder_version,
         "result": r.result, "termination": r.termination, "moveCount": r.move_count,
         "openingEco": r.opening_eco, "openingName": r.opening_name, "source": r.source,

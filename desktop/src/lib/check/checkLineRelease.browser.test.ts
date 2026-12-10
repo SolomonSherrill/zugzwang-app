@@ -79,6 +79,7 @@ async function reviewTwoMoves(page: Page) {
   await page.locator('cg-board:visible').first().waitFor()
   await page.waitForFunction(() => /\d+ of \d+/.test(document.querySelector('.nav .where')?.textContent ?? ''))
   await page.getByRole('tab', { name: 'Moves' }).click()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
   await page.keyboard.press('ArrowLeft')
   await page.waitForFunction(() => / 9 of \d+/.test(document.querySelector('.nav .where')?.textContent ?? ''))
   await move(page, 'g3g2')
@@ -121,11 +122,19 @@ describe.skipIf(!ready)(`FIX-2 C: Check my line in a packaged build, "Don't ask 
       const ask = page.getByTestId('check-ask')
       await ask.waitFor({ timeout: 5000 })
       expect(await ask.getByText('Check this line?').count()).toBe(1)
-      expect(await ask.getByRole('button').allTextContents()).toEqual(['Check it L', 'Not now', "Don't ask again"])
+      // UX-2 (22): ui/Button's (its text can end in a space before its key hint's place)
+      expect((await ask.getByRole('button').allTextContents()).map((t) => t.trim())).toEqual(['Check it L', 'Not now', "Don't ask again"])
       expect(await fits(page, '[data-testid="check-ask-never"]', '[data-testid="check-ask"]')).toEqual({ inside: true, overflow: false })
       // quieter than "Not now": smaller type
       const size = (sel: string) => page.locator(sel).evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
-      expect(await size('[data-testid="check-ask-never"]')).toBeLessThan(await size('[data-testid="check-ask"] .quiet'))
+      expect(await size('[data-testid="check-ask-never"]')).toBeLessThan(await size('[data-testid="check-ask-later"]'))   // UX-2 (22): both are ui/Button's quiet
+      // UX-2 (15): no opacity on "Don't ask again" or its panel (it was 0.8: 3.60:1); its colour alone meets AA (4.91:1)
+      const opacity = await page.locator('[data-testid="check-ask-never"]').evaluate((e) => {
+        let o = 1
+        for (let n: Element | null = e; n; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity)
+        return o
+      })
+      expect(opacity).toBe(1)
       expect((await paletteEntries(page)).length).toBe(1)
       await ask.getByRole('button', { name: /Check it/ }).click()
       await page.getByTestId('check-card').waitFor({ timeout: 5000 })

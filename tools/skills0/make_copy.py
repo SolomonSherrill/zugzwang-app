@@ -1,0 +1,33 @@
+"""S1: the copy of the newest backup (sqlite3's backup API) into .work/skills0/copy.db. Never the live database.
+
+    python tools/skills0/make_copy.py
+"""
+from __future__ import annotations
+
+import os
+import sqlite3
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.skills0 import common as C  # noqa: E402
+
+
+def main() -> int:
+    C.refuse_live(C.BACKUP)
+    C.DATA.mkdir(parents=True, exist_ok=True)
+    if C.COPY.exists():
+        C.COPY.unlink()
+    src = sqlite3.connect(f"file:{C.BACKUP}?mode=ro", uri=True)
+    dst = sqlite3.connect(C.COPY)
+    src.backup(dst)
+    ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
+    n = dst.execute("SELECT count(*) FROM games").fetchone()[0]
+    dst.close()
+    src.close()
+    print(f"copy of {C.BACKUP.name}: integrity {ok}, {n} games")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

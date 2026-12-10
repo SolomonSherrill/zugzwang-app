@@ -23,6 +23,8 @@
   import { moveRows } from './playModel'
   import { asResult } from '../board/gameEnd'
   import PlayMoveList from './PlayMoveList.svelte'
+  import Placeholder from '../ui/Placeholder.svelte'
+  import { friendsState } from '../friends/friendsState.svelte'
   import { prefs, setPref } from '../prefs.svelte'
   import { whichShortcut } from '../shell/shortcuts'
   import { endSound, moveSound, playSound } from '../sound/events'
@@ -38,7 +40,13 @@
   const NO_DESTS = new Map<Key, Key[]>()
   const g = $derived(live.activeId ? live.games[live.activeId] : undefined)
   const s = $derived(g?.state ?? null)
-  const you = $derived<Colour>(s?.you ?? 'white')
+  // UX-2 (50): while the state is on its way, what the live list already knows of the game: the players and the time control
+  const pending = $derived(live.activeId ? (live.snapshot.games.find((x) => x.id === live.activeId) ?? null) : null)
+  const myHandle = $derived((friendsState.status?.handle ?? '').toLowerCase())
+  const pendingSide = $derived<Colour>(pending && pending.black_handle.toLowerCase() === myHandle ? 'black' : 'white')
+  const pendingMe = $derived(pending ? (pendingSide === 'white' ? pending.white_handle : pending.black_handle) : '')
+  const pendingOpp = $derived(pending ? (pendingSide === 'white' ? pending.black_handle : pending.white_handle) : '')
+  const you = $derived<Colour>(s?.you ?? pendingSide)
   const opp = $derived(s ? s[other(s.you)].handle : '')
   let flipped = $state(false)
   const orientation = $derived<Colour>(flipped ? other(you) : you)
@@ -92,6 +100,13 @@
     return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : null
   })
   const rows = $derived(moveRows(s?.sans ?? [], START))
+  /** UX-2 (50): the board drawn while the state is on its way */
+  const EMPTY = '8/8/8/8/8/8/8/8 w - - 0 1'
+  /** the clocks' start, from the time control ("5+0" → "5:00"); empty while it is not known */
+  const pendingClock = $derived.by(() => {
+    const m = /^(\d+)\+\d+$/.exec(pending?.tc ?? '')
+    return m ? m[1] + ':00' : ''
+  })
 
   function onmove(orig: Key, dest: Key, promo?: PromotionPiece) {
     if (!s) return
@@ -447,7 +462,7 @@
               <Button
                 pressed={confirm === 'draw'}
                 disabled={footer === 'waiting' || !s.can_offer_draw || s.draw_offer === you}
-                onclick={() => ask('draw')}>{s.draw_offer === you ? 'Draw offered' : confirm === 'draw' ? 'Confirm the offer' : 'Offer a draw'}</Button
+                onclick={() => ask('draw')}>{s.draw_offer === you ? 'Draw offered' : confirm === 'draw' ? 'Confirm the draw offer' : 'Offer a draw'}</Button
               >
               <Button pressed={confirm === 'resign'} onclick={() => ask('resign')}>{confirm === 'resign' ? 'Confirm resign' : 'Resign'}</Button>
             </div>
@@ -463,7 +478,56 @@
     </div>
   </div>
 {:else}
-  <div class="play"><p class="loading">Opening the game…</p></div>
+  <!-- UX-2 (50; POLISH-1 D: a skeleton is the screen's own layout, empty): while the game's state is on its way, the header (the
+       opponent and time control from the live list when it has them), an empty board between the two strips, and the panel's frame:
+       the opening line, the move list, the chat's head and the footer's buttons, off. The sentence stays for screen readers. -->
+  <div class="play" data-testid="friend-game-loading">
+    <p class="sr" role="status">Opening the game…</p>
+    <header>
+      <div class="crumb">
+        <button type="button" class="back" disabled title="Finish the game first">Play</button>
+        <span class="sep" aria-hidden="true">/</span>
+        <span class="title">{#if pendingOpp}{pendingOpp}{:else}<Placeholder w="72px" />{/if}</span>
+        {#if pending}<span class="ctc">{pending.tc}</span>{/if}
+        <span class="ctc">Unrated</span>
+      </div>
+      <span class="hbtns">
+        <span class="focusbtn"><Button kbd="Z" pressed={prefs.focusMode} onclick={() => setPref('focusMode', !prefs.focusMode)}>Focus</Button></span>
+        <Button kbd="F" onclick={() => (flipped = !flipped)}>Flip</Button>
+      </span>
+    </header>
+    <div class="body">
+      <section class="board-col" aria-label="Board" bind:this={section}>
+        <div class="col" style:width="{boardPx}px">
+          <PlayerStrip size="lg" name={orientation === pendingSide ? pendingOpp : pendingMe} you={orientation !== pendingSide} clock={pendingClock} />
+          <div class="board" style:width="{boardPx}px" style:height="{boardPx}px">
+            <Board fen={EMPTY} lastMove={null} turnColor="white" movableColor={null} dests={NO_DESTS} check={false} {orientation} drawable={false} />
+          </div>
+          <PlayerStrip size="lg" name={orientation === pendingSide ? pendingMe : pendingOpp} you={orientation === pendingSide} clock={pendingClock} />
+        </div>
+      </section>
+      {#if !prefs.focusMode}
+        <aside aria-label="Game">
+          <div class="opening">
+            <div class="oname"><Placeholder w="55%" /></div>
+            <div class="osub">Unrated</div>
+          </div>
+          <PlayMoveList rows={[]} shown={0} />
+          <section class="chat" aria-label="Chat">
+            <div class="chead"><span class="ctoggle">Chat</span></div>
+            {#if live.chatOpen}<input type="text" disabled placeholder="Message" aria-label="Message" />{/if}
+          </section>
+          <div class="foot">
+            <div class="two">
+              <Button disabled>Offer a draw</Button>
+              <Button disabled>Resign</Button>
+            </div>
+            <p class="note">Unrated. Saved to both your libraries when it ends.</p>
+          </div>
+        </aside>
+      {/if}
+    </div>
+  </div>
 {/if}
 
 <style>
@@ -572,7 +636,7 @@
   }
   .opening {
     flex: none;
-    padding: 14px var(--space-6) 12px;
+    padding: 16px var(--space-6) 12px;
     border-bottom: 1px solid var(--border);
   }
   .oname {
@@ -586,7 +650,7 @@
   .chat {
     flex: none;
     border-top: 1px solid var(--border);
-    padding: 10px 16px 12px;
+    padding: 12px 16px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -676,11 +740,11 @@
   }
   .foot {
     flex: none;
-    padding: 14px var(--space-6) 18px;
+    padding: 16px var(--space-6) 20px;
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .two {
     display: grid;
@@ -694,7 +758,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 12px;
+    padding: 12px;
     background: var(--raised);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
@@ -731,9 +795,13 @@
     color: var(--text-2);
     margin-top: 2px;
   }
-  .loading {
-    margin: auto;
-    color: var(--text-3);
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   button:focus-visible,
   input:focus-visible {

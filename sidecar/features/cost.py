@@ -206,13 +206,15 @@ class CostMixin:
         run = self._db.load_review_run(int(gameId), runId)
         if run is None:
             return {"key": key, "none": True}
-        cache = ("review", run.id, int(ply))
+        rec = self._db.get_game(int(gameId))
+        # UX-2 C: a game he turned off has no move of his (None), as a game whose side is unknown; the side is in the
+        # cache's key, so turning the game off or on never answers with the texts of the other voice
+        side = rec.player_color if rec is not None and getattr(rec, "mine", 1) else None
+        cache = ("review", run.id, int(ply), side)
         known = self._cost_runner().known(cache)
         if known is not None:
             return {"key": key, **known}
         by_ply = {ma.ply: ma for ma in self._db.load_move_analyses(run.id)}
-        rec = self._db.get_game(int(gameId))
-        side = rec.player_color if rec is not None else None
         # not his move, not a bad one: nothing, without working out today's card
         if IT.read_item(by_ply, int(ply), run.final_lines, side, None) is None and \
                 getattr(by_ply.get(int(ply)), "classification", None) not in IT.MISTAKES:

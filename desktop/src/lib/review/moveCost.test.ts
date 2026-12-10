@@ -54,3 +54,19 @@ describe('MoveCosts', () => {
     on.mockRestore()
   })
 })
+
+describe('MoveCosts.forget (UX-2 C)', () => {
+  it("a game turned on or off: its keys are asked again (in its voice now), the others' kept", async () => {
+    const s = new MoveCosts(true)
+    const call = vi.fn(async () => ({ key: 'x', sentence: 'you' }) as MoveCost)
+    s.ask('r:7:1:3', call)
+    s.ask('r:70:1:3', call)
+    await flush()
+    s.forget('r:7:')
+    expect(s.get('r:7:1:3')).toBeNull()
+    expect(s.get('r:70:1:3')?.sentence).toBe('you')
+    s.ask('r:7:1:3', call)
+    await flush()
+    expect(call).toHaveBeenCalledTimes(3)
+  })
+})

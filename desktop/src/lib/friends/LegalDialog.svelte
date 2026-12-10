@@ -61,10 +61,10 @@
   .veil {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 1060;                               /* UX-2 (43): a modal, above every notice (1050) */
     display: grid;
     place-items: center;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim);
   }
   .dialog {
     width: min(720px, calc(100vw - 64px));

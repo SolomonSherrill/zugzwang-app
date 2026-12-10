@@ -52,6 +52,9 @@ export interface FakeOptions {
   spawnDelayMs?: number
 }
 
+/** UX-2 C: "This is my game" as set_game_mine left it, per game id, in memory (get_game and Games' rows read it back). */
+export const mineState = new Map<number, { mine: boolean; side: 'white' | 'black' | null }>()
+
 /** Every flag saved through flag_item ("Flag this", beta builds), for the harness's checks. */
 export const flagLog: Record<string, unknown>[] = []
 
@@ -162,6 +165,26 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
       keptChecks = 0
       return { deleted: n }
     },
+    // UX-2 C: Review's "This is my game". Off: someone else's. On: the side chosen, else the side a linked username plays in
+    // the recorded game's headers, else the question (needsSide), as the sidecar answers
+    set_game_mine: (p) => {
+      const id = Number(p.game_id)
+      if (!p.mine) {
+        const was = mineState.get(id)
+        mineState.set(id, { mine: false, side: was?.side ?? null })
+        return { mine: false, playerColor: null }
+      }
+      let side = p.side === 'white' || p.side === 'black' ? p.side : null
+      if (!side) {
+        const g = fx.responses[fixtureKey('get_game', { game_id: id })] as { white?: string; black?: string } | undefined
+        const names = ((p.usernames as string[] | undefined) ?? []).map((u) => u.trim().toLowerCase()).filter(Boolean)
+        if (g && names.includes(String(g.white ?? '').toLowerCase())) side = 'white'
+        else if (g && names.includes(String(g.black ?? '').toLowerCase())) side = 'black'
+      }
+      if (!side) return { mine: false, playerColor: null, needsSide: true }
+      mineState.set(id, { mine: true, side })
+      return { mine: true, playerColor: side }
+    },
     judge_move: (p, emit) => {
       const token = ++judgeToken
       setTimeout(() => emit('move_judged', { token, fen: p.fen, uci: p.uci, accepted: false, loss: 0 }), 50)
@@ -193,7 +216,10 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
             }
           } else if (key in fx.responses) {
             const res = fx.responses[key] as { __error?: { message: string } }
-            reply = res && res.__error ? { id: req.id, error: res.__error } : { id: req.id, result: res }
+            // UX-2 C: a recorded game as set_game_mine left it (none: as recorded)
+            const st = req.method === 'get_game' ? mineState.get(Number(req.params?.game_id)) : undefined
+            const got = st && res && !res.__error ? { ...res, mine: st.mine, playerColor: st.mine ? st.side : null } : res
+            reply = res && res.__error ? { id: req.id, error: res.__error } : { id: req.id, result: got }
           } else {
             missing = true
             reply = { id: req.id, error: { message: `harness: no fixture for ${key}` } }

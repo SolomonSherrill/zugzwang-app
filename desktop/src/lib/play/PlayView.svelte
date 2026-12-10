@@ -2,8 +2,8 @@
   /**
    * Play, rebuilt (UI-BUILD-2; DESIGN.md "Play: new game", "Play: game in progress", ruling 15).
    * New game: the board between the two player strips (clocks at the right), the panel "New game
-   * against Stockfish" with Play as, Strength (level 0–20) and the ten time controls grouped by
-   * speed, Start game (↵). In game: breadcrumb "Play / Stockfish, level N" with the time control,
+   * against Stockfish" with You play, Level (0–20) and the ten time controls grouped by
+   * speed, Start the game (↵); UX-2 (46): the words of Play from here's popover, one set for both. In game: breadcrumb "Play / Stockfish, level N" with the time control,
    * Flip (F), the opening with ECO and "casual", a plain move list, Offer a draw, Resign; Review
    * opens when the game ends.
    *
@@ -111,7 +111,7 @@
       JSON.stringify({ opponent: against === 'friend' ? 'stockfish' : against, color: humanColor, option: humanOption, rating: humanRatingTouched ? humanRating : null }),
     )
   }
-  /** C3Play's Start game against Humanlike: the model first (the first game downloads it), then the game. */
+  /** C3Play's Start the game against Humanlike: the model first (the first game downloads it), then the game. */
   function startHuman() {
     if (phase !== 'setup') return
     saveHuman()
@@ -260,7 +260,7 @@
   }
 
   // ── lifecycle ──────────────────────────────────────────────────────────────
-  /** Start a game from a position (FEN analysis and the trainer's "Play it out vs Stockfish"). */
+  /** Start a game from a position (FEN analysis and the trainer's "Play from here"). */
   export function startFromFen(f: string) {
     void startGame(f)
   }
@@ -601,12 +601,12 @@
     if (!active) return []
     const out: Command[] = []
     if (phase === 'setup' && !vsFriend)
-      out.push({ id: 'play-start', group: 'Actions', label: 'Start game', kbd: '↵', run: () => (vsHuman ? startHuman() : void startGame()) })
+      out.push({ id: 'play-start', group: 'Actions', label: 'Start the game', kbd: '↵', run: () => (vsHuman ? startHuman() : void startGame()) })
     if (inGame) {
       out.push({ id: 'play-draw', group: 'Actions', label: 'Offer a draw', run: () => requestAction('draw') })
       out.push({ id: 'play-resign', group: 'Actions', label: 'Resign', run: () => requestAction('resign') })
     }
-    if (phase === 'over') out.push({ id: 'play-review', group: 'Actions', label: isCoach ? 'Open the report' : 'Open review', kbd: '↵', run: openReview })
+    if (phase === 'over') out.push({ id: 'play-review', group: 'Actions', label: isCoach ? 'Open the report' : 'Review the game', kbd: '↵', run: openReview })
     if (phase === 'over' && isCoach) out.push({ id: 'play-again', group: 'Actions', label: 'Play again', run: playAgain })
     out.push({ id: 'play-flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: flip })
     return out
@@ -860,13 +860,13 @@
             {:else if phase === 'over' && endInfo}
               <p class="result" role="status">{resultSentence(endInfo, gameColor)}</p>
               {#if endInfo.spar}<p class="sline" data-testid="spar-strength-line">{endInfo.spar.strengthLine}</p>{/if}
-              <Button variant="primary" kbd="↵" onclick={openReview}>Open review</Button>
+              <Button variant="primary" kbd="↵" onclick={openReview}>Review the game</Button>
               <Button onclick={rematch}>Rematch</Button>
               <Button onclick={newGame}>New game</Button>
             {:else}
               <div class="two">
                 <Button pressed={confirmAction === 'draw'} onclick={() => requestAction('draw')}
-                  >{confirmAction === 'draw' ? 'Confirm the draw' : 'Offer a draw'}</Button
+                  >{confirmAction === 'draw' ? 'Confirm the draw offer' : 'Offer a draw'}</Button
                 >
                 <Button pressed={confirmAction === 'resign'} onclick={() => requestAction('resign')}
                   >{confirmAction === 'resign' ? 'Confirm resign' : 'Resign'}</Button
@@ -948,7 +948,7 @@
             {/if}
             {#if vsHuman}
             <div>
-              <div id="side-l" class="lbl">Play as</div>
+              <div id="side-l" class="lbl">You play</div>
               <div class="seg" role="radiogroup" aria-labelledby="side-l">
                 {#each SPAR_COLORS as c, i (c.value)}
                   <button
@@ -1004,7 +1004,7 @@
             </div>
             {:else}
             <div>
-              <div id="side-l" class="lbl">Play as</div>
+              <div id="side-l" class="lbl">You play</div>
               <div class="seg" role="radiogroup" aria-labelledby="side-l">
                 {#each SIDES as c, i (c)}
                   <button
@@ -1022,8 +1022,8 @@
             </div>
             <div>
               <div class="lblrow">
-                <label id="lvl-l" class="lbl" for="lvl">Strength</label>
-                <span class="lv">Level {level} <span class="of">of {LEVEL_MAX}</span></span>
+                <label id="lvl-l" class="lbl" for="lvl">Level</label>
+                <span class="lv" data-testid="level-value">{level} <span class="of">of {LEVEL_MAX}</span></span>
               </div>
               <input
                 id="lvl"
@@ -1063,7 +1063,7 @@
             </div>
           </div>
           <div class="start">
-            <button type="button" class="startbtn" onclick={() => (vsHuman ? startHuman() : startGame())}>Start game <Kbd keys="↵" plain /></button>
+            <button type="button" class="startbtn" onclick={() => (vsHuman ? startHuman() : startGame())}>Start the game <Kbd keys="↵" plain /></button>
             {#if vsHuman && humanFallback}
               <p class="saved fallback" data-testid="humanlike-fallback">{humanFallback}</p>
             {:else}
@@ -1174,7 +1174,7 @@
     padding: var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 24px;
     overflow-y: auto;
   }
   .lbl {
@@ -1187,7 +1187,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .lblrow .lbl {
     margin: 0;
@@ -1326,7 +1326,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: 8px;
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
@@ -1339,14 +1339,14 @@
     background: #ffffff;
   }
   .saved {
-    margin: 10px 0 0;
+    margin: 12px 0 0;
     text-align: center;
     color: var(--text-3);
     font: var(--secondary);
   }
   .opening {
     flex: none;
-    padding: 14px var(--space-6) 12px;
+    padding: 16px var(--space-6) 12px;
     border-bottom: 1px solid var(--border);
   }
   .oname {
@@ -1359,11 +1359,11 @@
   }
   .foot {
     flex: none;
-    padding: 14px var(--space-6) 18px;
+    padding: 16px var(--space-6) 20px;
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .two {
     display: grid;
@@ -1386,12 +1386,12 @@
     font: var(--secondary);
   }
   .lblrow.rate {
-    margin-top: 14px;
+    margin-top: 16px;
   }
   .sparbox {
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 10px 12px;
+    padding: 12px;
   }
   .sum {
     margin: 0;
@@ -1408,7 +1408,7 @@
   .sparbox li {
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr) auto;
-    gap: 10px;
+    gap: 12px;
     align-items: baseline;
     padding: 6px 0;
     border-top: 1px solid var(--divider);
@@ -1442,7 +1442,7 @@
     text-align: left;
   }
   .bar {
-    margin-top: 14px;
+    margin-top: 16px;
     height: 4px;
     border-radius: 2px;
     background: var(--border);

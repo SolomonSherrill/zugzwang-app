@@ -41,14 +41,14 @@ async function trainerChoose(page: Page): Promise<void> {
   await page.getByRole('button', { name: /^Ruy Lopez/ }).first().click()
   await page.locator('.lines button').first().waitFor({ timeout: 15_000 })
   await page.locator('.lines button', { has: page.locator('.lnn', { hasText: /^Berlin Defense$/ }) }).click()
-  await page.getByRole('button', { name: 'This line only', exact: true }).click()
+  await page.getByRole('radio', { name: 'This line only', exact: true }).click()
 }
 const trainerTurn = (page: Page) => page.locator('aside .heading', { hasText: 'Your move' }).waitFor({ timeout: 10_000 })
 /** the Berlin Defense's White moves as the copy's sidecar extended the line (trainer2_fixtures.json; open6Trainer's test) */
 const BERLIN_WHITE: [string, string][] = ['e2e4', 'g1f3', 'f1b5', 'e1g1', 'c2c3', 'd2d4', 'c3d4', 'd4d5', 'b1c3', 'h2h3'].map((u) => [u.slice(0, 2), u.slice(2, 4)])
 /** Start a game and play the mockup's line as White, waiting for each scripted reply. */
 async function playLine(page: Page, moves: [string, string][]): Promise<void> {
-  await page.getByRole('button', { name: /Start game/ }).click()
+  await page.getByRole('button', { name: /Start the game/ }).click()
   await page.waitForTimeout(200)
   for (const [i, [a, b]] of moves.entries()) {
     await clickMove(page, a, b)
@@ -366,7 +366,7 @@ export const SHOTS: Shot[] = [
     mockup: 'MinimalInsights-move-quality.html',
     size: { width: 1440, height: 1640 },
     act: async (p) => {
-      await p.getByRole('button', { name: 'Move quality', exact: true }).click()
+      await p.getByRole('radio', { name: 'Move quality', exact: true }).click()
     },
   },
   {
@@ -375,7 +375,7 @@ export const SHOTS: Shot[] = [
     url: '/?screen=insights',
     size: { width: 1440, height: 1640 },
     act: async (p) => {
-      await p.getByRole('button', { name: 'White', exact: true }).click()
+      await p.getByRole('radio', { name: 'White', exact: true }).click()
       await p.waitForTimeout(400)
       await p.getByRole('button', { name: /Your answers that weren't the engine's move/ }).click()
     },
@@ -451,7 +451,7 @@ export const SHOTS: Shot[] = [
     name: 'state-ended-while-away',
     url: '/?screen=play&state=engine-mates',
     act: async (p) => {
-      await p.getByRole('button', { name: /Start game/ }).click()
+      await p.getByRole('button', { name: /Start the game/ }).click()
       await p.waitForTimeout(200)
       await clickMove(p, 'e2', 'e4')
       await p.getByRole('button', { name: /^Home/ }).click()
@@ -466,7 +466,7 @@ export const SHOTS: Shot[] = [
     name: 'state-start-error',
     url: '/?screen=play&state=play-start-error',
     act: async (p) => {
-      await p.getByRole('button', { name: /Start game/ }).click()
+      await p.getByRole('button', { name: /Start the game/ }).click()
     },
   },
   {
@@ -474,7 +474,7 @@ export const SHOTS: Shot[] = [
     name: 'state-engine-stopped',
     url: '/?screen=play&state=engine-stops',
     act: async (p) => {
-      await p.getByRole('button', { name: /Start game/ }).click()
+      await p.getByRole('button', { name: /Start the game/ }).click()
       await p.waitForTimeout(200)
       await clickMove(p, 'e2', 'e4')
       await p.waitForTimeout(600)

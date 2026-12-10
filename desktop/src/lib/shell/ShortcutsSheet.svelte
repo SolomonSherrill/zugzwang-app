@@ -64,11 +64,11 @@
   .scrim {
     position: fixed;
     inset: 0;
-    background: rgba(8, 8, 10, 0.55);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
+    z-index: 1060;                               /* UX-2 (43): a modal, above every notice (1050) */
   }
   .sheet {
     width: min(880px, calc(100vw - 48px));
@@ -78,7 +78,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     padding: 20px 24px;
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-popover);           /* UX-2 (44): the shared shadow (was its own, 0 12px 40px at 0.45) */
     outline: none;
   }
   .head {
@@ -93,7 +93,7 @@
   }
   .close {
     background: transparent;
-    border: 1px solid var(--border-strong, #2a2b30);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-board);
     color: var(--text-3);
     font: var(--kbd);
@@ -105,7 +105,7 @@
   }
   .cols {
     columns: 2 320px;
-    column-gap: 32px;
+    column-gap: var(--space-8);
   }
   section {
     break-inside: avoid;
@@ -122,7 +122,7 @@
     display: grid;
     /* UX-1 C: a key label wider than 96 px ("Right-drag, or A + drag") widens its own column instead of running over the words */
     grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
-    gap: 10px;
+    gap: var(--space-3);
     align-items: baseline;
     padding: 3px 0;
   }

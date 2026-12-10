@@ -11,6 +11,9 @@
   --border-control: #2a2b30; /* Borders of ghost buttons, chips and inputs. */
   --border-strong: #34353b; /* Borders of a pressed control or a selected row's inset ring. */
   --divider: #1c1d21; /* Row dividers inside a panel or table, quieter than border. */
+  --scrim: rgba(0,0,0,0.55); /* The dimming behind a modal: the command menu, the shortcuts sheet, a dialog, the promotion picker (UX-2: one tint for the three). Every notice draws under it. */
+  --skeleton: #202126; /* A loading skeleton's board squares (with selected) and a mini board's place while it loads (UX-2). */
+  --skeleton-shine: #26272c; /* The bright band of a loading placeholder's shimmer (on raised); a placeholder sparkline's track (UX-2). */
   --text: #ededef; /* Primary text and numbers. 16:1 on bg. */
   --text-2: #a1a1aa; /* Secondary text: descriptions, opponent figures, idle buttons. 7.6:1 on bg. */
   --text-3: #85858f; /* Muted labels, captions, move numbers. 5.2:1 on bg, 4.9:1 on surface; not on selected. */
@@ -21,6 +24,7 @@
   --yours-soft: rgba(139,143,248,0.16); /* The fill behind a count waiting for you (a sidebar badge). */
   --primary: #ededef; /* Fill of the one primary button per screen (New game, Start game, Try it). */
   --primary-ink: #101113; /* Text on primary. */
+  --primary-hover: #c9c9cf; /* The primary button under the pointer: a step darker than primary, 1.41:1 against it (UX-2; was #ffffff, 1.17:1). Its text stays primary-ink. */
   --win: #4ade80; /* A won game, a rise, a new peak. Always beside a word (Won, +18). */
   --loss: #f87171; /* A lost game, a fall. Always beside a word (Lost, -6). */
   --danger-border: #4a2a2d; /* The border of a destructive button (Delete account, Remove friend, Block; FRIENDS.md ruling S4), its text --loss. Never on Accept or Decline. */
@@ -39,6 +43,13 @@
   --chart-you: #ededef; /* Your series in comparisons and bars. */
   --chart-opponent: #6b6c73; /* The opponents' series. */
   --chart-line: #c9c9cf; /* The evaluation line; the area under it is text at 6% opacity. */
+  --track: #3a3b42; /* A dark grey on light: the eval bar's number on White's part (UX-2). Also Review's and Analysis' tracks and grips: the time bars under the moves, the explorer bar's outline, the divider's grip, the black dot of the side to move (UX-2). */
+  --yours-border: #4a4ea8; /* The border of a panel or control that is yours to answer: Check my line's question and card, "Let them answer" (UX-2). */
+  --wdb-white: #e4e4e7; /* The explorer's White · Draw · Black bar: White's part. */
+  --wdb-white-ink: #18181b; /* The figure on White's part of the bar. */
+  --wdb-draw: #71717a; /* The bar's draw part. */
+  --wdb-draw-ink: #ffffff; /* The figure on the draw part: 4.83:1 (UX-2; was #f4f4f5, 4.40:1). */
+  --wdb-black-ink: #d4d4d8; /* The figure on Black's part (its fill is --raised). */
   --board-stone-light: #d9d5cc; /* Stone board, light squares (default board). */
   --board-stone-dark: #8f897d; /* Stone board, dark squares. */
   --last-move-light: #e2d7a6; /* Last-move tint on a light Stone square. */
@@ -63,6 +74,8 @@
   --metric-letter-spacing: -0.01em;
   --clock: 500 20px/24px var(--sans); /* Clocks in the player strips. */
   --kbd: 400 11px/14px var(--sans); /* Keyboard hints in a 1px bordered box. */
+  --avatar: 600 11px/normal var(--sans); /* The initial in a round avatar: the trainer's "Y" under the board (UX-2, 31: named at the size drawn). */
+  --chart-label: 400 10px/normal var(--sans); /* A chart's axis ticks and a heatmap's header row (Insights); short labels only (UX-2, 31: named at the size drawn). */
   /* spacing */
   --space-1: 4px; /* Gap between a pill's dots; icon to its count. */
   --space-2: 6px; /* Gap between buttons in a group. */
@@ -78,7 +91,7 @@
   --radius-panel: 8px; /* Panels, tables, the command menu, popovers. */
   --radius-round: 9999px; /* Move-quality icons, status dots, avatars. */
   /* shadow */
-  --shadow-popover: 0 16px 40px rgba(0,0,0,0.5); /* Popovers and the command menu only. Nothing else casts a shadow. */
+  --shadow-popover: 0 16px 40px rgba(0,0,0,0.5); /* Popovers, the command menu, the shortcuts sheet and the notices only. Nothing else casts a shadow. */
   /* layout */
   --sidebar-width: 232px; /* The left sidebar. */
   --rail-width: 52px; /* The left sidebar as an icon rail, below 1440 px wide (DESIGN.md fifth rulings, 2; UI-BUILD-4 C). */

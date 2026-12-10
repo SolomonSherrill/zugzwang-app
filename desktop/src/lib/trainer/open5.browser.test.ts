@@ -92,7 +92,9 @@ describe.skipIf(!ready)(`OPEN-5 D, descriptions folded and expanded [${harnessBr
     expect(await folded(p)).toEqual({ lines: 2, over: true })
     // the credit and "more" at the end of the second line, in view
     const tail = await d.evaluate((e) => {
-      const t = e.querySelector('.txt')!.getBoundingClientRect(), c = e.querySelector('.tail')!.getBoundingClientRect()
+      // the text's content box: UX-2 pads the clip 3 px right and below for the credit's focus ring
+      const txt = e.querySelector('.txt')!, cs = getComputedStyle(txt), r = txt.getBoundingClientRect(), c = e.querySelector('.tail')!.getBoundingClientRect()
+      const t = { top: r.top, right: r.right - parseFloat(cs.paddingRight), bottom: r.bottom - parseFloat(cs.paddingBottom) }
       return { bottom: Math.round(t.bottom - c.bottom), right: Math.round(t.right - c.right), inside: c.top >= t.top && c.bottom <= t.bottom + 0.5 }
     })
     expect(tail.inside).toBe(true)

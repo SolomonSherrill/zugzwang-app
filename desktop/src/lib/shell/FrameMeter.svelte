@@ -42,9 +42,10 @@
     padding: 4px 8px;
     border-radius: var(--radius-control);
     background: rgba(12, 13, 15, 0.86);
-    border: 1px solid var(--border, #222327);
+    border: 1px solid var(--border);
     color: var(--text-2);
-    font: 500 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    font: var(--kbd);                            /* UX-2 (44): Geist, as the app; the figures tabular */
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }

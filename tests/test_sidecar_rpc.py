@@ -307,20 +307,23 @@ def test_import_pgn_tolerates_undecodable_bytes(server, sent, tmp_path):
 
 # ── Q2: the puzzle CSV picker rejects bad choices on the request ─────────────
 
-def test_an_unattributable_game_is_refused_per_game_before_the_migration(server, sent, tmp_path):
-    """Unmigrated database, a username that matches only game two's player: game one
-    cannot be attributed and is reported as an issue, not stored as White, and game
-    two still imports (FIXPLAN O5)."""
+def test_an_unattributable_game_is_stored_as_not_his_before_the_migration(server, sent, tmp_path):
+    """Unmigrated database, a username that matches only game two's player: game one cannot
+    be attributed, so it is never stored as his White (FIXPLAN O5). Before UX-2 C it was
+    refused; since "This is my game" (DESIGN.md "UX-2" C) it is stored as someone else's
+    game (`games.mine` 0), and game two imports as his, on the side his name plays."""
     db_path = tmp_path / "s.db"
     server._db = Database(db_path)
     server._openings = None
     server._handle_request({"id": 1, "method": "import_pgn",
                             "params": {"pgn": TWO_GAMES, "usernames": ["carol"]}})
     result = sent[0]["result"]
-    assert result["count"] == 1
-    refused = [i for i in result["issues"] if not i["imported"]]
-    assert [i["label"] for i in refused] == ["alice vs bob"]
-    assert _games_in(db_path) == 1
+    assert result["count"] == 2 and result["mineCount"] == 1
+    assert [i for i in result["issues"] if not i["imported"]] == []
+    con = sqlite3.connect(str(db_path))
+    rows = con.execute("SELECT pgn LIKE '%Game One%', mine, player_color FROM games ORDER BY id").fetchall()
+    con.close()
+    assert rows == [(1, 0, "white"), (0, 1, "white")]       # game one: not his (its side a placeholder); two: his White
 
 
 def test_import_puzzles_takes_a_zst_as_downloaded(server, sent, tmp_path):

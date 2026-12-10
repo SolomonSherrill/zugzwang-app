@@ -74,6 +74,29 @@ describe.skipIf(!ready)(`the install count's switch (STATS-1 C) [${harnessBrowse
     await p.close()
   }, 90_000)
 
+  it("UX-2 54 on a beta build: with app_info failing, the file rows and the flag sentence that points at them go; Updates and the count stay", async () => {
+    const p = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
+    await p.goto(beta!.base + '/?screen=settings&fail=app_info')
+    const about = p.locator('section[aria-labelledby="s-about"]')
+    await expect.poll(() => about.textContent(), { timeout: 30_000 }).toContain("The build's details could not be read:")
+    const terms = await about.locator('dl.files dt').allInnerTexts()
+    expect(terms).toEqual(['Updates'])
+    expect(await about.getByRole('switch', { name: /Count this install/ }).count()).toBe(1)
+    // "Flags are saved to the file above" only where the Flags row is drawn above it
+    expect(await about.textContent()).not.toContain('the file above')
+    await p.close()
+  }, 90_000)
+
+  it('UX-2 54 on a beta build that reads its details: the three file rows, Updates, and the flag sentence', async () => {
+    const p = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
+    await p.goto(beta!.base + '/?screen=settings')
+    const about = p.locator('section[aria-labelledby="s-about"]')
+    await about.locator('[data-section="about"]:not([data-testid])').waitFor({ state: 'attached', timeout: 30_000 })
+    expect(await about.locator('dl.files dt').allInnerTexts()).toEqual(['Log file', 'Flags', 'Data folder', 'Updates'])
+    expect(await about.textContent()).toContain('Flags are saved to the file above')
+    await p.close()
+  }, 90_000)
+
   it('a dev build shows no switch', async () => {
     const p = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await p.goto(dev!.base + '/?screen=settings')

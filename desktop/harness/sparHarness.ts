@@ -41,7 +41,10 @@ export const SPAR_MOMENTS = [
 
 export function sparHandlers(mode: string | null, gameId: number, base: Record<string, Handler>): Record<string, Handler> {
   const m = mode ?? 'none'
-  const play = playHandlers({ gameId })
+  // UX-2 B playgames: a Play scenario's own handlers (?state=engine-mates, engine-stops, old-sidecar) win over the plain scripted game,
+  // which had silently replaced them since COACH-3
+  const PLAY = ['new_game', 'user_move', 'resign', 'draw', 'flag', 'abandon', 'get_state']
+  const play = { ...playHandlers({ gameId }), ...Object.fromEntries(Object.entries(base).filter(([k]) => PLAY.includes(k))) }
   let active: { opponent: 'coach' | 'humanlike'; option: string; label: number; shown: number | null } | null = null
   const sparEnd = () => {
     if (!active) return undefined

@@ -20,6 +20,8 @@
     ariaExpanded?: boolean
     ariaHaspopup?: 'dialog' | 'menu' | 'true'
     type?: 'button' | 'submit'
+    /** data-testid on the button (UX-2: Check my line's buttons, which tests find by it) */
+    testid?: string
     onclick?: (e: MouseEvent) => void
     children: Snippet
   }
@@ -34,6 +36,7 @@
     ariaExpanded,
     ariaHaspopup,
     type = 'button',
+    testid,
     onclick,
     children,
   }: Props = $props()
@@ -49,6 +52,7 @@
   aria-pressed={variant === 'ghost' && pressed ? true : undefined}
   aria-expanded={ariaExpanded}
   aria-haspopup={ariaHaspopup}
+  data-testid={testid}
   {onclick}
 >
   {@render children()}
@@ -88,7 +92,8 @@
     gap: 8px;
   }
   .primary:hover:not(:disabled) {
-    background: #ffffff;
+    background: var(--primary-hover);            /* UX-2 (39): a token, 1.41:1 against --primary (was raw white, 1.17:1) */
+    border-color: var(--primary-hover);
   }
   .ghost {
     background: transparent;

@@ -73,6 +73,7 @@ describe.skipIf(!ready)(`layout at 1280 x 720 (BETA-4 C) [${harnessBrowserName}]
   it('engine lines: a collapsed line shows whole moves only', async () => {
     const page = await open('/?screen=review&game=main&ply=66')
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.waitForTimeout(400)
     const rows = await page.evaluate(() =>
       [...document.querySelectorAll('.lines .rest')].map((el) => {

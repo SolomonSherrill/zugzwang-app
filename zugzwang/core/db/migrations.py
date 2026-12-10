@@ -52,6 +52,8 @@ class MigrationsMixin:
         self._migrate_v34()
         # LEVEL-1 C takes v35 (Maia's probabilities per move of his)
         self._migrate_v35()
+        # UX-2 C takes v36 ("This is my game": games.mine)
+        self._migrate_v36()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -802,3 +804,13 @@ class MigrationsMixin:
                 top_json TEXT    NOT NULL,
                 PRIMARY KEY (run_id, ply)
             )""")
+
+    def _migrate_v36(self) -> None:
+        # UX-2 C (APPROVED 2026-12-09; DESIGN.md "UX-2" C, "This is my game"): whether a game is his. 1 (the default) for
+        # every game already stored, so nothing he sees changes; synced games, Play, Spar and friend games are saved with 1;
+        # a game imported or analysed from a PGN is 1 only on a name match (or his choice in the dialog), and Review's switch
+        # changes it at any time. A game with 0 is read in the sides' names and left out of Coach, Focus, Practice, Insights,
+        # the patterns, Home's figures and every count behind them (`_owned_sql`, `mine_sql`). Additive, no backfill.
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(games)").fetchall()}
+        if "mine" not in cols:
+            self._conn.execute("ALTER TABLE games ADD COLUMN mine INTEGER NOT NULL DEFAULT 1")

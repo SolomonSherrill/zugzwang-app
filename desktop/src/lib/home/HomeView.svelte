@@ -16,6 +16,7 @@
   import { dayKey, dayText } from '../ui/readoutModel'
   import { api, type GameDetail, type GameReport, type HomeRating, type HomeSummary, type ReportMoment, type SyncStatus } from '../api'
   import { registerCommands } from '../shell/commands.svelte'
+  import { jobs } from '../background/jobs.svelte'
   import { moveLabel, swingWords } from '../review/reviewModel'
   import { alreadyHandled } from '../ui/keyTargets'
   import {
@@ -42,6 +43,8 @@
   let error = $state<string | null>(null)
   let sync = $state<SyncStatus | null>(null)
   let latestGame = $state<GameDetail | null>(null)
+  /** UX-2 (33): get_game failed: the mini board's place says so instead of shimmering forever */
+  let latestFailed = $state(false)
   let latestReport = $state<GameReport | null>(null)
 
   /** POLISH-1 D: what Home drew last time; its skeleton draws the same sections and rows */
@@ -67,7 +70,11 @@
     }
     const latest = summary.recent[0]
     if (latest) {
-      api.getGame(latest.id).then((g) => (latestGame = g)).catch(() => (latestGame = null))
+      latestFailed = false
+      api.getGame(latest.id).then((g) => (latestGame = g)).catch(() => {
+        latestGame = null
+        latestFailed = true
+      })
       api.gameReport(latest.id)
         .then((r) => (latestReport = r))
         .catch(() => (latestReport = null))
@@ -111,6 +118,10 @@
   let resuming = $state(false)
   /** UX-1 C: why "Analyse now" did not start (it used to fail without a word) */
   let resumeError = $state<string | null>(null)
+  /** UX-2 (40): the count read again, after a failed start and when the analysis it started ends */
+  function recount() {
+    api.syncStatus().then((s) => (sync = s)).catch(() => {})
+  }
   async function resume() {
     resuming = true
     resumeError = null
@@ -119,8 +130,25 @@
     } catch (e) {
       resuming = false
       resumeError = e instanceof Error ? e.message : String(e)
+      recount()
     }
   }
+  // UX-2 (40): "Started" lasts while the analysis runs (the jobs store's sync job, kind analyse); when it ends (finished,
+  // cancelled or failed) the button comes back and the count is read again, so the strip says what is left
+  let sawRun = false
+  $effect(() => {
+    const running = jobs.now.sync !== null
+    if (!resuming) {
+      sawRun = false
+      return
+    }
+    if (running) sawRun = true
+    else if (sawRun) {
+      sawRun = false
+      resuming = false
+      recount()
+    }
+  })
 
   const ratings = $derived<HomeRating[]>([...(summary?.ratings ?? []), ...(summary?.puzzles ? [summary.puzzles] : [])])
   const fmt = (n: number) => n.toLocaleString('en-US')
@@ -158,7 +186,7 @@
   <header>
     <h1>Home{#if slow && !summary}<span class="slow" role="status">Still loading your games…</span>{/if}</h1>
     <div class="actions">
-      <Button variant="quiet" onclick={onanalyze}>Analyse a game</Button>
+      <Button variant="quiet" onclick={onanalyze}>Analyse a position</Button>
       <Button variant="quiet" onclick={() => (onimport ? onimport() : onnav('games'))}>Import PGN</Button>
       {#if showTrain}<Button variant="quiet" onclick={() => onnav('trainer')}>Train</Button>{/if}
       <span class="div" aria-hidden="true"></span>
@@ -233,8 +261,10 @@
               <button type="button" class="link" disabled={!latest} onclick={() => latest && onopen(latest.id)}>Open review</button>
             </div>
             <div class="lbody">
-              <div class="mini">
-                {#if miniFen && latest}
+              <div class="mini" class:failed={latestFailed}>
+                {#if latestFailed}
+                  <p class="mini-fail" data-testid="mini-fail">Board unavailable</p>
+                {:else if miniFen && latest}
                   <Board
                     fen={miniFen}
                     lastMove={miniLast}
@@ -310,7 +340,7 @@
                 {#each Array(predicted.ratings) as _, i (i)}
                   <li>
                     <span class="rn"><span class="name"><Placeholder w="64px" /></span><span class="plat"><Placeholder w="48px" /></span></span>
-                    <svg width="96" height="24" viewBox="0 0 96 24"><rect x="0" y="11" width="96" height="2" rx="1" fill="#26272c" /></svg>
+                    <svg width="96" height="24" viewBox="0 0 96 24"><rect x="0" y="11" width="96" height="2" rx="1" fill="var(--skeleton-shine)" /></svg>
                     <span class="rv"><Placeholder w="40px" /></span>
                     <span class="rc"><Placeholder w="36px" /></span>
                   </li>
@@ -446,7 +476,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 11px 16px;
+    padding: var(--space-4) var(--space-5);      /* UX-2 (42): was 11px 16px */
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
   }
@@ -580,12 +610,21 @@
     width: 208px;
     flex: none;
   }
+  /* UX-2 (33): the board collapses to its line */
+  .mini.failed {
+    width: auto;
+  }
+  .mini-fail {
+    margin: 0;
+    font: var(--secondary);
+    color: var(--text-3);
+  }
   .ltext {
     flex: 1 1 200px;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: var(--space-4);                         /* UX-2 (42): was 14px */
   }
   .meta {
     color: var(--text-3);
@@ -615,6 +654,8 @@
   }
   /* BETA-6 layout check (WebKit): the figure's line as tall as its glyphs, so it no longer reaches 2 px into "You" */
   .acc {
+    /* UX-2 (42), checker round 1: kept as drawn (18 px, 500). No type token fits: --heading is a screen's one headline (Home's
+       two figures would use it twice) and --metric is 24 px */
     font-size: 18px;
     font-weight: 500;
     line-height: 1.3;
@@ -634,7 +675,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);               /* UX-2 (42): was 10px */
   }
   .mv {
     font-weight: 500;
@@ -651,7 +692,7 @@
     width: 100%;
     aspect-ratio: 1;
     border-radius: var(--radius-board);
-    background: #202126;
+    background: var(--skeleton);
   }
   /* the "%" a percentage will carry: its smaller font sets the metric line's height (3 px) */
   .pct.ghost {
@@ -679,7 +720,7 @@
     grid-template-columns: minmax(0, 1fr) 96px 48px 70px;
     align-items: center;
     gap: 12px;
-    padding: 11px 16px;
+    padding: var(--space-4) var(--space-5);      /* UX-2 (42): was 11px 16px */
   }
   .ratings li + li {
     border-top: 1px solid var(--divider);

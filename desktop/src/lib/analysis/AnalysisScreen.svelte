@@ -7,10 +7,10 @@
    * ruling 4). The panel: the engine lines, live until paused or until they reach Settings' maximum depth (ruling 3);
    * the explorer, Elite / Your level / Your games, a row playing its move and the line sent to the trainer (ruling 4);
    * the moves, each with a small dot in its light label's colour from the live engine (ruling 6, no badge on the board,
-   * no card) and the user's glyph and comment, by right-click (ruling 7). Analyse a position, Home's "Analyse a game"
+   * no card) and the user's glyph and comment, by right-click (ruling 7). Analyse a position (Games' and Home's)
    * and Review's "Open in Analysis" open it; from the sidebar it shows the last board (study.ts).
    */
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick } from 'svelte'
   import { Chess } from 'chess.js'
   import type { Key } from 'chessground/types'
   import Board from '../Board.svelte'
@@ -474,17 +474,24 @@
   )
 
   // ── annotations (ruling 7): right-click a move ────────────────────────────────
-  let editing = $state<{ key: string; x: number; y: number; san: string } | null>(null)
+  let editing = $state<{ key: string; x: number; y: number; san: string; keyboard: boolean } | null>(null)
   let draft = $state('')
   function sanOf(key: string): string {
     if (key.startsWith('m')) return main[Number(key.slice(1))]?.san ?? ''
     return tree.nodes.get(key.slice(1))?.san ?? ''
   }
-  function openNote(key: string, e: MouseEvent) {
+  function openNote(key: string, at: { x: number; y: number; keyboard: boolean }) {
     draft = notes[key]?.comment ?? ''
-    const x = Math.min(e.clientX, window.innerWidth - 300)
-    const y = Math.min(e.clientY, window.innerHeight - 170)
-    editing = { key, x, y, san: sanOf(key) }
+    const x = Math.min(at.x, window.innerWidth - 300)
+    const y = Math.min(at.y, window.innerHeight - 170)
+    editing = { key, x, y, san: sanOf(key), keyboard: at.keyboard }
+    // UX-2 (18): the focus into the popover, its comment (autofocus does not reach an element added after the page loads)
+    void tick().then(() => document.querySelector<HTMLInputElement>('.note-pop input')?.focus())
+  }
+  /** UX-2 (18): opened from the keyboard, the popover gives the focus back to its move when it closes */
+  function refocusMove(key: string) {
+    const sel = key.startsWith('m') ? `[data-ply="${key.slice(1)}"]` : `[data-node="${key.slice(1)}"]`
+    void tick().then(() => document.querySelector<HTMLElement>(`[role="grid"][aria-label="Moves"] ${sel}`)?.focus())
   }
   function setNote(key: string, glyph: Glyph | null, comment: string) {
     const c = comment.slice(0, COMMENT_MAX)
@@ -500,10 +507,12 @@
   }
   function closeNote(save = true) {
     if (editing && save) setNote(editing.key, notes[editing.key]?.glyph ?? null, draft)
+    if (editing?.keyboard) refocusMove(editing.key)
     editing = null
   }
   function removeNote() {
     if (editing) setNote(editing.key, null, '')
+    if (editing?.keyboard) refocusMove(editing.key)
     editing = null
   }
 
@@ -702,14 +711,14 @@
     const out: Command[] = []
     if (onVar) out.push({ id: 'leave', group: 'Actions', label: 'Back to the main line', kbd: 'Esc', run: leaveVariation })
     if (SHOW_LINE_CHECK) out.push({ id: 'check-line', group: 'Actions', label: 'Check my line', kbd: 'L', run: () => lc.openCard() })
-    out.push({ id: 'play', group: 'Actions', label: 'Play it vs Stockfish', run: playIt })
+    out.push({ id: 'play', group: 'Actions', label: 'Play from here', run: playIt })
     out.push({ id: 'flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: flip })
     out.push({ id: 'fen', group: 'Actions', label: 'Copy the position as FEN', kbd: '⌘⇧C', run: () => copy('fen') })
     out.push({ id: 'pgn', group: 'Actions', label: 'Copy the moves as PGN', run: () => copy('pgn') })
     out.push({ id: 'pause', group: 'Actions', label: live.paused ? 'Resume the engine' : 'Pause the engine', run: togglePause })
     out.push({ id: 'threat', group: 'Actions', label: 'Show threat', kbd: 'X', run: () => threat.toggle() })
     if (tree.nodes.size) out.push({ id: 'clear-vars', group: 'Actions', label: 'Clear variations', run: askClearVariations })
-    out.push({ id: 'new-board', group: 'Actions', label: 'New board (the starting position)', run: resetBoard })
+    out.push({ id: 'new-board', group: 'Actions', label: 'Reset board', run: resetBoard })
     return out
   }
 
@@ -1004,15 +1013,15 @@
   .scrim.dim {
     position: fixed;
     inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.6);
+    z-index: 1060;                               /* UX-2 (43): a modal, above every notice (1050) */
+    background: var(--scrim);                    /* UX-2 (42): the one scrim tint (was 0.6) */
   }
   .confirm {
     position: fixed;
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    z-index: 61;
+    z-index: 1061;
     width: 380px;
     box-sizing: border-box;
     padding: 18px 18px 14px;
@@ -1273,7 +1282,7 @@
   .split:hover .grip,
   .split:focus-visible .grip {
     opacity: 1;
-    background: #3a3b42;
+    background: var(--track);
   }
 
   .tomove {
@@ -1294,7 +1303,7 @@
     background: var(--text);
   }
   .tomove .dot.black {
-    background: #3a3b42;
+    background: var(--track);
   }
   .list {
     padding: 8px 12px 16px;

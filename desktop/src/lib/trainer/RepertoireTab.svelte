@@ -9,6 +9,7 @@
   import MiniBoard from './MiniBoard.svelte'
   import { count, coverText, dueText, gapSub, moreText, stateText } from './repertoireModel'
   import { alreadyHandled, ownsEnter } from '../ui/keyTargets'
+  import { tick } from 'svelte'
 
   interface Props {
     data: RepertoirePayload
@@ -16,12 +17,25 @@
     ontrain: (family: string, color: Color) => void
     onreview: () => void
     onfind: (gap: RepertoireGap, color: Color) => void
-    onremove: (family: string, color: Color) => void
-    onchangecolor: (family: string, color: Color) => void
+    onremove: (family: string, color: Color) => void | Promise<void>
+    onchangecolor: (family: string, color: Color) => void | Promise<void>
   }
   let { data, ontrain, onreview, onfind, onremove, onchangecolor }: Props = $props()
 
   let menu = $state<string | null>(null)
+  let root: HTMLDivElement | undefined = $state()
+  /** UX-2 (UX-1's next pass): the focus back on a card's ⋯ button, when that card is still there */
+  function focusDots(k: string) {
+    root?.querySelector<HTMLButtonElement>(`button.dots[data-key="${CSS.escape(k)}"]`)?.focus()
+  }
+  /** a menu item: the menu closes, the action runs, and the focus goes back to the ⋯ when the card stayed in place (an
+   *  action that failed; a colour change or a removal moves or drops the card, and its ⋯ with it) */
+  async function choose(k: string, act: () => void | Promise<void>) {
+    menu = null
+    await act()
+    await tick()
+    focusDots(k)
+  }
   const key = (c: RepertoireCard) => `${c.color}|${c.family}`
   function closeMenu(e: MouseEvent) {
     if (!(e.target as HTMLElement).closest?.('.more')) menu = null
@@ -29,7 +43,10 @@
   /** UX-1 C: ↵ starts the review the Review button's hint names (a focused control keeps its own Enter) */
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
+      if (menu === null) return
+      const k = menu
       menu = null
+      focusDots(k) // UX-2 (UX-1's next pass): Esc gives the focus back to the ⋯ that opened the menu
       return
     }
     if (e.key !== 'Enter' || data.due.count === 0 || alreadyHandled(e)) return
@@ -45,7 +62,7 @@
 
 <svelte:window onclick={closeMenu} onkeydown={onKey} />
 
-<div class="rep" data-testid="repertoire">
+<div class="rep" data-testid="repertoire" bind:this={root}>
   {#if data.due.count > 0}
     <div class="due" data-testid="due-today">
       <div class="grow">
@@ -80,13 +97,13 @@
               <div class="acts">
                 <Button variant={s.progress.due > 0 ? 'primary' : 'ghost'} onclick={() => ontrain(s.family, c)}>Train</Button>
                 <span class="more">
-                  <button type="button" class="dots" aria-label="More for {s.family}" aria-expanded={menu === key(s)}
+                  <button type="button" class="dots" data-key={key(s)} aria-label="More for {s.family}" aria-expanded={menu === key(s)}
                     onclick={() => (menu = menu === key(s) ? null : key(s))}>⋯</button>
                   {#if menu === key(s)}
                     <div class="menu" role="group" aria-label="More for {s.family}">
-                      <button type="button" onclick={() => ((menu = null), onchangecolor(s.family, c))}
+                      <button type="button" onclick={() => void choose(key(s), () => onchangecolor(s.family, c))}
                         >Change colour: as {c === 'white' ? 'Black' : 'White'}</button>
-                      <button type="button" class="rm" onclick={() => ((menu = null), onremove(s.family, c))}>Remove</button>
+                      <button type="button" class="rm" onclick={() => void choose(key(s), () => onremove(s.family, c))}>Remove</button>
                     </div>
                   {/if}
                 </span>
@@ -130,7 +147,7 @@
     justify-content: space-between;
     gap: 12px;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
     padding: 12px 16px;
     margin-bottom: 22px;
@@ -180,7 +197,7 @@
     gap: 14px;
     align-items: center;
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
     padding: 12px 14px;
   }
@@ -197,9 +214,8 @@
     color: inherit;
     text-align: left;
     cursor: pointer;
-    font: var(--body);
+    font: var(--body);                           /* UX-2 (30): 13 px, as Explore's names (was 14px) */
     font-weight: 600;
-    font-size: 14px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -60,6 +60,7 @@ async function openReview(build: 'beta' | 'dev', tab: 'Report' | 'Moves'): Promi
   await page.waitForFunction(() => /\d+ of \d+/.test(document.querySelector('.nav .where')?.textContent ?? ''))
   if (tab === 'Moves') {
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.locator('.why').waitFor()
     await page.locator('.why .say').first().waitFor()
   } else {
@@ -95,6 +96,39 @@ describe.skipIf(!ready)(`Flag this, per placement (FLAG-RESTORE) [${harnessBrows
     await browser?.close()
     for (const s of servers) await s.close()
   })
+
+  it("UX-2 (35, 44, next pass): the ⚑ at 3:1 or more (no 0.55 opacity), Save flag dimmer than its hover, the note field's focus ring", async () => {
+    const page = await openReview('beta', 'Moves')
+    const btn = page.locator('.why button[aria-label="Flag this"]')
+    const m = await btn.evaluate((el) => {
+      const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number)
+      let op = 1
+      for (let a: Element | null = el; a; a = a.parentElement) op *= Number(getComputedStyle(a).opacity)
+      let bgEl: Element | null = el
+      while (bgEl && (parse(getComputedStyle(bgEl).backgroundColor)[3] ?? 1) === 0) bgEl = bgEl.parentElement
+      const fg = parse(getComputedStyle(el).color)
+      const bg = bgEl ? parse(getComputedStyle(bgEl).backgroundColor) : [16, 17, 19]
+      const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }
+      const lum = (c: number[]) => 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+      const mix = [0, 1, 2].map((i) => fg[i] * op + bg[i] * (1 - op))
+      const l1 = lum(mix), l2 = lum(bg)
+      return { op, ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05) }
+    })
+    expect(m.op).toBe(1)
+    expect(m.ratio).toBeGreaterThanOrEqual(3)
+    await btn.hover()
+    expect(await btn.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(237, 237, 239)')
+    await btn.click()
+    const input = page.locator('.why .flag input')
+    await expect.poll(() => input.evaluate((e) => document.activeElement === e)).toBe(true)
+    expect(await input.evaluate((e) => { const cs = getComputedStyle(e); return [cs.outlineStyle, cs.outlineWidth, cs.outlineColor].join(' ') })).toBe('solid 2px rgb(139, 143, 248)')
+    const go = page.locator('.why .flag .go')
+    await page.mouse.move(2, 2)
+    expect(await go.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(161, 161, 170)')
+    await go.hover()
+    expect(await go.evaluate((e) => getComputedStyle(e).color)).toBe('rgb(237, 237, 239)')
+    await page.close()
+  }, 60_000)
 
   it("Moves tab: ⚑ at the right of the selected move's explanation, flags that move", async () => {
     const page = await openReview('beta', 'Moves')
@@ -178,6 +212,7 @@ describe.skipIf(!ready)(`Flag this, per placement (FLAG-RESTORE) [${harnessBrows
     expect(await page.locator('[id="cmd-flag"]').count()).toBe(0)
     await page.keyboard.press('Escape')
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.locator('.why .say').first().waitFor()
     expect(await page.locator('button[aria-label="Flag this"]').count()).toBe(0)
     await page.close()

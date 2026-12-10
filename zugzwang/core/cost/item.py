@@ -39,8 +39,10 @@ GOOD = frozenset({"best", "excellent", "great", "brilliant"})
 BAD = frozenset({"inaccuracy", "mistake", "miss", "blunder"})
 #: COST-3: the phases whose mistakes met the bar on COST-2's fresh sample (opening 37/40, endgame 38/40; the middlegame 35/40 did not)
 M_PHASES = frozenset({"opening", "endgame"})
-#: COST-4: the sets with COST-4's rules that met its bars (G 30/30 the real reason, C 27/30; M middlegame 31/40 did not)
-COST4_SETS = frozenset({"G", "C"})
+#: COST-4: the sets with COST-4's rules that met its bars (G 30/30 the real reason, C 27/30; M middlegame 31/40 did not).
+#: UX-2 D (2026-12-09): emptied: his read missed both bars (13/20 ok, 13/20 better), so G and C are off in dev builds too
+#: until a round passes his read (DESIGN.md "UX-2"). Put {"G", "C"} back to turn them on.
+COST4_SETS = frozenset()
 #: a mate for the line's side as an end read stores it (`end_score`: X's view, 1e9)
 MATE_READ = 1e9
 #: COST-1's P3: a score clipped to +-10 pawns (a mate +-10)

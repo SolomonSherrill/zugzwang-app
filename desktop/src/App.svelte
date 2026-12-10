@@ -38,6 +38,8 @@
   import FriendGame from './lib/play/FriendGame.svelte'
   import { incomingChallenges, live, liveHooks, startLive } from './lib/friends/live.svelte'
   import UpdateCheck from './lib/UpdateCheck.svelte'
+  import NoticeStack from './lib/shell/NoticeStack.svelte'
+  import { stacked } from './lib/shell/noticeStack'
   import { refresh as refreshJobs, start as startJobs } from './lib/background/jobs.svelte'
   import type { JobTarget } from './lib/background/jobsModel'
   import { dueCount, refreshPractice, startPractice } from './lib/coach/practiceState.svelte'
@@ -59,7 +61,7 @@
 
   // svelte-ignore state_referenced_locally
   let route = $state<Route>(initial?.route === 'review' && initial.gameId == null && initial.fen ? 'analysis' : (initial?.route ?? 'home'))
-  // ── Analysis (ANALYSIS-1 ruling 1): its own section; Analyse a position, Home's "Analyse a game", Review's "Open in
+  // ── Analysis (ANALYSIS-1 ruling 1): its own section; Analyse a position (Games' and Home's), Review's "Open in
   // Analysis" and a friend's game open it with a board of their own; the sidebar opens the last board (fen null) ──
   interface AnalysisTarget {
     fen: string | null
@@ -101,7 +103,7 @@
   // OPEN-2: Home's Review button: the trainer opens on the review queue
   let trainerReview = $state(false)
 
-  // ── Analyse a position, as a dialog (Home's "Analyse a game"; UI-BUILD-3 E) ──────
+  // ── Analyse a position, as a dialog (Home's "Analyse a position", named "Analyse a game" until UX-2 32; UI-BUILD-3 E) ──────
   let positionDialog = $state(false)
   /** UX-1 C: where focus was when the dialog opened; Cancel, Esc or a click outside puts it back */
   let positionBack: HTMLElement | null = null
@@ -146,6 +148,12 @@
   function openFromHome(gameId: number, ply: number, action: 'try' | 'best') {
     reviewOrigin = 'home'
     reviewTarget = { gameId, ply, action }
+    route = 'review'
+  }
+  /** UX-2 C: "Analyse the game" in Analyse a position: the game imported, its Review opens and analyses it at depth 14 */
+  function openImportedGame(gameId: number, origin: Route) {
+    reviewOrigin = origin
+    reviewTarget = { gameId, action: 'analyse' }
     route = 'review'
   }
   function openFromHomeList(gameId: number) {
@@ -462,7 +470,8 @@
         </ScreenBoundary>
       {:else if route === 'games'}
         <ScreenBoundary screen="games">
-          <GamesView onopen={openReview} onfen={(fen) => openFenReview(fen, 'games')} onplayfen={playFromFen} onnav={navTo} />
+          <GamesView onopen={openReview} onfen={(fen) => openFenReview(fen, 'games')} onplayfen={playFromFen} onnav={navTo}
+            ongame={(id) => openImportedGame(id, 'games')} />
         </ScreenBoundary>
       {:else if route === 'review' && reviewTarget?.gameId != null}
         {#key reviewTarget.gameId}
@@ -551,7 +560,6 @@
           </ScreenBoundary>
         {/key}
       {/if}
-      <HintLine {route} />
     {/if}
   </main>
 </div>
@@ -560,43 +568,47 @@
      so this has to be visible from all of them without any of them reserving
      space for a bar that is almost never there. -->
 {#if backend === 'restarting'}
-  <div class="backend-banner" role="status">
+  <div class="banner backend-banner" role="status">
     <span class="pulse-dot"></span> The engine backend stopped. Restarting…
   </div>
 {:else if backend === 'down'}
-  <div class="backend-banner down" role="alert">
+  <div class="banner backend-banner down" role="alert">
     The engine backend stopped and could not be restarted. Quit and reopen Zugzwang.
   </div>
 {/if}
 
-<UpdateCheck />
+<!-- UX-2 (43): the bottom notices in one column, newest last, under every modal's scrim: the first-run hint, the update
+     notice (beta builds), the relabel banner -->
+<NoticeStack>
+  {#if !spawnError}<HintLine {route} />{/if}
+  <UpdateCheck />
+  <!-- Relabel on update (BETA item 5) -->
+  {#if relabel && !relabelDismissed && (relabel.state === 'running' || relabel.state === 'done' || relabel.state === 'error')}
+    <div class="banner relabel" class:down={relabel.state === 'error'} role="status" use:stacked>
+      {#if relabel.state === 'running'}
+        <span class="pulse-dot"></span>
+        Updating move labels to the new classifier: {relabel.done} of {relabel.total} games.
+        A backup was taken first; you can keep using the app.
+      {:else if relabel.state === 'done'}
+        Move labels updated for {relabel.result?.runs ?? 0} games
+        ({relabel.result?.labelsChanged ?? 0} labels changed). Backup: {relabel.result?.backup}
+        <button class="banner-x" onclick={() => (relabelDismissed = true)}>Dismiss</button>
+      {:else}
+        Could not update move labels: {relabel.error}. Your games are unchanged where the update
+        did not reach them.
+        <button class="banner-x" onclick={() => (relabelDismissed = true)}>Dismiss</button>
+      {/if}
+    </div>
+  {/if}
+</NoticeStack>
 <CommandMenu />
 {#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
 {#if meterOn}<FrameMeter />{/if}
 <svelte:window onkeydown={onGlobalKey} />
 
-<!-- Relabel on update (BETA item 5): at the bottom, so a backend notice stays on top. -->
-{#if relabel && !relabelDismissed && (relabel.state === 'running' || relabel.state === 'done' || relabel.state === 'error')}
-  <div class="backend-banner relabel" class:down={relabel.state === 'error'} role="status">
-    {#if relabel.state === 'running'}
-      <span class="pulse-dot"></span>
-      Updating move labels to the new classifier: {relabel.done} of {relabel.total} games.
-      A backup was taken first; you can keep using the app.
-    {:else if relabel.state === 'done'}
-      Move labels updated for {relabel.result?.runs ?? 0} games
-      ({relabel.result?.labelsChanged ?? 0} labels changed). Backup: {relabel.result?.backup}
-      <button class="banner-x" onclick={() => (relabelDismissed = true)}>Dismiss</button>
-    {:else}
-      Could not update move labels: {relabel.error}. Your games are unchanged where the update
-      did not reach them.
-      <button class="banner-x" onclick={() => (relabelDismissed = true)}>Dismiss</button>
-    {/if}
-  </div>
-{/if}
-
 <!-- only while the backend is up: when it is not, the backend banner above says so in the same place -->
 {#if friendGameError && route === 'friend' && backend === 'up'}
-  <div class="backend-banner down" role="alert">
+  <div class="banner backend-banner down" role="alert">
     Could not open that game: {friendGameError}
     <button class="banner-x" onclick={() => (friendGameError = null)}>Dismiss</button>
   </div>
@@ -616,6 +628,10 @@
           playFromFen(fen)
         }}
         oncancel={cancelPositionDialog}
+        ongame={(id) => {
+          positionDialog = false
+          openImportedGame(id, 'home')
+        }}
       />
     </div>
   </div>
@@ -649,53 +665,67 @@
     user-select: text;
   }
 
+  /* a notice's look: the top banners and the relabel banner (in the bottom notices' column) */
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-5);      /* UX-2 (42): was 9px 16px */
+    font: var(--body);
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-popover);
+  }
   .backend-banner {
     position: fixed;
     top: 12px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 1100;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 16px;
-    font: var(--body);
-    color: var(--text);
-    background: var(--bg-surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-pop);
+    z-index: 1050;                               /* UX-2 (43): a notice, under every modal's scrim (1060) */
     animation: pop 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .backend-banner.relabel {
-    top: auto;
-    bottom: 12px;
+  .banner.relabel {
     max-width: min(760px, calc(100vw - 32px));
     flex-wrap: wrap;
+    animation: rise 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   .banner-x {
     border: none;
     background: none;
     padding: 0 0 0 6px;
-    color: var(--accent);
+    color: var(--text-2);                        /* UX-2 (44): dimmer than its hover (it was --text already) */
     cursor: pointer;
     font: var(--secondary);
   }
-  .backend-banner.down {
-    color: var(--danger);
-    border-color: var(--danger);
+  .banner-x:hover {
+    color: var(--text);
+  }
+  .banner.down {
+    color: var(--loss);
+    border-color: var(--loss);
   }
 
   /* ── Analyse a position, as a dialog ── */
   .dialog-veil {
     position: fixed;
     inset: 0;
-    z-index: 1060;                               /* UX-1 C: above the first-run hint (1050), below the app's notices (1100) */
+    z-index: 1060;                               /* UX-2 (43): a modal, above every notice (1050) */
     display: grid;
     place-items: center;
-    background: rgba(0, 0, 0, 0.55);
+    background: var(--scrim);
   }
+  /* UX-2 (37): the top banners' entrance keeps the translateX(-50%) that centres them, so they rise in place instead of sliding
+     in from the side (a function list unlike the element's own is interpolated as a matrix) */
   @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(8px) scale(0.98);
+    }
+  }
+  /* a notice in the bottom column (no centring transform of its own) */
+  @keyframes rise {
     from {
       opacity: 0;
       transform: translateY(8px) scale(0.98);

@@ -987,7 +987,7 @@
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     font: var(--heading);
     font-weight: 500;
   }
@@ -1021,7 +1021,7 @@
   .th {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .strong {
     font-weight: 500;
@@ -1035,7 +1035,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px 20px;
+    padding: 16px 20px;
     scrollbar-width: thin;
     scrollbar-color: var(--border-control) transparent;
   }
@@ -1050,7 +1050,7 @@
   li {
     display: grid;
     grid-template-columns: 22px 48px minmax(0, 1fr) 40px;
-    gap: 10px;
+    gap: 12px;
     align-items: center;
     padding: 7px 0;
     border-top: 1px solid var(--divider);

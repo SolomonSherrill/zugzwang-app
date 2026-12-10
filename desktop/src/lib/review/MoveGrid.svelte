@@ -25,8 +25,9 @@
     bars?: Map<number, number> | null
     /** ANALYSIS-1 ruling 7: per move (`m<ply>` / `n<node id>`), the user's glyph and comment (plain text after the move) */
     annot?: ((key: string) => MoveAnnot | null) | null
-    /** ANALYSIS-1 ruling 7: right-click a move to annotate it */
-    oncontext?: ((key: string, e: MouseEvent) => void) | null
+    /** ANALYSIS-1 ruling 7: right-click a move to annotate it; UX-2 (18): or Shift+F10 / Shift+Enter (the context-menu key
+     *  too) on a focused move. `at`: the pointer, or the move's bottom-left corner from the keyboard (`keyboard` true) */
+    oncontext?: ((key: string, at: { x: number; y: number; keyboard: boolean }) => void) | null
     /** ANALYSIS-2 C: a variation move's label (Review's dragged moves, Analysis's), drawn with Review's icon left of it */
     nodeCls?: ((id: NodeId) => string | null) | null
     /** ANALYSIS-1 gap 3: a variation move's eval, once its position is searched (Analysis) */
@@ -41,7 +42,16 @@
   function ctx(key: string, e: MouseEvent) {
     if (!oncontext) return
     e.preventDefault()
-    oncontext(key, e)
+    oncontext(key, { x: e.clientX, y: e.clientY, keyboard: false })
+  }
+  /** UX-2 (18): the keyboard's way in (a Mac keyboard has no context-menu key, and WebKit fires no contextmenu from one) */
+  function ctxKey(key: string, e: KeyboardEvent) {
+    if (!oncontext) return
+    const open = (e.shiftKey && (e.key === 'F10' || e.key === 'Enter')) || e.key === 'ContextMenu'
+    if (!open || e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault()                  // no click (Enter) and no window shortcut
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    oncontext(key, { x: r.left, y: r.bottom + 4, keyboard: true })
   }
   /** comments on a row's two moves, shown under it */
   function rowComments(r: MoveRow): { san: string; text: string }[] {
@@ -96,6 +106,7 @@
                 data-node={t.node.id}
                 aria-current={t.node.id === selectedNode ? 'true' : undefined}
                 oncontextmenu={(e) => ctx(`n${t.node!.id}`, e)}
+                onkeydown={(e) => ctxKey(`n${t.node!.id}`, e)}
                 onclick={() => onnode(t.node!.id)}>{#if vc}<span class="vicon" data-cls={vc}><MoveQualityIcon cls={vc} /></span>{/if}<span class="vsan">{t.san}</span>{#if a?.glyph}<span class="glyph" style:color="var(--q-{a.glyphCls})" title="Your annotation">{a.glyph}</span>{/if}</button
               >{#if nodeEval && nodeEval(t.node.id)}<span class="vev" data-node-eval={t.node.id}>{nodeEval(t.node.id)}</span>{/if}{#if a?.comment}<span class="vcomment">{a.comment}</span>{/if}
             {:else}
@@ -122,6 +133,7 @@
             data-ply={c.ply}
             aria-selected={c.ply === selectedPly}
             oncontextmenu={(e) => ctx(`m${c.ply}`, e)}
+            onkeydown={(e) => ctxKey(`m${c.ply}`, e)}
             onclick={() => onjump(c.ply + 1)}
           >
             {#if c.cls}<MoveQualityIcon cls={c.cls} />{/if}
@@ -204,10 +216,10 @@
     display: block;
     height: 100%;
     border-radius: 1px;
-    background: #3a3b42;
+    background: var(--track);
   }
   .cell[aria-selected='true'] .tbar span {
-    background: #e8e8ea;
+    background: var(--text);                         /* UX-2 (22): was #e8e8ea */
   }
   .cell {
     position: relative;

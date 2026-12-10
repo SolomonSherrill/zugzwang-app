@@ -5,7 +5,7 @@
 
 import { SHOW_LINE_CHECK } from '../build'
 
-export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analysis' | 'Play'
+export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analysis' | 'Play' | 'Openings' | 'Practice'
 
 export interface Shortcut {
   id: string
@@ -47,6 +47,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'analyse.flip', screen: 'Analysis', keys: ['f'], label: 'F', does: 'Flip the board' },
   { id: 'analyse.threat', screen: 'Analysis', keys: ['x'], label: 'X', does: 'Show threat' },
   { id: 'analyse.arrow', screen: 'Analysis', keys: ['a'], label: 'A', does: 'Best-move arrow on or off (on by default; a tap: A held while you press the board draws)' },
+  // UX-2 (18): handled by the move list itself (review/MoveGrid.svelte), so no keys here: the sheet only
+  { id: 'analyse.annotate', screen: 'Analysis', keys: [], label: '⇧F10 or ⇧↵', does: 'Annotate the focused move (or right-click it)' },
   { id: 'analyse.escape', screen: 'Analysis', keys: ['Escape'], label: 'Esc', does: 'Close Check my line; back to the main line', doesWithoutLineCheck: 'Back to the main line' },
   { id: 'analyse.check', screen: 'Analysis', keys: ['l'], label: 'L', does: 'Check my line (from the board, or the line you are playing)', lineCheck: true },
   { id: 'analyse.answer', screen: 'Analysis', keys: ['r'], label: 'R', does: 'Check my line: let them answer (their best defence)', lineCheck: true },
@@ -58,6 +60,15 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'play.focus', screen: 'Play', keys: ['z'], label: 'Z', does: 'Focus mode (Esc leaves)' },
   { id: 'play.threat', screen: 'Play', keys: ['x'], label: 'X', does: 'Show threat (against Stockfish)' },
   { id: 'play.start-game', screen: 'Play', keys: ['Enter'], label: '↵', does: 'Start the game, or open its review' },
+  // UX-2 (25; UX-1 P17): the keys an opening's page (trainer/TrainerLine.svelte) and Practice (coach/PracticeSession.svelte) handle
+  // in their own window handlers; listed here for the sheet
+  { id: 'openings.train', screen: 'Openings', keys: ['Enter'], label: '↵', does: 'Train this opening' },
+  { id: 'openings.hint', screen: 'Openings', keys: ['h'], label: 'H', does: 'Hint' },
+  { id: 'openings.flip', screen: 'Openings', keys: ['f'], label: 'F', does: 'Flip the board' },
+  { id: 'openings.moves', screen: 'Openings', keys: ['ArrowLeft', 'ArrowRight'], label: '← / →', does: 'Back and forward through the move list' },
+  { id: 'practice.next', screen: 'Practice', keys: ['Enter'], label: '↵', does: 'Next position' },
+  { id: 'practice.hint', screen: 'Practice', keys: ['h'], label: 'H', does: 'Hint' },
+  { id: 'practice.flip', screen: 'Practice', keys: ['f'], label: 'F', does: 'Flip the board' },
 ]
 
 const BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))
@@ -77,7 +88,7 @@ export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<Keybo
 /** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (`SHOW_LINE_CHECK`: every
  *  build since FIX-2 C; CHECK-2 B had it off in a packaged build). */
 export function sheet(lineCheck: boolean = SHOW_LINE_CHECK): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
-  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analysis', 'Play']
+  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analysis', 'Play', 'Openings', 'Practice']
   return order.map((screen) => ({
     screen,
     items: SHORTCUTS.filter((s) => s.screen === screen && (lineCheck || !s.lineCheck)).map((s) => ({

@@ -137,6 +137,7 @@ describe.skipIf(!ready)(`ANALYSIS-2 D, the best-move arrow and the selection [${
   it('D2: in Review a picked piece and its dots are cleared by →, ←, Home, End and a move-list click', async () => {
     const page = await open('/?screen=review&game=main&ply=20')
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     for (const go of [
       () => page.keyboard.press('ArrowRight'),
       () => page.keyboard.press('ArrowLeft'),
@@ -213,6 +214,7 @@ describe.skipIf(!ready)(`ANALYSIS-2 D, the best-move arrow and the selection [${
   it('D1: in Review the arrow is off by default; A shows the stored best move, for either side', async () => {
     const page = await open('/?screen=review&game=main&ply=20')
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.waitForTimeout(300)
     expect(await green(page)).toEqual([])
     await page.keyboard.press('a')
@@ -225,6 +227,7 @@ describe.skipIf(!ready)(`ANALYSIS-2 D, the best-move arrow and the selection [${
   it('D1: in Review on a position no stored line covers (an unanalysed game), the arrow on the Report tab comes from the live search', async () => {
     const page = await open('/?screen=review&game=unanalysed&ply=10', { bestArrowReview: true })
     await page.getByRole('tab', { name: 'Report' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await expect.poll(async () => (await green(page)).length, { timeout: 5000 }).toBe(1)
     await page.close()
   }, 30_000)

@@ -76,7 +76,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
 
   it('Learn waits the same way', async () => {
     const p = await rlPage('&linecheck=slow')
-    await p.getByRole('button', { name: 'Learn', exact: true }).click()
+    await p.getByRole('radio', { name: 'Learn', exact: true }).click()
     await p.getByRole('button', { name: /^Learn this line/ }).click()
     await p.locator('[data-testid="line-check"]').waitFor({ timeout: 5_000 })
     expect(await p.locator('[data-testid="learn-pass"], .pass').count()).toBe(0)
@@ -100,7 +100,7 @@ describe.skipIf(!ready)(`OPEN-5 F1, the picked line checked first [${harnessBrow
     await p.locator('[data-testid="line-check"]').waitFor({ timeout: 5_000 })
     await p.keyboard.press('Enter')
     expect(await p.locator('[data-testid="opening-training"]').count()).toBe(0)
-    await p.getByRole('button', { name: 'Black', exact: true }).click()
+    await p.getByRole('radio', { name: 'Black', exact: true }).click()
     await p.locator('[data-testid="line-check"]').waitFor({ state: 'detached', timeout: 5_000 })
     await p.waitForTimeout(1_200) // past the check's end: nothing starts by itself
     expect(await p.getByRole('button', { name: 'Hint' }).count()).toBe(0)

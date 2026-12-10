@@ -66,24 +66,33 @@
     }
   }
   onMount(load)
+  /** UX-2 B (54): the build's details could not be read (the rest of the section needs nothing from them) */
+  const failed = $derived(error !== null && !info)
+  const reading = $derived(!info && !failed)
 </script>
 
-{#if error && !info}
-  <p class="quiet">The build's details could not be read: {error} <Button size="sm" variant="quiet" onclick={load}>Try again</Button></p>
-{:else}
   <!-- OPEN-5 F2 (POLISH-1's rule for every screen, its decided item 14 undone): while the build's details are read, the
        section's own layout, each value a placeholder in its place and the fixed words as they will stand -->
-  <div class="about" data-section="about" data-testid={info ? undefined : 'skeleton'} role={info ? undefined : 'status'} aria-busy={!info} aria-label={info ? undefined : "Reading the build's details"}>
+  <div class="about" data-section="about" data-testid={reading ? 'skeleton' : undefined} role={reading ? 'status' : undefined} aria-busy={reading} aria-label={reading ? "Reading the build's details" : undefined}>
+  {#if failed}
+  <!-- UX-2 B (the read's 54, P19): app_info failed: the error in place of the version and classifier lines only; the licences,
+       the credits and the links stay (Source code and Stockfish 18 source wait for the build's details, disabled) -->
+  <p class="quiet" data-part="version">The build's details could not be read: {error} <Button size="sm" variant="quiet" onclick={load}>Try again</Button></p>
+  {:else}
   <div class="strong" data-part="version">
     {#if info}Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}{:else}<Placeholder w={BETA ? '250px' : '90px'} />{/if}
   </div>
   <div class="sub" data-part="classifier">{#if info}Classifier version {info.classifierVersion}, rules version {info.ruleVersion}{:else}<Placeholder w="205px" />{/if}</div>
+  {/if}
 
   {#if BETA}
     <dl class="files">
+      <!-- the files are the build's details: not drawn when they could not be read (the update check needs nothing from them) -->
+      {#if !failed}
       <div><dt>Log file</dt><dd title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
       <div><dt>Flags</dt><dd title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
       <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
+      {/if}
       <div>
         <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts.'}</dd>
         <Button size="sm" disabled={!updateState.checkNow} onclick={() => updateState.checkNow?.()}>Check now</Button>
@@ -98,10 +107,13 @@
         onchange={(v) => setPref('countInstall', v)}
       />
     </div>
+    <!-- UX-2 B (54, checker): the sentence points at the Flags row, so it is drawn only where that row is -->
+    {#if !failed}
     <p class="quiet">
       Flag any label, explanation or report line with ⚑. Flags are saved to the file above, on this computer only; send it to
       the developer when you like.
     </p>
+    {/if}
     {#if revealError}<p class="err">{revealError}</p>{/if}
   {/if}
 
@@ -174,7 +186,6 @@
   {#if linkError}<p class="err">The link could not be opened: {linkError}</p>{/if}
   {#if licence}<pre class="lic">{licence.text}</pre>{/if}
   </div>
-{/if}
 
 <style>
   /* the section body's own rhythm (SettingsView's .body), kept inside the wrapper */
@@ -242,7 +253,7 @@
     max-height: 260px;
     overflow: auto;
     margin: 0;
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4); /* UX-2 B (58): 10 px 12 px → 8 px 12 px */
     font: var(--secondary);
     white-space: pre-wrap;
     border: 1px solid var(--border);

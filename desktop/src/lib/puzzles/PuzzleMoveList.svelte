@@ -2,7 +2,8 @@
   /**
    * A puzzle's move list (UI-BUILD-3 J; DESIGN.md fourth rulings, 11): from the opponent's setup
    * move, each move played, a wrong try struck beside the move it was tried for, and the rest of
-   * the solution in grey once it is shown. Styled as Play's plain move list; the steppers are
+   * the solution in grey once it is shown. Its rows are Play's (PlayMoveList, BOARD-1 C1; UX-2 51): 34 px, 15 px moves, a
+   * hairline between rows, the number column 40 px; the list shows five rows before it scrolls. The steppers are
    * Review's |‹ ‹ › ›|. Cells and steppers do not take focus on a click, so ← → and ↵ keep
    * working for the session after one (a focused button would keep ↵ for itself).
    */
@@ -116,17 +117,19 @@
     cursor: default;
   }
   .list {
-    max-height: 152px;
+    max-height: 170px;                           /* five rows of 34 px (the hairline inside each) */
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--border-control) transparent;
   }
   .mrow {
     display: grid;
-    grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
     gap: 4px;
-    min-height: 30px;
+    min-height: 34px;
+    font-size: 15px;
+    border-bottom: 1px solid var(--divider);
   }
   .num {
     color: var(--text-3);
@@ -143,7 +146,8 @@
     background: transparent;
     border: 0;
     color: var(--text);
-    font: var(--body);
+    font: inherit;
+    font-size: 15px;
     text-align: left;
     cursor: pointer;
     white-space: nowrap;

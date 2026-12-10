@@ -1,6 +1,6 @@
 /**
  * COACH-3 E: Humanlike in Play, in the harness (?spar=, sparHarness.ts; ?maia=, maiaHarness.ts). The panel (C3Play: Opponent
- * Stockfish / Humanlike and its sentence, Play as White / Random / Black, Strength A little stronger / Equal / Set a rating
+ * Stockfish / Humanlike and its sentence, You play White / Random / Black, Strength A little stronger / Equal / Set a rating
  * with Maia's setting, where it starts, the first game's download line), a game (Play / Humanlike ≈1200, the strips with his
  * rating, Show threat kept, the draw declined in its words, Review opening at the end), Set a rating's strip, his rating
  * beside his name against Stockfish too, Insights' toggle; DOM checks on the panel at 1440 x 940 and 1280 x 720.
@@ -106,7 +106,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
     await humanlike(page)
     expect(await panel(page).locator('h2').textContent()).toBe('New game against Humanlike')
     expect(await panel(page).getByTestId('humanlike-sentence').textContent()).toBe(HUMANLIKE_SENTENCE)
-    expect((await panel(page).getByRole('radiogroup', { name: 'Play as' }).getByRole('radio').allTextContents()).map((s) => s.trim())).toEqual(['White', 'Random', 'Black'])
+    expect((await panel(page).getByRole('radiogroup', { name: 'You play' }).getByRole('radio').allTextContents()).map((s) => s.trim())).toEqual(['White', 'Random', 'Black'])
     expect(await panel(page).getByRole('radiogroup', { name: 'Strength' }).getByRole('radio').allTextContents()).toEqual(['A little stronger', 'Equal', 'Set a rating'])
     expect(await panel(page).getByTestId('humanlike-strength').textContent()).toBe('≈1200 to start (your Chess.com blitz is 1034); it adjusts to your results.')
     await panel(page).getByRole('radio', { name: 'Equal' }).click()
@@ -126,7 +126,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
   it('plays Humanlike: its strips, Show threat kept, the draw declined, Review at the end', async () => {
     const page = await play('maia=installed')
     await humanlike(page)
-    await panel(page).getByRole('button', { name: /^Start game/ }).click()
+    await panel(page).getByRole('button', { name: /^Start the game/ }).click()
     await inGame(page)
     expect(await page.locator('header .crumb').textContent()).toMatch(/^\s*Play\s*\/\s*Humanlike ≈1200\s*10\+0\s*$/)
     const names = await page.locator('.strip .name').allTextContents()
@@ -136,7 +136,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
     expect(await page.locator('nav [aria-current="page"]').textContent()).toMatch(/Play/)
     await yourMove(page)
     await aside(page).getByRole('button', { name: 'Offer a draw' }).click()
-    await aside(page).getByRole('button', { name: 'Confirm the draw' }).click()
+    await aside(page).getByRole('button', { name: 'Confirm the draw offer' }).click()
     await expect.poll(() => aside(page).locator('.note.declined').textContent()).toBe('Humanlike declined the draw.')
     await aside(page).getByRole('button', { name: 'Resign' }).click()
     await aside(page).getByRole('button', { name: 'Confirm resign' }).click()
@@ -152,7 +152,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
     await slider.waitFor()
     expect(await slider.inputValue()).toBe('1800')
     await slider.fill('2100')
-    await panel(page).getByRole('button', { name: /^Start game/ }).click()
+    await panel(page).getByRole('button', { name: /^Start the game/ }).click()
     await inGame(page)
     expect(await page.locator('.strip .name').first().textContent()).toBe('Humanlike · Maia 2100')
     const sent = (await page.evaluate(() =>
@@ -164,7 +164,7 @@ describe.skipIf(!ready)(`COACH-3 E, Humanlike in Play [${harnessBrowserName}]`, 
 
   it('shows his rating beside his name against Stockfish too', async () => {
     const page = await play('maia=installed')
-    await panel(page).getByRole('button', { name: /^Start game/ }).click()
+    await panel(page).getByRole('button', { name: /^Start the game/ }).click()
     await inGame(page)
     await expect.poll(async () => (await page.locator('.strip .name').allTextContents()).find((s) => s.includes('(1034)')) ?? null).not.toBeNull()
     expect((await page.locator('.strip .name').allTextContents()).some((s) => s.startsWith('Stockfish'))).toBe(true)

@@ -256,7 +256,7 @@
     width: min(560px, 100%);
     box-sizing: border-box;
     padding: var(--space-6);
-    background: var(--surface);
+    background: transparent;                     /* UX-2 (36): a border on --bg, as every other panel (was --surface) */
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     display: flex;
@@ -388,7 +388,7 @@
   .bar {
     height: 4px;
     border-radius: 2px;
-    background: var(--border-strong);
+    background: var(--raised);                   /* UX-2 (42): every progress track on --raised (was --border-strong) */
     overflow: hidden;
   }
   .bar span {

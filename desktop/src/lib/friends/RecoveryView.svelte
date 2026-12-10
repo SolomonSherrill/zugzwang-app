@@ -105,7 +105,7 @@
     width: 460px;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-5);                         /* UX-2 (66, friends#25): was 18px */
   }
   h2 {
     margin: 0 0 6px;
@@ -121,10 +121,9 @@
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
     text-align: center;
-    font-size: 15px;
+    font: var(--heading);                         /* UX-2 (66, friends#25): was 15px / 500 / line-height 1.6 */
     font-weight: 500;
     letter-spacing: 0.04em;
-    line-height: 1.6;
     user-select: all;
     word-spacing: 0.2em;
   }
@@ -144,7 +143,7 @@
   .cb {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);                         /* UX-2 (66, friends#25): was 10px */
     cursor: pointer;
   }
   .cb input {
@@ -152,6 +151,11 @@
     width: 14px;
     height: 14px;
     accent-color: var(--text);
+  }
+  /* UX-2 (next-pass fix): the checkbox draws the app's focus ring (2px --focus, 1px off), as every other control */
+  .cb input:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
   .hint {
     margin: 0;

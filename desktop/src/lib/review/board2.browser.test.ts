@@ -46,6 +46,7 @@ async function open(name: string): Promise<Page> {
   await page.goto(base + `/?screen=review&game=${c.gameId}&ply=${c.ply}`)
   await page.locator('cg-board:visible').first().waitFor()
   await page.getByRole('tab', { name: 'Moves' }).click()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
   await page.locator('[data-testid="move-card"][data-has-card="1"]').waitFor()
   await page.waitForTimeout(250)
   return page

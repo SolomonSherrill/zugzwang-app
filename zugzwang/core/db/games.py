@@ -29,12 +29,20 @@ class GamesMixin:
         external_id: str | None = None,
         not_owner: bool = False,
         start_ratings: dict | None = None,
+        mine: bool = True,
     ) -> int:
         """`player_color` None and `not_owner` need the attribution schema
         (`migrate_attribution`). Before it has run, such a game is refused with
         `AttributionPending` rather than stored under a guessed colour — the old
-        White default is what W11 was."""
-        if (player_color is None or not_owner) and not self.attribution_migrated:
+        White default is what W11 was.
+
+        UX-2 C: *mine* False stores the game as someone else's (`games.mine` 0): no aggregate about him reads it, so it
+        is never refused. Its side is kept when a name matched; else NULL, or, where the column cannot be NULL (no
+        attribution migration), 'white' as a placeholder nothing reads while the game is not his (`set_game_mine`
+        asks for the side when he turns it on)."""
+        if not mine and player_color is None and not self.attribution_migrated:
+            player_color = "white"
+        elif (player_color is None or not_owner) and mine and not self.attribution_migrated:
             raise AttributionPending(
                 "This game's side cannot be attributed (no configured handle "
                 + ("matches either player" if not_owner else "identifies the user")
@@ -48,8 +56,8 @@ class GamesMixin:
                 INSERT INTO games
                     (played_at, player_color, skill_level, result, termination,
                      move_count, opening_eco, opening_name, pgn, final_fen, source,
-                     external_id, speed, rated, ladder_version, not_owner)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                     external_id, speed, rated, ladder_version, not_owner, mine)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     played_at, player_color, skill_level, result, termination,
@@ -57,6 +65,7 @@ class GamesMixin:
                     external_id, speed_from_pgn(pgn), _rated_int(pgn),
                     C.ENGINE_LADDER_VERSION if source == 'local' else None,
                     int(bool(not_owner)),
+                    int(bool(mine)),
                 ),
             )
             self._set_start_ratings(cur.lastrowid, start_ratings)
@@ -69,8 +78,8 @@ class GamesMixin:
             INSERT INTO games
                 (played_at, player_color, skill_level, result, termination,
                  move_count, opening_eco, opening_name, pgn, final_fen, source,
-                 external_id, speed, rated, ladder_version)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 external_id, speed, rated, ladder_version, mine)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 played_at, player_color, skill_level, result, termination,
@@ -82,6 +91,7 @@ class GamesMixin:
                 # skill_level is a placeholder 0 and stamping it would assert
                 # something about an opponent the app never configured.
                 C.ENGINE_LADDER_VERSION if source == 'local' else None,
+                int(bool(mine)),
             ),
         )
         self._set_start_ratings(cur.lastrowid, start_ratings)
@@ -366,6 +376,50 @@ class GamesMixin:
             self._conn.commit()
         logger.info("repair_player_colors: corrected %d games", changed)
         return changed
+
+    #: UX-2 C: the sources whose side the app knows from where the game was played (Play, Spar, a friend game): turning
+    #: such a game back on keeps its stored side when no linked username names a player
+    SIDE_KNOWN_SOURCES = ("local", "coach", "friends")
+
+    def set_game_mine(self, game_id: int, mine: bool, *, side: str | None = None,
+                      usernames: list[str] | None = None) -> dict:
+        """UX-2 C, "This is my game" (Review's switch): mark one game his or not. Off keeps everything stored (its side,
+        its coach moments, its Practice items: hidden while it is off, never deleted). On: the side is *side* when given,
+        else the player a linked username (or a former handle) names, else the stored side of a game played here
+        (`SIDE_KNOWN_SOURCES`); with none of them nothing changes and the answer asks for the side
+        (`{"needsSide": True}`). Returns {"mine", "playerColor", "sideChanged"}; `sideChanged` says the stored side
+        moved (the caches read from it, pattern facts and Maia's rows, are then stale)."""
+        import io as _io
+
+        import chess.pgn as _pgn
+
+        from ..import_pgn import attribute
+
+        row = self._conn.execute("SELECT pgn, player_color, source FROM games WHERE id = ?", (int(game_id),)).fetchone()
+        if row is None:
+            raise RuntimeError(f"no game with id {game_id}")
+        pgn, stored, source = row[0], row[1], row[2]
+        if not mine:
+            self._conn.execute("UPDATE games SET mine = 0 WHERE id = ?", (int(game_id),))
+            self._conn.commit()
+            return {"mine": False, "playerColor": stored, "sideChanged": False}
+        colour = side if side in ("white", "black") else None
+        if colour is None:
+            headers = _pgn.read_headers(_io.StringIO(pgn or ""))
+            names = [u for u in (usernames or []) if u and u.strip()]
+            if headers is not None and names:
+                colour = attribute(headers, names).color
+        if colour is None and source in self.SIDE_KNOWN_SOURCES and stored in ("white", "black"):
+            colour = stored
+        if colour is None:
+            return {"mine": False, "playerColor": stored, "needsSide": True, "sideChanged": False}
+        if self.attribution_migrated:
+            self._conn.execute("UPDATE games SET mine = 1, player_color = ?, not_owner = 0 WHERE id = ?",
+                               (colour, int(game_id)))
+        else:
+            self._conn.execute("UPDATE games SET mine = 1, player_color = ? WHERE id = ?", (colour, int(game_id)))
+        self._conn.commit()
+        return {"mine": True, "playerColor": colour, "sideChanged": colour != stored}
 
     def delete_game(self, game_id: int) -> int:
         """Delete one game and, by `ON DELETE CASCADE`, its runs and plies. Returns

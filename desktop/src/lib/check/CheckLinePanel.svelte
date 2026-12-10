@@ -10,6 +10,7 @@
   import { lineLabels, lineText } from './checkModel'
   import type { LineCheck } from './lineCheck.svelte'
   import Kbd from '../ui/Kbd.svelte'
+  import Button from '../ui/Button.svelte'
 
   interface Props {
     lc: LineCheck
@@ -47,9 +48,10 @@
       <div class="t">Check this line?</div>
       <div class="line1" data-testid="check-ask-line">{lineText(lc.built)}</div>
     </div>
-    <button type="button" class="primary" onclick={() => lc.openCard()}>Check it <kbd>L</kbd></button>
-    <button type="button" class="quiet" onclick={() => lc.notNow()}>Not now</button>
-    <button type="button" class="quieter" onclick={() => lc.dontAsk()} data-testid="check-ask-never">Don't ask again</button>
+    <!-- UX-2 (22): ui/Button (primary, quiet; "Don't ask again" the small quiet one, (15) without its 0.8 opacity) -->
+    <Button variant="primary" kbd="L" onclick={() => lc.openCard()}>Check it</Button>
+    <Button variant="quiet" testid="check-ask-later" onclick={() => lc.notNow()}>Not now</Button>
+    <Button variant="quiet" size="sm" testid="check-ask-never" onclick={() => lc.dontAsk()}>Don't ask again</Button>
   </section>
 {:else if lc.open && lc.built}
   <section class="card" class:ring={lc.mode !== 'result'} aria-label="Check my line" data-testid="check-card">
@@ -106,7 +108,7 @@
       <div class="cap">{lc.mode === 'checking' ? 'Checking your line…' : 'What did you expect? One click checks it.'}</div>
       <div class="expects">
         {#each EXPECTS as x (x.value)}
-          <button type="button" class="ghost" disabled={lc.mode !== 'card' || !chips.length} onclick={() => void lc.check(x.value)}>{x.label}</button>
+          <Button disabled={lc.mode !== 'card' || !chips.length} onclick={() => void lc.check(x.value)}>{x.label}</Button>
         {/each}
       </div>
       {#if lc.error}<div class="err" role="alert">{lc.error}</div>{/if}
@@ -134,9 +136,9 @@
           {/each}
         </div>
         <div class="acts">
-          {#if lc.result.show}<button type="button" class="primary" onclick={() => void lc.show()}>{lc.result.show.label}</button>{/if}
-          <button type="button" class="ghost" onclick={() => lc.edit()}>Edit my line</button>
-          <button type="button" class="ghost" onclick={() => lc.done()}>Done</button>
+          {#if lc.result.show}<Button variant="primary" onclick={() => void lc.show()}>{lc.result.show.label}</Button>{/if}
+          <Button onclick={() => lc.edit()}>Edit my line</Button>
+          <Button onclick={() => lc.done()}>Done</Button>
         </div>
       </div>
     {/if}
@@ -147,12 +149,12 @@
   section {
     flex: none;
     margin: 12px 12px 0;
-    border-radius: 10px;
+    border-radius: var(--radius-panel);              /* UX-2 (22): was 10 px */
     background: var(--surface);
-    border: 1px solid #232429;
+    border: 1px solid var(--border);                 /* UX-2 (22): was #232429 */
   }
   .ring {
-    border-color: #4a4ea8;
+    border-color: var(--yours-border);
     box-shadow: 0 0 0 3px var(--yours-soft);
   }
   .ask {
@@ -160,7 +162,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    border-color: #4a4ea8;
+    border-color: var(--yours-border);
     box-shadow: 0 0 0 3px var(--yours-soft);
   }
   .asktext {
@@ -206,14 +208,14 @@
   }
   .chip {
     padding: 3px 7px;
-    border-radius: 5px;
-    background: #1e1f23;
+    border-radius: var(--radius-control);            /* UX-2 (22): was 5 px */
+    background: var(--raised);                       /* was #1e1f23 */
     color: var(--text);
   }
   .chip.last {
     background: var(--selected);
-    box-shadow: inset 0 0 0 1px #45464e;
-    color: #fff;
+    box-shadow: inset 0 0 0 1px var(--border-strong);   /* was #45464e */
+    color: var(--text);                              /* was #fff */
     font-weight: 600;
   }
   button {
@@ -231,48 +233,16 @@
     color: var(--text-3);
     font: var(--secondary);
   }
-  kbd {
-    font-family: inherit;
-    font-size: 11px;
-    color: var(--text-3);
-  }
-  .primary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: var(--primary);
-    color: var(--primary-ink);
-    border: 1px solid var(--primary);
-    border-radius: 6px;
-    padding: 5px 10px;
-    white-space: nowrap;
-    font-weight: 600;
-  }
-  .quiet {
-    background: none;
-    border: 0;
-    color: var(--text-3);
-    white-space: nowrap;
-    padding: 0 2px;
-  }
-  /* FIX-2 C: "Don't ask again", quieter than "Not now": the small type, the faintest grey */
-  .quieter {
-    background: none;
-    border: 0;
-    color: var(--text-3);
-    opacity: 0.8;
-    font: var(--secondary);
-    white-space: nowrap;
-    padding: 0 2px;
-  }
+  /* FIX-2 C: "Don't ask again" stays quieter than "Not now" by its smaller type (ui/Button's sm); UX-2 (15): no longer at
+     0.8 opacity (3.6:1, now --text-3's 4.9:1 on --surface) */
   .yours {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     background: var(--yours-soft);
-    border: 1px solid #4a4ea8;
+    border: 1px solid var(--yours-border);
     color: var(--text);
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     padding: 5px 10px;
   }
   .answer {
@@ -303,8 +273,8 @@
     box-sizing: border-box;
     width: 100%;
     padding: 7px 10px;
-    border-radius: 6px;
-    background: #121316;
+    border-radius: var(--radius-control);
+    background: var(--bg);                           /* UX-2 (22): was #121316 */
     border: 1px solid var(--border-control);
     color: var(--text);
     font: var(--body);
@@ -331,32 +301,11 @@
     gap: 6px;
     flex-wrap: wrap;
   }
-  .ghost {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    background: transparent;
-    border: 1px solid var(--border-control);
-    color: var(--text-2);
-    border-radius: 6px;
-    padding: 5px 10px;
-    white-space: nowrap;
-  }
-  .acts .ghost {
-    color: var(--text);
-    font-weight: 500;
-  }
-  /* UX-1 C: hovers, as ui/Button's (primary, ghost, quiet) */
-  .primary:hover:not(:disabled) {
-    background: #ffffff;
-  }
-  .ghost:hover:not(:disabled),
+  /* UX-1 C: hovers, as ui/Button's */
   .yours:hover:not(:disabled) {
     color: var(--text);
     background: var(--raised);
   }
-  .quiet:hover,
-  .quieter:hover,
   .undo:hover:not(:disabled),
   .link:hover {
     color: var(--text);
@@ -377,10 +326,10 @@
     gap: 2px;
     padding: 2px;
     border: 1px solid var(--border-control);
-    border-radius: 7px;
+    border-radius: var(--radius-control);            /* UX-2 (22): was 7 px; as ui/SegmentedControl, 6 outside, 4 inside */
   }
   .seg span {
-    border-radius: 5px;
+    border-radius: var(--radius-board);
     padding: 3px 9px;
     font-size: 12px;
     color: var(--text-2);

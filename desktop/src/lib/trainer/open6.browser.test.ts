@@ -127,7 +127,7 @@ describe.skipIf(!ready)(`OPEN-6 C: your repertoire and Explore [${harnessBrowser
     await page.getByTestId('gaps-white').getByTestId('gap-row').nth(2).getByRole('button', { name: 'Find one' }).click()
     expect(await page.getByTestId('tab-explore').getAttribute('aria-selected')).toBe('true')
     expect(await page.getByTestId('find-chip').innerText()).toMatch(/After 1\.e4 c6/)
-    expect(await page.getByRole('group', { name: 'Play as' }).getByRole('button', { name: 'White' }).getAttribute('aria-pressed')).toBe('true')
+    expect(await page.getByRole('radiogroup', { name: 'Play as' }).getByRole('radio', { name: 'White' }).getAttribute('aria-checked')).toBe('true')
     const names = await text(page, '[data-testid="explore-card"] .name')
     expect(names).toContain('Caro-Kann Defense')
     expect(names).not.toContain('French Defense')
@@ -148,8 +148,8 @@ describe.skipIf(!ready)(`OPEN-6 C: your repertoire and Explore [${harnessBrowser
   it('Explore: Play as Black, the scores, Best score, the search, ⓘ', async () => {
     const page = await open()
     await page.getByTestId('tab-explore').click()
-    await page.getByRole('group', { name: 'Play as' }).getByRole('button', { name: 'Black' }).click()
-    await page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Best score' }).click()
+    await page.getByRole('radiogroup', { name: 'Play as' }).getByRole('radio', { name: 'Black' }).click()
+    await page.getByRole('radiogroup', { name: 'Sort' }).getByRole('radio', { name: 'Best score' }).click()
     const cards = await text(page, '[data-testid="explore-card"] .name')
     // Best score: the openings from 10,000 games at your level, the drawing's order among the popular ones
     const pick = ['Caro-Kann Defense', 'French Defense', 'Sicilian Defense', 'Scandinavian Defense', "King's Indian Defense",

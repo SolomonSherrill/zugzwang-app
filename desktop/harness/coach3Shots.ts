@@ -159,7 +159,7 @@ for (const size of SIZES) {
   await page.locator(setup).getByRole('radio', { name: 'Humanlike' }).click()
   await page.locator(setup).getByTestId('humanlike-strength').filter({ hasText: /≈|Maia/ }).waitFor()
   await shoot(page, `c3-humanlike${sfx}`, [setup, '.strip'])
-  await page.locator(setup).getByRole('button', { name: /^Start game/ }).click()
+  await page.locator(setup).getByRole('button', { name: /^Start the game/ }).click()
   await page.locator(game).getByRole('button', { name: 'Resign' }).waitFor({ timeout: 15_000 })
   await page.waitForTimeout(600)
   await shoot(page, `c3-humanlike-game${sfx}`, [game, '.strip'])

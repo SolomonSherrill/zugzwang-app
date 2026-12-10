@@ -34,6 +34,15 @@
  *   ?state=friends-livegame-fails&challenge=1  Accept is taken, then the new game cannot be read (friends_live_game fails)
  *   ?state=friends-profile-empty          a friend's profile with linked accounts and no games yet
  *   ?state=friends-cc-none                your Chess.com not proven and no link pending: the username field
+ *
+ * UX-2 B friends
+ *   ?state=friends-cc-linked              both accounts proven, the Chess.com link just made ("Linked.", Done, Unlink)
+ *   ?blocked=1                            one blocked handle (old_rival), for Unblock
+ *   ?requests=none                        no requests either way (the list's loading skeleton measured with nothing above it)
+ *   ?friendsHint=<n>                      friends_status also sends the heartbeat's count of incoming requests (friends_update)
+ *   ?actionSlow=<ms>                      a row's or the profile's action (answer, cancel, unblock, unlink, remove, block) answers this much later
+ *   ?friendsSlow=<ms>                     friends_list, friends_me and friends_profile answer this much later (the loading skeletons)
+ *   friends_answer, friends_cancel, friends_unblock, friends_unlink, friends_remove, friends_block are in window.__zzFriendsCalls
  */
 import { Chess } from 'chess.js'
 type Handler = (params: Record<string, unknown>, emit: (e: string, d: Record<string, unknown>) => void) => unknown
@@ -67,6 +76,13 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
   // BETA-6 layout checks: ?friends=one keeps the first friend only (online); ?friends=many repeats the list to 24
   const howMany = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('friends')
   if (howMany === 'one') list.friends = list.friends.slice(0, 1)
+  // UX-2 B friends: ?blocked=1, one blocked handle (made up) for Unblock
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('blocked') === '1')
+    (list.blocked as { handle: string; created: number }[]).push({ handle: 'old_rival', created: fx.now - 40 * 86400_000 })
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('requests') === 'none') {
+    list.incoming = []
+    list.outgoing = []
+  }
   if (howMany === 'many') {
     const base = list.friends
     list.friends = Array.from({ length: 24 }, (_, i) => ({ ...structuredClone(base[i % base.length]), handle: i < base.length ? base[i].handle : `${base[i % base.length].handle}${Math.floor(i / base.length)}` }))
@@ -82,7 +98,8 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     error: null,
   })
   let cc: Record<string, unknown> =
-    scenario === 'friends-cc-waiting' ? ccPending('waiting') : scenario === 'friends-cc-expired' ? ccPending('expired') : scenario === 'friends-cc-code' ? ccPending('code') : { state: 'none' }
+    scenario === 'friends-cc-waiting' ? ccPending('waiting') : scenario === 'friends-cc-expired' ? ccPending('expired') : scenario === 'friends-cc-code' ? ccPending('code')
+    : scenario === 'friends-cc-linked' ? { state: 'linked', username: 'you_demo' } : { state: 'none' }
   const saved: string[] = []
   const calls = (): [string, string][] => {
     const w = globalThis as unknown as { __zzFriendsCalls?: [string, string][] }
@@ -196,7 +213,7 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
   }
   const RATINGS: Record<string, { rating: number; estimated: boolean }> = { maxk: { rating: 1446, estimated: false }, benji: { rating: 1390, estimated: true } }
 
-  return {
+  const handlers: Record<string, Handler> = {
     friends_live: (_p, emit) => {
       if (scenario === 'fgame-grow') setTimeout(() => grow(emit), 1500)
       return snapshot()
@@ -289,7 +306,9 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     },
     friends_game_close: () => ({ ok: true }),
     friends_rematch: () => ({ challenge: { id: 'r'.repeat(16), from_handle: fx.handle, to_handle: 'maxk', tc: '10+0', colour: 'black', created: Date.now(), expires: Date.now() + 60_000, rematch_of: GID } }),
-    friends_status: () => {
+    friends_status: (_p, emit) => {
+      const hint = typeof location === 'undefined' ? 0 : Number(new URLSearchParams(location.search).get('friendsHint') ?? 0)
+      if (hint > 0) setTimeout(() => emit('friends_update', { incoming: hint }), 0)
       if (scenario === 'friends-status-fails' && !(globalThis as unknown as { __zzStatusOk?: boolean }).__zzStatusOk) throw new Error('The sidecar could not read the Friends settings.')
       return state()
     },
@@ -310,7 +329,9 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
       created: fx.now - 90 * 86400_000,
       appear_offline: false,
       // a pending Chess.com link: the name is on the server, not yet proven
-      linked: scenario?.startsWith('friends-cc-') ? [{ site: 'chesscom', username: 'you_demo', verified: false }] : fx.me_linked,
+      linked: scenario === 'friends-cc-linked'
+        ? [{ site: 'chesscom', username: 'you_demo', verified: true }, { site: 'lichess', username: 'you_demo_li', verified: true }]
+        : scenario?.startsWith('friends-cc-') ? [{ site: 'chesscom', username: 'you_demo', verified: false }] : fx.me_linked,
     }),
     friends_list: () => {
       // UX-1 C (playgames#3): ?state=friends-list-fails, the list cannot be fetched
@@ -335,10 +356,12 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     },
     friends_request: (p) => ({ status: 'sent', handle: p.handle }),
     friends_answer: (p) => {
+      calls().push([p.accept ? 'answer-accept' : 'answer-decline', String(p.id)])
       list.incoming = list.incoming.filter((r) => r.id !== p.id)
       return { status: p.accept ? 'friends' : 'declined' }
     },
     friends_cancel: (p) => {
+      calls().push(['request-cancel', String(p.id)])
       list.outgoing = list.outgoing.filter((r) => r.id !== p.id)
       return { status: 'cancelled' }
     },
@@ -347,6 +370,13 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
     // Remove friend and Block (BETA-5 S5): recorded in window.__zzFriendsCalls, so a test sees what was sent
     friends_remove: (p) => (calls().push(['remove', String(p.handle)]), { status: 'removed' }),
     friends_block: (p) => (calls().push(['block', String(p.handle)]), { status: 'blocked' }),
+    // UX-2 B friends: Unblock and Unlink, recorded
+    friends_unblock: (p) => {
+      calls().push(['unblock', String(p.handle)])
+      list.blocked = list.blocked.filter((b) => (b as { handle: string }).handle !== p.handle)
+      return { status: 'unblocked' }
+    },
+    friends_unlink: (p) => (calls().push(['unlink', String(p.site)]), { status: 'unlinked' }),
     friends_chesscom_link: () => cc,
     friends_chesscom_start: (p) => (cc = { ...ccPending('code'), username: String(p.username), site: 'chesscom', field: 'location' }),
     // the harness's Chess.com never shows the code: a check waits
@@ -364,4 +394,24 @@ export function friendsHandlers(fx: FriendsFixtures | null, scenario: string | u
       return { deleted: true }
     },
   }
+  // UX-2 B friends: ?friendsSlow=<ms>, the list, your accounts and a profile answer late (the screens' loading skeletons)
+  const slow = typeof location === 'undefined' ? 0 : Number(new URLSearchParams(location.search).get('friendsSlow') ?? 0)
+  if (slow > 0)
+    for (const m of ['friends_list', 'friends_me', 'friends_profile']) {
+      const h = handlers[m]
+      handlers[m] = async (p, emit) => {
+        await new Promise((r) => setTimeout(r, slow))
+        return h(p, emit)
+      }
+    }
+  const actionSlow = typeof location === 'undefined' ? 0 : Number(new URLSearchParams(location.search).get('actionSlow') ?? 0)
+  if (actionSlow > 0)
+    for (const m of ['friends_answer', 'friends_cancel', 'friends_unblock', 'friends_unlink', 'friends_remove', 'friends_block']) {
+      const h = handlers[m]
+      handlers[m] = async (p, emit) => {
+        await new Promise((r) => setTimeout(r, actionSlow))
+        return h(p, emit)
+      }
+    }
+  return handlers
 }

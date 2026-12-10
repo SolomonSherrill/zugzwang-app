@@ -65,17 +65,14 @@
     <RecoveryView code={friendsState.recoveryCode} oncontinue={done} />
   {:else if !st.signedIn}
     <SignupView />
-  {:else if friendsState.list}
+  {:else if friendsState.list || !friendsState.error}
+    <!-- UX-2 (64, friends#28): while the list loads (list null), the list's own layout empty, "Opening your friends…" kept for a
+         screen reader, not a sentence box; one instance throughout, so a handle typed meanwhile stays -->
     <FriendsList list={friendsState.list} {linked} {onopen} onlinked={loadMe} {now} />
     {#if meError}<p class="err">{meError}</p>{/if}
   {:else}
     <div class="pad">
-      <EmptyState
-        sentence={friendsState.error ? 'Could not reach the Friends server.' : 'Opening your friends…'}
-        sub={friendsState.error}
-        tone={friendsState.error ? 'error' : 'quiet'}
-        action={friendsState.error ? { label: 'Try again', run: () => void refreshList() } : null}
-      />
+      <EmptyState sentence="Could not reach the Friends server." sub={friendsState.error} tone="error" action={{ label: 'Try again', run: () => void refreshList() }} />
     </div>
   {/if}
 </div>

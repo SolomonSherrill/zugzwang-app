@@ -79,8 +79,13 @@
     display: flex;
   }
   .clamp {
-    max-height: 3em;
+    max-height: calc(3em + 3px);              /* two lines, plus the room below (box-sizing is border-box) */
     overflow: hidden;
+    /* UX-2: room for the credit's focus ring (2 px at a 1 px offset) inside the clip, at the right and bottom where the credit
+       sits; the negative margins keep the text's width and the box's place as they were (the 3 px under the second line
+       fall in the third line's half-leading, where no glyph reaches) */
+    padding: 0 3px 3px 0;
+    margin: 0 -3px -3px 0;
   }
   .clamp::before {
     content: '';
@@ -127,5 +132,12 @@
   .credit:hover,
   .more:hover {
     color: var(--text);
+  }
+  /* UX-2 (UX-1's next pass): the credit link's focus ring, the app's (app.css's button:focus-visible); "more" and "less" are
+     buttons and have it already */
+  .credit:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+    border-radius: 2px;
   }
 </style>

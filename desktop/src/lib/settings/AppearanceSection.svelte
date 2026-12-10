@@ -95,12 +95,16 @@
   .cap {
     color: var(--text-3);
     font: var(--secondary);
-    padding-top: 18px;
+    padding-top: var(--space-5); /* UX-2 B (58): 18 px snapped to the scale */
   }
   .choices {
     display: flex;
     flex-wrap: wrap;
-    gap: 18px;
+    gap: var(--space-5); /* UX-2 B (58): 18 px snapped to the scale */
+  }
+  /* UX-2 B (53, P18): the five sets on one row: 5 × 88 + 4 × 12 = 488 px in the 496 px the row has (Settings' 900 px column) */
+  .pieces .choices {
+    gap: var(--space-4);
   }
   button {
     display: flex;
@@ -136,7 +140,7 @@
     width: 52px;
   }
   .wide {
-    width: 104px;
+    width: 88px;
   }
   .wide > span {
     display: flex;

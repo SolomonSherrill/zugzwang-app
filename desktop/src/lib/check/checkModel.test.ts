@@ -105,7 +105,7 @@ describe('a typed move', () => {
 describe('checkLegend (CK1, CK2: the legend names the result\'s marks)', () => {
   it('names each colour once, in the boards\' order', () => {
     expect(checkLegend([{ kind: 'arrow', color: 'green' }, { kind: 'arrow', color: 'purple' }, { kind: 'arrow', color: 'green' }]).map((l) => l.label)).toEqual(['the move in the line', 'the move that works'])
-    expect(checkLegend([{ kind: 'square', color: 'red' }, { kind: 'arrow', color: 'red' }]).map((l) => l.label)).toEqual(['the threat', 'attacked squares'])
+    expect(checkLegend([{ kind: 'square', color: 'red' }, { kind: 'arrow', color: 'red' }]).map((l) => l.label)).toEqual(['the threat', 'where it answers'])
     expect(checkLegend([])).toEqual([])
   })
 })

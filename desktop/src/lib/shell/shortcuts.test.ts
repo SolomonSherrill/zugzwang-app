@@ -17,12 +17,37 @@ describe('the keyboard registry (BOARD-1 C8)', () => {
   it('the sheet lists every shortcut once, by screen', () => {
     const s = sheet()
     expect(s.flatMap((g) => g.items).length).toBe(SHORTCUTS.length)
-    expect(s.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Analysis', 'Play'])
+    expect(s.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Analysis', 'Play', 'Openings', 'Practice'])
     expect(new Set(SHORTCUTS.map((x) => x.id)).size).toBe(SHORTCUTS.length)
   })
   it('UX-1 C: the sheet names no run code and calls the Analysis screen by its sidebar name', () => {
     expect(SHORTCUTS.filter((s) => /\([A-Z0-9]+-[A-Z0-9]+\)/.test(s.does)).map((s) => s.id)).toEqual([])
     expect(sheet().map((g) => g.screen)).not.toContain('Analyse a position')
+  })
+  it('UX-2 (18): the Analysis group names the keyboard way to annotate a move, and no window key acts on it', () => {
+    const analysis = sheet().find((g) => g.screen === 'Analysis')!.items
+    expect(analysis).toContainEqual({ keys: '⇧F10 or ⇧↵', does: 'Annotate the focused move (or right-click it)' })
+    expect(isShortcut('analyse.annotate', key('Enter'))).toBe(false)
+    expect(isShortcut('analyse.annotate', key('F10'))).toBe(false)
+  })
+  it("UX-2 (25): an Openings group and a Practice group, each with only the keys those screens handle", () => {
+    const group = (screen: string) => sheet().find((g) => g.screen === screen)!.items
+    // trainer/TrainerLine.svelte's onKey: ↵ (the opening's page), H, F, ← and →
+    expect(group('Openings')).toEqual([
+      { keys: '↵', does: 'Train this opening' },
+      { keys: 'H', does: 'Hint' },
+      { keys: 'F', does: 'Flip the board' },
+      { keys: '← / →', does: 'Back and forward through the move list' },
+    ])
+    // coach/PracticeSession.svelte's onKey: ↵ (once answered), H, F
+    expect(group('Practice')).toEqual([
+      { keys: '↵', does: 'Next position' },
+      { keys: 'H', does: 'Hint' },
+      { keys: 'F', does: 'Flip the board' },
+    ])
+    expect(isShortcut('openings.moves', key('ArrowLeft'))).toBe(true)
+    expect(isShortcut('openings.moves', key('ArrowRight'))).toBe(true)
+    expect(isShortcut('practice.hint', key('H'))).toBe(true)
   })
   it('CHECK-2 B: where Check my line is off (SHOW_LINE_CHECK false) the sheet has none of it; where it is on (every build since FIX-2 C) it has L and R', () => {
     const off = sheet(false).flatMap((g) => g.items)

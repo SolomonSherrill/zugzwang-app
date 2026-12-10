@@ -21,10 +21,14 @@ class OpponentsMixin:
         self._conn.commit()
 
     def opponent_scores(self, opponent: str) -> list[float]:
-        """The user's scores against *opponent*, oldest first (the strength by results)."""
+        """The user's scores against *opponent*, oldest first (the strength by results). UX-2 C: a game he turned off
+        ("This is my game") is not one of his results."""
+        mine = self.mine_sql("g")
+        hidden = ("" if mine == "1" else
+                  f" AND NOT EXISTS (SELECT 1 FROM games g WHERE g.id = opponent_games.game_id AND NOT ({mine}))")
         return [float(r[0]) for r in self._conn.execute(
             "SELECT score FROM opponent_games WHERE opponent = ? AND score IS NOT NULL"
-            " AND COALESCE(option, '') != 'rating' ORDER BY at, game_id",
+            f" AND COALESCE(option, '') != 'rating'{hidden} ORDER BY at, game_id",
             (opponent,))]
 
     def opponent_games(self, opponent: str, limit: int = 20) -> list[sqlite3.Row]:

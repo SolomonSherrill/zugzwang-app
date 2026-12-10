@@ -320,40 +320,6 @@
       </div>
     </section>
 
-    <section aria-labelledby="s-board-play">
-      <div class="lead">
-        <h2 id="s-board-play">Board and play</h2>
-        <p>How you move pieces and what the board shows, in Play, Review, Puzzles and the trainer.</p>
-      </div>
-      <div class="body"><BoardPlaySection /></div>
-    </section>
-
-    <section aria-labelledby="s-review">
-      <div class="lead">
-        <h2 id="s-review">Review</h2>
-        <p>What Review shows as you step through a game.</p>
-      </div>
-      <div class="body"><ReviewPrefsSection /></div>
-    </section>
-
-    <section aria-labelledby="s-sound">
-      <div class="lead">
-        <h2 id="s-sound">Sound</h2>
-        <p>Move sounds in Play, Review, Puzzles and the trainer.</p>
-      </div>
-      <div class="body"><SoundSection /></div>
-    </section>
-
-    {#if SHOW_FRIENDS}
-      <section aria-labelledby="s-friends">
-        <div class="lead">
-          <h2 id="s-friends">Friends</h2>
-          <p>Your handle, what friends can see, and chat.</p>
-        </div>
-        <div class="body"><FriendsSection /></div>
-      </section>
-    {/if}
-
     <section aria-labelledby="s-sync">
       <div class="lead">
         <h2 id="s-sync">Game sync</h2>
@@ -471,14 +437,6 @@
       </div>
     </section>
 
-    <section aria-labelledby="s-maia">
-      <div class="lead">
-        <h2 id="s-maia">Humanlike model</h2>
-        <p>Maia-3 plays the coach in Spar and Play's Humanlike opponent. Downloads from GitHub.</p>
-      </div>
-      <div class="body"><HumanlikeSection /></div>
-    </section>
-
     <section aria-labelledby="s-book">
       <div class="lead">
         <h2 id="s-book">Opening book</h2>
@@ -493,6 +451,50 @@
         <p>How the board looks everywhere in the app.</p>
       </div>
       <div class="body"><AppearanceSection /></div>
+    </section>
+
+    <!-- UX-2 B (the read's 56, decided): the ruled order (Accounts, Game sync, Engine, Opening book, Appearance), then the
+         sections added since, in the order they had among themselves -->
+    <section aria-labelledby="s-board-play">
+      <div class="lead">
+        <h2 id="s-board-play">Board and play</h2>
+        <p>How you move pieces and what the board shows, in Play, Review, Puzzles and the trainer.</p>
+      </div>
+      <div class="body"><BoardPlaySection /></div>
+    </section>
+
+    <section aria-labelledby="s-review">
+      <div class="lead">
+        <h2 id="s-review">Review</h2>
+        <p>What Review shows as you step through a game.</p>
+      </div>
+      <div class="body"><ReviewPrefsSection /></div>
+    </section>
+
+    <section aria-labelledby="s-sound">
+      <div class="lead">
+        <h2 id="s-sound">Sound</h2>
+        <p>Move sounds in Play, Review, Puzzles and the trainer.</p>
+      </div>
+      <div class="body"><SoundSection /></div>
+    </section>
+
+    {#if SHOW_FRIENDS}
+      <section aria-labelledby="s-friends">
+        <div class="lead">
+          <h2 id="s-friends">Friends</h2>
+          <p>Your handle, what friends can see, and chat.</p>
+        </div>
+        <div class="body"><FriendsSection /></div>
+      </section>
+    {/if}
+
+    <section aria-labelledby="s-maia">
+      <div class="lead">
+        <h2 id="s-maia">Humanlike model</h2>
+        <p>Maia-3 plays the coach in Spar and Play's Humanlike opponent. Downloads from GitHub.</p>
+      </div>
+      <div class="body"><HumanlikeSection /></div>
     </section>
 
     <section aria-labelledby="s-backups">
@@ -551,7 +553,7 @@
   section {
     display: grid;
     grid-template-columns: 240px minmax(0, 1fr);
-    gap: 32px;
+    gap: var(--space-8); /* UX-2 B (58): 32 px snapped to the scale's largest step */
     padding: var(--space-7) 0;
     border-bottom: 1px solid var(--border);
   }
@@ -589,7 +591,7 @@
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3); /* UX-2 B (58): 6 px 10 px → 6 px 8 px */
     color: var(--text);
     user-select: text;
     min-width: 0;
@@ -657,7 +659,7 @@
     gap: var(--space-4);
   }
   .engine {
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4); /* UX-2 B (58): 10 px 12 px → 8 px 12 px */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }

@@ -11,6 +11,7 @@
   import { prefs, setPref } from '../prefs.svelte'
   import { bandOptions, mb, needed, shape } from './explorerModel'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
+  import { tabIndex, tabKeys } from '../ui/tabKeys'
   import type { LineRow } from '../review/engineLines'
 
   interface Props {
@@ -79,18 +80,25 @@
   let timer: ReturnType<typeof setTimeout> | null = null
   /** UX-1 C (review#21): the position a lookup failed on, so a failure shows even while the last position's rows are kept */
   let failedKey: string | null = $state(null)
+  /** UX-2 (21): the position the shown answer belongs to; the last position's rows are not shown while the next is looked up */
+  let resKey: string | null = $state(null)
   const curKey = $derived(`${source}|${speed ?? ''}|${band ?? ''}|${fen}`)
   $effect(() => {
     const key = `${source}|${speed ?? ''}|${band ?? ''}|${fen}`
     void version
     expanded = false
+    // UX-2 B review (the gates' "gap 3" timeout): every new position supersedes the lookup before it, a cached one too. A cache
+    // hit used to leave the last lookup live, so its late answer (another position's) replaced this one's rows: with item 21's
+    // hiding that left "Looking up this position…" up for good; before it, the wrong position's rows
+    const my = ++seq
+    if (timer) clearTimeout(timer)
+    timer = null
     const hit = cache.get(key)
     if (hit) {
       res = hit
+      resKey = key
       return
     }
-    const my = ++seq
-    if (timer) clearTimeout(timer)
     // stepping fast through a game asks once it settles
     timer = setTimeout(() => {
       api
@@ -99,6 +107,7 @@
           if (!r.missing?.length && !r.pending) cache.set(key, r)
           if (my === seq) {
             res = r
+            resKey = key
             failed = null
           }
         })
@@ -113,7 +122,9 @@
 
   const placement = $derived(res?.placement ?? status?.placement ?? null)
   const need = $derived(needed(source, status, source === 'level' ? placement : null))
-  const shown = $derived(res && !res.missing?.length && !res.pending ? shape(res, mark, 6, expanded) : null)
+  /** the answer for this position only (UX-2, 21): null while it is looked up, so the last position's rows go */
+  const current = $derived(res && resKey === curKey ? res : null)
+  const shown = $derived(current && !current.missing?.length && !current.pending ? shape(current, mark, 6, expanded) : null)
   const job = $derived(status?.job ?? null)
 
   function download() {
@@ -159,7 +170,9 @@
   <div class="bar">
     <div class="tabs" role="tablist" aria-label="Explorer source">
       {#each SOURCES as s (s.value)}
-        <button type="button" role="tab" aria-selected={s.value === source} onclick={() => setPref('explorerSource', s.value)}>{s.label}</button>
+        <!-- UX-2 (16): roving arrow keys while a source is focused -->
+        <button type="button" role="tab" aria-selected={s.value === source} tabindex={tabIndex(s.value === source)} onclick={() => setPref('explorerSource', s.value)}
+          onkeydown={(e) => tabKeys(e, SOURCES.map((x) => x.value), source, (v) => setPref('explorerSource', v))}>{s.label}</button>
       {/each}
     </div>
     {#if ontrain}
@@ -212,7 +225,7 @@
         {#if downloadError}<p class="err">{downloadError}</p>{/if}
       {/if}
     </div>
-  {:else if res?.pending}
+  {:else if current?.pending}
     <p class="note"><span class="pulse" aria-hidden="true"></span>Your games are being indexed; they show here when that is done.</p>
   {:else if shown}
     {#if !shown.rows.length}
@@ -247,8 +260,8 @@
         {/if}
       </div>
     {/if}
-  {:else if !res}
-    <!-- UX-1 C (review#21): the first answer on its way -->
+  {:else if !current}
+    <!-- UX-1 C (review#21): the first answer on its way; UX-2 (21): and every later one (the last rows hidden meanwhile) -->
     <p class="note" role="status"><span class="pulse" aria-hidden="true"></span>Looking up this position…</p>
   {/if}
 </div>
@@ -288,11 +301,11 @@
     gap: 2px;
     padding: 2px;
     border: 1px solid var(--border-control);
-    border-radius: 7px;
+    border-radius: var(--radius-control);            /* UX-2 (22): was 7 px; as ui/SegmentedControl, 6 outside, 4 inside */
   }
   .tabs button {
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--radius-board);
     padding: 3px 9px;
     font: var(--secondary);
     background: transparent;
@@ -407,14 +420,14 @@
   .hrow {
     white-space: nowrap;
     padding-bottom: 4px;
-    font-size: 11.5px;
+    font: var(--kbd);                                /* UX-2 (22): was 11.5 px; the scale's 11 */
     color: var(--text-3);
   }
   .row {
     width: 100%;
     min-height: 30px;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-2);
     font: var(--body);
@@ -450,11 +463,10 @@
   }
   .tag {
     flex-shrink: 0;
-    font-size: 10.5px;
-    font-weight: 400;
+    font: var(--kbd);                                /* UX-2 (22): was 10.5 px; the scale's 11 */
     color: var(--text-2);
     border: 1px solid var(--border-strong);
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     padding: 0 4px;
     margin-left: 4px;
   }
@@ -476,30 +488,31 @@
   .wdb {
     display: flex;
     height: 18px;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px #3a3b42;
+    box-shadow: inset 0 0 0 1px var(--track);
     min-width: 0;
   }
   .wdb span {
-    font-size: 10.5px;
+    font: var(--kbd);                                /* UX-2 (22): was 10.5 px; the scale's 11 */
     font-weight: 500;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
   }
+  /* UX-2 (22): the bar's colours are tokens (--wdb-*); (14) the draw figure white, 4.83:1 on its grey (was #f4f4f5, 4.40:1) */
   .wdb .w {
-    background: #e4e4e7;
-    color: #18181b;
+    background: var(--wdb-white);
+    color: var(--wdb-white-ink);
   }
   .wdb .d {
-    background: #71717a;
-    color: #f4f4f5;
+    background: var(--wdb-draw);
+    color: var(--wdb-draw-ink);
   }
   .wdb .b {
     background: var(--raised);
-    color: #d4d4d8;
+    color: var(--wdb-black-ink);
   }
   .note {
     font: var(--secondary);
@@ -516,7 +529,7 @@
     gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     font: var(--secondary);
     color: var(--text-2);
   }

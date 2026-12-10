@@ -121,7 +121,7 @@
     border-radius: var(--radius-round);
     background: var(--selected);
     color: var(--text-2);
-    font-size: 11px;
+    font: var(--kbd);                            /* UX-2 (42): the scale's 11 px */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -145,8 +145,7 @@
     font-weight: 400;
   }
   .clock {
-    font-size: 14px;
-    font-weight: 500;
+    font: var(--body-strong);                    /* UX-2 (42): the scale's 13 px (was 14px, 500) */
     padding: 3px 8px;
     border-radius: var(--radius-control);
     background: var(--surface);

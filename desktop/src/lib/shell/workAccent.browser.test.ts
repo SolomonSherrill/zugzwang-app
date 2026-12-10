@@ -77,7 +77,7 @@ const CASES: Case[] = [
     prepare: async (p) => {
       const setup = p.locator('aside[aria-label="New game"]')
       await setup.getByRole('radio', { name: 'Humanlike' }).click()
-      await setup.getByRole('button', { name: /^Start game|^Download/ }).first().click()
+      await setup.getByRole('button', { name: /^Start the game|^Download/ }).first().click()
     },
     sel: '[role=progressbar][aria-label=Download] > span',
     prop: 'backgroundColor',

@@ -48,6 +48,21 @@ logger = logging.getLogger("__main__")
 DEFERRED: frozenset[str] = frozenset()
 
 
+def _side(rec) -> str | None:
+    """His side in *rec*, or None: unknown (O5), or a game he turned off (UX-2 C, "This is my game": `games.mine` 0)."""
+    if rec is None or not getattr(rec, "mine", 1):
+        return None
+    return rec.player_color if rec.player_color in ("white", "black") else None
+
+
+def _voice(rec) -> str | None:
+    """The side the card, its effects line and the explanation speak to: his (`_side`), else `UNKNOWN_SIDE`, the
+    sides' names, never "you" (a game whose side is unknown, O5, or that is not his, UX-2 C); None with no game."""
+    if rec is None:
+        return None
+    return _side(rec) or UNKNOWN_SIDE
+
+
 def _stored_nulls(ro, run_id: int, fp: str | None, plies: list[int]) -> dict[int, dict] | None:
     """The run's stored null-search results by ply (FIX-1 B), when its stored row was computed from the same inputs
     (`inputs_fp` equal to *fp*) at the standard depth and holds every ply in *plies*; else None (search them)."""
@@ -797,10 +812,10 @@ class ReviewMixin:
         full = explain_ply_full(
             rows, ply,
             # A game whose side is unknown names both players (O5).
-            (rec.player_color or UNKNOWN_SIDE) if rec is not None else None,
+            _voice(rec),
             final_lines=run.final_lines,
         )
-        card = build_card(rows, ply, (rec.player_color or UNKNOWN_SIDE) if rec is not None else None, full,
+        card = build_card(rows, ply, _voice(rec), full,
                           depth=run.depth, final_lines=run.final_lines,
                           extra=only_move_sentence(match),
                           # EXPLAIN-2 C, EXPLAIN-3 C: the event record (read above only while EXPLAIN_IDEAS, POS_PLANS or
@@ -831,7 +846,7 @@ class ReviewMixin:
             # EFFECTS-3 B: what the move does ("develops your knight"), from the stored analysis, no engine; null on a book move,
             # with nothing to say, and in a phase the line is not shown in (core/move_effects/line.py)
             "effects_line": self._effects_line(by_ply, ply, run.final_lines, card,
-                                               (rec.player_color or UNKNOWN_SIDE) if rec is not None else None),
+                                               _voice(rec)),
             # EXPLAIN-3 D (owner, 2026-12-01): the plan line of the engine's top line from the position AFTER this move (the
             # position the board shows with this move's card, ply + 1's stored best line), for Review's engine panel; only
             # while POS_PLANS is on, and only with a stored event record (EXPLAIN-2 E's silence reads it)
@@ -843,8 +858,8 @@ class ReviewMixin:
 
     def _card_level(self, game_id: int, run_id: int, ma, rec) -> dict | None:
         try:
-            mine = rec is not None and rec.player_color in ("white", "black") and (
-                (" w " in ma.fen_before) == (rec.player_color == "white"))
+            side = _side(rec)
+            mine = side is not None and ((" w " in ma.fen_before) == (side == "white"))
             out = self._level_for(game_id, run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci,
                                   ma.classification, mine)
             if out is not None:
@@ -960,7 +975,7 @@ class ReviewMixin:
             out = {
                 "analysed": False,
                 "opening": op,
-                "lines": [opening_sentence(op, rec.player_color, None)] if op else [],
+                "lines": [opening_sentence(op, _side(rec), None)] if op else [],
             }
             if (spar := self._spar_report(game_id)) is not None:   # COACH-3 D: only a Spar game's report has it
                 out["spar"] = spar
@@ -970,7 +985,7 @@ class ReviewMixin:
             game_plies=len(nodes),
             result=rec.result,
             termination=rec.termination,
-            player_color=rec.player_color,
+            player_color=_side(rec),
             depth=run.depth,
             clocks=[n.clock() for n in nodes],
             time_control=game.headers.get("TimeControl") if game is not None else None,
@@ -979,7 +994,8 @@ class ReviewMixin:
             final_lines=run.final_lines,
         )
         try:
-            report["patterns"] = self._coach_patterns(game_id, run.id)   # COACH-1 C
+            # COACH-1 C; UX-2 C: a game he turned off has none (it is not in the coach's history either)
+            report["patterns"] = self._coach_patterns(game_id, run.id) if _side(rec) is not None else None
         except Exception:
             logger.exception("coach patterns for game %s not built", game_id)
             report["patterns"] = None

@@ -52,13 +52,13 @@ const held = (p: Page) => p.evaluate(() => (window as unknown as { __soundHeld?:
 
 const SCEN = [
   { name: 'Play against Stockfish', url: '/?screen=play', start: async (p: Page) => {
-    await p.getByRole('button', { name: /^Start game/ }).click()
+    await p.getByRole('button', { name: /^Start the game/ }).click()
   } },
   { name: 'Play against Humanlike (Maia)', url: '/?screen=play&maia=installed', start: async (p: Page) => {
     const setup = p.locator('aside[aria-label="New game"]')
     await setup.getByRole('radio', { name: 'Humanlike' }).click()
     await setup.getByTestId('humanlike-strength').filter({ hasText: /≈|Maia/ }).waitFor()
-    await setup.getByRole('button', { name: /^Start game/ }).click()
+    await setup.getByRole('button', { name: /^Start the game/ }).click()
   } },
   { name: "Spar's coach (Maia)", url: '/?screen=coach&maia=installed&spar=games', start: async (p: Page) => {
     await p.getByTestId('spar-strength').filter({ hasText: '≈' }).waitFor({ timeout: 15_000 })

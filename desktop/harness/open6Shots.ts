@@ -84,8 +84,8 @@ for (const size of SIZES) {
   await page.screenshot({ path: shots[`o6-repertoire${sfx}`] })
 
   await page.getByTestId('tab-explore').click()
-  await page.getByRole('group', { name: 'Play as' }).getByRole('button', { name: 'Black' }).click()
-  await page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Best score' }).click()
+  await page.getByRole('radiogroup', { name: 'Play as' }).getByRole('radio', { name: 'Black' }).click()
+  await page.getByRole('radiogroup', { name: 'Sort' }).getByRole('radio', { name: 'Best score' }).click()
   await page.waitForTimeout(400)
   bad = await layout(page)
   check(!bad.length, `o6-explore${sfx}: nothing clipped or overflowing${bad.length ? ': ' + bad.join('; ') : ''}`)

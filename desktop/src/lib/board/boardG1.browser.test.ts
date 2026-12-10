@@ -241,6 +241,7 @@ describe.skipIf(!ready)(`FIX-1 G1, arrows with A [${harnessBrowserName}]`, () =>
   it('Review: a tap of A shows the best-move arrow; A + drag draws without toggling it; the next tap hides it', async () => {
     const page = await open('/?screen=review&game=main&ply=20')
     await page.getByRole('tab', { name: 'Moves' }).click()
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur()) // UX-2 (16): a focused tab takes ← → now
     await page.waitForTimeout(300)
     expect(await green(page)).toEqual([])
     await page.keyboard.press('a')

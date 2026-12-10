@@ -1,7 +1,7 @@
 /**
  * UX-1 C (shell): the shell's keyboard and overlay fixes, measured in the DOM at 1440 x 900 in the harness browser over the fake
  * sidecar: the command menu keeps its highlighted option in view, keeps Esc after a click on its chrome and gives focus back; the
- * shortcuts sheet's key labels stay clear of their words, Tab stays in it and focus comes back; Home's "Analyse a game" dialog gives
+ * shortcuts sheet's key labels stay clear of their words, Tab stays in it and focus comes back; Home's "Analyse a position" dialog gives
  * focus back; Home's "Import PGN" opens Games' Import PGN popover. Skipped when the browser or the private fixtures are not installed.
  */
 import { existsSync } from 'node:fs'
@@ -118,16 +118,16 @@ describe.skipIf(!ready)(`UX-1 C shell [${harnessBrowserName}]`, () => {
     await page.close()
   }, 30_000)
 
-  it("Home: \"Analyse a game\" gives focus back when its dialog closes; \"Import PGN\" opens Games' Import PGN popover", async () => {
+  it("Home: \"Analyse a position\" (UX-2 32: was \"Analyse a game\") gives focus back when its dialog closes; \"Import PGN\" opens Games' Import PGN popover", async () => {
     const page = await open('/?screen=home')
-    const analyse = page.getByRole('button', { name: 'Analyse a game' })
+    const analyse = page.getByRole('button', { name: 'Analyse a position' })
     await analyse.focus()
     await page.keyboard.press('Enter')
     const dialog = page.getByRole('dialog', { name: 'Analyse a position' })
     await dialog.waitFor()
     await page.keyboard.press('Escape')
     await expect.poll(() => dialog.count()).toBe(0)
-    expect(await focused(page)).toBe('Analyse a game')
+    expect(await focused(page)).toBe('Analyse a position')
     await page.getByRole('button', { name: 'Import PGN' }).click()
     await page.getByRole('dialog', { name: 'Import PGN' }).waitFor({ timeout: 5_000 })
     expect(await page.locator('.games, [data-screen=games]').count() + (await page.getByRole('heading', { name: 'Games' }).count())).toBeGreaterThan(0)

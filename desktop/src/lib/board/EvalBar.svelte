@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * The eval bar (BOARD-1 B7, R9EvalBar), on every screen that shows one: 26 px, radius 4, base #2A2B30, White's share
-   * #EDEDEF from White's end (it follows Flip); no centre line, no light edge; the number at the winning side's end,
-   * centred, 11 px, weight 500, #C9C9CF on the dark part and #3A3B42 on the light; mate as "M3"; the tooltip "Black +4.2
+   * The eval bar (BOARD-1 B7, R9EvalBar), on every screen that shows one: 26 px, radius 4, base #2A2B30 (--border-control),
+   * White's share #EDEDEF (--text) from White's end (it follows Flip); no centre line, no light edge; the number at the
+   * winning side's end, centred, 11 px, weight 500, #C9C9CF (--chart-line) on the dark part and #3A3B42 (--track) on the
+   * light (UX-2 B: the tokens, not copies of their values); mate as "M3"; the tooltip "Black +4.2
    * at depth 14". The height moves over 420 ms cubic-bezier(.2,.8,.2,1), not at all under reduced motion.
    */
   import { evalBarView, type EvalValue } from './evalBar'
@@ -41,14 +42,14 @@
     flex: none;
     border-radius: 4px;
     overflow: hidden;
-    background: #2a2b30;
+    background: var(--border-control);
   }
   .white {
     position: absolute;
     left: 0;
     right: 0;
     bottom: 0;
-    background: #ededef;
+    background: var(--text);
     transition: height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .white.fromtop {

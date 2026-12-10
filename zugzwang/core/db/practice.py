@@ -33,20 +33,30 @@ class PracticeMixin:
 
     def practice_items(self, *, retired: bool = False) -> list[sqlite3.Row]:
         """Practice's items, the live ones only unless *retired* (FIX-1 B3: a retired item keeps its row and its attempts,
-        and an answer to it already on screen is still taken)."""
+        and an answer to it already on screen is still taken). UX-2 C: the live ones leave out the items of a game turned
+        off ("This is my game"): hidden while it is off, never deleted; *retired* reads every row, as before."""
         prev = self._conn.row_factory
         self._conn.row_factory = sqlite3.Row
         try:
-            where = "" if retired else " WHERE retired_at IS NULL"
+            mine = self.mine_sql("g")
+            hidden = ("" if mine == "1" else
+                      f" AND NOT EXISTS (SELECT 1 FROM games g WHERE g.id = practice_items.game_id AND NOT ({mine}))")
+            where = "" if retired else " WHERE retired_at IS NULL" + hidden
             return self._conn.execute(f"SELECT * FROM practice_items{where} ORDER BY id").fetchall()
         finally:
             self._conn.row_factory = prev
 
     def practice_attempt_rows(self) -> list[sqlite3.Row]:
+        """The attempt log, oldest first. UX-2 C: the attempts on the items of a game turned off ("This is my game")
+        are left out, as its items are (Practice's panel figures read this): hidden while it is off, never deleted."""
         prev = self._conn.row_factory
         self._conn.row_factory = sqlite3.Row
         try:
-            return self._conn.execute("SELECT * FROM practice_attempts ORDER BY at, id").fetchall()
+            mine = self.mine_sql("g")
+            hidden = ("" if mine == "1" else
+                      " WHERE NOT EXISTS (SELECT 1 FROM practice_items i JOIN games g ON g.id = i.game_id"
+                      f" WHERE i.id = practice_attempts.item_id AND NOT ({mine}))")
+            return self._conn.execute(f"SELECT * FROM practice_attempts{hidden} ORDER BY at, id").fetchall()
         finally:
             self._conn.row_factory = prev
 

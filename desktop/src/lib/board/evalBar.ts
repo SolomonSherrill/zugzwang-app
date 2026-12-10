@@ -28,8 +28,8 @@ export interface EvalBarView {
   winner: 'white' | 'black' | null
   /** where the number sits: the bar's top or bottom, from the orientation */
   at: 'top' | 'bottom'
-  /** the number's colour: on the light part (White's) or the dark part */
-  ink: '#3A3B42' | '#C9C9CF'
+  /** the number's colour: on the light part (White's) or the dark part (tokens.css: #3A3B42, #C9C9CF) */
+  ink: 'var(--track)' | 'var(--chart-line)'
   title: string | null
   label: string
 }
@@ -58,7 +58,7 @@ export function evalBarView(v: EvalValue | null, orientation: 'white' | 'black')
   const side = winner ?? 'white'
   // White's end is the bottom when White is at the bottom (orientation white)
   const at: 'top' | 'bottom' = (side === 'white') === (orientation === 'white') ? 'bottom' : 'top'
-  const ink = side === 'white' ? '#3A3B42' : '#C9C9CF'
+  const ink = side === 'white' ? 'var(--track)' : 'var(--chart-line)'
   const depth = v?.depth != null ? ` at depth ${v.depth}` : ''
   const who = winner === 'black' ? 'Black' : 'White'
   const title = text == null ? null : winner === null ? `Level, 0.0${depth}` : text.startsWith('M') ? `${who} mates in ${text.slice(1)}${depth}` : `${who} +${text}${depth}`

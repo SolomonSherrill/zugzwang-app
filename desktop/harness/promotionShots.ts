@@ -66,8 +66,8 @@ export const PROMOTION_SHOTS: Shot[] = [
     url: '/?screen=trainer&state=promotion',
     act: async (p) => {
       await p.getByRole('button', { name: /^Promotion drill/ }).first().click()
-      await p.getByRole('button', { name: 'White', exact: true }).click()
-      await p.getByRole('button', { name: 'Line start', exact: true }).click()
+      await p.getByRole('radio', { name: 'White', exact: true }).click()
+      await p.getByRole('radio', { name: 'Line start', exact: true }).click()
       await p.getByRole('button', { name: /Train this line/ }).click()
       await p.waitForTimeout(600)
       await move(p, 'b7a8')

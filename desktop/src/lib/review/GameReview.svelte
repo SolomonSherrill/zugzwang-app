@@ -27,7 +27,7 @@
   import { cardMarks, legend, marksAt, planOf, samePlace, whyMarks, type CardPlan } from './cardModel'
   import { checkLegend } from '../check/checkModel'
   import type { ExplainCard, ExplainResult } from '../api'
-  import { MARK_HEX } from '../board/marks'
+  import { MARK_HEX, swatchFill, type MarkColor } from '../board/marks'
   import { storedEvalAt, toWhite } from './reviewModel'
   import Board from '../Board.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
@@ -45,6 +45,10 @@
   import DepthMenu from './DepthMenu.svelte'
   import SharePgn from '../share/SharePgn.svelte'
   import { copyText } from '../share/clipboard'
+  import MineSwitch from '../games/MineSwitch.svelte'
+  import { linkedUsernames } from '../games/mineModel'
+  import { accounts } from '../settings.svelte'
+  import { moveCosts } from './moveCost.svelte'
   import {
     api,
     sidecar,
@@ -59,7 +63,10 @@
   import { registerCommands, commandMenu, parseMoveQuery, type Command } from '../shell/commands.svelte'
   import { QUALITY, isQualityClass } from '../ui/moveQuality'
   import { alreadyHandled } from '../ui/keyTargets'
-  import { BETA, SHOW_LINE_CHECK } from '../build'
+  import { tabIndex, tabKeys } from '../ui/tabKeys'
+  import { BETA, SHOW_LINE_CHECK, SHOW_WHY_NOW } from '../build'
+  import { cardWithWhyNow, whyNowKey } from './whyNowModel'
+  import { whyNows } from './whyNow.svelte'
   import {
     clocksAt, gameMeta, materialSeries, moveLabel, players, runFromPly, sideOfPly, toMoveAt, type Side,
   } from './reviewModel'
@@ -152,6 +159,48 @@
     black: ppl?.black.name ?? 'Black',
   })
   const you = $derived<Side | null>(game?.playerColor ?? null)
+
+  // ── UX-2 C, "This is my game": the header's switch, changeable at any time ─────────────────────────────────────────────
+  /** off: the cards and the report speak of White and Black (the sidecar's unknown-side voice), and the game is out of
+   *  Coach, Insights and Home; on: his side is the one his username plays, else he is asked (White / Black) */
+  const isMine = $derived(game ? game.mine !== false : true)
+  let mineAsk = $state(false)
+  /** a change on its way: a second press waits (the switch is not disabled, so it keeps the keyboard's focus) */
+  let mineBusy = $state(false)
+  let mineError = $state<string | null>(null)
+  /** Review has closed (the change still lands in the sidecar; nothing here to read again) */
+  let gone = false
+  async function mineChanged(after: Promise<{ needsSide?: boolean }>) {
+    mineBusy = true
+    mineError = null
+    try {
+      const res = await after
+      if (gone) return
+      if (res.needsSide) {
+        mineAsk = true
+        return
+      }
+      mineAsk = false
+      moveCosts.forget(`r:${gameId}:`)          // the move's cost is asked again, in the game's voice now
+      await load(true)
+    } catch (e) {
+      mineError = e instanceof Error ? e.message : String(e)
+    } finally {
+      mineBusy = false
+    }
+  }
+  function setMine(v: boolean) {
+    if (!game || mineBusy) return
+    if (mineAsk) {
+      mineAsk = false                              // a second press while it asks: no change
+      return
+    }
+    void mineChanged(api.setGameMine(gameId, v, linkedUsernames(accounts)))
+  }
+  function setMineSide(c: Side) {
+    if (!game || mineBusy) return
+    void mineChanged(api.setGameMine(gameId, true, linkedUsernames(accounts), c))
+  }
   const material = $derived(game ? materialSeries(game) : [])
   const byPly = $derived(new Map((game?.analysis?.moves ?? []).map((m) => [m.ply, m])))
 
@@ -330,7 +379,10 @@
     return !!first && place.cur === first.cur && place.path[0] === first.path[0]
   })
   const lineActive = $derived(!!cardLine && !trying && (lineK > 0 || onLineBranch))
-  const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? (ex.card ?? null) : null)
+  // WHY-NOW-2 E (dev builds only): where "why it works now" speaks (MoveCard asks; the same answer here), its sentence and marks are
+  // the card's, on a move with no card today too
+  const ownWhyNow = $derived(SHOW_WHY_NOW && game && ex && ex.ply === cur - 1 ? whyNows.get(whyNowKey(game.id, runId, cur - 1)) : null)
+  const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? cardWithWhyNow(ex.card ?? null, ownWhyNow, SHOW_WHY_NOW) : null)
   const card = $derived(lineActive ? cardLine!.card : ownCard)
   /** the ply whose card is open (the card's own move, also while its line is shown) */
   const cardPly = $derived(lineActive ? cardLine!.ply : cur - 1)
@@ -841,9 +893,35 @@
   }
 
   // ── commands, keys ──────────────────────────────────────────────────────
+  /** UX-2 (20): ⌘K and ⌘⇧C say what happened in the header's status line, for 1.5 s (Analysis' timing for its "Copied") */
+  let copyNote = $state<string | null>(null)
+  let copyNoteTimer: ReturnType<typeof setTimeout> | null = null
   function copyFen() {
     if (!game) return // UX-1 C: no position to copy while the game opens
-    void copyText(boardFen)
+    void copyText(boardFen).then((ok) => {
+      copyNote = ok ? 'Copied the position as FEN' : "Couldn't copy the position"
+      if (copyNoteTimer) clearTimeout(copyNoteTimer)
+      copyNoteTimer = setTimeout(() => (copyNote = null), 1500)
+    })
+  }
+  /** UX-2 (20): the ··· menu's item says it in its own place ("Copied", "Couldn't copy") until the menu closes */
+  let menuCopy = $state<'copied' | 'failed' | null>(null)
+  function copyFenFromMenu() {
+    if (!game) return
+    void copyText(boardFen).then((ok) => {
+      if (overflow) menuCopy = ok ? 'copied' : 'failed'
+    })
+  }
+  $effect(() => {
+    if (!overflow) menuCopy = null
+  })
+  let overEl = $state<HTMLElement | null>(null)
+  /** UX-2 (20): a click outside the ··· menu closes it (its own button toggles it) */
+  function outsideMenu(e: PointerEvent) {
+    if (!overflow || !overEl) return
+    const t = e.target as Element | null
+    if (overEl.contains(t) || t?.closest?.('button[aria-label="More actions"]')) return
+    overflow = false
   }
   function flip() {
     orientation = orientation === 'white' ? 'black' : 'white'
@@ -1033,6 +1111,7 @@
     void load()
   })
   onDestroy(() => {
+    gone = true
     sidecar.off('analysis_ply', onPly)
     sidecar.off('analysis_done', onDone)
     sidecar.off('analysis_cancelled', onCancelled)
@@ -1068,7 +1147,7 @@
   const branchLabel = $derived(game && cur > 0 ? moveLabel(cur - 1, game.plies[cur - 1].san, startsWhite) : 'the start')
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onpointerdown={outsideMenu} />
 
 <div class="review">
   <header bind:this={headerEl}>
@@ -1077,17 +1156,27 @@
       <span class="sep" aria-hidden="true">/</span>
       <span class="title" title={game ? `${names.white} vs ${names.black}` : undefined}>{#if game}{`${names.white} vs ${names.black}`}{:else if !loadError}<Placeholder w="150px" />{/if}</span>
     </div>
+    {#if game}
+      <!-- UX-2 C: "This is my game", visible and reachable by Tab; the question (White / Black) inline when no name says it -->
+      <div class="minebox" data-testid="review-mine">
+        <MineSwitch checked={isMine || mineAsk} asking={mineAsk} onchange={setMine} onside={setMineSide} />
+        {#if mineError}<span class="mineerr" role="alert">{mineError}</span>{/if}
+      </div>
+    {/if}
     {#if bgRun}
       <div class="bgrun" role="status" data-testid="review-analysing">
         <span class="bgt" title={analysisText(bgRun)}>{analysisText(bgRun)}</span>
         <span class="bgbar" aria-hidden="true"><span style:width="{bgRun.total ? Math.round((bgRun.done / bgRun.total) * 100) : 0}%"></span></span>
       </div>
     {/if}
+    {#if copyNote}<span class="copynote" role="status" data-testid="review-copy-status">{copyNote}</span>{/if}
     <div class="actions">
       <Button kbd="F" onclick={flip}>Flip</Button>
       <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => threat.toggle()}>Show threat</Button>
       <!-- POLISH-1 D: drawn (disabled) while the game opens, so the buttons beside it do not move when it arrives -->
-      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} reason={!engineOk ? NEEDS_STOCKFISH : undefined} onplay={(f, s, l) => onplayfrom(f, s, l)} />{/if}
+      <!-- UX-2 (next pass): opening it closes the depth menu, Share and ··· (one header popover at a time) -->
+      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} reason={!engineOk ? NEEDS_STOCKFISH : undefined} onplay={(f, s, l) => onplayfrom(f, s, l)}
+          onopen={() => { depthMenu = false; sharing = false; overflow = false }} />{/if}
       <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => { sharing = false; overflow = false; depthMenu = !depthMenu }}
         >{!game || game.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
@@ -1107,12 +1196,14 @@
       <DepthMenu currentDepth={analysed?.basis.depth ?? null} plies={n} onanalyse={analyse} oncancel={closeDepth} style={under(isAgain, 116)} />
     {/if}
     {#if overflow}
-      <div class="over" role="menu">
+      <div class="over" role="menu" bind:this={overEl}>
         {#if onanalysis && game}
           <button type="button" role="menuitem" onclick={() => { overflow = false; openInAnalysis() }}>Open in Analysis</button>
         {/if}
         {#if game}
-          <button type="button" role="menuitem" onclick={() => { overflow = false; copyFen() }}>Copy the position as FEN</button>
+          <!-- UX-2 (20): the menu stays open and the item says what happened -->
+          <button type="button" role="menuitem" data-testid="menu-copy-fen" onclick={copyFenFromMenu}
+            >{menuCopy === 'copied' ? 'Copied' : menuCopy === 'failed' ? "Couldn't copy" : 'Copy the position as FEN'}</button>
         {/if}
         {#if onplayfrom && game && game.source === 'local' && game.playerColor}
           <!-- C7: a rematch against Stockfish, colours swapped, the same level and time control -->
@@ -1192,7 +1283,7 @@
           {#if shownLegend.length}
             <div class="legend" class:barpad={hasBar} data-testid="card-legend">
               {#each shownLegend as l (l.label)}
-                <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? (l.color === 'blue' ? 'rgba(96, 165, 250, 0.72)' : 'rgba(248, 113, 113, 0.72)') : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
+                <span class="lg"><span class="sw {l.swatch}" class:dashed={l.label === 'check'} style:background={l.swatch === 'square' ? swatchFill(l.color as MarkColor) : l.label === 'check' ? `repeating-linear-gradient(90deg, ${MARK_HEX.yellow} 0 6px, transparent 6px 10px)` : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span>
               {/each}
             </div>
           {/if}
@@ -1240,8 +1331,11 @@
 
     <aside style:flex-basis="{panelW}px" aria-label="Game report">
       <div class="tabs" role="tablist" aria-label="Panel">
-        <button type="button" role="tab" aria-selected={tab === 'report'} onclick={() => (tab = 'report')}>Report</button>
-        <button type="button" role="tab" aria-selected={tab === 'moves'} onclick={() => (tab = 'moves')}>Moves</button>
+        <!-- UX-2 (16): roving arrow keys while a tab is focused (the board keeps ← → otherwise) -->
+        {#each [['report', 'Report'], ['moves', 'Moves']] as const as [v, l] (v)}
+          <button type="button" role="tab" aria-selected={tab === v} tabindex={tabIndex(tab === v)} onclick={() => (tab = v)}
+            onkeydown={(e) => tabKeys(e, ['report', 'moves'] as const, tab, (t) => (tab = t))}>{l}</button>
+        {/each}
       </div>
       {#if game && (game.runs ?? []).length > 1}
         <div class="runs" role="group" aria-label="Analysis shown">
@@ -1440,10 +1534,30 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* UX-2 C: "This is my game" beside the breadcrumb */
+  .minebox {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+  }
+  .mineerr {
+    color: var(--text-2);
+    font: var(--secondary);
+    white-space: nowrap;
+  }
   .actions {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+  /* UX-2 (20): ⌘K's and ⌘⇧C's copy, said beside the actions */
+  .copynote {
+    margin-left: auto;
+    color: var(--text-2);
+    font: var(--secondary);
+    white-space: nowrap;
   }
   /* a running analysis, beside the actions on every tab (COACH-2 D) */
   .bgrun {
@@ -1671,7 +1785,7 @@
   .split:hover .grip,
   .split:focus-visible .grip {
     opacity: 1;
-    background: #3a3b42;
+    background: var(--track);
   }
   .split:focus-visible {
     outline: 2px solid var(--focus);
@@ -1773,7 +1887,7 @@
     overflow: hidden;
   }
   .board-ph span {
-    background: #202126;
+    background: var(--skeleton);
   }
   .board-ph span.alt {
     background: var(--border-control);
@@ -1782,7 +1896,7 @@
     flex: none;
     width: 26px;
     border-radius: 3px;
-    background: #202126;
+    background: var(--skeleton);
   }
   .pad {
     padding: 16px 20px 18px;

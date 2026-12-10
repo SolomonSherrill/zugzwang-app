@@ -1,5 +1,24 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { evalBarView, holdDeeper } from './evalBar'
+
+describe('the eval bar reads the tokens, not copies of their values (UX-2 B; nothing drawn changes)', () => {
+  const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+  const bar = readFileSync(new URL('./EvalBar.svelte', import.meta.url), 'utf8')
+  it('the tokens hold the values the bar wrote', () => {
+    expect(tokens).toContain('--border-control: #2a2b30;')
+    expect(tokens).toContain('--text: #ededef;')
+    expect(tokens).toContain('--chart-line: #c9c9cf;')
+    expect(tokens).toContain('--track: #3a3b42;')
+  })
+  it('EvalBar.svelte writes no colour of its own', () => {
+    const style = bar.slice(bar.indexOf('<style>'))
+    expect(style).not.toMatch(/#[0-9a-f]{3,6}\b/i)
+    expect(style).toContain('background: var(--border-control);')
+    expect(style).toContain('background: var(--text);')
+  })
+})
 
 describe('the eval bar (B7, R9EvalBar)', () => {
   it("the number sits at the winning side's end, on that side's colour", () => {
@@ -7,11 +26,11 @@ describe('the eval bar (B7, R9EvalBar)', () => {
     expect(b.winner).toBe('black')
     expect(b.text).toBe('4.2')
     expect(b.at).toBe('top') // Black's end, with White at the bottom
-    expect(b.ink).toBe('#C9C9CF')
+    expect(b.ink).toBe('var(--chart-line)')
     expect(b.title).toBe('Black +4.2 at depth 14')
     const w = evalBarView({ cp: 130, depth: 14 }, 'white')
     expect(w.at).toBe('bottom')
-    expect(w.ink).toBe('#3A3B42')
+    expect(w.ink).toBe('var(--track)')
   })
   it('follows Flip', () => {
     expect(evalBarView({ cp: -420 }, 'black').at).toBe('bottom')

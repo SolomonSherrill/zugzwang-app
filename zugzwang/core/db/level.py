@@ -16,7 +16,7 @@ class LevelMixin:
         q = f"""SELECT r.id FROM games g JOIN analysis_runs r ON r.id = (
                     SELECT max(r2.id) FROM analysis_runs r2 WHERE r2.game_id = g.id AND r2.completed_at IS NOT NULL
                     AND {standard_run_sql('r2')})
-                WHERE g.player_color IN ('white', 'black')
+                WHERE g.player_color IN ('white', 'black') AND {self.mine_sql()}
                   AND NOT EXISTS (SELECT 1 FROM maia_runs m WHERE m.run_id = r.id AND m.model = ?)
                 ORDER BY g.played_at DESC, g.id DESC"""
         rows = self._conn.execute(q + (f" LIMIT {int(limit)}" if limit else ""), (model,)).fetchall()

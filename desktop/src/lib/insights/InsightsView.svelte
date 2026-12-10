@@ -12,6 +12,7 @@
   import { api, type InsightsRated, type InsightsSpeedV2, type InsightsV2 } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
   import Placeholder from '../ui/Placeholder.svelte'
+  import SegmentedControl from '../ui/SegmentedControl.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY } from '../ui/moveQuality'
   import PatternsPanel from './PatternsPanel.svelte'
@@ -161,6 +162,9 @@
   let accShown = $state<number | null>(null)
 
   let phaseMode = $state<'accuracy' | 'quality'>('accuracy')
+  const PHASE_OPTIONS: { value: 'accuracy' | 'quality'; label: string }[] = [{ value: 'accuracy', label: 'Accuracy' }, { value: 'quality', label: 'Move quality' }]
+  const COLOUR_OPTIONS: { value: 'all' | 'white' | 'black'; label: string }[] = [{ value: 'all', label: 'Both' }, { value: 'white', label: 'White' }, { value: 'black', label: 'Black' }]
+  const RATED_OPTIONS: { value: InsightsRated; label: string }[] = [{ value: 'all', label: 'All' }, { value: 'rated', label: 'Rated' }, { value: 'casual', label: 'Casual' }]
   let openingSide = $state<'white' | 'black'>('white')
   $effect(() => {
     if (color === 'white' || color === 'black') openingSide = color
@@ -183,11 +187,9 @@
   </header>
 
   <div class="filters" role="toolbar" aria-label="Filters">
-    <div class="seg" role="group" aria-label="Time frame">
-      {#each TIMEFRAMES as t (t.value)}
-        <button type="button" aria-pressed={timeframe === t.value} onclick={() => (timeframe = t.value)}>{t.label}</button>
-      {/each}
-    </div>
+    <!-- UX-2 (28): the choices on the shared segmented control (ui/SegmentedControl, a radiogroup); the time controls stay
+         toggles (several at once: aria-pressed) -->
+    <SegmentedControl label="Time frame" bind:value={timeframe} options={TIMEFRAMES} />
     <span class="vr" aria-hidden="true"></span>
     <div class="chips" role="group" aria-label="Time controls">
       {#each SPEEDS as s (s.value)}
@@ -195,16 +197,8 @@
       {/each}
     </div>
     <span class="vr" aria-hidden="true"></span>
-    <div class="seg" role="group" aria-label="Colour">
-      {#each [['all', 'Both'], ['white', 'White'], ['black', 'Black']] as [v, l] (v)}
-        <button type="button" aria-pressed={color === v} onclick={() => (color = v as typeof color)}>{l}</button>
-      {/each}
-    </div>
-    <div class="seg" role="group" aria-label="Rated or casual">
-      {#each [['all', 'All'], ['rated', 'Rated'], ['casual', 'Casual']] as [v, l] (v)}
-        <button type="button" aria-pressed={rated === v} onclick={() => (rated = v as InsightsRated)}>{l}</button>
-      {/each}
-    </div>
+    <SegmentedControl label="Colour" bind:value={color} options={COLOUR_OPTIONS} />
+    <SegmentedControl label="Rated or casual" bind:value={rated} options={RATED_OPTIONS} />
     <label class="toggle">
       <input type="checkbox" role="switch" bind:checked={includeLocal} />
       <span class="sw" aria-hidden="true"><span></span></span>
@@ -274,10 +268,7 @@
           <section class="panel phase">
             <div class="ph">
               <h2>By phase</h2>
-              <div class="seg">
-                <button type="button" tabindex="-1" aria-pressed={phaseMode === 'accuracy'}>Accuracy</button>
-                <button type="button" tabindex="-1" aria-pressed={phaseMode === 'quality'}>Move quality</button>
-              </div>
+              <div class="skseg" inert aria-hidden="true"><SegmentedControl label="By phase shows" value={phaseMode} options={PHASE_OPTIONS} /></div>
             </div>
             <div class="legend">
               <span><i class="you"></i>You</span><span><i class="them"></i>Opponents</span>
@@ -443,10 +434,7 @@
           <section class="panel phase" aria-labelledby="ph-h">
             <div class="ph">
               <h2 id="ph-h">By phase</h2>
-              <div class="seg" role="group" aria-label="By phase shows">
-                <button type="button" aria-pressed={phaseMode === 'accuracy'} onclick={() => (phaseMode = 'accuracy')}>Accuracy</button>
-                <button type="button" aria-pressed={phaseMode === 'quality'} onclick={() => (phaseMode = 'quality')}>Move quality</button>
-              </div>
+              <SegmentedControl label="By phase shows" bind:value={phaseMode} options={PHASE_OPTIONS} />
             </div>
             <div class="legend">
               <span><i class="you"></i>You</span><span><i class="them"></i>Opponents</span>
@@ -484,10 +472,7 @@
           <section class="panel" aria-labelledby="op-h">
             <div class="ph">
               <h2 id="op-h">Openings</h2>
-              <div class="seg" role="group" aria-label="Openings as">
-                <button type="button" aria-pressed={openingSide === 'white'} disabled={color === 'black'} onclick={() => (openingSide = 'white')}>As White</button>
-                <button type="button" aria-pressed={openingSide === 'black'} disabled={color === 'white'} onclick={() => (openingSide = 'black')}>As Black</button>
-              </div>
+              <SegmentedControl label="Openings as" bind:value={openingSide} options={[{ value: 'white', label: 'As White', disabled: color === 'black' }, { value: 'black', label: 'As Black', disabled: color === 'white' }]} />
             </div>
             {#if openings.length}
               <div class="orow head"><span>Opening</span><span class="r">Games</span><span>Won, drawn, lost</span><span class="r">Score</span><span class="r">Accuracy</span></div>
@@ -627,32 +612,7 @@
     height: 18px;
     background: var(--border);
   }
-  .seg {
-    display: flex;
-    gap: 2px;
-    padding: 2px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-control);
-  }
-  .seg button {
-    background: transparent;
-    border: 0;
-    border-radius: 4px;
-    padding: 3px 9px;
-    font: var(--secondary);
-    color: var(--text-3);
-    cursor: pointer;
-  }
-  .seg button[aria-pressed='true'] {
-    background: var(--border);
-    color: var(--text);
-  }
-  .seg button:disabled {
-    color: var(--disabled);
-    cursor: default;
-  }
   /* UX-1 C: hover as the shared segmented control (ui/SegmentedControl) */
-  .seg button:hover:not(:disabled):not([aria-pressed='true']),
   .chip:hover:not([aria-pressed='true']),
   .reset:hover:not(:disabled) {
     color: var(--text);
@@ -856,7 +816,7 @@
     padding: 16px 16px 12px;
   }
   .chart :global(.tick) {
-    font: 400 10px var(--sans);
+    font: var(--chart-label);                    /* UX-2 (31): the token named for it, at the size drawn (400 10px) */
     fill: var(--text-3);
   }
   .chart :global(.tip) {
@@ -1148,7 +1108,9 @@
     align-items: center;
   }
   .hrow.hh {
-    font-size: 10px;
+    font: var(--chart-label);                    /* UX-2 (31): as the ticks; the row's line and figures as they were */
+    line-height: inherit;
+    font-variant-numeric: inherit;
     color: var(--text-3);
     text-align: center;
   }

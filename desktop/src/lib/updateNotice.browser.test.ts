@@ -56,8 +56,8 @@ describe.skipIf(!harnessBrowserInstalled())(`the update's notice after a failed 
       await notice.getByRole('button', { name: label }).click()
       expect(await p.evaluate(() => (window as unknown as { __clicks: string[] }).__clicks.at(-1))).toBe(call)
     }
-    // "Try again" is the filled one
-    expect(await notice.getByRole('button', { name: 'Try again' }).getAttribute('class')).toMatch(/btn-accent/)
+    // "Try again" is the filled one (UX-2 44: ui/Button's primary; was the legacy .btn-accent)
+    expect(await notice.getByRole('button', { name: 'Try again' }).getAttribute('class')).toMatch(/\bprimary\b/)
     await p.close()
   }, 60_000)
 

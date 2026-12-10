@@ -45,8 +45,8 @@ export function cardMarks(marks: CardMark[]): Mark[] {
   for (const m of marks) if (m.kind === 'arrow' && m.to) into.set(m.to, (into.get(m.to) ?? 0) + 1)
   return marks.map((m) =>
     m.kind === 'arrow'
-      ? { kind: 'arrow', from: m.from as Key, to: m.to as Key, color: m.color, dashed: m.dashed, ...((into.get(m.to as string) ?? 0) > 1 ? { short: true } : {}) }
-      : { kind: 'square', sq: m.sq as Key, color: 'red' },
+      ? { kind: 'arrow', from: m.from as Key, to: m.to as Key, color: m.color, dashed: m.dashed, ...(m.short || (into.get(m.to as string) ?? 0) > 1 ? { short: true } : {}) }
+      : { kind: 'square', sq: m.sq as Key, color: m.color === 'yellow' ? 'yellow' : 'red' },
   )
 }
 
@@ -67,11 +67,15 @@ export function samePlace(a: Place, b: Place): boolean {
 export function legend(marks: Mark[]): { label: string; swatch: 'line' | 'square'; color: string }[] {
   const has = (p: (m: Mark) => boolean) => marks.some(p)
   const out: { label: string; swatch: 'line' | 'square'; color: string }[] = []
+  // WHY-NOW-2 E (Y7, dev builds): their last move first, as the WN mockups list it (visual check of WN1)
+  if (has((m) => m.kind === 'arrow' && m.color === 'grey')) out.push({ label: 'their last move', swatch: 'line', color: 'grey' })
   if (has((m) => m.kind === 'arrow' && m.color === 'red')) out.push({ label: 'the threat', swatch: 'line', color: 'red' })
   if (has((m) => m.kind === 'arrow' && m.color === 'green')) out.push({ label: 'the move that works', swatch: 'line', color: 'green' })
   if (has((m) => m.kind === 'arrow' && m.color === 'yellow' && !!m.dashed)) out.push({ label: 'check', swatch: 'line', color: 'yellow' })
   if (has((m) => m.kind === 'square' && m.color === 'red')) out.push({ label: 'attacked squares', swatch: 'square', color: 'red' })
   if (has((m) => m.kind === 'square' && m.color === 'blue')) out.push({ label: 'what the explanation rests on', swatch: 'square', color: 'blue' })
+  // WHY-NOW-2 E (Y7): the square that changed, last
+  if (has((m) => m.kind === 'square' && m.color === 'yellow')) out.push({ label: 'what changed', swatch: 'square', color: 'yellow' })
   return out
 }
 

@@ -53,8 +53,13 @@ class RepertoireMixin:
         return st["sides"][fi.name]
 
     def _rp_games_sig(self, today) -> tuple:
-        n, top = self._db._conn.execute("SELECT COUNT(*), COALESCE(MAX(id), 0) FROM games").fetchone()
-        return (int(n), int(top), today.isoformat())
+        # UX-2 C: the games turned off ("This is my game") are part of the state: their count and their ids' sum, so
+        # turning a game off or on reads Your games again (load_games leaves the ones off out)
+        mine = self._db.mine_sql("games")
+        n, top, off_n, off_sum = self._db._conn.execute(
+            f"SELECT COUNT(*), COALESCE(MAX(id), 0), COALESCE(SUM(CASE WHEN {mine} THEN 0 ELSE 1 END), 0),"
+            f" COALESCE(SUM(CASE WHEN {mine} THEN 0 ELSE id END), 0) FROM games").fetchone()
+        return (int(n), int(top), int(off_n), int(off_sum), today.isoformat())
 
     def _rp_with_games(self, req_id, then) -> None:
         """Run *then(games)* on the app thread with the user's games of the window (repertoire.load_games), read once per

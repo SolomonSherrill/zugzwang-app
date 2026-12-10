@@ -31,7 +31,7 @@
     top: 20%;
     bottom: 20%;
     border-radius: var(--radius-board);
-    background: linear-gradient(90deg, var(--raised) 0%, #26272c 50%, var(--raised) 100%);
+    background: linear-gradient(90deg, var(--raised) 0%, var(--skeleton-shine) 50%, var(--raised) 100%);
     background-size: 200% 100%;
     animation: shimmer 1.2s ease-in-out infinite;
   }

@@ -149,7 +149,7 @@
     justify-content: center;
     padding: 0;
     border: 1px solid var(--border-control);
-    border-radius: 5px;
+    border-radius: var(--radius-control);            /* UX-2 (22): was 5 px */
     background: transparent;
     color: var(--text-2);
     cursor: pointer;

@@ -86,7 +86,7 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await opening(page)
     expect(await text(page, '[data-testid="opening-name"]')).toBe('Ruy Lopez')
-    expect(await page.getByRole('group', { name: 'Colour' }).getByRole('button', { name: 'White' }).getAttribute('aria-pressed')).toBe('true')
+    expect(await page.getByRole('radiogroup', { name: 'Colour' }).getByRole('radio', { name: 'White' }).getAttribute('aria-checked')).toBe('true')
     expect(await page.locator('aside:visible').getByText(/as White/).count()).toBe(0)                 // "as White" goes
     expect(await page.locator('.sec.sel').count()).toBe(0)                                     // the line block goes
     expect(await page.getByText('More options').count()).toBe(0)
@@ -117,16 +117,16 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     expect(await text(page, '[data-testid="train-line"]')).toBe('Train this line · Berlin Defense')
     const on = page.locator('.lines button.on')
     expect(await on.evaluate((e) => getComputedStyle(e).boxShadow)).toContain('rgb(139, 143, 248)')   // the selected row's bar
-    for (const g of ['Mode', 'Accept', 'Replies', 'Start']) expect(await page.getByRole('group', { name: g }).isVisible(), g).toBe(true)
+    for (const g of ['Mode', 'Accept', 'Replies', 'Start']) expect(await page.getByRole('radiogroup', { name: g }).isVisible(), g).toBe(true)
     const [opts, btn] = await Promise.all([page.getByTestId('line-options').boundingBox(), page.getByTestId('train-line').boundingBox()])
     expect(btn!.y).toBeGreaterThanOrEqual(opts!.y + opts!.height - 1)                         // directly under them
     expect(await page.getByTestId('train-line').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgba(0, 0, 0, 0)')  // outlined
     await selectRow(page, 'Morphy Defense')
     expect(await text(page, '[data-testid="train-line"]')).toBe('Train this line · Morphy Defense')
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
     expect(await text(page, '[data-testid="train-line"]')).toBe('Learn this line · Morphy Defense')
     // Train this opening picks its own mode: the due Berlin is reviewed, whatever Mode and Accept say
-    await page.getByRole('button', { name: 'Any book move', exact: true }).click().catch(() => {})   // disabled under Learn: no effect
+    await page.getByRole('radio', { name: 'Any book move', exact: true }).click().catch(() => {})   // disabled under Learn: no effect
     await page.getByRole('button', { name: /^Train this opening/ }).click()
     await yourTurn(page)
     expect(await text(page, '[data-testid="training-header"] .thd')).toBe("Reviewing the Ruy Lopez You're on the Berlin Defense · due since 30 Nov")
@@ -136,9 +136,9 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     // stopped, the line options are as the user left them (checker D, 1)
     await page.getByRole('button', { name: 'Stop', exact: true }).first().click()
     await page.getByTestId('line-options').waitFor()
-    expect(await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Learn', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Learn', exact: true }).getAttribute('aria-checked')).toBe('true')
     expect(await text(page, '[data-testid="train-line"]')).toMatch(/^Learn this line · /)
-    expect(await page.getByRole('group', { name: 'Replies' }).getByRole('button').first().getAttribute('title')).toMatch(/^For every line of this opening: /)
+    expect(await page.getByRole('radiogroup', { name: 'Replies' }).getByRole('radio').first().getAttribute('title')).toMatch(/^For every line of this opening: /)
     await page.close()
   }, 60_000)
 
@@ -147,12 +147,12 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     await page.goto(base + '/?screen=trainer&state=trainer2&linecheck=slow')
     await page.getByRole('button', { name: /^Ruy Lopez/ }).first().click()
     await page.locator('.lines button').first().waitFor({ timeout: 15_000 })
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
     await page.getByRole('button', { name: /^Train this opening/ }).click()
     await page.getByTestId('line-check').waitFor({ timeout: 5_000 })
     await selectRow(page, 'Morphy Defense')                                                      // lets the wait go
     await page.getByTestId('line-check').waitFor({ state: 'detached', timeout: 5_000 })
-    expect(await page.getByRole('group', { name: 'Mode' }).getByRole('button', { name: 'Learn', exact: true }).getAttribute('aria-pressed')).toBe('true')
+    expect(await page.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Learn', exact: true }).getAttribute('aria-checked')).toBe('true')
     expect(await text(page, '[data-testid="train-line"]')).toBe('Learn this line · Morphy Defense')
     await page.waitForTimeout(1_200)                                                             // past the check's end: nothing starts
     expect(await page.getByTestId('opening-training').count()).toBe(0)
@@ -163,7 +163,7 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     const page = await browser!.newPage({ viewport: { width: 1440, height: 940 } })
     await opening(page)
     await selectRow(page, 'Berlin Defense')
-    await page.getByRole('button', { name: 'This line only', exact: true }).click()
+    await page.getByRole('radio', { name: 'This line only', exact: true }).click()
     await page.getByTestId('train-line').click()
     await yourTurn(page)
     expect(await text(page, '[data-testid="training-header"] .thd')).toBe("Testing the Ruy Lopez You're on the Berlin Defense · due since 30 Nov")
@@ -205,7 +205,7 @@ describe.skipIf(!ready)(`OPEN-6 D: the opening's page and training [${harnessBro
     expect(await runMoves(page)).toMatch(/^1\. e4 e5 2\. Nf3 Nc6 .* 10\. h3$/)
     await page.getByRole('button', { name: 'Stop', exact: true }).click()
     await selectRow(page, 'Morphy Defense')
-    await page.getByRole('button', { name: 'Learn', exact: true }).click()
+    await page.getByRole('radio', { name: 'Learn', exact: true }).click()
     await page.getByTestId('train-line').click()
     await yourTurn(page)
     expect(await text(page, '[data-testid="training-header"] .thd')).toMatch(/^Learning the Ruy Lopez You're on the Morphy Defense · /)

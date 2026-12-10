@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** The Challenge popover (MinimalFriend-challenge.html; ruling C1): Play as, the ten live time controls,
+  /** The Challenge popover (MinimalFriend-challenge.html; ruling C1): You play, the ten live time controls,
    *  the ratings line, Cancel and Send challenge. Once sent it waits for the answer, with Cancel; a decline
    *  or an expiry is said here. An accepted challenge opens Play (live.svelte.ts). Unrated; no
    *  correspondence games. */
@@ -57,7 +57,10 @@
   function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault()
-      void cancel()
+      // UX-2 (59, P23): while waiting, Esc only closes the popover; the challenge stays and reopening shows it waiting. "Cancel
+      // challenge" is the one way to withdraw it
+      if (sent?.outcome === 'waiting') onclose()
+      else void cancel()
     }
   }
   // UX-1 C (friends#13): closing (Esc, Cancel, Close, a click outside) gives the focus back to where it was, the Challenge button
@@ -108,7 +111,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 18px;
+    padding: var(--space-5);                         /* UX-2 (66, friends#12): was 18px */
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -123,8 +126,7 @@
     align-items: baseline;
   }
   .t {
-    font-size: 15px;
-    font-weight: 600;
+    font: var(--heading);                         /* UX-2 (66, friends#12): was 15px / 600 with no line-height */
   }
   .st {
     color: var(--text-3);
@@ -139,8 +141,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     color: var(--text-2);
-    font: var(--secondary);
-    line-height: 1.55;
+    font: var(--secondary);                         /* UX-2 (66, friends#12): its 1.55 line-height override removed */
   }
   .wait {
     margin: 0;

@@ -6,6 +6,7 @@
    *  update, so after a check finds no code the link waits ("Waiting for Chess.com"), the sidecar checks
    *  every 15 minutes while the app is open, and the code lasts 24 hours. The pending link and its code
    *  are the sidecar's (friendsState.chesscomLink), so they survive a restart. */
+  import { tick } from 'svelte'
   import Button from '../ui/Button.svelte'
   import { friendsApi, type Linked } from './friendsApi'
   import { accounts } from '../settings.svelte'
@@ -22,6 +23,24 @@
   let busy = $state<'chesscom' | 'lichess' | null>(null)
   let error = $state<string | null>(null)
   let ccName = $state(accounts.chesscom ?? '')
+  // UX-2 (62, friends#34): Unlink asks first, "Unlink <username>?", with Unlink and Keep (as Remove friend and Block ask; ruling S5)
+  let unlinking = $state<'chesscom' | 'lichess' | null>(null)
+  let unlinkBusy = $state(false)
+  function askUnlink(site: 'chesscom' | 'lichess') {
+    unlinking = site
+    error = null
+    void tick().then(() => document.querySelector<HTMLButtonElement>('[data-testid="unlink-keep"]')?.focus())
+  }
+  function keepLinked(site: 'chesscom' | 'lichess') {
+    unlinking = null
+    void tick().then(() => document.querySelector<HTMLButtonElement>(`[data-testid="unlink-${site}"]`)?.focus())
+  }
+  function onKey(e: KeyboardEvent) {
+    if (unlinking && e.key === 'Escape') {
+      e.preventDefault()
+      keepLinked(unlinking)
+    }
+  }
 
   // linked by a check on its own (the heartbeat): read the proven name back from the server
   let announced = false
@@ -80,12 +99,17 @@
     }
   }
   async function unlink(site: 'chesscom' | 'lichess') {
+    if (unlinkBusy) return
+    unlinkBusy = true
     error = null
     try {
       await friendsApi.unlink(site)
+      unlinking = null
       onchange()
     } catch (e) {
       error = errorText(e)
+    } finally {
+      unlinkBusy = false
     }
   }
   // Z4 (owner, 2026-11-22): Check now at most once every 30 s; the button says when it can be pressed again
@@ -99,17 +123,31 @@
   }
 </script>
 
+<svelte:window onkeydown={onKey} />
+
+{#snippet asking(site: 'chesscom' | 'lichess', username: string)}
+  <span class="grow ask" id="unlink-q">Unlink {username}?</span>
+  <span class="pair" role="group" aria-labelledby="unlink-q">
+    <Button variant="danger" disabled={unlinkBusy} onclick={() => unlink(site)}>Unlink</Button>
+    <Button variant="quiet" testid="unlink-keep" onclick={() => keepLinked(site)}>Keep</Button>
+  </span>
+{/snippet}
+
 <section class="panel" aria-labelledby="lk-h">
   <div class="head"><h2 id="lk-h">Your linked accounts</h2><span class="muted">Friends see your ratings and games from these</span></div>
   <div class="row">
     <span class="site">Chess.com</span>
-    {#if cc?.verified}
+    {#if cc?.verified && unlinking === 'chesscom'}
+      {@render asking('chesscom', cc.username)}
+    {:else if cc?.verified}
+      <!-- UX-2 (63, friends#20; P21): the ✓ is "Verified", as on a friend's profile -->
       <span class="grow"
-        >{cc.username} <span class="ok" title="Proven yours">✓</span
+        >{cc.username} <span class="ok" title="Verified">✓</span
         >{#if link.state === 'linked'}<span class="sub" role="status">Linked. You can remove the code from your Location.</span>{/if}</span
       >
-      {#if link.state === 'linked'}<Button variant="quiet" onclick={cancelChesscom}>OK</Button>{/if}
-      <Button variant="quiet" onclick={() => unlink('chesscom')}>Unlink</Button>
+      <!-- UX-2 (62, friends#34): "Done", what the button does (it hides the line), not "OK" -->
+      {#if link.state === 'linked'}<Button variant="quiet" onclick={cancelChesscom}>Done</Button>{/if}
+      <Button variant="quiet" testid="unlink-chesscom" onclick={() => askUnlink('chesscom')}>Unlink</Button>
     {:else if link.state === 'code'}
       <span class="grow">Put <strong class="code">{link.code}</strong> in your Chess.com profile's Location, then check. You can remove it afterwards.</span>
       <Button disabled={busy === 'chesscom'} onclick={checkChesscom}>{busy === 'chesscom' ? 'Checking…' : 'Check'}</Button>
@@ -140,9 +178,11 @@
   </div>
   <div class="row div">
     <span class="site">Lichess</span>
-    {#if li?.verified}
-      <span class="grow">{li.username} <span class="ok" title="Proven yours">✓</span></span>
-      <Button variant="quiet" onclick={() => unlink('lichess')}>Unlink</Button>
+    {#if li?.verified && unlinking === 'lichess'}
+      {@render asking('lichess', li.username)}
+    {:else if li?.verified}
+      <span class="grow">{li.username} <span class="ok" title="Verified">✓</span></span>
+      <Button variant="quiet" testid="unlink-lichess" onclick={() => askUnlink('lichess')}>Unlink</Button>
     {:else}
       <span class="grow muted">Not linked</span>
       <Button disabled={busy === 'lichess'} onclick={lichess}>{busy === 'lichess' ? 'Waiting for Lichess…' : 'Sign in with Lichess'}</Button>
@@ -194,6 +234,14 @@
   }
   .ok {
     color: var(--win);
+  }
+  .ask {
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+  .pair {
+    display: flex;
+    gap: var(--space-2);
   }
   .title {
     font: var(--body-strong);

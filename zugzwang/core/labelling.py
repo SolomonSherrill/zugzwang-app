@@ -859,6 +859,47 @@ def taking_loses(after: tuple[int | None, int | None], results: dict | None, cap
     return min(keys) >= score_key(*after)
 
 
+def _mates_for_mover(ln: dict) -> bool:
+    return ln.get("mate") is not None and ln["mate"] > 0
+
+
+def _own_and_others(ma: MoveAnalysis) -> tuple[dict | None, list[dict]]:
+    """The played move's own stored line (the stored line whose first move is the played move) and the other stored
+    lines, in stored order."""
+    own, others = None, []
+    for ln in ma.lines or ():
+        if not ln.get("uci"):
+            continue
+        if ln["uci"][0] == ma.played_uci:
+            own = own if own is not None else ln
+        else:
+            others.append(ln)
+    return own, others
+
+
+def mate_is_the_move(ma: MoveAnalysis) -> bool:
+    """BRIL-4B rule 1 (switch `BRILLIANT_MATE_IS_THE_MOVE`, off; BRILLIANT.md "BRIL-4B", Q2): the played move's own stored
+    line is a forced mate for the mover, at least one other line is stored, and none of them mates. Then the move is the
+    mate, and `brilliant_path` skips both "the mover has no forced mate already" and the ceiling: they would read the move's
+    own payoff. With one stored line, the played move on none, or another line mating: False (today's gates)."""
+    if not C.BRILLIANT_MATE_IS_THE_MOVE:
+        return False
+    own, others = _own_and_others(ma)
+    return own is not None and _mates_for_mover(own) and bool(others) and \
+        not any(_mates_for_mover(ln) for ln in others)
+
+
+def ceiling_score(ma: MoveAnalysis) -> tuple[int | None, int | None]:
+    """The score B1's ceiling (0.90) reads: the before-score; with BRIL-4B rule 2 (switch
+    `BRILLIANT_CEILING_WITHOUT_MOVE`, off; BRILLIANT.md "BRIL-4B", Q3; BRIL-4's R), the first stored line whose first move
+    is not the played move (what the position is worth without it), else the before-score."""
+    if C.BRILLIANT_CEILING_WITHOUT_MOVE:
+        _own, others = _own_and_others(ma)
+        if others:
+            return others[0].get("cp"), others[0].get("mate")
+    return ma.score_before_cp, ma.score_before_mate
+
+
 def brilliant_path(ma: MoveAnalysis,
                    after: tuple[int | None, int | None] | None = None, *,
                    rating: int | None = None,
@@ -876,11 +917,13 @@ def brilliant_path(ma: MoveAnalysis,
     line = nearly_best_line(ma)
     if line is None:
         return None
-    if ma.score_before_mate is not None and ma.score_before_mate > 0:
-        return None
+    if not mate_is_the_move(ma):                                     # BRIL-4B rule 1 (switch, off)
+        if ma.score_before_mate is not None and ma.score_before_mate > 0:
+            return None
+        c_cp, c_mate = ceiling_score(ma)                             # BRIL-4B rule 2 (switch, off)
+        if bound_win_prob(c_cp, c_mate, rating) > C.BRILLIANT_MAX_WP_BEFORE:   # BR-A/C
+            return None
     wp_bound = bound_win_prob(ma.score_before_cp, ma.score_before_mate, rating)   # BR-A/C
-    if wp_bound > C.BRILLIANT_MAX_WP_BEFORE:
-        return None
     if wp_bound < C.BRILLIANT_MIN_WP_BEFORE:                         # X1b
         return None
     wp_before = win_prob(ma.score_before_cp, ma.score_before_mate)
@@ -952,7 +995,9 @@ def brilliant(ma: MoveAnalysis,
     the 0.90 / 0.30 bounds on the rating-aware curve (`bound_win_prob`, the mover's *rating*). Version 11
     (BRIL-3): **BR-F** passes B4 by the engine's evaluation (`eval_sound_candidate` and `eval_holds` on
     *verify*'s search; switch `BRILLIANT_EVAL_SOUND`, on). **BR-E** (another piece left en prise) was dropped (BRIL-2) and
-    removed in CLEAN-1 F (restore from f7e87011).
+    removed in CLEAN-1 F (restore from f7e87011). **BRIL-4B** (2026-12-09, both switches off): rule 1
+    (`mate_is_the_move`) skips B1's mate gate and ceiling when the move's own stored line is the only mate; rule 2
+    (`ceiling_score`) reads the ceiling on the best other stored line.
 
     Checking sacrifices are included (ruling 9: "keep checking sacrifices, even if it's a
     book move it's still brilliant"); B4's minimax answers checks."""

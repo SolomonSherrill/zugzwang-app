@@ -240,6 +240,8 @@ def load_games(db_path: Path | str, today: date, *, window_days: int = WINDOW_DA
     try:
         cols = {r[1] for r in con.execute("PRAGMA table_info(games)")}
         own = "AND COALESCE(not_owner, 0) = 0" if "not_owner" in cols else ""
+        if "mine" in cols:                      # UX-2 C: a game he turned off ("This is my game") is not his
+            own += " AND mine = 1"
         since = (today - timedelta(days=window_days)).isoformat()
         rows = con.execute(
             f"SELECT player_color, result, pgn, opening_name FROM games WHERE source IN ({','.join('?' * len(PEOPLE))}) "

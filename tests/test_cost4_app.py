@@ -4,6 +4,7 @@ the reads come from a stub search (no Stockfish)."""
 from __future__ import annotations
 
 import chess
+import pytest
 
 import zugzwang.config as C
 from zugzwang.core.cost import item as IT
@@ -11,6 +12,14 @@ from zugzwang.core.cost import reason as RS
 from zugzwang.core.db.model import MoveAnalysis
 
 FORK_FEN = "r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1"
+
+#: UX-2 D: COST4_SETS is empty on main (G and C off until a round passes his read); the rules' tests turn the two sets on
+ON = frozenset({"G", "C"})
+
+
+@pytest.fixture
+def sets_on(monkeypatch):
+    monkeypatch.setattr(IT, "COST4_SETS", ON)
 PREV_FEN = "3qk3/8/8/3N4/8/8/8/4K3 b - - 0 1"
 
 
@@ -45,7 +54,7 @@ def good_game(second=True):
                            ("e8d7", "best", "e8d7 c7a8 d7c6", (-500, None), (-500, None), reply)])
 
 
-def test_a_good_move_says_what_it_does_against_the_next_best():
+def test_a_good_move_says_what_it_does_against_the_next_best(sets_on):
     it = IT.read_item(good_game(), 0, None, "white", None)
     assert it["sets"] == ["G"]
     assert set(it["lines"]) == {"own"}                     # a good move alone reads its own line only
@@ -56,11 +65,11 @@ def test_a_good_move_says_what_it_does_against_the_next_best():
     assert s["line"] is None
 
 
-def test_a_good_move_with_no_second_line_is_in_no_set():
+def test_a_good_move_with_no_second_line_is_in_no_set(sets_on):
     assert IT.read_item(good_game(second=False), 0, None, "white", None) is None
 
 
-def test_the_opponents_good_move_says_nothing():
+def test_the_opponents_good_move_says_nothing(sets_on):
     assert IT.read_item(good_game(), 1, None, "white", None) is None
     assert IT.read_item(good_game(), 1, None, "black", None)["sets"] == ["G"]     # the same move is in G for its own side
 
@@ -71,7 +80,7 @@ def chance_game(label="inaccuracy"):
                            ("a8d5", "best", "a8d5 d2e3", (300, None), (300, None), None)])
 
 
-def test_a_missed_chance_names_their_mistake():
+def test_a_missed_chance_names_their_mistake(sets_on):
     it = IT.read_item(chance_game(), 1, None, "white", None)
     assert "C" in it["sets"] and "M" not in it["sets"]
     s = IT.say(IT.fill(it, end_search=white_up))
@@ -84,11 +93,11 @@ def _middlegame(monkeypatch):
     monkeypatch.setattr(RE, "phase_of_plies", lambda fens: ["middlegame"] * len(fens))
 
 
-def test_a_middlegame_mistake_says_no_m_sentence(monkeypatch):
+def test_a_middlegame_mistake_says_no_m_sentence(monkeypatch, sets_on):
     """M middlegame missed COST-4's bar (31/40 the real reason): no M sentence in the middlegame. Decided, for the owner to confirm:
     a middlegame mistake that is also a missed chance gets C's sentence (C passed in every phase); one that is not says nothing."""
     _middlegame(monkeypatch)
-    assert "middlegame" not in IT.M_PHASES and IT.COST4_SETS == frozenset({"G", "C"})
+    assert "middlegame" not in IT.M_PHASES and IT.COST4_SETS == ON
     it = IT.read_item(chance_game("mistake"), 1, None, "white", None)
     assert it["phase"] == "middlegame" and it["sets"] == ["L", "C"]
     assert IT.say(IT.fill(it, end_search=white_up))["sentence"].startswith("Their 1... Qa8 put their queen on a8")
@@ -103,3 +112,12 @@ def test_a_middlegame_mistake_says_no_m_sentence(monkeypatch):
 def test_the_switch_is_dev_only():
     assert C.COST_ENABLED is (not C.FROZEN)
     assert RS.ALL == frozenset({"N", "I", "G", "C"})
+
+
+def test_ux2_good_moves_and_missed_chances_are_off_by_default():
+    """UX-2 D (DESIGN.md "UX-2"): COST4_SETS emptied: no good-move or missed-chance sentence, even in a dev build, until a round
+    passes his read. The same items the rules' tests above read with the sets on."""
+    assert IT.COST4_SETS == frozenset()
+    assert IT.read_item(good_game(), 0, None, "white", None) is None
+    it = IT.read_item(chance_game(), 1, None, "white", None)
+    assert it is None or "C" not in it["sets"]
