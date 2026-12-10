@@ -1,4 +1,4 @@
-"""The schema's migrations, v3 to v35, in version order; _apply_schema runs them on every open.
+"""The schema's migrations, v3 to v37, in version order; _apply_schema runs them on every open.
 
 Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; the methods are unchanged.
 """
@@ -54,6 +54,8 @@ class MigrationsMixin:
         self._migrate_v35()
         # UX-2 C takes v36 ("This is my game": games.mine)
         self._migrate_v36()
+        # SYNC-FIX takes v37 (Chess.com's game UUID: games.external_uuid)
+        self._migrate_v37()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -814,3 +816,15 @@ class MigrationsMixin:
         cols = {row[1] for row in self._conn.execute("PRAGMA table_info(games)").fetchall()}
         if "mine" not in cols:
             self._conn.execute("ALTER TABLE games ADD COLUMN mine INTEGER NOT NULL DEFAULT 1")
+
+    def _migrate_v37(self) -> None:
+        # SYNC-FIX (APPROVED 2026-12-10; BETA.md "SYNC-FIX" S5): Chess.com's game UUID beside its numeric id. Chess.com's PGN `Link`
+        # now carries a UUID where it carried the number; the archive's JSON still gives both (`url`, `uuid`). A game is known by
+        # either (core/game_identity), and the unique index makes a second copy under the same UUID impossible, as
+        # idx_games_external does for the number. Additive; no backfill here (sync fills it from the JSON, the repair from the copies).
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(games)").fetchall()}
+        if "external_uuid" not in cols:
+            self._conn.execute("ALTER TABLE games ADD COLUMN external_uuid TEXT")
+        self._conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_games_external_uuid ON games(source, external_uuid)"
+            " WHERE external_uuid IS NOT NULL")

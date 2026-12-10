@@ -263,6 +263,8 @@ class GameRecord:
     # UX-2 C (v36): 1 = his game ("This is my game", Review's switch); 0 = someone else's, read in the sides' names and left
     # out of every aggregate about him. 1 for every game stored before v36.
     mine: int = 1
+    # SYNC-FIX (v37): Chess.com's game UUID (its PGN `Link` since 2026-12), beside the numeric `external_id`; core/game_identity.
+    external_uuid: str | None = None
 
 
 def pgn_ply_count(pgn: str | None) -> int:

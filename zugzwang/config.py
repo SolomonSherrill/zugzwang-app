@@ -491,6 +491,10 @@ SYNC_EVAL_BEST_WPL = 0.005
 # many pending games dated inside the span already analysed (FIX-B8 D, note 12:
 # Database.games_pending_for_sync), which no sync analysed before.
 SYNC_AUTO_ANALYSE_RECENT = 100
+# SYNC-FIX (APPROVED 2026-12-10; BETA.md "SYNC-FIX" S5): the copy guard. A sync stops, adding nothing, when of the games no id
+# recognised at least SYNC_COPY_GUARD_MIN and more than SYNC_COPY_GUARD_SHARE of them match stored games by content (core/game_identity).
+SYNC_COPY_GUARD_MIN = 10
+SYNC_COPY_GUARD_SHARE = 0.5
 
 # ── Insights ──────────────────────────────────────────────────────────────────
 

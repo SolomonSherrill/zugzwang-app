@@ -266,6 +266,15 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
         except Exception:
             logger.exception("restore failed")
         self._db = Database(db_path)
+        # SYNC-FIX (S6): the copies Chess.com's new game links made are removed once, after a verified backup (-app-repair),
+        # before anything reads games (the coach, Insights, the refills). A database with none is not written.
+        try:
+            from zugzwang.core import sync_repair
+            repaired = sync_repair.run_at_start(self._db, db_path)
+            if repaired is not None:
+                logger.info("sync repair done: %d copies removed, backup %s", repaired["copies"], repaired["backup"])
+        except Exception:
+            logger.exception("sync repair failed")     # never a reason to fail boot; the backup, if made, is kept
         self._insights = InsightsRunner(db_path)
         self._coach = CoachRunner(db_path)
         self._coach.on_items = lambda items: self.post_call(lambda: self._save_practice_items(items))

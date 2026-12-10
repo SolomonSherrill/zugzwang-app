@@ -257,7 +257,14 @@ def _tag_rated(pgn: str, rated: object) -> str:
 def fetch_chesscom_pgn(
     username: str, *, max_games: int | None = C.SYNC_MAX_GAMES
 ) -> str:
-    """Return a concatenated PGN of *username*'s last *max_games* standard games.
+    """The concatenated PGN of `fetch_chesscom_records` (kept for its callers; sync reads the records, which carry the JSON's ids)."""
+    return "\n\n".join(pgn for pgn, _, _ in fetch_chesscom_records(username, max_games=max_games))
+
+
+def fetch_chesscom_records(
+    username: str, *, max_games: int | None = C.SYNC_MAX_GAMES
+) -> list[tuple[str, str | None, str | None]]:
+    """*username*'s last *max_games* standard games, each with its ids.
     ``max_games=None`` collects the player's entire archive history.
 
     Chess.com publishes games in monthly archives (oldest→newest). We walk the
@@ -270,7 +277,12 @@ def fetch_chesscom_pgn(
     position must be the standard one, dropping odds / custom-position games that
     carry ``rules == "chess"`` but begin from a non-standard ``initial_setup``.
     Both rated and unrated games are kept by design. Chess.com PGNs carry no
-    ``[%eval]``, so these games are later analysed with local Stockfish."""
+    ``[%eval]``, so these games are later analysed with local Stockfish.
+
+    Returns (pgn, numeric id, UUID) per game, oldest first. SYNC-FIX: the ids come from the archive's JSON (`url` ends in the number,
+    `uuid` is the UUID), because the PGN's `Link` carries only the UUID since 2026-12 (review/scratch/syncfix/b1_read.out)."""
+    from zugzwang.core.game_identity import chesscom_ids_from_json
+
     username = username.strip().lower()
     if not username:
         raise SyncError("No Chess.com username configured.")
@@ -279,7 +291,7 @@ def fetch_chesscom_pgn(
     )
     archives = _http_get_json(archives_url).get("archives", [])
 
-    collected: list[str] = []
+    collected: list[tuple[str, str | None, str | None]] = []
     for archive_url in reversed(archives):
         if max_games is not None and len(collected) >= max_games:
             break
@@ -294,10 +306,11 @@ def fetch_chesscom_pgn(
                 continue  # odds / custom-position game — not standard chess
             pgn = g.get("pgn")
             if pgn:
-                collected.append(_tag_rated(pgn, g.get("rated")))
+                number, uuid = chesscom_ids_from_json(g)
+                collected.append((_tag_rated(pgn, g.get("rated")), number, uuid))
 
     collected.reverse()  # back to chronological order
-    return "\n\n".join(collected)
+    return collected
 
 
 def fetch_chesscom_games(
@@ -308,13 +321,14 @@ def fetch_chesscom_games(
     max_games: int | None = C.SYNC_MAX_GAMES,
 ) -> list[ParsedGame]:
     """Fetch and parse *username*'s recent standard Chess.com games (rated and
-    casual; variants and custom-position games excluded by fetch_chesscom_pgn)."""
-    pgn = fetch_chesscom_pgn(username, max_games=max_games)
-    return list(
-        parse_pgn_games(
-            pgn,
-            usernames=usernames or [username],
-            openings=openings,
-            keep_comments=True,
-        )
-    )
+    casual; variants and custom-position games excluded by fetch_chesscom_records).
+
+    Each game is parsed alone so it keeps the ids the JSON gave it (SYNC-FIX): the JSON's numeric id and UUID win over what the PGN's
+    headers say, and the headers are the fallback when the JSON has none."""
+    out: list[ParsedGame] = []
+    for pgn, number, uuid in fetch_chesscom_records(username, max_games=max_games):
+        for pg in parse_pgn_games(pgn, usernames=usernames or [username], openings=openings, keep_comments=True):
+            pg.external_id = number or pg.external_id
+            pg.external_uuid = uuid or pg.external_uuid
+            out.append(pg)
+    return out

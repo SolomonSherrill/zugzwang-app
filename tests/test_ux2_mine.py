@@ -104,8 +104,8 @@ def test_an_old_database_keeps_every_game_his(tmp_path):
     assert "mine" not in [r[1] for r in con.execute("PRAGMA table_info(games)")]
     con.close()
     db = Database(path)
-    assert SCHEMA_VERSION == 36
-    assert db._conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == "36"
+    assert SCHEMA_VERSION >= 36                   # SYNC-FIX took v37
+    assert db._conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()[0] == str(SCHEMA_VERSION)
     assert [r[0] for r in db._conn.execute("SELECT mine FROM games ORDER BY id")] == [1, 1, 1]
     assert all(g.mine == 1 for g in db.list_games())
     db.close()

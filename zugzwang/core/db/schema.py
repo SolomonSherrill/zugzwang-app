@@ -33,7 +33,7 @@ PUZZLE_COLUMNS = ("id, fen, moves_uci, rating, rating_deviation, popularity, nb_
 #: itself by probing `PRAGMA table_info`, which is what lets them run
 #: unconditionally on every open and stay correct on a database whose stored
 #: version says nothing useful. Bump this when adding a migration.
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
 
 _SCHEMA = """
 PRAGMA journal_mode = WAL;

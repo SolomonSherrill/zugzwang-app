@@ -30,6 +30,7 @@ class GamesMixin:
         not_owner: bool = False,
         start_ratings: dict | None = None,
         mine: bool = True,
+        external_uuid: str | None = None,
     ) -> int:
         """`player_color` None and `not_owner` need the attribution schema
         (`migrate_attribution`). Before it has run, such a game is refused with
@@ -69,6 +70,7 @@ class GamesMixin:
                 ),
             )
             self._set_start_ratings(cur.lastrowid, start_ratings)
+            self._set_external_uuid(cur.lastrowid, external_uuid)
             self._conn.commit()
             logger.info("Game saved id=%s result=%s source=%s", cur.lastrowid, result,
                         source)
@@ -95,9 +97,15 @@ class GamesMixin:
             ),
         )
         self._set_start_ratings(cur.lastrowid, start_ratings)
+        self._set_external_uuid(cur.lastrowid, external_uuid)
         self._conn.commit()
         logger.info("Game saved id=%s result=%s source=%s", cur.lastrowid, result, source)
         return cur.lastrowid
+
+    def _set_external_uuid(self, game_id: int, external_uuid: str | None) -> None:
+        """SYNC-FIX (v37): Chess.com's game UUID, when the game has one."""
+        if external_uuid:
+            self._conn.execute("UPDATE games SET external_uuid = ? WHERE id = ?", (str(external_uuid).lower(), game_id))
 
     def _set_start_ratings(self, game_id: int, ratings: dict | None) -> None:
         """FRIENDS-2 (R1-R3): {"white": {"rating": int|None, "estimated": bool}, "black": ...}."""
@@ -126,6 +134,80 @@ class GamesMixin:
             (source,),
         ).fetchall()
         return {r["external_id"] for r in rows}
+
+    def known_game_rows(self, sources: tuple[str, ...] | None = None) -> list[tuple]:
+        """SYNC-FIX: (id, external_id, external_uuid, played_at, final_fen, move_count) of the stored games a fetched or imported game
+        must not duplicate (`game_identity.KnownGames`): those of *sources*, or every game when None. Sync passes its source and
+        'imported' (a file import carries the same platform ids, FIXPLAN IMPORT-EXTID)."""
+        sql = "SELECT id, external_id, external_uuid, played_at, final_fen, move_count FROM games"
+        params: tuple = ()
+        if sources:
+            sql += f" WHERE source IN ({','.join('?' for _ in sources)})"
+            params = tuple(sources)
+        return [tuple(r) for r in self._conn.execute(sql, params).fetchall()]
+
+    def known_games(self, sources: tuple[str, ...] | None = None):
+        """`known_game_rows` as a `game_identity.KnownGames`."""
+        from zugzwang.core.game_identity import KnownGames
+        return KnownGames.from_rows(self.known_game_rows(sources))
+
+    def game_pgn(self, game_id: int) -> str:
+        row = self._conn.execute("SELECT pgn FROM games WHERE id = ?", (int(game_id),)).fetchone()
+        return row[0] if row else ""
+
+    def fill_game_ids(self, game_id: int, *, external_id: str | None = None, external_uuid: str | None = None,
+                      commit: bool = True) -> dict:
+        """SYNC-FIX: give a stored game the ids a platform just named it by, **filling only what is NULL** (an id is never
+        overwritten). A numeric id given to a game that had none moves its Practice items from the `local-<id>` key the coach used
+        to the platform id it uses now (`coach.py`, `level.py`: `external_id or local-<id>`), so they are not made again. An id
+        another game already holds is not given (the unique indexes would refuse it). Returns what was filled."""
+        row = self._conn.execute("SELECT source, external_id, external_uuid FROM games WHERE id = ?", (int(game_id),)).fetchone()
+        if row is None:
+            return {}
+        source, ext, uid = row[0], row[1], row[2]
+        done: dict = {}
+        if external_id and not ext:
+            taken = self._conn.execute("SELECT 1 FROM games WHERE source = ? AND external_id = ? AND id != ?",
+                                       (source, str(external_id), int(game_id))).fetchone()
+            if not taken:
+                self._conn.execute("UPDATE games SET external_id = ? WHERE id = ?", (str(external_id), int(game_id)))
+                self._rekey_practice(f"local-{int(game_id)}", str(external_id))
+                done["external_id"] = str(external_id)
+        if external_uuid and not uid:
+            u = str(external_uuid).lower()
+            taken = self._conn.execute("SELECT 1 FROM games WHERE source = ? AND external_uuid = ? AND id != ?",
+                                       (source, u, int(game_id))).fetchone()
+            if not taken:
+                self._conn.execute("UPDATE games SET external_uuid = ? WHERE id = ?", (u, int(game_id)))
+                done["external_uuid"] = u
+        if commit and done:
+            self._conn.commit()
+        return done
+
+    def _rekey_practice(self, old_key: str, new_key: str) -> None:
+        """Practice items of a game move from *old_key* to *new_key*. Where the new key already has the same item (source, ply, kind):
+        an unpractised old item is removed; a practised old item replaces an unpractised one; when both were practised, both are kept and
+        the old one is retired under a key of its own. Attempts are append-only and never lost (the repair's rule, sync_repair)."""
+        def practised(item_id: int) -> bool:
+            return self._conn.execute("SELECT 1 FROM practice_attempts WHERE item_id = ?", (item_id,)).fetchone() is not None
+        rows = self._conn.execute("SELECT id, source, ply, kind FROM practice_items WHERE game_key = ?", (old_key,)).fetchall()
+        for item_id, source, ply, kind in rows:
+            clash = self._conn.execute("SELECT id FROM practice_items WHERE source = ? AND game_key = ? AND ply IS ? AND kind = ?",
+                                       (source, new_key, ply, kind)).fetchone()
+            if clash is None:
+                self._conn.execute("UPDATE practice_items SET game_key = ? WHERE id = ?", (new_key, item_id))
+            elif not practised(item_id):
+                self._conn.execute("DELETE FROM practice_items WHERE id = ?", (item_id,))
+            elif not practised(clash[0]):
+                self._conn.execute("DELETE FROM practice_items WHERE id = ?", (clash[0],))
+                self._conn.execute("UPDATE practice_items SET game_key = ? WHERE id = ?", (new_key, item_id))
+            else:
+                from datetime import datetime, timezone
+                self._conn.execute(
+                    "UPDATE practice_items SET game_key = ?, retired_at = ?, retired_why = ? WHERE id = ?",
+                    (f"{new_key}#was-{old_key}", datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                     "the game was given its platform id; an item already there was practised too, so this one is kept, retired",
+                     item_id))
 
     def all_external_ids(self) -> set[str]:
         """Every stored platform game id, whatever its source — what a file import

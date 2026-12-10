@@ -35,6 +35,7 @@ class ParsedGame:
     opening_name: str | None
     external_id: str | None = None   # source platform game id (sync dedup)
     not_owner: bool = False          # handles were configured and neither side matched
+    external_uuid: str | None = None  # SYNC-FIX: Chess.com's game UUID (its Link since 2026-12; core/game_identity)
 
 
 @dataclass
@@ -181,6 +182,20 @@ def _external_id(headers: chess.pgn.Headers) -> str | None:
             seg = seg.split("#")[0].split("?")[0]
             if seg:
                 return seg
+    return None
+
+
+def _external_uuid(headers: chess.pgn.Headers) -> str | None:
+    """SYNC-FIX: Chess.com's game UUID from the Site or Link header (`…/game/live/<UUID>`, Chess.com's form since 2026-12), or None.
+    `_external_id` reads only the numeric id, which such a Link no longer carries (the archive's JSON still does: platform_sync)."""
+    from .game_identity import chesscom_uuid
+
+    for key in ("Link", "Site"):
+        url = headers.get(key, "").strip()
+        if "chess.com/" in url:
+            found = chesscom_uuid(url)
+            if found:
+                return found
     return None
 
 
@@ -352,4 +367,5 @@ def _parse(
             opening_eco=last_opening[0] if last_opening else None,
             opening_name=last_opening[1] if last_opening else None,
             external_id=_external_id(headers),
+            external_uuid=_external_uuid(headers),
         )

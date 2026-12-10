@@ -28,6 +28,8 @@ from zugzwang.core.engine_supervisor import DeathBreaker, SupervisedEngine
 from zugzwang.core.import_pgn import parse_pgn_report
 from zugzwang.core.openings import OpeningsBook
 from zugzwang.core.platform_sync import check_usernames, fetch_chesscom_games, fetch_lichess_games, SyncError
+from zugzwang.core.game_identity import names_a_platform
+from zugzwang.core.sync_store import store_fetched
 
 from features import common
 from features.engine import EngineBudget, _analysis_engine_starter, _death_message
@@ -238,36 +240,14 @@ class SyncRunner:
               {"phase": "fetching", "source": source, "done": 0, "total": 0})
         games = fetch(username, usernames=usernames, openings=openings)
 
-        existing = db.existing_external_ids(source)
-        new_count = 0
-        for pg in games:
-            if self._cancel:
-                break
-            if pg.external_id and pg.external_id in existing:
-                continue
-            try:
-                db.save_game(
-                    played_at=pg.played_at,
-                    player_color=pg.player_color,
-                    skill_level=0,
-                    result=pg.result,
-                    termination=pg.termination,
-                    move_count=pg.move_count,
-                    pgn=pg.pgn,
-                    final_fen=pg.final_fen,
-                    opening_eco=pg.opening_eco,
-                    opening_name=pg.opening_name,
-                    source=source,
-                    external_id=pg.external_id,
-                    not_owner=pg.not_owner,
-                )
-            except AttributionPending as exc:
-                # Skipped, not guessed: it stays unsynced, so a later sync with the
-                # right handle (or after the migration) picks it up.
-                self._emit("sync_warning", {"source": source,
-                                       "message": f"Skipped {_pgn_label(pg.pgn)}: {exc}"})
-                continue
-            new_count += 1
+        # SYNC-FIX: a game is known by its platform id, its Chess.com UUID or its content, and a sync whose "new" games are mostly
+        # stored games by content stops and says so (core/sync_store.py)
+        stored = store_fetched(db, source, games, cancelled=lambda: self._cancel)
+        for message in stored.skipped:
+            self._emit("sync_warning", {"source": source, "message": f"Skipped {message}"})
+        if stored.stopped is not None:
+            raise SyncError(stored.stopped)
+        new_count = stored.new
 
         # Only the account's most recent games, and the gaps inside what is already analysed, are analysed by a
         # sync (BETA-PUB Q4; FIX-B8 D, owner note 12: a gap used to wait forever).
@@ -672,7 +652,9 @@ class GamesMixin:
         # The platform game id is stored (FIXPLAN IMPORT-EXTID), so a game already in
         # the library — synced, or imported before, or twice in this file — is skipped
         # and reported, not duplicated. Games 32, 42 and 278 were such duplicates.
-        known = self._db.all_external_ids()
+        # SYNC-FIX: and by Chess.com's UUID (a file exported since 2026-12 carries only that) or by its content (the same start
+        # time, final position and moves), so a game whose id cannot be read is never stored a second time
+        known = self._db.known_games()
         if mine is True and side not in ("white", "black") and any(pg.player_color is None for pg in parsed):
             raise RuntimeError("Choose which side was yours.")
         for n, pg in enumerate(parsed):
@@ -682,9 +664,13 @@ class GamesMixin:
                 own, colour, foreign = True, pg.player_color or side, False
             else:
                 own, colour, foreign = False, pg.player_color, pg.not_owner
-            if pg.external_id and pg.external_id in known:
+            dup = known.match_ids(pg.external_id, pg.external_uuid)
+            if dup is None and names_a_platform(pg.pgn):
+                dup = known.match_content(pg.played_at, pg.final_fen, pg.move_count, pg.pgn, self._db.game_pgn)
+            if dup is not None:
                 refused.append({"index": n, "label": _pgn_label(pg.pgn),
-                                "reason": f"already in your library (game {pg.external_id})",
+                                "reason": (f"already in your library (game {pg.external_id})" if pg.external_id
+                                           else "already in your library"),
                                 "imported": False})
                 continue
             try:
@@ -703,10 +689,10 @@ class GamesMixin:
                     external_id=pg.external_id,
                     not_owner=foreign,
                     mine=own,
+                    external_uuid=pg.external_uuid,
                 ))
                 mines.append(own)
-                if pg.external_id:
-                    known.add(pg.external_id)
+                known.add(game_ids[-1], pg.external_id, pg.external_uuid, pg.played_at, pg.final_fen, pg.move_count)
             except AttributionPending as exc:
                 # Per game, not per file: one game nobody can attribute must not
                 # abort the rest, and must not be stored under a guessed colour.

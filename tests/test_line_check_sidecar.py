@@ -175,7 +175,10 @@ def test_a_failed_check_says_so_with_its_token(monkeypatch):
 # ── never sent (B5): the table's only readers, and a PGN export with a note kept ──
 
 ALLOWED_READERS = {"zugzwang/core/db/line_checks.py", "zugzwang/core/db/migrations.py", "sidecar/features/check.py",
-                   "release/scan_public.py", "zugzwang/core/database.py"}     # database.py: the facade's import of the mixin
+                   "release/scan_public.py", "zugzwang/core/database.py",     # database.py: the facade's import of the mixin
+                   # SYNC-FIX's repair: moves a check made on a copy of a game to the game kept (its game_id only; reads no check's
+                   # content, sends nothing)
+                   "zugzwang/core/sync_repair.py"}
 
 
 def test_nothing_else_reads_the_kept_checks():

@@ -82,23 +82,26 @@ class AttributionMixin:
                     start_black_rating INTEGER,
                     start_white_est    INTEGER,
                     start_black_est    INTEGER,
-                    mine           INTEGER NOT NULL DEFAULT 1
+                    mine           INTEGER NOT NULL DEFAULT 1,
+                    external_uuid  TEXT
                 );
                 INSERT INTO games_new
                     (id, played_at, player_color, skill_level, result, termination,
                      move_count, opening_eco, opening_name, pgn, final_fen, source,
                      external_id, speed, rated, ladder_version, start_white_rating,
-                     start_black_rating, start_white_est, start_black_est, mine)
+                     start_black_rating, start_white_est, start_black_est, mine, external_uuid)
                 SELECT id, played_at, player_color, skill_level, result, termination,
                        move_count, opening_eco, opening_name, pgn, final_fen, source,
                        external_id, speed, rated, ladder_version, start_white_rating,
-                       start_black_rating, start_white_est, start_black_est, mine
+                       start_black_rating, start_white_est, start_black_est, mine, external_uuid
                 FROM games;
                 DROP TABLE games;
                 ALTER TABLE games_new RENAME TO games;
                 CREATE INDEX IF NOT EXISTS idx_games_played_at ON games(played_at DESC);
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_games_external
                     ON games(source, external_id) WHERE external_id IS NOT NULL;
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_games_external_uuid
+                    ON games(source, external_uuid) WHERE external_uuid IS NOT NULL;
             """)
             bad = self._conn.execute("PRAGMA foreign_key_check").fetchall()
             after = self._conn.execute("SELECT COUNT(*) FROM games").fetchone()[0]
