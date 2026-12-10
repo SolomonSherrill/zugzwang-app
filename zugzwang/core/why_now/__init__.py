@@ -7,5 +7,5 @@ Moved in from the study's `tools/whynow/` (WHY-NOW, round 2's rules) with WHY-NO
 - `sentence`: the sentence, and the marks the card draws for it.
 - `run`: one item end to end (`judge`), with a caller's search.
 
-Shown in the app only for the sets in `config.WHY_NOW_SETS` (empty in packaged builds).
+Shown in the app only for the sets in `config.WHY_NOW_SETS` (good moves and missed chances in every build since SHIP-1 Z4).
 """

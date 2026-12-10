@@ -1,5 +1,5 @@
 /**
- * WHY-NOW-2 E (dev builds only, build.SHOW_WHY_NOW): "why it works now" asked of the sidecar (`move_why_now`) and kept by key, as
+ * WHY-NOW-2 E (build.SHOW_WHY_NOW, on in every build since SHIP-1 Z4): "why it works now" asked of the sidecar (`move_why_now`) and kept by key, as
  * COST-3's move costs are (moveCost.svelte.ts): an answer is at once (the sentence, or "none") or "pending", and then it arrives as a
  * `move_why_now` event; the card shows what it shows today until it comes. A key is asked once.
  */

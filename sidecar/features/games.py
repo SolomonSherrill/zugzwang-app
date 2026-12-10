@@ -831,7 +831,7 @@ class GamesMixin:
                 result = check_usernames(names)
             except Exception as exc:
                 logger.exception("username check failed")
-                common._reply_error(req_id, str(exc))
+                common._reply_exception(req_id, exc)
                 return
             common._reply(req_id, result)
 

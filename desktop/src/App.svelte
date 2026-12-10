@@ -39,6 +39,9 @@
   import { incomingChallenges, live, liveHooks, startLive } from './lib/friends/live.svelte'
   import UpdateCheck from './lib/UpdateCheck.svelte'
   import NoticeStack from './lib/shell/NoticeStack.svelte'
+  import ReportLine from './lib/reports/ReportLine.svelte'
+  import ReportDialog from './lib/reports/ReportDialog.svelte'
+  import { reports, startReports } from './lib/reports/reports.svelte'
   import { stacked } from './lib/shell/noticeStack'
   import { refresh as refreshJobs, start as startJobs } from './lib/background/jobs.svelte'
   import type { JobTarget } from './lib/background/jobsModel'
@@ -245,6 +248,8 @@
     startSound()
     if (SHOW_FRIENDS) startFriends()
   })
+  // REPORTS-1 (R4): the sidecar's reports and the window's uncaught errors offer "Send a report"
+  onMount(startReports)
   // OPEN-6 D4: while the app is idle, the repertoire's openings are engine-checked in the background
   $effect(() => {
     if (!SHOW_TRAINER || backend !== 'up') return
@@ -582,6 +587,8 @@
 <NoticeStack>
   {#if !spawnError}<HintLine {route} />{/if}
   <UpdateCheck />
+  <!-- REPORTS-1 (R4-R6): "Something went wrong." with "Send a report", the latest one -->
+  <ReportLine />
   <!-- Relabel on update (BETA item 5) -->
   {#if relabel && !relabelDismissed && (relabel.state === 'running' || relabel.state === 'done' || relabel.state === 'error')}
     <div class="banner relabel" class:down={relabel.state === 'error'} role="status" use:stacked>
@@ -602,6 +609,7 @@
   {/if}
 </NoticeStack>
 <CommandMenu />
+{#if reports.dialog}<ReportDialog />{/if}
 {#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
 {#if meterOn}<FrameMeter />{/if}
 <svelte:window onkeydown={onGlobalKey} />

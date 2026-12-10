@@ -36,6 +36,7 @@ linked Chess.com / Lichess accounts, for the app's Friends screens. Published wi
 | DELETE | `/v1/link/:site` | unlink |
 | DELETE | `/v1/account` | delete the account and every row about it |
 | GET | `/v1/updates/<target>/<arch>/<version>/latest.json` | STATS-1: GitHub's current `latest.json` (unsigned); with the app's `Zugzwang-Count` header, 1 added to each period's count (below) |
+| POST | `/v1/reports` | REPORTS-1: an error report or a flag the user chose to send (unsigned; below) |
 | POST | `/v1/admin/remove-handle` | `{ handle }`, signed with the owner's admin key only (`scripts/admin.mjs`) |
 
 ## Test and run locally (no network, no Cloudflare account)
@@ -98,10 +99,26 @@ runs `scripts/installs.sql` on the deployed database: per period (days, then ISO
 installs counted and their split by platform and version. A day's total is the installs that checked for updates that
 day; a week's and a month's count each install once.
 
+## Error reports (REPORTS-1, STATS.md "REPORTS-1")
+
+`POST /v1/reports` (`src/reports.ts`) takes an error report or a sent flag exactly as the app showed it to the user
+(`zugzwang/core/error_report.py` builds and scrubs it; the user pressed Send, or turned on "Send error reports automatically").
+It checks it again: at most 8 KB (413); only an error report's fields or a flag's, of their types and lengths (400); none
+holding a home folder's path (400 `not_scrubbed`); at most 20 a minute per address, counted under a hash by `ANON_LIMITER`
+and never written (429). It stores the report as checked (the object written out again, two-space indent, so a key given twice in the raw body cannot
+carry an unchecked value), the UTC day, its SHA-256 and a count in `error_reports`: identical reports
+in a day are one row. At most 5,000 rows (`REPORTS_MAX`; 503 when full). Nothing else is stored. A daily cron
+(`wrangler.toml` `[triggers]`, `src/index.ts`'s `scheduled`) deletes the rows received more than 90 days before.
+
+**Reading them** (with `CLOUDFLARE_API_TOKEN` exported as in Deploy step 2): `cd ~/zugzwang/server && npm run reports` runs
+`scripts/reports.sql` on the deployed database: identical reports grouped, newest first, with the last and the first day one
+came, how many came, and the report.
+
 ## Deploy
 
 **Deployed 2026-11-22** (FRIENDS-1B C; redeployed 2026-11-23 by BETA-5 C: the Chess.com code lasts 24 hours,
-ruling K3; redeployed 2026-11-27 04:28 UTC by BRIL-2 D: a live socket retries a retryable Durable Object error once): the Worker `zugzwang-friends` over the D1 database
+ruling K3; redeployed 2026-11-27 04:28 UTC by BRIL-2 D: a live socket retries a retryable Durable Object error once; redeployed
+2026-12-10 06:01 UTC by REPORTS-1 D: `POST /v1/reports`, migration 0005 and the daily cleanup's cron, version 8860dc9e): the Worker `zugzwang-friends` over the D1 database
 `zugzwang-friends` (region ENAM), served **only at https://api.zugzwangapp.com**, a Workers custom domain on
 the owner's zone `zugzwangapp.com` (FRIENDS.md ruling V8). `workers_dev = false`: the Worker is not served on workers.dev.
 The account's workers.dev subdomain (`zugzwangapp`) was created on 2026-11-23 by FRIENDS-2 B through the API
@@ -127,7 +144,8 @@ The steps, as run (and to redeploy). Nothing here prints or stores the token any
    `wrangler.toml` holds; then `npx wrangler d1 migrations apply zugzwang-friends --remote` (and again after
    any new file in `migrations/`, **before** the deploy that reads it: FRIENDS-2's `0002_friends2.sql` adds
    columns the new code selects, and adding them does not disturb the code already deployed; STATS-1's
-   `0004_install_counts.sql` adds the table the update route writes). The Durable
+   `0004_install_counts.sql` adds the table the update route writes; REPORTS-1's `0005_error_reports.sql` the table
+   `POST /v1/reports` writes). The Durable
    Object classes are created by the deploy itself (`[[migrations]]` in `wrangler.toml`).
 4. **Your admin key** (done once; ruling A4): `node scripts/admin.mjs keygen` wrote
    `~/.config/zugzwang/friends-admin-key.json` (mode 600; back it up with the updater key, never commit it)

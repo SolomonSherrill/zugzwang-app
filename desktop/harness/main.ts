@@ -34,7 +34,7 @@ import '../src/lib/styles/tokens.css'
 import '../src/app.css'
 import App from '../src/App.svelte'
 import { sidecar } from '../src/lib/api'
-import { fakeTransport, flagLog, requestLog, type Fixtures } from './fakeSidecar'
+import { fakeTransport, flagLog, reportLog, requestLog, type Fixtures } from './fakeSidecar'
 import { scenarioHandlers, scenarioReady } from './scenarios'
 import { maiaHandlers } from './maiaHarness'
 import { sparHandlers } from './sparHarness'
@@ -154,7 +154,7 @@ const transport = fakeTransport(fx, {
     spawnDelayMs: Number(q.get('spawnMs') ?? 0),
   })
 sidecar.useTransport(q.get('names') === 'long' ? withLongNames(transport) : transport)
-;(window as unknown as { __harness: unknown }).__harness = { requestLog, flagLog, fixtures: fx.meta }
+;(window as unknown as { __harness: unknown }).__harness = { requestLog, flagLog, reportLog, fixtures: fx.meta }
 // By default started before mounting, so a screen's first request never meets a sidecar that is
 // still starting. That hid FIX-STARTUP: the real app mounts first and App's onMount starts the
 // sidecar after the screens' own onMounts have asked. ?cold=1 does it the app's way.

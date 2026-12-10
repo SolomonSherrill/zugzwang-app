@@ -1,13 +1,15 @@
 # Zugzwang Friends — Privacy policy
 
-Version 3, effective the day Zugzwang 0.1.0-beta.33 is published
-(https://github.com/SolomonSherrill/zugzwang-app/releases). Version 3 adds the anonymous count of active
-installs made through the update check. Version 2 (effective with 0.1.0-beta.6) added games against friends:
+Version 4, effective the day the first release of Zugzwang with error reports is published
+(https://github.com/SolomonSherrill/zugzwang-app/releases; its "What's new" says so). Version 4 adds error reports
+you choose to send, and flags you send to the developer. Version 3 (effective with 0.1.0-beta.33) added the anonymous
+count of active installs made through the update check. Version 2 (effective with 0.1.0-beta.6) added games against friends:
 challenges, live games and chat.
 
 This policy covers **Friends**: the part of Zugzwang that lets you add friends by a handle, see when they
-are online, look at their public games, and play them; and the **update check**, with its anonymous count of active
-installs. Everything else in Zugzwang runs on your computer and sends nothing to us: your games, analysis, puzzles
+are online, look at their public games, and play them; the **update check**, with its anonymous count of active
+installs; and **error reports** and flags, sent only when you choose to. Everything else in Zugzwang runs on your computer
+and sends nothing to us: your games, analysis, puzzles
 and settings stay in the app's own files.
 
 **Who runs it.** Zugzwang and its Friends server are published by the developer of Zugzwang
@@ -34,7 +36,7 @@ and nothing else:
 | **Live games**: the two handles, their proven linked usernames and chat switches, the moves, the clocks and the result | to run the game and its clocks, and so both apps can save it | both apps have saved the finished game, or 24 hours after it ended |
 
 **Not stored:** your email (none is asked for), a password (there is none), your IP address, the
-contents of any request, chat messages, the Lichess sign-in token, and the Chess.com code.
+contents of any request (except an error report you choose to send: see "Error reports" below), chat messages, the Lichess sign-in token, and the Chess.com code.
 
 - **Lichess sign-in.** When you link Lichess, Lichess gives the app a sign-in token. The server uses it
   once to read your Lichess username, then revokes it at once. It is never saved.
@@ -79,9 +81,53 @@ and GitHub's privacy statement applies to it.
 **To turn it off:** Settings → About → **"Count this install in Zugzwang's anonymous daily total"**. With it off the
 app sends no dates and nothing is counted; updates work the same. Development builds of the app never send them.
 
+## Error reports
+
+When something goes wrong in Zugzwang (a screen that cannot be drawn, an unexpected error in the app's engine room), the app
+shows a quiet line with **"Send a report"**. Pressing it shows you **exactly the text that would be sent**, with **Send** and
+**Don't send**. Nothing is sent unless you press Send, or turn on Settings → About → **"Send error reports automatically"**
+(off unless you turn it on). Development builds of the app never send reports.
+
+An error report holds these things and nothing else:
+
+| Field | What it holds | Example |
+|---|---|---|
+| `report` | that it is an error report | `error` |
+| `app` | the app's version | `0.1.0-beta.36` |
+| `platform` | the operating system and the processor's architecture | `windows-x86_64` |
+| `os` | the operating system's name and major version only | `Windows 11` |
+| `where` | the screen, or the part of the app, where it happened | `screen review` |
+| `error` | the kind of error | `TypeError` |
+| `message` | the error's message, with anything of yours taken out (below), at most 300 characters | `Cannot read properties of undefined (reading '…')` |
+| `frames` | up to 20 places in Zugzwang's own code the error passed through, as file and line in the app, and first a line counting the places outside it | `… 2 frames outside the app`, `zugzwang/core/db/games.py:88 in get_game` |
+
+Before you see it, the app takes out of the message and the frames: every file or folder path outside the app's own code,
+your home folder, your user name and your computer's name, web addresses, email addresses, quoted text (except a single name from Zugzwang's own code or from Python, such as `'NoneType'` or `'ply'`), chess positions and
+moves, game ids, and every player name, username and handle the app knows of (yours, your friends', and those in your games).
+**A report never holds** your games, positions, PGN, usernames or handles, game ids, account details, the contents of any
+file, your network address, or anything that identifies you, your install or your computer.
+
+**Flags.** In a beta build, "Flag this" beside a label or an explanation saves your flag to a file on your computer, as
+before. Beside "Save flag", **"Send to the developer"** sends it instead, after showing you the text: that it is a flag (`report`), what you flagged
+(`flag`), the text that was shown (`shown`, at most 1000 characters) and the move's label (`label`), your note (`note`, at most
+300 characters), and the app's version,
+platform, operating system and the versions of its move labels and explanations (`versions`). Player names, paths,
+addresses, positions and game ids are taken out of the shown text and the note as above; the moves named in the shown text
+stay. **Only if you tick "Include the game's link"** (off unless you tick it) does it also hold the game's page on Chess.com
+or Lichess (`link`) and the move's number (`move`); that page shows the players' names. Flags are never sent automatically.
+
+**What the server keeps:** each report as it was sent, the day it arrived, and how many identical reports arrived that day.
+No network address, no identifier of your computer or install, no account and no user agent is stored with it. Reports are
+**deleted 90 days after the day they arrived** (a daily cleanup), and can remain up to 30 more days in the database's
+automatic backups. They are read only by Zugzwang's developer, to find and fix what went wrong.
+
+**To turn it off:** reports are never sent unless you press Send or turn on "Send error reports automatically"; to stop
+automatic reports, turn that switch off in Settings → About.
+
 ## Who else handles the data
 
-- **Cloudflare** runs the server and its database (as our processor), for Friends and for the update check.
+- **Cloudflare** runs the server and its database (as our processor), for Friends, for the update check and for error
+  reports.
   Like any web host it receives the network address your requests come from in order to answer them and to
   count requests against abuse limits; our code does not store it. Cloudflare's own logs and retention are described in Cloudflare's
   privacy policy (https://www.cloudflare.com/privacypolicy/). Deleted rows can remain in the database's
@@ -105,6 +151,8 @@ app sends no dates and nothing is counted; updates work the same. Development bu
   tables of the app's database, apart from your games. They never appear in your Games or Insights.
 - For the update check's count: the count switch, and the last day, week and month the app sent, in the
   app's own storage.
+- For error reports: the "Send error reports automatically" switch, in the app's own storage. A report you did not send
+  is not kept.
 - Your **games against friends**, saved to your library like your other games (the "Friends" source),
   with both players' ratings at the game's start when the app could find them. The chat is not saved.
 
@@ -119,6 +167,9 @@ app sends no dates and nothing is counted; updates work the same. Development bu
   a game you are playing is resigned, and kept only until your opponent's app has saved it. Your games stay on your computer.
 - **The install count:** turn it off in Settings → About ("Count this install in Zugzwang's anonymous daily
   total"); it is on until you do.
+- **Error reports:** nothing is sent unless you press Send in the report's window; "Send error reports automatically" in
+  Settings → About sends them without asking, and is off until you turn it on. Flags are sent only from "Send to the
+  developer", the game's link only if you tick it.
 - **Recovery code:** it is the only way back into your account on another computer. We cannot recover it
   or reset it for you, because we never had it.
 
@@ -131,7 +182,8 @@ belongs to someone younger, we delete it.
 
 There are no passwords to steal: every Friends request about your account is signed by a key made on your
 computer, and the server keeps only the public half; signed requests are valid for one minute. The update check
-is not signed: it carries no account and nothing about you beyond the app's version, platform and the dates above.
+is not signed: it carries no account and nothing about you beyond the app's version, platform and the dates above. Nor is an
+error report: it carries no account and nothing about you beyond what "Error reports" above lists.
 Every request is sent over HTTPS.
 
 ## Changes

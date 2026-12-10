@@ -46,6 +46,7 @@ export interface RpcParams {
   explorer_status: { speed?: string | null; band?: number | null } // sidecar/features/explorer.py
   flag: { loser: string } // sidecar/features/play.py
   flag_item: { kind: string; shown: string; note?: string; game_id?: number | null; ply?: number | null; label?: string | null; context?: string | null } // sidecar/features/app.py
+  flag_report: { kind: string; shown: string; note?: string; game_id?: number | null; ply?: number | null; label?: string | null; include_link?: boolean; usernames?: unknown[] | null } // sidecar/features/reports.py
   friends_answer: { id?: number; accept?: boolean } // sidecar/features/friends.py
   friends_appear_offline: { on?: boolean } // sidecar/features/friends.py
   friends_block: { handle?: string } // sidecar/features/friends.py
@@ -130,6 +131,10 @@ export interface RpcParams {
   repertoire_join: { family: string; color: string } // sidecar/features/repertoire.py
   repertoire_remove: { family: string; color: string } // sidecar/features/repertoire.py
   repertoire_save: { family: string; color: string } // sidecar/features/repertoire.py
+  report_build: { where?: string; screen?: string; kind?: string; message?: string; stack?: string; usernames?: unknown[] | null } // sidecar/features/reports.py
+  report_names: { usernames?: unknown[] | null } // sidecar/features/reports.py
+  report_send: { text: string } // sidecar/features/reports.py
+  report_status: Record<string, never> // sidecar/features/reports.py
   resign: Record<string, never> // sidecar/features/play.py
   review_extras: { game_id: number; run_id?: number | null } // sidecar/features/review.py
   save_game_pgn: { game_id: number; path: string; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
@@ -203,6 +208,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'explorer_status',
   'flag',
   'flag_item',
+  'flag_report',
   'friends_answer',
   'friends_appear_offline',
   'friends_block',
@@ -287,6 +293,10 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'repertoire_join',
   'repertoire_remove',
   'repertoire_save',
+  'report_build',
+  'report_names',
+  'report_send',
+  'report_status',
   'resign',
   'review_extras',
   'save_game_pgn',
@@ -359,6 +369,7 @@ export function rpcClient(transport: RpcTransport) {
     explorer_status: <T>(params?: RpcParams['explorer_status']) => transport.request<T>('explorer_status', params),
     flag: <T>(params: RpcParams['flag']) => transport.request<T>('flag', params),
     flag_item: <T>(params: RpcParams['flag_item']) => transport.request<T>('flag_item', params),
+    flag_report: <T>(params: RpcParams['flag_report']) => transport.request<T>('flag_report', params),
     friends_answer: <T>(params?: RpcParams['friends_answer']) => transport.request<T>('friends_answer', params),
     friends_appear_offline: <T>(params?: RpcParams['friends_appear_offline']) => transport.request<T>('friends_appear_offline', params),
     friends_block: <T>(params?: RpcParams['friends_block']) => transport.request<T>('friends_block', params),
@@ -443,6 +454,10 @@ export function rpcClient(transport: RpcTransport) {
     repertoire_join: <T>(params: RpcParams['repertoire_join']) => transport.request<T>('repertoire_join', params),
     repertoire_remove: <T>(params: RpcParams['repertoire_remove']) => transport.request<T>('repertoire_remove', params),
     repertoire_save: <T>(params: RpcParams['repertoire_save']) => transport.request<T>('repertoire_save', params),
+    report_build: <T>(params?: RpcParams['report_build']) => transport.request<T>('report_build', params),
+    report_names: <T>(params?: RpcParams['report_names']) => transport.request<T>('report_names', params),
+    report_send: <T>(params: RpcParams['report_send']) => transport.request<T>('report_send', params),
+    report_status: <T>(params?: RpcParams['report_status']) => transport.request<T>('report_status', params),
     resign: <T>(params?: RpcParams['resign']) => transport.request<T>('resign', params),
     review_extras: <T>(params: RpcParams['review_extras']) => transport.request<T>('review_extras', params),
     save_game_pgn: <T>(params: RpcParams['save_game_pgn']) => transport.request<T>('save_game_pgn', params),

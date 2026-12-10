@@ -105,8 +105,8 @@ describe.skipIf(!ready)(`EXPLAIN-1, the card on the board [${harnessBrowserName}
     expect(legend).not.toContain('the move that works')
     if (tips.length) {
       expect(legend).toContain('the threat')
-      // neutral last move while an explanation is drawn
-      expect(await page.locator('cg-board:visible square.lq').count()).toBe(0)
+      // SHIP-1 Z3 (was: a neutral last move while an explanation is drawn): the move's two squares keep the label colour, no mark on them
+      expect(await page.locator('cg-board:visible square.lq').count()).toBe(2)
     } else expect(legend.length).toBe(0)
     await page.close()
   }, 60_000)

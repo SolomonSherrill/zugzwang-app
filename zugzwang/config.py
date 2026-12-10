@@ -468,9 +468,9 @@ LINE_CHECK_ENABLED = True
 #: frontend's switch is SHOW_COST (`desktop/src/lib/build.ts`). A packaged build shows exactly what beta.30 shows.
 COST_ENABLED = not FROZEN
 # WHY-NOW-2 (EXPLANATIONS.md "WHY-NOW-2", Y2, Y7): the sets "why it works now" speaks on in Review's card: "G" his good moves, "C" his
-# missed chances (both passed D's markers). Dev builds only: always empty in packaged builds until the owner's read passes (the
-# frontend's switch is SHOW_WHY_NOW, `desktop/src/lib/build.ts`).
-WHY_NOW_SETS: frozenset = frozenset({"G", "C"}) if not FROZEN else frozenset()
+# missed chances (both passed D's markers). SHIP-1 Z4 (his WHY-NOW-2 read passed both sets, 2026-12-10; EXPLANATIONS.md "SHIP-1"): in
+# every build, packaged ones too (the frontend's switch is SHOW_WHY_NOW, `desktop/src/lib/build.ts`). Empty turns it off everywhere.
+WHY_NOW_SETS: frozenset = frozenset({"G", "C"})
 #: how often the app tells the server it is online, and reads the friends list again
 FRIENDS_HEARTBEAT_S = 60
 #: a profile older than this refreshes when it is opened (ruling G4)
@@ -576,13 +576,14 @@ BRILLIANT_LINE_DOWN_PLIES = 5
 # version 14. Existing runs get BR-H's capture searches from the brilliant backfill (core/brilliant_backfill.py).
 BRILLIANT_DECLINED = True
 BRILLIANT_VERIFY_DEPTH = 22
-# BRIL-4B (owner, 2026-12-09; BRILLIANT.md "BRIL-4B"), both OFF until his read passes (60 % brilliant per rule, rounded up),
-# then classifier version 15 in a release run. Rule 1: the played move's own stored line is a forced mate and no other
-# stored line mates, so neither "no forced mate already" nor the 0.90 ceiling applies (labelling.mate_is_the_move).
-BRILLIANT_MATE_IS_THE_MOVE = False
+# BRIL-4B (owner, 2026-12-09; BRILLIANT.md "BRIL-4B"). ON since SHIP-1 B (owner, 2026-12-10: his read, rule 1 18 of 18
+# brilliant, rule 2 7 of 8, bars 11 and 5; BRILLIANT.md "SHIP-1"): classifier version 15. Rule 1: the played move's own stored
+# line is a forced mate and no other stored line mates, so neither "no forced mate already" nor the 0.90 ceiling applies
+# (labelling.mate_is_the_move).
+BRILLIANT_MATE_IS_THE_MOVE = True
 # Rule 2 (BRIL-4's R): the 0.90 ceiling reads the first stored line whose first move is not the played move, the
-# position without the move (labelling.ceiling_score); the 0.30 floor still reads the before-score.
-BRILLIANT_CEILING_WITHOUT_MOVE = False
+# position without the move (labelling.ceiling_score); the 0.30 floor still reads the before-score. ON since SHIP-1 B.
+BRILLIANT_CEILING_WITHOUT_MOVE = True
 
 # ── Move classification colours ───────────────────────────────────────────────
 

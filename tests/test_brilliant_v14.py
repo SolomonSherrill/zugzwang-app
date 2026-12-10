@@ -16,7 +16,7 @@ from zugzwang.core.classification import CLASSIFIER_VERSION
 
 
 def test_version_14_turns_br_h_on():
-    assert CLASSIFIER_VERSION == 14 and C.BRILLIANT_DECLINED is True
+    assert CLASSIFIER_VERSION == 15 and C.BRILLIANT_DECLINED is True        # 14 turned BR-H on; 15 (SHIP-1 B) keeps it on
 
 
 CAPS = ["x1", "x2"]

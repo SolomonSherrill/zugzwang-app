@@ -1,5 +1,5 @@
 /**
- * WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7; dev builds only, build.SHOW_WHY_NOW): how "why it works now" joins Review's card. Pure,
+ * WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7; build.SHOW_WHY_NOW, on in every build since SHIP-1 Z4): how "why it works now" joins Review's card. Pure,
  * so both builds are tested: with `show` false every function gives back today's card unchanged.
  *
  * - The sentence takes the card's sentence slot (good_wins, good_mates, or whatever spoke there: `replaced` names it), or is the

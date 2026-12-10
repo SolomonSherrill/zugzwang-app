@@ -68,6 +68,7 @@ from features import check as F_check  # noqa: E402
 from features import cost as F_cost  # noqa: E402
 from features import whynow as F_whynow  # noqa: E402
 from features import level as F_level  # noqa: E402
+from features import reports as F_reports  # noqa: E402
 from features.books import BookRunner, RelabelRunner  # noqa: E402
 from features.coach import CoachRunner  # noqa: E402
 from features.common import PROTOCOL_VERSION, _log_path  # noqa: E402
@@ -131,18 +132,19 @@ def _setup_file_logging() -> Path | None:
 # CLEAN-1 C: each feature module lists its own (`DEFERRED`).
 _DEFERRED_METHODS = frozenset().union(*(m.DEFERRED for m in (
     F_app, F_books, F_play, F_games, F_review, F_records, F_coach, F_insights, F_spar, F_maia, F_puzzles, F_trainer,
-    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level, F_whynow)))
+    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level, F_whynow, F_reports)))
 
 
 class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.GamesMixin, F_review.ReviewMixin,
              F_records.RecordsMixin, F_coach.CoachMixin, F_insights.InsightsMixin, F_spar.SparMixin, F_maia.MaiaMixin,
              F_puzzles.PuzzlesMixin, F_trainer.TrainerMixin, F_repertoire.RepertoireMixin, F_explorer.ExplorerMixin,
              F_friends.FriendsMixin, F_backups.BackupsMixin, F_check.CheckMixin, F_cost.CostMixin,
-             F_level.LevelMixin, F_whynow.WhyNowMixin):
+             F_level.LevelMixin, F_whynow.WhyNowMixin, F_reports.ReportsMixin):
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
 
     def __init__(self) -> None:
+        common.report_for = self.report_for_exception     # REPORTS-1: deferred methods' errors carry a report too
         self._inbox: queue.Queue = queue.Queue()
         self._engine = EngineWorker()
         self._budget = EngineBudget()
@@ -404,17 +406,19 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
             common._reply_error(req_id, F_cost.NOT_AVAILABLE)
             return
         if method in F_whynow.WHY_NOW_METHODS and not C.WHY_NOW_SETS:
-            # WHY-NOW-2 E: "why it works now" in dev builds only (config.WHY_NOW_SETS); a packaged build shows what it shows today
+            # WHY-NOW-2 E: "why it works now" for the sets in config.WHY_NOW_SETS (SHIP-1 Z4: good moves and missed chances in every build)
             common._reply_error(req_id, F_whynow.NOT_AVAILABLE)
             return
         try:
             if method in _DEFERRED_METHODS:
+                common.deferred_methods[req_id] = method   # REPORTS-1: its catch-all's report names the method
                 handler(req_id, **params)  # replies from its own thread
             else:
                 common._reply(req_id, handler(**params))
         except Exception as exc:
             logger.exception("error in %s", method)
-            common._reply_error(req_id, str(exc))
+            # REPORTS-1 (R4): an exception that is not a deliberate one carries its report's text, for "Send a report"
+            common._reply_error(req_id, str(exc), report=self.report_for_exception(method, exc))
 
 
 #: The argument the app passes when it spawns the packaged sidecar (`src/lib/sidecar.ts`,

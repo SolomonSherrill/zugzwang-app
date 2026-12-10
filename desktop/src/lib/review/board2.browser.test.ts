@@ -145,7 +145,7 @@ describe.skipIf(!ready)(`BOARD-2, the six cards [${harnessBrowserName}]`, () => 
     for (const x of a) expect(x.off).toBeLessThanOrEqual(1)
     expect(await redSquares(page)).toEqual(['b6'])
     expect(await legend(page)).toEqual(['the threat', 'attacked squares'])
-    expect(await tinted(page)).toBe(0)
+    expect(await tinted(page)).toBe(2)   // SHIP-1 Z3: the move's squares (a5, a4) keep the label colour; no mark sits on them
     const btn = page.locator('[data-testid="card-show"]')
     expect(await btn.textContent()).toBe('Show the line')
     await btn.click()

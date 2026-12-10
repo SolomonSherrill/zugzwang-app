@@ -8,6 +8,8 @@
   import type { Snippet } from 'svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import { errorText, reportScreenError } from './screenError'
+  import ScreenReport from '../reports/ScreenReport.svelte'
+  import { offerWebview } from '../reports/reports.svelte'
 
   interface Props {
     /** the route, for the log line */
@@ -19,7 +21,13 @@
   let { screen, review = null, children }: Props = $props()
 </script>
 
-<svelte:boundary onerror={(e) => reportScreenError(screen, e)}>
+<!-- REPORTS-1 (R4, R5): the failure is also offered as a report, "Send a report" under the error -->
+<svelte:boundary
+  onerror={(e) => {
+    reportScreenError(screen, e)
+    void offerWebview(e, screen)
+  }}
+>
   {@render children()}
   {#snippet failed(error, reset)}
     <div class="failed" data-testid="screen-failed">
@@ -28,6 +36,7 @@
       {:else}
         <EmptyState tone="error" sentence="This screen could not be opened." sub={errorText(error)} action={{ label: 'Try again', run: reset, primary: true }} />
       {/if}
+      <ScreenReport {screen} />
     </div>
   {/snippet}
 </svelte:boundary>

@@ -69,6 +69,7 @@ export class Sidecar {
   private nextId = 1
   private pending = new Map<number, Pending>()
   private handlers = new Map<string, EventHandler[]>()
+  private reportFns: ((text: string) => void)[] = []
   private statusFns: ((s: SidecarStatus) => void)[] = []
   private current: SidecarStatus = 'starting'
   /** set by stop(), so a deliberate kill is not mistaken for a crash */
@@ -112,6 +113,15 @@ export class Sidecar {
     if (this.current === s) return
     this.current = s
     for (const fn of this.statusFns) fn(s)
+  }
+
+  /** REPORTS-1: called with the report's text of every error reply that carries one. Returns an unsubscribe. */
+  onReport(fn: (text: string) => void): () => void {
+    this.reportFns.push(fn)
+    return () => {
+      const i = this.reportFns.indexOf(fn)
+      if (i >= 0) this.reportFns.splice(i, 1)
+    }
   }
 
   on<T = Record<string, unknown>>(event: string, fn: (data: T) => void): void {
@@ -220,8 +230,14 @@ export class Sidecar {
         if (!p) continue
         this.pending.delete(msg.id)
         clearTimeout(p.timer)
-        const err = msg.error as { message: string } | undefined
-        if (err) p.reject(new Error(err.message))
+        const err = msg.error as { message: string; report?: string } | undefined
+        if (err) {
+          // REPORTS-1 (R4): the sidecar's error is marked as its own; one that was not a deliberate one carries its report's
+          // text, offered once through onReport (reports.svelte.ts), whoever catches the error
+          const e = Object.assign(new Error(err.message), { fromSidecar: true as const, report: err.report })
+          if (err.report) for (const fn of this.reportFns) fn(err.report)
+          p.reject(e)
+        }
         else p.resolve(msg.result)
       }
     }

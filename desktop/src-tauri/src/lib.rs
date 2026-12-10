@@ -18,6 +18,20 @@ pub fn context<R: Runtime>() -> tauri::Context<R> {
   tauri::generate_context!()
 }
 
+/// SHIP-1 E2 (owner, 2026-12-10): a build checked by a script, not used by a person, asks no update check, so it sends the
+/// install counter no count marker (STATS-1's `Zugzwang-Count`). `packaging/launch_check.py` sets it: the public CI's "Launch
+/// the app" step started every new beta with a fresh profile, and its first check counted one install per platform and version
+/// in that day's, week's and month's rows (2026-12-09 at 0.1.0-beta.32, 33 and 34; 2026-12-10 at beta.35: not people). With it
+/// set the updater plugin is not loaded and the webview's check fails quietly (UpdateCheck.svelte logs it), as with no network.
+/// The workflows that start published betas (which predate this switch) also point the counter's host nowhere
+/// (windows-tests.yml update-install, book-click.yml).
+pub const NO_UPDATE_CHECK: &str = "ZUGZWANG_NO_UPDATE_CHECK";
+
+/// The updater is loaded where it is configured (the beta build) and no script asked for none.
+pub fn updater_wanted(configured: bool, no_check: Option<std::ffi::OsString>) -> bool {
+  configured && no_check.is_none()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   with_plugins(tauri::Builder::default())
@@ -25,7 +39,7 @@ pub fn run() {
       // The updater only where it is configured: the beta build (tauri.beta.conf.json
       // carries plugins.updater). The dev run has no updater config and none is loaded.
       #[cfg(desktop)]
-      if app.config().plugins.0.contains_key("updater") {
+      if updater_wanted(app.config().plugins.0.contains_key("updater"), std::env::var_os(NO_UPDATE_CHECK)) {
         app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
       }
       if cfg!(debug_assertions) {
@@ -48,3 +62,16 @@ mod dev_spawn_test;
 
 #[cfg(test)]
 mod updater_order_test;
+
+#[cfg(test)]
+mod no_update_check_test {
+  use super::*;
+
+  #[test]
+  fn a_checked_build_asks_no_update_check() {
+    assert!(updater_wanted(true, None));
+    assert!(!updater_wanted(true, Some("1".into())));
+    assert!(!updater_wanted(false, None));
+    assert_eq!(NO_UPDATE_CHECK, "ZUGZWANG_NO_UPDATE_CHECK");
+  }
+}

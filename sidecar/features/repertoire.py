@@ -74,7 +74,7 @@ class RepertoireMixin:
                 common._reply(req_id, then(games))
             except Exception as exc:
                 logger.exception("repertoire: the answer failed")
-                common._reply_error(req_id, str(exc))
+                common._reply_exception(req_id, exc)
         if self._db_path is None:
             answer([])
             return
@@ -88,7 +88,8 @@ class RepertoireMixin:
             except Exception as exc:
                 logger.exception("repertoire: your games could not be read")
                 msg = str(exc)                     # W33 (FIX-1 F1): bound now; Python deletes exc when the block ends
-                self.post_call(lambda: common._reply_error(req_id, msg))
+                report = common.report_of(req_id, exc)   # REPORTS-1: made now, while the exception is here
+                self.post_call(lambda: common._reply_error(req_id, msg, report=report))
                 return
 
             def done():

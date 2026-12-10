@@ -113,7 +113,7 @@ class InsightsRunner:
             if self._stopping:
                 return  # interrupted by shutdown; nobody is listening
             logger.exception("insights build failed")
-            common._reply_error(req_id, str(exc))
+            common._reply_exception(req_id, exc)
             return
         common._reply(req_id, result)
 

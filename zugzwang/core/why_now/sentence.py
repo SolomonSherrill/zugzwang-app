@@ -260,7 +260,8 @@ def say(b0: chess.Board, u: chess.Move, p_now: chess.Board, m: chess.Move, t: di
     if chosen is not None:
         how = chosen["kind"]
     elif (w["j"] > 0 and p_now.is_capture(m) and w["sq"] in after.attacks(m.to_square)
-          and after.piece_type_at(w["sq"]) == w["type"]):
+          and after.piece_type_at(w["sq"]) == w["type"]
+          and (not rules.HITS_WON or exchange(after, w["sq"], line.x) > 0)):                       # SHIP-1 Z1 (his #7)
         how = "takes and hits"
     elif w["plain_ok"] and not (p_now.is_capture(m) and chess.piece_symbol(p_now.piece_type_at(m.to_square)) not in w["took"]) and (
             not rules.D_FIXES or (not w["gave"] and not promotes(line, t))):                          # D: no "for …", no promotion
@@ -322,7 +323,8 @@ def say(b0: chess.Board, u: chess.Move, p_now: chess.Board, m: chess.Move, t: di
 
 def hits(p_now: chess.Board, m: chess.Move, line: EV1.Line) -> int | None:
     """Fix 4: the most valuable piece of theirs (not the king) his capturing piece attacks after the move, worth more than the piece it
-    took; None where there is none."""
+    took; None where there is none. SHIP-1 Z1 (`rules.HITS_WON`, his #7): only one he can win there by the static exchange
+    (`exchange` > 0): a piece defended enough is not named (with `rules.HITS_EQUAL`, a piece worth the same as the one taken too)."""
     after = line.boards[1]
     took = p_now.piece_type_at(m.to_square)
     if took is None:
@@ -330,11 +332,61 @@ def hits(p_now: chess.Board, m: chess.Move, line: EV1.Line) -> int | None:
     best = None
     for s in after.attacks(m.to_square):
         p = after.piece_at(s)
-        if p is None or p.color == line.x or p.piece_type == chess.KING or VALUE[p.piece_type] <= VALUE[took]:
+        if p is None or p.color == line.x or p.piece_type == chess.KING:
+            continue
+        if rules.HITS_WON:
+            if (VALUE[p.piece_type] < VALUE[took] if rules.HITS_EQUAL else VALUE[p.piece_type] <= VALUE[took]) \
+                    or exchange(after, s, line.x) <= 0:
+                continue
+        elif VALUE[p.piece_type] <= VALUE[took]:
             continue
         if best is None or VALUE[p.piece_type] > VALUE[after.piece_type_at(best)]:
             best = s
     return best
+
+
+#: the static exchange's values: the king last, and never taken
+_SEE = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
+
+
+def exchange(board: chess.Board, s: int, side: chess.Color) -> int:
+    """SHIP-1 Z1: what *side* wins by taking the piece on *s* (the other side's) and the static exchange that follows: each side
+    captures on *s* with its least valuable attacker (x-rays counted as the pieces in front go), either side may stop, a king takes
+    only where nothing of the other side's attacks the square any more; pins are not read. Material for *side*, at least what the
+    first capture alone gives if the exchange is stopped there by the defender; 0 or less: the piece is defended enough."""
+    b = board.copy(stack=False)
+    target = b.piece_at(s)
+    if target is None or target.color == side:
+        return 0
+
+    def least(color: chess.Color) -> int | None:
+        atk = sorted(b.attackers(color, s), key=lambda q: _SEE[b.piece_type_at(q)])
+        for q in atk:
+            if b.piece_type_at(q) == chess.KING and b.attackers(not color, s):
+                return None
+            return q
+        return None
+
+    gains: list[int] = []
+    on = _SEE[target.piece_type]
+    color = side
+    while True:
+        q = least(color)
+        if q is None:
+            break
+        gains.append(on)
+        piece = b.piece_at(q)
+        b.remove_piece_at(q)
+        b.set_piece_at(s, piece)
+        on = _SEE[piece.piece_type]
+        color = not color
+    if not gains:
+        return 0
+    # gains[k]: what the k-th capture takes; fold back, each side stopping where going on loses
+    val = 0
+    for g in reversed(gains[1:]):
+        val = max(0, g - val)
+    return gains[0] - val
 
 
 def _done(b0, u, p_now, m, c, clause, t, w, line) -> dict:
@@ -380,4 +432,8 @@ def marks(c: dict, t: dict, w: dict | None, u: chess.Move, m: chess.Move, line: 
     # yellow arrow to the king: core/card.py's _attack(king=True))
     king = after.king(not line.x)
     check = [[sq(s), sq(king)] for s in sorted(after.checkers())] if king is not None and after.is_check() else []
-    return {"their": u.uci(), "red": [sq(s) for s in red], "yellow": sq(yellow) if yellow is not None else None, "check": check}
+    # SHIP-1 Z2 (his #6: "the grey arrow is obvious"): no "their last move" arrow where their move ended on the square his move
+    # takes on, or on a square the card already marks (a red square, the yellow square, a check arrow's ends); None then
+    marked = set(red) | ({yellow} if yellow is not None else set()) | {s for s in after.checkers()} | ({king} if check else set())
+    their = None if rules.GREY_ONLY_NEW and (u.to_square == m.to_square or u.to_square in marked) else u.uci()
+    return {"their": their, "red": [sq(s) for s in red], "yellow": sq(yellow) if yellow is not None else None, "check": check}

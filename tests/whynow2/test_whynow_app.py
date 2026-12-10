@@ -1,5 +1,5 @@
-"""WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in the sidecar. The switch follows the build; a packaged build
-answers "not available"; a dev build answers at once where the move has no item ("none"), else "pending" and then a `move_why_now` event
+"""WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in the sidecar. With the switch off (config.WHY_NOW_SETS empty;
+on in every build since SHIP-1 Z4) it answers "not available"; on, it answers at once where the move has no item ("none"), else "pending" and then a `move_why_now` event
 from the runner's own thread and engine (here a stub: no Stockfish). A constructed game (the test is published): their 30... Nc4 takes
 the knight off the a-file, and 31. Ra8# is mate (illegal before their move: the knight on a5 blocked the file)."""
 from __future__ import annotations
@@ -97,10 +97,10 @@ def test_the_method_is_named_and_exists():
     names = {m[4:] for m in dir(sidecar.Server) if m.startswith("rpc_")}
     assert FW.WHY_NOW_METHODS == {"move_why_now"} <= names
     assert {m[4:] for m in vars(FW.WhyNowMixin) if m.startswith("rpc_")} == FW.WHY_NOW_METHODS
-    assert "export const SHOW_WHY_NOW: boolean = !BETA" in (_REPO / "desktop/src/lib/build.ts").read_text()
+    assert "export const SHOW_WHY_NOW: boolean = true" in (_REPO / "desktop/src/lib/build.ts").read_text()     # SHIP-1 Z4
 
 
-def test_a_packaged_build_answers_not_available(monkeypatch, replies, server):
+def test_with_the_switch_off_it_answers_not_available(monkeypatch, replies, server):
     srv, gid, events, eng = server
     monkeypatch.setattr(C, "WHY_NOW_SETS", frozenset())
     srv._handle_request({"id": 7, "method": "move_why_now", "params": {"gameId": gid, "ply": 1, "key": "k"}})
@@ -108,7 +108,7 @@ def test_a_packaged_build_answers_not_available(monkeypatch, replies, server):
     assert events == [] and eng.searches == 0
 
 
-def test_a_dev_build_answers_pending_then_the_event(server):
+def test_with_the_switch_on_it_answers_pending_then_the_event(server):
     """No card waits on the engine: "pending" at once, the sentence and its marks as an event; then known, with no search."""
     srv, gid, events, eng = server
     assert srv.rpc_move_why_now(gid, 1, "w:1") == {"key": "w:1", "pending": True}

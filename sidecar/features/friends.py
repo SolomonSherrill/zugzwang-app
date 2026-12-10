@@ -5,6 +5,7 @@ Part of the sidecar: sidecar/main.py dispatches to it (CLEAN-1 C moved this code
 from __future__ import annotations
 
 import io
+import sys
 import logging
 import threading
 from datetime import datetime, timezone
@@ -40,9 +41,17 @@ class FriendsMixin:
     # The deferred ones run on the Friends thread (core/friends/runner.py) and reply from it; a
     # refusal by the server replies {"error": {code, message, status}} (api.ts raises FriendsError).
 
+    @staticmethod
+    def _friends_fail(req_id):
+        """The Friends thread's catch-all (runner.py's _serve calls it inside its except block, for an exception that is not a
+        FriendsError): the message, and REPORTS-1's report for the exception being handled when it is not a deliberate one."""
+        def fail(msg: str) -> None:
+            exc = sys.exc_info()[1]
+            common._reply_error(req_id, msg, report=common.report_of(req_id, exc) if exc is not None else None)
+        return fail
+
     def _friends_call(self, req_id, fn) -> None:
-        self._friends.submit(fn, lambda out: common._reply(req_id, out),
-                             lambda msg: common._reply_error(req_id, msg))
+        self._friends.submit(fn, lambda out: common._reply(req_id, out), self._friends_fail(req_id))
 
     def _friends_then_app(self, req_id, fn, then) -> None:
         """*fn* on the Friends thread, then *then(result)* on the app thread (the database)."""
@@ -54,11 +63,10 @@ class FriendsMixin:
                     common._reply(req_id, then(out))
                 except Exception as exc:
                     logger.exception("friends: app-thread step failed")
-                    common._reply_error(req_id, str(exc))
+                    common._reply_exception(req_id, exc)
             self.post_call(on_app)
             return None
-        self._friends.submit(run, lambda out: common._reply(req_id, out),
-                             lambda msg: common._reply_error(req_id, msg))
+        self._friends.submit(run, lambda out: common._reply(req_id, out), self._friends_fail(req_id))
 
     def rpc_friends_status(self) -> dict:
         """Local only: is Friends set up, signed in, which keychain, the switches."""

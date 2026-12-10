@@ -9,6 +9,7 @@
  * states: `analysing` replays the main game's analysis as `analysis_ply` events.
  */
 import type { SidecarProcess, SidecarTransport } from '../src/lib/sidecar'
+import { BETA } from '../src/lib/build'
 import { Chess } from 'chess.js'
 import { playHandlers } from './fakePlay'
 import { analysisLive, analyzeFen, labelLine, probeMove, threatFor } from './fakeAnalysis'
@@ -60,6 +61,9 @@ export const flagLog: Record<string, unknown>[] = []
 
 /** Every request the page made, for the harness's own checks. */
 export const requestLog: { method: string; params: Record<string, unknown>; missing: boolean }[] = []
+
+/** REPORTS-1 C: every report sent through report_send, for the harness's checks (kept in memory, sent nowhere) */
+export const reportLog: string[] = []
 
 /** CHECK-1: every check sent (check_line), for the harness's checks (the note stays on this computer: never sent anywhere else). */
 export const checkLog: Record<string, unknown>[] = []
@@ -116,6 +120,33 @@ export function fakeTransport(fx: Fixtures, opts: FakeOptions = {}): SidecarTran
       filename: 'me vs opp, 2026.12.02.pgn',
     }),
     save_game_pgn: (p) => ({ path: String(p.path).replace(/(\.pgn)?$/, '.pgn') }),
+    // REPORTS-1 C: reports as the sidecar would build them (a fixed shape, no scrubbing: the harness's errors carry nothing personal);
+    // a beta build sends (into reportLog, nowhere else), a dev build never does. ?state=report-send-fails: the server says 503
+    report_status: () => ({ canSend: BETA }),
+    report_names: () => ({ ok: true }),
+    report_build: (p) => ({
+      text: JSON.stringify(
+        { report: 'error', app: '0.1.0-beta.36', platform: 'darwin-aarch64', os: 'macOS 26', where: p.where === 'screen' ? `screen ${p.screen}` : 'app', error: p.kind, message: p.message, frames: ['… 2 frames outside the app', 'src/lib/review/MoveCard.svelte:120:9 in render'] },
+        null,
+        2,
+      ),
+      canSend: BETA,
+    }),
+    report_send: (p) => {
+      if (opts.scenario === 'report-send-fails') throw new Error("Not sent: Zugzwang's server answered 503.")
+      if (!BETA) throw new Error('A development build never sends reports.')
+      reportLog.push(String(p.text))
+      return { ok: true }
+    },
+    flag_report: (p) => ({
+      text: JSON.stringify(
+        { report: 'flag', app: '0.1.0-beta.36', platform: 'darwin-aarch64', os: 'macOS 26', flag: p.kind, shown: p.shown, ...(p.label ? { label: p.label } : {}), note: p.note, versions: 'classifier 15 (run 15), rules 3', ...(p.include_link ? { link: 'https://lichess.org/AbCd1234', move: '32.' } : {}) },
+        null,
+        2,
+      ),
+      linkAvailable: p.game_id != null,
+      canSend: BETA,
+    }),
     // "Flag this" (beta builds): kept in memory, never written anywhere
     flag_item: (p) => {
       flagLog.push(p)

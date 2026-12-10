@@ -31,6 +31,10 @@ class_name = "Game"
 tag = "v1"
 new_sqlite_classes = ["Lobby", "Game"]
 
+# REPORTS-1 (ruling R8): the daily cleanup deletes error reports received more than 90 days before (src/index.ts's scheduled)
+[triggers]
+crons = ["17 4 * * *"]
+
 [vars]
 LICHESS_API = "https://lichess.org"
 CHESSCOM_API = "https://api.chess.com"

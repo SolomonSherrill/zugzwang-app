@@ -85,8 +85,15 @@ def _say(c: dict) -> dict:
                   pb=V.null_board(c["prev_fen"]))
 
 
+@pytest.fixture
+def whynow2_rules(monkeypatch):
+    """WHY-NOW-2's rules as its items were written: SHIP-1's Z1 and Z2 off (tests/whynow2/test_ship1.py tests them on)"""
+    monkeypatch.setattr(rules, "HITS_WON", False)
+    monkeypatch.setattr(rules, "GREY_ONLY_NEW", False)
+
+
 @pytest.mark.parametrize("name", sorted(ITEMS))
-def test_each_item_with_the_fixes(name):
+def test_each_item_with_the_fixes(name, whynow2_rules):
     c = ITEMS[name]
     r = _say(c)
     assert r.get("sentence") == c["now"]
@@ -235,11 +242,10 @@ def test_halves_and_order_are_whynows():
     assert C2.item_order("g", 3, "G") != C2.item_order("g", 3, "C")
 
 
-def test_the_switch_follows_the_build():
-    """E: both sets (they passed D) in a dev build; empty in a packaged (frozen) build."""
-    assert config.WHY_NOW_SETS == (frozenset() if config.FROZEN else frozenset({"G", "C"}))
-    assert 'WHY_NOW_SETS: frozenset = frozenset({"G", "C"}) if not FROZEN else frozenset()' in (
-        __import__("pathlib").Path(config.__file__).read_text())
+def test_the_switch_is_on_in_every_build():
+    """SHIP-1 Z4 (his read passed both sets): both sets in every build, a packaged (frozen) one too."""
+    assert config.WHY_NOW_SETS == frozenset({"G", "C"})
+    assert 'WHY_NOW_SETS: frozenset = frozenset({"G", "C"})\n' in __import__("pathlib").Path(config.__file__).read_text()
 
 
 def test_the_verdict_and_the_null_board_are_round_2s():

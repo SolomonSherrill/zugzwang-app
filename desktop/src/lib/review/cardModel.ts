@@ -67,7 +67,7 @@ export function samePlace(a: Place, b: Place): boolean {
 export function legend(marks: Mark[]): { label: string; swatch: 'line' | 'square'; color: string }[] {
   const has = (p: (m: Mark) => boolean) => marks.some(p)
   const out: { label: string; swatch: 'line' | 'square'; color: string }[] = []
-  // WHY-NOW-2 E (Y7, dev builds): their last move first, as the WN mockups list it (visual check of WN1)
+  // WHY-NOW-2 E (Y7; every build since SHIP-1 Z4): their last move first, as the WN mockups list it (visual check of WN1)
   if (has((m) => m.kind === 'arrow' && m.color === 'grey')) out.push({ label: 'their last move', swatch: 'line', color: 'grey' })
   if (has((m) => m.kind === 'arrow' && m.color === 'red')) out.push({ label: 'the threat', swatch: 'line', color: 'red' })
   if (has((m) => m.kind === 'arrow' && m.color === 'green')) out.push({ label: 'the move that works', swatch: 'line', color: 'green' })

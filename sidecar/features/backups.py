@@ -44,7 +44,7 @@ class BackupsMixin:
                 common._reply(req_id, out)
             except Exception as exc:
                 logger.exception("backup failed")
-                common._reply_error(req_id, str(exc))
+                common._reply_exception(req_id, exc)
         threading.Thread(target=run, name="backup", daemon=True).start()
 
     def rpc_backup_now(self, req_id, kind: str = "manual") -> None:

@@ -24,8 +24,21 @@ jobs:
         shell: bash
     env:
       PYTHONUTF8: "1"
+      ZUGZWANG_NO_UPDATE_CHECK: "1"     # SHIP-1 E2: the app started here is not a person
     steps:
       - uses: actions/checkout@v7
+      - name: Keep this test's launches out of the install count (SHIP-1 E2)
+        shell: pwsh
+        env:
+          ZUGZWANG_NO_UPDATE_CHECK: "1"
+        run: |
+          # a published beta before 0.1.0-beta.36 ignores ZUGZWANG_NO_UPDATE_CHECK (src-tauri/src/lib.rs): the counter's host points nowhere
+          # on this runner, so an app started here sends no count marker; its updater goes on to GitHub's feed (updater_order_test.rs)
+          Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 api.zugzwangapp.com`n::1 api.zugzwangapp.com"
+          ipconfig /flushdns | Out-Null
+          $addrs = @(); try { $addrs = [System.Net.Dns]::GetHostAddresses('api.zugzwangapp.com') } catch { }
+          $addrs | ForEach-Object { Write-Host "api.zugzwangapp.com -> $_" }
+          if ($addrs | Where-Object { -not [System.Net.IPAddress]::IsLoopback($_) }) { throw "api.zugzwangapp.com still resolves off this runner: the hosts entry did not take" }
 
       - uses: actions/setup-python@v7
         with:

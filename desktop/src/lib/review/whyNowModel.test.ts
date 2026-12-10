@@ -18,8 +18,8 @@ const TODAY: ExplainCard = {
   why: { certainty: 'x', groups: [{ type: 'board', items: [{ text: 'y' }] }] },
 }
 
-describe('WHY-NOW-2 E: "why it works now" in the card (dev builds only)', () => {
-  it('a packaged build, a pending answer and "none" leave today\'s card as it is', () => {
+describe('WHY-NOW-2 E: "why it works now" in the card (SHOW_WHY_NOW; on in every build since SHIP-1 Z4)', () => {
+  it('the switch off, a pending answer and "none" leave today\'s card as it is', () => {
     expect(cardWithWhyNow(TODAY, G, false)).toBe(TODAY)
     expect(cardWithWhyNow(TODAY, { key: 'k', pending: true }, true)).toBe(TODAY)
     expect(cardWithWhyNow(TODAY, { key: 'k', none: true }, true)).toBe(TODAY)

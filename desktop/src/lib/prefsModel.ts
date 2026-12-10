@@ -54,6 +54,8 @@ export interface Prefs {
   /** STATS-1 (STATS.md, ruling S5; owner 2026-12-09): Settings → About's "Count this install in Zugzwang's anonymous daily total",
    *  on by default; off, the update check carries no marker (installCount.ts) */
   countInstall: boolean
+  /** REPORTS-1 (STATS.md "REPORTS-1", R6): Settings → About's "Send error reports automatically", off by default */
+  sendReports: boolean
 }
 
 export type ReviewPanel = 'engine' | 'explorer'
@@ -94,6 +96,7 @@ export const DEFAULT_PREFS: Prefs = {
   explorerSpeed: '',
   explorerBand: -1,
   countInstall: true,
+  sendReports: false,
 }
 
 const ENUMS: Partial<Record<keyof Prefs, readonly string[]>> = {

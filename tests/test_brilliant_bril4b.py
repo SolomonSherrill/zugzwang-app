@@ -1,6 +1,6 @@
 """BRIL-4B B (owner, 2026-12-09; BRILLIANT.md "BRIL-4B", Q2-Q5): rule 1 `BRILLIANT_MATE_IS_THE_MOVE` (the played move's own
 stored line is the only forced mate: neither "no forced mate already" nor the ceiling applies) and rule 2
-`BRILLIANT_CEILING_WITHOUT_MOVE` (the ceiling on the best other stored line), both off. The named case, 19. Bd6, keyed in the
+`BRILLIANT_CEILING_WITHOUT_MOVE` (the ceiling on the best other stored line), both on since version 15 (SHIP-1 B). The named case, 19. Bd6, keyed in the
 private record (BRILLIANT.md "BRIL-4"), from its stored depth-14 lines (FEN + move); the other rows are built from it."""
 from dataclasses import replace
 
@@ -8,6 +8,7 @@ import chess
 import pytest
 
 from zugzwang import config as C
+from zugzwang.core.classification import CLASSIFIER_VERSION
 from zugzwang.core import labelling as L
 from zugzwang.core import move_labels as ML
 from zugzwang.core.database import MoveAnalysis
@@ -50,9 +51,11 @@ def switches(monkeypatch):
     return set_
 
 
-def test_both_switches_ship_off():
-    assert C.BRILLIANT_MATE_IS_THE_MOVE is False
-    assert C.BRILLIANT_CEILING_WITHOUT_MOVE is False
+def test_both_switches_ship_on_in_version_15():
+    # SHIP-1 B (owner's read 2026-12-10: rule 1 18 of 18, rule 2 7 of 8; BRILLIANT.md "SHIP-1")
+    assert C.BRILLIANT_MATE_IS_THE_MOVE is True
+    assert C.BRILLIANT_CEILING_WITHOUT_MOVE is True
+    assert CLASSIFIER_VERSION == 15
 
 
 def test_bd6_the_sacrifice_part_is_met_on_the_board():
@@ -165,3 +168,16 @@ def test_label_ply_gives_brilliant_under_rule_1(switches):
     assert L.label_ply(plies, 0, AFTER_QXD6, ratings=(RATING, None)).classification == "best"
     switches(True, False)
     assert L.label_ply(plies, 0, AFTER_QXD6, ratings=(RATING, None)).classification == "brilliant"
+
+
+def test_version_15_ships_both_rules_and_bd6_is_brilliant():
+    """SHIP-1 B (R4): with the config as shipped (no switch touched), 19. Bd6 is brilliant through label_ply and in Analysis's
+    line, and the catch-up's key moves with the version, so every run is read once more under 15"""
+    from zugzwang.core.brilliant_backfill import backfill_key
+    assert C.BRILLIANT_MATE_IS_THE_MOVE and C.BRILLIANT_CEILING_WITHOUT_MOVE
+    plies = [_row(),
+             ML.row(37, "r4k1r/pp2q1p1/n1pBBbQp/8/3P4/2P5/PP3PPP/R3R1K1 b - - 12 19", "e7d6",
+                    ML.before_from_lines(AFTER_BD6), False)]
+    assert L.label_ply(plies, 0, AFTER_QXD6, ratings=(RATING, None)).classification == "brilliant"
+    assert _label_line()[0].label == "brilliant"
+    assert backfill_key() == f"{CLASSIFIER_VERSION}.1" == "15.1"

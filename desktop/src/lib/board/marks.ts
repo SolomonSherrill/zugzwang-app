@@ -25,7 +25,7 @@ export const MARK_HEX: Record<MarkColor, string> = {
    *  move on its start position: line_check.py, CK2) and your queued premove in Play (app.css: --mk-purple-rgb). No card
    *  draws it (BOARD-2: no mark of the move played). A new use of purple on a board must be something of yours. */
   purple: '#8B8FF8',
-  /** WHY-NOW-2 E (Y7, dev builds only): their last move, the arrow with the short tip, in the WHY-NOW mockups' darker grey (Round 8's
+  /** WHY-NOW-2 E (Y7; every build since SHIP-1 Z4): their last move, the arrow with the short tip, in the WHY-NOW mockups' darker grey (Round 8's
    *  #A1A1AA was faint on the stone board: checked on WN1 to WN3). No card draws a grey square. */
   grey: '#3F3F46',
 }

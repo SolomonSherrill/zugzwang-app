@@ -31,6 +31,9 @@ import tempfile
 import time
 from pathlib import Path
 
+#: the app's switch for no update check (desktop/src-tauri/src/lib.rs NO_UPDATE_CHECK)
+NO_UPDATE_CHECK = "ZUGZWANG_NO_UPDATE_CHECK"
+
 SWIFT_WINDOWS = r'''
 import CoreGraphics
 let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
@@ -42,6 +45,9 @@ def temp_home() -> tuple[Path, dict[str, str]]:
     """A new empty home folder and the app's environment pointing at it (DF1)."""
     home = Path(tempfile.mkdtemp(prefix="zugzwang-launch-"))
     env = {k: v for k, v in os.environ.items() if k not in ("ZUGZWANG_DB", "ZUGZWANG_DATA_DIR")}
+    # SHIP-1 E2: a launch check is not a person: no update check, so no count marker reaches the install counter (src-tauri/src/lib.rs
+    # NO_UPDATE_CHECK; this step's launches were the day's, week's and month's rows of 2026-12-09 at beta.32-34 and 2026-12-10 at beta.35)
+    env[NO_UPDATE_CHECK] = "1"
     if sys.platform == "win32":
         (home / "AppData" / "Local").mkdir(parents=True)
         (home / "AppData" / "Roaming").mkdir(parents=True)

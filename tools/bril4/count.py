@@ -139,7 +139,8 @@ def label(plies, final, ratings, S: Searches, one: bool, two: bool):
 
 
 def main(prefix: str, named: tuple[str, int] | None = None) -> None:
-    assert C.BRILLIANT_MATE_IS_THE_MOVE is False and C.BRILLIANT_CEILING_WITHOUT_MOVE is False, "the switches ship off"
+    # BRIL-4B's count measures what the two rules add over version 14's gates: both off as its baseline (SHIP-1 B ships them on, version 15)
+    switches(False, False)
     t0 = time.monotonic()
     load0 = CM.load()
     db = Database(Path(os.environ["ZUGZWANG_DB"]), read_only=True)

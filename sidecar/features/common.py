@@ -11,6 +11,7 @@ import sys
 import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 from zugzwang.config import DB_PATH
 
@@ -39,11 +40,38 @@ def _today() -> date:
 
 
 def _reply(req_id, result: dict) -> None:
+    deferred_methods.pop(req_id, None)
     _send({"id": req_id, "result": result})
 
 
-def _reply_error(req_id, message: str) -> None:
-    _send({"id": req_id, "error": {"message": message}})
+def report_of(req_id, exc: BaseException) -> str | None:
+    """REPORTS-1 (R4): the report for an exception a DEFERRED method caught in its catch-all (its own thread), where "sidecar
+    <method>" as the dispatch's; None for a deliberate one. Called inside the except block (or with the exception kept)."""
+    method = deferred_methods.get(req_id)
+    if report_for is None or not method:
+        return None
+    return report_for(method, exc)
+
+
+def _reply_exception(req_id, exc: BaseException) -> None:
+    """A DEFERRED method's catch-all: the exception's words, and its report when it is not a deliberate one."""
+    _reply_error(req_id, str(exc), report=report_of(req_id, exc))
+
+
+#: REPORTS-1 (R4): set by Server.__init__ (features/reports.py's report_for_exception): the report's text for an exception
+#: that is not a deliberate one, else None
+report_for: Callable[[str, BaseException], str | None] | None = None
+#: REPORTS-1: the method of each request a DEFERRED method is still to answer (the dispatch records it), for _reply_exception
+deferred_methods: dict = {}
+
+
+def _reply_error(req_id, message: str, report: str | None = None) -> None:
+    """An error reply; REPORTS-1: with the report's text for "Send a report" when the error is not a deliberate one."""
+    deferred_methods.pop(req_id, None)
+    err: dict = {"message": message}
+    if report:
+        err["report"] = report
+    _send({"id": req_id, "error": err})
 
 
 def _emit(event: str, data: dict) -> None:

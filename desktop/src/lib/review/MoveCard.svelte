@@ -57,7 +57,7 @@
   const todayCard = $derived(
     mine?.card ?? (mine?.claims?.length ? { source: mine.claims[0].source, sentence: mine.claims[0].text as string, grey: null, marks: [], line: null, fen: '' } : null),
   )
-  // WHY-NOW-2 E (dev builds only): "why it works now", asked once the move's explanation is here; where it speaks it takes the card's
+  // WHY-NOW-2 E (SHOW_WHY_NOW, on since SHIP-1 Z4): "why it works now", asked once the move's explanation is here; where it speaks it takes the card's
   // sentence slot (today's card, the cost's sentence with it) and the grey "what the move does" line is not shown
   const wnKey = $derived(SHOW_WHY_NOW && mine ? whyNowKey(gameId, runId, ply) : null)
   $effect(() => {

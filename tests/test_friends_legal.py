@@ -25,7 +25,11 @@ def test_the_versions_and_no_drafts():
         assert "DRAFT" not in text and "draft 2" not in text
     # STATS-1 (owner, 2026-12-09; STATS.md): the policy's version 3 adds the update check's anonymous install count, effective
     # with beta.33 (the owner approves it by publishing that release, ruling L11; beta.32 was tagged and never released)
-    assert "Version 3, effective the day Zugzwang 0.1.0-beta.33 is published" in (ROOT / "legal/PRIVACY.md").read_text()
+    # REPORTS-1 (owner, 2026-12-10; STATS.md R10): version 4 adds error reports and sent flags, effective with the first release
+    # that carries them (the owner approves it by publishing that release); version 3's line is kept in its history
+    policy = (ROOT / "legal/PRIVACY.md").read_text()
+    assert "Version 4, effective the day the first release of Zugzwang with error reports is published" in policy
+    assert "Version 3 (effective with 0.1.0-beta.33)" in policy
     # BETA-6 ruling L10 (owner, 2026-11-23): Terms version 2, "(when they arrive)" removed in both places
     terms = (ROOT / "legal/TERMS.md").read_text()
     assert "Version 2, effective the day Zugzwang 0.1.0-beta.6 is published" in terms
@@ -52,12 +56,14 @@ def test_the_policy_covers_every_server_table():
     sql = "".join(p.read_text() for p in sorted((ROOT / "server/migrations").glob("*.sql")))
     dropped = re.findall(r"DROP TABLE (\w+)", sql)
     tables = [t for t in re.findall(r"CREATE TABLE (\w+)", sql) if t not in dropped]
-    assert tables == ["accounts", "linked_accounts", "friend_requests", "friendships", "blocks", "presence", "install_counts"]
+    assert tables == ["accounts", "linked_accounts", "friend_requests", "friendships", "blocks", "presence", "install_counts",
+                      "error_reports"]
     columns = [c for c in re.findall(r"ADD COLUMN (\w+)", sql) if c not in re.findall(r"DROP COLUMN (\w+)", sql)]
     assert columns == ["chat_on"]
     policy = " ".join((ROOT / "legal/PRIVACY.md").read_text().lower().split())
     for words in ("handle", "public key", "signed up", "linked accounts", "friend requests", "friendships",
-                  "blocks", "presence", "chat in friend games", "challenges", "live games"):
+                  "blocks", "presence", "chat in friend games", "challenges", "live games",
+                  "error reports", "deleted 90 days after the day they arrived", "send error reports automatically"):
         assert words in policy, words
     # BETA-6 ruling SG1: the server keeps no shared games, and the policy names none
     assert dropped == ["shared_games"]

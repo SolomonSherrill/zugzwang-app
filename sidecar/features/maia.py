@@ -200,9 +200,9 @@ class MaiaMixin:
             m = models.spec(model or models.playing_id() or models.DEFAULT_ID)
             rt = self._maia_runtime()
         except Exception as exc:
-            common._reply_error(req_id, str(exc))
+            common._reply_exception(req_id, exc)
             return
         rt.predict(model=m.id, start_fen=start_fen, moves=list(moves or []), plies=plies, white_elo=white_elo,
                    black_elo=black_elo, value=value, top=top,
                    on_done=lambda rows: common._reply(req_id, {"model": m.id, "positions": rows}),
-                   on_error=lambda exc: common._reply_error(req_id, str(exc)))
+                   on_error=lambda exc: common._reply_exception(req_id, exc))

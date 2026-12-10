@@ -153,6 +153,42 @@ def mate_pattern(fen: str, line: list[str], pattern: str) -> bool:
     return chess.square_rank(k) == home and any(chess.square_rank(c) == home for c in checkers)
 
 
+def rules_hits_won() -> bool:
+    from zugzwang.core.why_now import rules
+    return getattr(rules, "HITS_WON", False)
+
+
+def _can_win(board: chess.Board, s: int, side: chess.Color) -> bool:
+    """SHIP-1 Z1, apart from the core's `sentence.exchange`: *side* takes on *s* and the captures go on, least valuable first (x-rays
+    as pieces go, a king only onto a square nothing attacks), each side free to stop: the best *side* can force is above 0."""
+    val = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
+
+    def nxt(b: chess.Board, color: chess.Color):
+        cands = [q for q in b.attackers(color, s) if b.piece_type_at(q) != chess.KING or not b.attackers(not color, s)]
+        return min(cands, key=lambda q: val[b.piece_type_at(q)]) if cands else None
+
+    def go(b: chess.Board, color: chess.Color) -> int:          # what *color* gains from here, free to not capture
+        q = nxt(b, color)
+        if q is None:
+            return 0
+        gain = val[b.piece_type_at(s)]
+        bb = b.copy(stack=False)
+        p = bb.piece_at(q)
+        bb.remove_piece_at(q)
+        bb.set_piece_at(s, p)
+        return max(0, gain - go(bb, not color))
+
+    q = nxt(board, side)
+    if q is None:
+        return False
+    b2 = board.copy(stack=False)
+    p = b2.piece_at(q)
+    first = val[b2.piece_type_at(s)]
+    b2.remove_piece_at(q)
+    b2.set_piece_at(s, p)
+    return first - go(b2, not side) > 0
+
+
 def check_board(it: dict) -> list[str]:
     """The board claims, re-derived. Returns the claim kinds contradicted."""
     bad = []
@@ -235,6 +271,8 @@ def check_board(it: dict) -> list[str]:
         if m.to_square != t1 or b1.piece_type_at(t1) != NAMES[mm.group(1)] or t2 not in after.attacks(m.to_square) \
                 or after.piece_type_at(t2) != NAMES[mm.group(3)] or after.piece_at(t2).color != their:
             bad.append("board: hits")
+        elif rules_hits_won() and not _can_win(after, t2, not their):
+            bad.append("board: hits, not won by the exchange")       # SHIP-1 Z1 (his #7)
     mm = re.search(r"(?:now skewers|would have skewered) the (\w+) and the (\w+)\.$", s)
     if mm:
         front, back = NAMES[mm.group(1)], NAMES[mm.group(2)]

@@ -94,6 +94,8 @@ async function checks(page: Page) {
       whyButton: !!box.querySelector('[data-testid="card-why-toggle"]'),
       arrows, squares: squares.length, squaresColoured: squares.map((s) => s.split(' ')[0]),
       squaresTwice: [...doubled.values()].filter((n) => n > 1).length,
+      // SHIP-1 Z3: the move's own squares in its label colour (the board's lq-<label> class), with the marks shown
+      tinted: [...document.querySelectorAll('cg-board square.lq')].map((e) => (e as HTMLElement).className),
       legend: [...document.querySelectorAll('[data-testid="card-legend"] .lg')].map((e) => (e as HTMLElement).innerText),
     }
   })

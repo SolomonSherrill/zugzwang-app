@@ -1,5 +1,5 @@
-"""WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in Review's card, in dev builds only (config.WHY_NOW_SETS; the
-frontend's switch is build.SHOW_WHY_NOW). The sentence is `zugzwang/core/why_now/`'s (`item.read_item` from the stored rows,
+"""WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in Review's card, for the sets in config.WHY_NOW_SETS (SHIP-1 Z4:
+good moves and missed chances in every build; the frontend's switch is build.SHOW_WHY_NOW, on). The sentence is `zugzwang/core/why_now/`'s (`item.read_item` from the stored rows,
 `run.judge` with the stored mate given).
 
 No card waits on the engine (as COST-3's `move_cost`): `move_why_now` answers at once where the move has no item ("none": not his
@@ -22,7 +22,7 @@ logger = logging.getLogger("__main__")
 
 DEFERRED: frozenset = frozenset()
 
-#: the methods: each answers "not available" where the switch is off (a packaged build; sidecar/main.py's dispatch)
+#: the methods: each answers "not available" where the switch is off (config.WHY_NOW_SETS empty; on in every build since SHIP-1 Z4; sidecar/main.py's dispatch)
 WHY_NOW_METHODS: frozenset = frozenset({"move_why_now"})
 NOT_AVAILABLE = "Why it works now is not available in this build of Zugzwang."
 #: the engine is closed after this many seconds without a job (reopened on the next)

@@ -64,6 +64,8 @@ const transport: SidecarTransport = {
   },
 }
 sidecar.useTransport(transport)
+// REPORTS-1 C: the client, for a shot that needs a sidecar method to raise (harness/reports1Shots.ts)
+;(window as unknown as { __realSidecar: typeof sidecar }).__realSidecar = sidecar
 const q = new URLSearchParams(location.search)
 type Route = 'home' | 'play' | 'games' | 'review' | 'analysis' | 'puzzles' | 'trainer' | 'coach' | 'insights' | 'friends' | 'friend' | 'settings'
 // LEVEL-1 C: ?game=<id>&ply=<n> opens Review on a game (the screenshots of harness/lv1Shots.ts)

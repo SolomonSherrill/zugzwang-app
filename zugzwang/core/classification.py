@@ -26,7 +26,12 @@ from typing import NamedTuple, Sequence
 # label written today. Bump it with any change that can alter a label, and say in the
 # commit which rows it affects. NULL in the column means "written before the write path
 # stamped one" — every run from I3 until 2026-11-07 (W9, W22).
-CLASSIFIER_VERSION = 14  # 14: ANALYSIS-2 E, brilliant BR-H on (BRILLIANT_DECLINED): a piece offered that the best line
+CLASSIFIER_VERSION = 15  # 15: SHIP-1 B, BRIL-4B's two brilliant rules on (owner's read 2026-12-10: rule 1 18 of 18, rule 2 7 of 8;
+                         # BRILLIANT.md "SHIP-1"): BRILLIANT_MATE_IS_THE_MOVE, a move whose own stored line is a forced mate no
+                         # other stored line gives skips the mate gate and the ceiling; BRILLIANT_CEILING_WITHOUT_MOVE, the 0.90
+                         # ceiling reads the best stored line other than the move; a ply whose new candidate lacks its depth-22
+                         # search keeps version 14's label until the brilliant backfill searches it.
+                         # 14: ANALYSIS-2 E, brilliant BR-H on (BRILLIANT_DECLINED): a piece offered that the best line
                          # declines is brilliant when every capture of it, searched at depth 22, leaves the mover at
                          # least the depth-14 after-score and BR-F's check (2) holds (owner's read 12 of 20, 2026-11-30;
                          # BRILLIANT.md "ANALYSIS-2 E"); a ply without its stored capture searches keeps version 13's

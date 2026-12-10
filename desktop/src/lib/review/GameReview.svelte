@@ -66,6 +66,7 @@
   import { tabIndex, tabKeys } from '../ui/tabKeys'
   import { BETA, SHOW_LINE_CHECK, SHOW_WHY_NOW } from '../build'
   import { cardWithWhyNow, whyNowKey } from './whyNowModel'
+  import { tintCovered } from './moveTint'
   import { whyNows } from './whyNow.svelte'
   import {
     clocksAt, gameMeta, materialSeries, moveLabel, players, runFromPly, sideOfPly, toMoveAt, type Side,
@@ -379,7 +380,7 @@
     return !!first && place.cur === first.cur && place.path[0] === first.path[0]
   })
   const lineActive = $derived(!!cardLine && !trying && (lineK > 0 || onLineBranch))
-  // WHY-NOW-2 E (dev builds only): where "why it works now" speaks (MoveCard asks; the same answer here), its sentence and marks are
+  // WHY-NOW-2 E (SHOW_WHY_NOW, on since SHIP-1 Z4): where "why it works now" speaks (MoveCard asks; the same answer here), its sentence and marks are
   // the card's, on a move with no card today too
   const ownWhyNow = $derived(SHOW_WHY_NOW && game && ex && ex.ply === cur - 1 ? whyNows.get(whyNowKey(game.id, runId, cur - 1)) : null)
   const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? cardWithWhyNow(ex.card ?? null, ownWhyNow, SHOW_WHY_NOW) : null)
@@ -589,6 +590,11 @@
     const u = placeUci(tree, mainMoves, place)
     return u ? [u.slice(0, 2) as Key, u.slice(2, 4) as Key] : null
   })
+  /** SHIP-1 Z3 (his words: "yellow square for what changes, and moves keep their glyph color"): the move's own two squares keep the
+   *  label colour (Settings' label-colour switch) while a card's marks or a check's marks show; only where a mark colours one of
+   *  those two squares does the tint go, so that square shows the mark's colour unmixed (CHECK-1 B's reason) */
+  const tintGone = $derived(tintCovered(lastMove, checkMarks.length ? checkMarks : shownMarks))
+
   const badge = $derived.by(() => {
     // ANALYSIS-2 C: a dragged move's label, as the game's moves have theirs
     if (onVar && varNode && lastMove && !trying) {
@@ -1246,7 +1252,7 @@
                 check={guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
                 {orientation}
                 badge={guessing ? null : badge}
-                lastMoveTint={prefs.labelColour && badge && !guessing && !shownMarks.length && !checkMarks.length ? badge.cls : null}
+                lastMoveTint={prefs.labelColour && badge && !guessing && !tintGone ? badge.cls : null}
                 gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
                 marks={checkMarks.length ? checkMarks : shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow]}
                 onmove={guessing ? onGuess : onBoardMove}

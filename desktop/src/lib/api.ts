@@ -238,7 +238,7 @@ export interface CardWhy {
 
 export interface ExplainCard {
   source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost' | 'why_now'
-  /** WHY-NOW-2 E (dev builds): where "why it works now" took the sentence's slot, the source of the card it replaced (null: no card) */
+  /** WHY-NOW-2 E (SHOW_WHY_NOW, every build since SHIP-1 Z4): where "why it works now" took the sentence's slot, the source of the card it replaced (null: no card) */
   replaced?: string | null
   sentence: string
   /** what the played move got, from its own stored line; null where nothing is proven */
@@ -880,7 +880,7 @@ export interface MoveCost {
   lineBody?: string | null
   form?: string | null
 }
-/** WHY-NOW-2 E (dev builds only, build.SHOW_WHY_NOW; EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" for his good move (G) or his
+/** WHY-NOW-2 E (build.SHOW_WHY_NOW, on in every build since SHIP-1 Z4; EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" for his good move (G) or his
  *  missed chance (C) (`move_why_now`, and the `move_why_now` event for a pending one). `marks` are true on the board after `uci` (his
  *  move for G, the missed move for C): their last move, the tactic's pieces (red), the square that changed (yellow, or null) and his
  *  checks. `none`: no sentence here; `pending`: the test's searches are running, the event follows. */
@@ -892,7 +892,8 @@ export interface MoveWhyNow {
   sentence?: string
   kind?: 'G' | 'C'
   uci?: string
-  marks?: { their: string; red: string[]; yellow: string | null; check: [string, string][] }
+  /** their: null where their last move's grey arrow is left out (SHIP-1 Z2: it ended on his capture square or a square already marked) */
+  marks?: { their: string | null; red: string[]; yellow: string | null; check: [string, string][] }
   /** C: the missed move's stored line, rooted before his move (the card's where today's line does not start with the missed move) */
   line?: ExplainCard['line']
 }
@@ -1859,6 +1860,26 @@ export const api = {
   clientError: (screen: string, message: string, stack: string) =>
     rpc.client_error<{ ok: boolean }>({ screen, message, stack }),
   appInfo: () => rpc.app_info<AppInfo>(),
+  /** REPORTS-1 C (STATS.md "REPORTS-1"): an error report's text, built and scrubbed by the sidecar; whether this build sends */
+  reportBuild: (p: { where: 'screen' | 'app'; screen: string; kind: string; message: string; stack: string; usernames: string[] }) =>
+    rpc.report_build<{ text: string; canSend: boolean }>(p),
+  reportStatus: () => rpc.report_status<{ canSend: boolean }>(),
+  /** the Settings → Accounts usernames, for the reports the sidecar builds itself */
+  reportNames: (usernames: string[]) => rpc.report_names<{ ok: boolean }>({ usernames }),
+  /** sends the text as shown, after the sidecar's check; never from a development build */
+  reportSend: (text: string) => rpc.report_send<{ ok: boolean }>({ text }),
+  /** R7: Flag this → "Send to the developer": the flag's text, the game's link and move only with includeLink */
+  flagReport: (p: { kind: string; shown: string; note: string; gameId: number | null; ply: number | null; label: string | null; includeLink: boolean; usernames: string[] }) =>
+    rpc.flag_report<{ text: string; linkAvailable: boolean; canSend: boolean }>({
+      kind: p.kind,
+      shown: p.shown,
+      note: p.note,
+      game_id: p.gameId,
+      ply: p.ply,
+      label: p.label,
+      include_link: p.includeLink,
+      usernames: p.usernames,
+    }),
   /** Relabel on update (BETA item 5). */
   relabelStatus: () => rpc.relabel_status<RelabelStatus>(),
   /** Opening books (BOOK-DL): the manifest, what is installed, the one in use. */
@@ -2051,7 +2072,7 @@ export const api = {
   /** COST-3 C (dev builds): Review's move's cost, at once or pending (then a `move_cost` event for `key`) */
   moveCost: (key: string, gameId: number, ply: number, runId?: number | null) =>
     rpc.move_cost<MoveCost>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
-  /** WHY-NOW-2 E (dev builds): "why it works now" for Review's move, at once or pending (then a `move_why_now` event for `key`) */
+  /** WHY-NOW-2 E (SHOW_WHY_NOW, every build since SHIP-1 Z4): "why it works now" for Review's move, at once or pending (then a `move_why_now` event for `key`) */
   moveWhyNow: (key: string, gameId: number, ply: number, runId?: number | null) =>
     rpc.move_why_now<MoveWhyNow>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
   /** COST-3 C (dev builds): Analysis's move's good-and-bad line, from the label worker's searches; at once or pending */

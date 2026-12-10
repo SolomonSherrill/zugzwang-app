@@ -16,9 +16,9 @@ def _row(played, lines, best=None):
                         classification=None, is_book=False, lines=lines)
 
 
-def test_version_13_then_14():
-    # 13: BOARD-2 E2; 14: ANALYSIS-2 E, BR-H on (owner's read, 2026-11-30)
-    assert CLASSIFIER_VERSION == 14
+def test_version_13_then_14_then_15():
+    # 13: BOARD-2 E2; 14: ANALYSIS-2 E, BR-H on (owner's read, 2026-11-30); 15: SHIP-1 B, BRIL-4B's rules on (2026-12-10)
+    assert CLASSIFIER_VERSION == 15
 
 
 def test_a_second_mate_in_the_same_number_ties_the_first():

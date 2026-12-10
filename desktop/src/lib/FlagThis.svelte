@@ -3,10 +3,13 @@
    *  description or a report line. It asks for a one-line note and appends the flag —
    *  platform game id, ply, what was shown, the label, the app/classifier/rule versions
    *  (filled in by the sidecar) — to a file in the app's data folder, then offers to
-   *  reveal that file. Nothing is sent over the network. Renders nothing outside beta. */
+   *  reveal that file. Nothing is sent over the network by Save flag; REPORTS-1 (R7) adds "Send to the developer", which shows the
+   *  flag's report (reports/ReportDialog.svelte) and sends it only on Send. Renders nothing outside beta. */
   import { revealItemInDir } from '@tauri-apps/plugin-opener'
   import { BETA } from './build'
   import { api } from './api'
+  import { openFlag } from './reports/reports.svelte'
+  import { SEND_TO_DEVELOPER } from './reports/reportsModel'
 
   interface Props {
     kind: string
@@ -44,6 +47,16 @@
     }
   }
 
+  /** REPORTS-1 (R7): the same flag in the report dialog, sent only when the user presses Send there; Save flag is unchanged */
+  async function sendToDeveloper() {
+    error = ''
+    try {
+      await openFlag({ kind, shown, note, gameId, ply, label })
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e)
+    }
+  }
+
   function focus(node: HTMLInputElement) {
     node.focus()
   }
@@ -67,6 +80,7 @@
           }}
         />
         <button class="go" disabled={saving} onclick={save}>{saving ? '…' : 'Save flag'}</button>
+        <button class="send" data-testid="flag-send" onclick={sendToDeveloper}>{SEND_TO_DEVELOPER}</button>
         <button class="cancel" onclick={() => (open = false)}>Cancel</button>
       </span>
     {:else if savedPath}
@@ -126,6 +140,7 @@
     outline-offset: 1px;
   }
   .go,
+  .send,
   .cancel,
   .link {
     border: none;
@@ -135,7 +150,8 @@
     cursor: pointer;
     color: var(--accent);
   }
-  .go {
+  .go,
+  .send {
     color: var(--text-2);                        /* UX-2 (44): a dimmer idle colour, so its hover to --text shows */
   }
   .cancel {
@@ -143,6 +159,7 @@
   }
   /* UX-1 C: hover and disabled as the quiet Button */
   .go:hover:not(:disabled),
+  .send:hover,
   .cancel:hover,
   .link:hover {
     color: var(--text);

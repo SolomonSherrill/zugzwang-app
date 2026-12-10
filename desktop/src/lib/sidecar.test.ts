@@ -250,3 +250,25 @@ describe('a request once the backend is down', () => {
     expect(err!.message).toBe('the engine backend is not running')
   })
 })
+
+describe('REPORTS-1: an error reply that carries a report', () => {
+  it('rejects with the message, marks the error as the sidecar\'s, and hands the report to onReport once', async () => {
+    const s = new Sidecar()
+    const got: string[] = []
+    const off = s.onReport((t) => got.push(t))
+    await s.start()
+    const p = s.request('boom')
+    commands[0].stdoutLine(JSON.stringify({ id: 1, error: { message: "'x'", report: '{"report": "error"}' } }) + '\n')
+    const e = (await p.catch((x: unknown) => x)) as Error & { fromSidecar?: boolean; report?: string }
+    expect(e.message).toBe("'x'")
+    expect(e.fromSidecar).toBe(true)
+    expect(e.report).toBe('{"report": "error"}')
+    expect(got).toEqual(['{"report": "error"}'])
+    // a deliberate error: no report, nothing offered
+    const q = s.request('ping')
+    commands[0].stdoutLine(JSON.stringify({ id: 2, error: { message: 'no active game' } }) + '\n')
+    await expect(q).rejects.toThrow('no active game')
+    expect(got).toHaveLength(1)
+    off()
+  })
+})

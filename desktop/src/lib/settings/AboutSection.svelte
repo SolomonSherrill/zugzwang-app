@@ -11,6 +11,7 @@
   import { updateState } from '../updateState.svelte'
   import Switch from '../friends/Switch.svelte'
   import { prefs, setPref } from '../prefs.svelte'
+  import { SWITCH_LABEL, SWITCH_SUB } from '../reports/reportsModel'
 
   /** MAIA-1B D: Maia-3's code at the commit Zugzwang's port follows (zugzwang/maia/net.py, encode.py) */
   const MAIA3_SOURCE = 'https://github.com/CSSLab/maia3/tree/1e13597c42d4858b7cfd7cfdae01e297263364b2'
@@ -107,11 +108,15 @@
         onchange={(v) => setPref('countInstall', v)}
       />
     </div>
+    <!-- REPORTS-1 (STATS.md "REPORTS-1", R6; owner 2026-12-10): reports sent without asking, off by default -->
+    <div class="count" data-part="reports">
+      <Switch checked={prefs.sendReports} label={SWITCH_LABEL} sub={SWITCH_SUB} onchange={(v) => setPref('sendReports', v)} />
+    </div>
     <!-- UX-2 B (54, checker): the sentence points at the Flags row, so it is drawn only where that row is -->
     {#if !failed}
     <p class="quiet">
-      Flag any label, explanation or report line with ⚑. Flags are saved to the file above, on this computer only; send it to
-      the developer when you like.
+      Flag any label, explanation or report line with ⚑. Flags are saved to the file above, on this computer only; "Send to the
+      developer" beside Save flag shows exactly what it would send before anything is sent.
     </p>
     {/if}
     {#if revealError}<p class="err">{revealError}</p>{/if}

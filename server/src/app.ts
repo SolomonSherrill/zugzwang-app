@@ -3,9 +3,10 @@
  * presence and linked accounts, over the D1 tables of migrations/ (six from 0001_init.sql, presence's chat switch
  * from 0002_friends2.sql; 0003 dropped FRIENDS-2's shared games, BETA-6 ruling SG1) and nothing else; and (FRIENDS-2) the routes
  * of challenges and live games, which lobby.ts and game.ts (Durable Objects) serve; and (STATS-1) the update feed with the
- * anonymous install count (updates.ts, its table install_counts from 0004).
+ * anonymous install count (updates.ts, its table install_counts from 0004); and (REPORTS-1) error reports the user chose to send
+ * (reports.ts, its table error_reports from 0005, emptied of rows over 90 days old by the scheduled cleanup).
  *
- * Every route but /v1/health, /v1/handles/:handle and (STATS-1) /v1/updates/…/latest.json is signed with the account's
+ * Every route but /v1/health, /v1/handles/:handle, (STATS-1) /v1/updates/…/latest.json and (REPORTS-1) /v1/reports is signed with the account's
  * Ed25519 key (auth.ts).
  * Logging: nothing here logs a request or response body, and no IP address is written anywhere (V4);
  * an unexpected error logs its route and its message only.
@@ -18,6 +19,7 @@ import type { Game } from './game'
 import type { Lobby } from './lobby'
 import { isTimeControl, type Player } from './gamecore'
 import { updates } from './updates'
+import { REPORTS_PATH, reports } from './reports'
 
 export interface Env {
   DB: D1Database
@@ -36,6 +38,8 @@ export interface Env {
   CHALLENGE_MS?: string
   RESULT_KEEP_MS?: string
   STALE_MS?: string
+  /** REPORTS-1: the most rows error_reports holds (default 5000); the tests set it lower */
+  REPORTS_MAX?: string
   /** local end-to-end runs only, never set in production: a 1+0 game's clocks, in ms (the flag check) */
   FLAG_TEST_MS?: string
 }
@@ -686,6 +690,8 @@ async function dispatch(req: Request, env: Env, now: number): Promise<Response> 
   if (url.pathname === '/v1/health' && req.method === 'GET') return json(200, { ok: true, version: VERSION })
   // STATS-1: the update feed and the anonymous install count (updates.ts), unsigned, no body
   if (url.pathname.startsWith('/v1/updates/')) return (await updates(req, env, now)) ?? err(404, 'not_found', 'No such route.')
+  // REPORTS-1: error reports the user chose to send (reports.ts), unsigned
+  if (url.pathname === REPORTS_PATH) return await reports(req, env, now)
   let match: RegExpMatchArray | null = null
   const route = ROUTES.find(([m, re]) => m === req.method && (match = url.pathname.match(re)))
   if (!route || !match) {
