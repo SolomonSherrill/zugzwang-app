@@ -10,7 +10,7 @@
     "check": "tsc --noEmit",
     "dev": "wrangler dev --local",
     "deploy": "wrangler deploy",
-    "installs": "wrangler d1 execute zugzwang-friends --remote --command=\"$(cat scripts/installs.sql)\"",
+    "installs": "wrangler d1 execute zugzwang-friends --remote --command=\"$(cat scripts/installs.sql)\" && wrangler d1 execute zugzwang-friends --remote --command=\"$(cat scripts/uptake.sql)\"",
     "reports": "wrangler d1 execute zugzwang-friends --remote --command=\"$(cat scripts/reports.sql)\""
   },
   "devDependencies": {

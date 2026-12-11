@@ -1,14 +1,16 @@
 # Zugzwang Friends — Privacy policy
 
-Version 4, effective the day the first release of Zugzwang with error reports is published
-(https://github.com/SolomonSherrill/zugzwang-app/releases; its "What's new" says so). Version 4 adds error reports
-you choose to send, and flags you send to the developer. Version 3 (effective with 0.1.0-beta.33) added the anonymous
+Version 5, effective the day the first release of Zugzwang that reads the rules file is published
+(https://github.com/SolomonSherrill/zugzwang-app/releases; its "What's new" says so). Version 5 adds the **rules file**: a
+small signed file the app reads from Zugzwang's server, a request that carries nothing about you; and the update check runs every 4
+hours while the app is open, not only when it starts. Version 4 (effective with
+0.1.0-beta.36) added error reports you choose to send, and flags you send to the developer. Version 3 (effective with 0.1.0-beta.33) added the anonymous
 count of active installs made through the update check. Version 2 (effective with 0.1.0-beta.6) added games against friends:
 challenges, live games and chat.
 
 This policy covers **Friends**: the part of Zugzwang that lets you add friends by a handle, see when they
 are online, look at their public games, and play them; the **update check**, with its anonymous count of active
-installs; and **error reports** and flags, sent only when you choose to. Everything else in Zugzwang runs on your computer
+installs; the **rules file** the app reads; and **error reports** and flags, sent only when you choose to. Everything else in Zugzwang runs on your computer
 and sends nothing to us: your games, analysis, puzzles
 and settings stay in the app's own files.
 
@@ -36,7 +38,7 @@ and nothing else:
 | **Live games**: the two handles, their proven linked usernames and chat switches, the moves, the clocks and the result | to run the game and its clocks, and so both apps can save it | both apps have saved the finished game, or 24 hours after it ended |
 
 **Not stored:** your email (none is asked for), a password (there is none), your IP address, the
-contents of any request (except an error report you choose to send: see "Error reports" below), chat messages, the Lichess sign-in token, and the Chess.com code.
+contents of any request (except an error report you choose to send: see "Error reports" below), chat messages, the Lichess sign-in token, and the Chess.com code. The server also keeps the **rules file** (see "The rules file" below), one copy for everyone, which holds nothing about anyone.
 
 - **Lichess sign-in.** When you link Lichess, Lichess gives the app a sign-in token. The server uses it
   once to read your Lichess username, then revokes it at once. It is never saved.
@@ -61,11 +63,12 @@ not your friends can learn only whether a handle is taken.
 
 ## The update check and the anonymous install count
 
-Zugzwang checks for a new version when it starts, and when you press **Check now** in Settings → About. It asks
-Zugzwang's server (api.zugzwangapp.com) first, which answers with the description of the latest release published on
-GitHub; if that server cannot be reached, does not start answering within 20 seconds, answers with an error, or answers
+Zugzwang checks for a new version when it starts, every 4 hours while it is open until it finds one, and when you press **Check now** (before one is found) in
+Settings → About. It asks Zugzwang's server (api.zugzwangapp.com) first, which answers with the description of the latest
+release published on GitHub (or of the release the rules file names instead, or that there is no update, when a release is
+withdrawn); if that server cannot be reached, does not start answering within 20 seconds, answers with an error, or answers
 with JSON that is not a release's description, the app asks GitHub directly. (Zugzwang's server answers only with GitHub's
-own description, read whole and checked, or with an error.) If an answer starts and then breaks off, that check ends there,
+own description, read whole and checked, with "no update", or with an error.) If an answer starts and then breaks off, that check ends there,
 and the next one asks again. The address the app asks Zugzwang's server names
 the app's version and platform (for example `0.1.0-beta.33` and `darwin-aarch64`); GitHub's address names neither.
 
@@ -80,6 +83,21 @@ and GitHub's privacy statement applies to it.
 
 **To turn it off:** Settings → About → **"Count this install in Zugzwang's anonymous daily total"**. With it off the
 app sends no dates and nothing is counted; updates work the same. Development builds of the app never send them.
+
+## The rules file
+
+When it starts, and before a Sync when it last read the file more than 10 minutes before, Zugzwang reads a small file from
+Zugzwang's server (`https://api.zugzwangapp.com/v1/rules`). The request carries **nothing about you**: no identifier of your
+computer or your install, no count, no date marker, no username and nothing about your games; only what any request to a web
+address carries (your network address, which the server uses to answer and does not store, and a User-Agent that reads
+"Zugzwang"). The server stores the file itself, one copy for everyone, and nothing about who reads it.
+
+The file is signed with a key only Zugzwang's developer holds, and the app checks the signature before it uses it. It holds
+rules, never code: whether Sync with Chess.com and with Lichess is on (and the message shown when one is off), where Sync
+fetches each site's games (only addresses on Chess.com's and Lichess's own servers), how to read a game's id in each site's
+data, the oldest version of Zugzwang that may still sync, which version the update check offers, and an optional short notice
+shown in the app. It cannot make the app run anything, open other addresses, or send anything anywhere. If the file cannot be read, the app
+uses the last one it read, or the copy that came with it.
 
 ## Error reports
 

@@ -137,6 +137,7 @@ export interface RpcParams {
   report_status: Record<string, never> // sidecar/features/reports.py
   resign: Record<string, never> // sidecar/features/play.py
   review_extras: { game_id: number; run_id?: number | null } // sidecar/features/review.py
+  rules_status: { fetch?: boolean } // sidecar/features/rules.py
   save_game_pgn: { game_id: number; path: string; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
   save_puzzle_attempt: { puzzle_id: string; session_id: number | null; mode: string; solved: boolean; failed: boolean; used_hint: boolean; gave_up: boolean; solve_time_s: number | null; rating_before: number | null; rating_after: number | null } // sidecar/features/puzzles.py
   set_active_screen: { screen?: string | null } // sidecar/features/app.py
@@ -299,6 +300,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'report_status',
   'resign',
   'review_extras',
+  'rules_status',
   'save_game_pgn',
   'save_puzzle_attempt',
   'set_active_screen',
@@ -460,6 +462,7 @@ export function rpcClient(transport: RpcTransport) {
     report_status: <T>(params?: RpcParams['report_status']) => transport.request<T>('report_status', params),
     resign: <T>(params?: RpcParams['resign']) => transport.request<T>('resign', params),
     review_extras: <T>(params: RpcParams['review_extras']) => transport.request<T>('review_extras', params),
+    rules_status: <T>(params?: RpcParams['rules_status']) => transport.request<T>('rules_status', params),
     save_game_pgn: <T>(params: RpcParams['save_game_pgn']) => transport.request<T>('save_game_pgn', params),
     save_puzzle_attempt: <T>(params: RpcParams['save_puzzle_attempt']) => transport.request<T>('save_puzzle_attempt', params),
     set_active_screen: <T>(params?: RpcParams['set_active_screen']) => transport.request<T>('set_active_screen', params),

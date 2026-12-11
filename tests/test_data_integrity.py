@@ -53,16 +53,12 @@ def test_external_id_site_preferred_over_link():
     assert _external_id(headers) == "aaaa1111"
 
 
-@pytest.mark.xfail(
-    reason="TEST REVEALS BUG: _external_id does not strip a colour suffix despite "
-    "its docstring claiming awareness of one. A URL ending '/white' or '/black' "
-    "(as Lichess web URLs do) yields the literal 'black'/'white' as the game id. "
-    "Two different black games then collide on (source, external_id) and the "
-    "second is rejected by the unique index / IntegrityError.",
-    strict=True,
-)
 def test_external_id_strips_color_suffix():
+    # Fixed by SYNC-FIX C5 (it was a strict xfail: '/white' or '/black' was read as the game id, so two games of the same side
+    # collided on (source, external_id))
     assert _external_id({"Site": "https://lichess.org/abcd1234/black"}) == "abcd1234"
+    assert _external_id({"Site": "https://lichess.org/abcd1234/white?x=1#20"}) == "abcd1234"
+    assert _external_id({"Site": "https://lichess.org/abcd1234"}) == "abcd1234"
 
 
 # ── dedup unique index ───────────────────────────────────────────────────────

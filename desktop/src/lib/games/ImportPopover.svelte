@@ -103,8 +103,8 @@
   {#if note}
     <div class="note" role="status">{from ? `From ${from}: ` : ''}{note}</div>
     <ul class="issues">
-      {#each issues as issue (issue.index)}
-        <li><span class="where">Game {issue.index}, {issue.label}</span> <span class="why">{issue.imported ? 'stored incomplete' : 'skipped'}: {issue.reason}</span></li>
+      {#each issues as issue (`${issue.index}:${issue.reason}`)}
+        <li><span class="where">Game {issue.index}, {issue.label}</span> <span class="why">{issue.imported ? (issue.noId ? 'stored' : 'stored incomplete') : 'skipped'}: {issue.reason}</span></li>
       {/each}
     </ul>
   {/if}

@@ -160,6 +160,11 @@ def check_usernames(names: dict[str, str], *,
         if not name:
             out[platform] = None
             continue
+        from zugzwang.core import rules
+        off = rules.sync_refusal(platform)
+        if off:                               # UPDATE-1 U7: a site whose Sync is off is not fetched
+            out[platform] = {"status": "unreachable", "message": off}
+            continue
 
         def run(platform: str = platform, name: str = name) -> None:
             try:
@@ -200,7 +205,9 @@ def fetch_lichess_pgn(username: str, *, max_games: int | None = C.SYNC_MAX_GAMES
     if max_games is not None:
         params["max"] = max_games  # omitted ⇒ Lichess streams the full history
     query = urllib.parse.urlencode(params)
-    url = f"{_LICHESS_GAMES_URL.format(username=urllib.parse.quote(username))}?{query}"
+    # UPDATE-1 C3: the address from the rules file (core/rules.py: lichess.org only), the query from here
+    from zugzwang.core.rules import endpoint
+    url = f"{endpoint('lichess', 'games', username)}?{query}"
     return _http_get(
         url,
         {
@@ -281,14 +288,13 @@ def fetch_chesscom_records(
 
     Returns (pgn, numeric id, UUID) per game, oldest first. SYNC-FIX: the ids come from the archive's JSON (`url` ends in the number,
     `uuid` is the UUID), because the PGN's `Link` carries only the UUID since 2026-12 (review/scratch/syncfix/b1_read.out)."""
-    from zugzwang.core.game_identity import chesscom_ids_from_json
+    # UPDATE-1 C3: the ids and the archives' address through the rules file (core/rules.py)
+    from zugzwang.core.rules import chesscom_ids_from_json, endpoint
 
     username = username.strip().lower()
     if not username:
         raise SyncError("No Chess.com username configured.")
-    archives_url = _CHESSCOM_ARCHIVES_URL.format(
-        username=urllib.parse.quote(username)
-    )
+    archives_url = endpoint("chesscom", "archives", username)
     archives = _http_get_json(archives_url).get("archives", [])
 
     collected: list[tuple[str, str | None, str | None]] = []

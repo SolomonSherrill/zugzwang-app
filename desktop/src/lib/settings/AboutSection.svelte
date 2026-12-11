@@ -95,7 +95,7 @@
       <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
       {/if}
       <div>
-        <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts.'}</dd>
+        <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts and every 4 hours while it is open.'}</dd>
         <Button size="sm" disabled={!updateState.checkNow} onclick={() => updateState.checkNow?.()}>Check now</Button>
       </div>
     </dl>

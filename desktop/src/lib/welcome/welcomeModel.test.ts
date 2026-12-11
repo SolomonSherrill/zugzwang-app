@@ -110,7 +110,8 @@ describe('the backup before an update installs (FIX-1 E4, updateFlow.ts)', () =>
     const install = src.slice(src.indexOf('async function install()'), src.indexOf('async function download()'))
     expect(install).toMatch(/installAfterBackup\(\{[\s\S]*backup: \(\) => api\.backupNow\('update'\)[\s\S]*install: download/)
     expect(install).not.toMatch(/downloadAndInstall/)
-    expect(src).toMatch(/onanyway=\{download\}/)
+    // UPDATE-1 D: a failed required update's "Update anyway" reruns it without the backup; otherwise straight to the download
+    expect(src).toMatch(/onanyway=\{phase === 'required-failed' \? \(\) => runRequiredUpdate\(true\) : download\}/)
     const notice = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'UpdateNotice.svelte'), 'utf8')
     expect(notice).toMatch(/onclick=\{onanyway\}>Update anyway</)
   })

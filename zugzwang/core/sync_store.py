@@ -26,6 +26,15 @@ logger = logging.getLogger(__name__)
 SITE_NAMES = {"chesscom": "Chess.com", "lichess": "Lichess"}
 
 
+def unread_ids_message(site: str, n: int) -> str:
+    """SYNC-FIX C5: the warning when a sync stored games whose id it could not read (each checked first against the library by its
+    content: the start time, final position and moves). A game whose id cannot be read is never stored silently as new."""
+    games = f"{n} game{'s' if n != 1 else ''}"
+    return (f"{games} from {site} came without a game id Zugzwang could read, so "
+            f"{'they were' if n != 1 else 'it was'} added after checking by {'their' if n != 1 else 'its'} moves that "
+            f"{'they are' if n != 1 else 'it is'} not already in your library.")
+
+
 def _label(pgn: str) -> str:
     """"White vs Black" from a PGN's headers (the sync warning's words, as before)."""
     import re
@@ -42,6 +51,7 @@ class StoreResult:
     stopped: str | None = None      # the guard's message, when it stopped the sync
     skipped: list[str] = field(default_factory=list)   # AttributionPending messages
     stored_ids: list[int] = field(default_factory=list)
+    stored_without_id: int = 0      # SYNC-FIX C5: stored with no platform id read (checked by content first); never silent
 
 
 def store_fetched(db, source: str, games, *, cancelled=lambda: False) -> StoreResult:
@@ -97,5 +107,7 @@ def store_fetched(db, source: str, games, *, cancelled=lambda: False) -> StoreRe
             continue
         known.add(gid, pg.external_id, getattr(pg, "external_uuid", None), pg.played_at, pg.final_fen, pg.move_count)
         res.new += 1
+        if not pg.external_id and not getattr(pg, "external_uuid", None):
+            res.stored_without_id += 1
         res.stored_ids.append(gid)
     return res

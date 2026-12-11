@@ -33,6 +33,7 @@ def parse_tc(tc: str) -> tuple[int, int]:
 
 def chesscom_rating(username: str, speed: str) -> int | None:
     try:
+        PG._refuse("chesscom")          # UPDATE-1 U7: a site whose Sync is off is not fetched
         data = json.loads(PG._get(f"{PG.chesscom_api()}/pub/player/{urllib.parse.quote(username.lower(), safe='')}/stats",
                                   "application/json"))
     except PG.FetchError as exc:
@@ -47,6 +48,7 @@ def chesscom_rating(username: str, speed: str) -> int | None:
 
 def lichess_rating(username: str, mode: str) -> int | None:
     try:
+        PG._refuse("lichess")
         data = json.loads(PG._get(f"{PG.lichess_api()}/api/user/{urllib.parse.quote(username, safe='')}",
                                   "application/json"))
     except PG.FetchError as exc:

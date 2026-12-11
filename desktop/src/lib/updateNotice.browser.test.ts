@@ -63,8 +63,9 @@ describe.skipIf(!harnessBrowserInstalled())(`the update's notice after a failed 
 
   it('UpdateCheck wires install (the backup first) to Try again and download to Update anyway', () => {
     const src = readFileSync(resolve(here, 'UpdateCheck.svelte'), 'utf8')
-    expect(src).toMatch(/oninstall=\{install\}/)
-    expect(src).toMatch(/onanyway=\{download\}/)
+    // UPDATE-1 D: a required update's and a downloaded update's buttons go elsewhere; the offer's stay install and download
+    expect(src).toMatch(/oninstall=\{phase === 'required-failed' \? \(\) => runRequiredUpdate\(\) : phase === 'ready' \? \(\) => installNow\(true\) : install\}/)
+    expect(src).toMatch(/onanyway=\{phase === 'required-failed' \? \(\) => runRequiredUpdate\(true\) : download\}/)
     const install = src.slice(src.indexOf('async function install()'), src.indexOf('async function download()'))
     expect(install).toMatch(/installAfterBackup\(/)
   })

@@ -108,7 +108,10 @@ describe('off sends none; a dev build sends none (rulings S4, S5)', () => {
 describe('the wiring (UpdateCheck.svelte, read from its source: it runs only in a beta build with the updater plugin)', () => {
   const src = readFileSync(resolve(here, 'UpdateCheck.svelte'), 'utf8')
   it('checks through checkWithCount with the build flag, the switch and the stored periods', () => {
-    expect(src).toMatch(/checkWithCount\(\{\s*beta: BETA,\s*on: prefs\.countInstall,\s*now: new Date\(\),\s*store: localStore,\s*check: \(o\) => check\(\{ \.\.\.o, timeout: CHECK_TIMEOUT_MS \}\)/)
+    // UPDATE-1 D: one wrapper (counted) for the launch's check and the required update's, each passing its timeout
+    expect(src).toMatch(/checkWithCount\(\{\s*beta: BETA,\s*on: prefs\.countInstall,\s*now: new Date\(\),\s*store: localStore,\s*check: \(o\) => check\(\{ \.\.\.o, \.\.\.u \}\)/)
+    expect(src).toMatch(/counted\(\{ timeout: CHECK_TIMEOUT_MS \}\)/)
+    expect(src).not.toMatch(/counted\(\{ timeout: (?!CHECK_TIMEOUT_MS)/)
     expect(CHECK_TIMEOUT_MS).toBe(20_000)
     expect(src).not.toMatch(/await check\(\)/)
   })

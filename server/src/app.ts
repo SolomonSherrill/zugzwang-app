@@ -6,7 +6,7 @@
  * anonymous install count (updates.ts, its table install_counts from 0004); and (REPORTS-1) error reports the user chose to send
  * (reports.ts, its table error_reports from 0005, emptied of rows over 90 days old by the scheduled cleanup).
  *
- * Every route but /v1/health, /v1/handles/:handle, (STATS-1) /v1/updates/…/latest.json and (REPORTS-1) /v1/reports is signed with the account's
+ * Every route but /v1/health, /v1/handles/:handle, (STATS-1) /v1/updates/…/latest.json, (REPORTS-1) /v1/reports and (UPDATE-1) /v1/rules is signed with the account's
  * Ed25519 key (auth.ts).
  * Logging: nothing here logs a request or response body, and no IP address is written anywhere (V4);
  * an unexpected error logs its route and its message only.
@@ -20,6 +20,7 @@ import type { Lobby } from './lobby'
 import { isTimeControl, type Player } from './gamecore'
 import { updates } from './updates'
 import { REPORTS_PATH, reports } from './reports'
+import { RULES_PATH, rules } from './rules'
 
 export interface Env {
   DB: D1Database
@@ -692,6 +693,8 @@ async function dispatch(req: Request, env: Env, now: number): Promise<Response> 
   if (url.pathname.startsWith('/v1/updates/')) return (await updates(req, env, now)) ?? err(404, 'not_found', 'No such route.')
   // REPORTS-1: error reports the user chose to send (reports.ts), unsigned
   if (url.pathname === REPORTS_PATH) return await reports(req, env, now)
+  // UPDATE-1: the signed rules file (rules.ts), unsigned route, nothing logged or written
+  if (url.pathname === RULES_PATH) return await rules(req, env, now)
   let match: RegExpMatchArray | null = null
   const route = ROUTES.find(([m, re]) => m === req.method && (match = url.pathname.match(re)))
   if (!route || !match) {

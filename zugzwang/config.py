@@ -496,6 +496,18 @@ SYNC_AUTO_ANALYSE_RECENT = 100
 SYNC_COPY_GUARD_MIN = 10
 SYNC_COPY_GUARD_SHARE = 0.5
 
+# UPDATE-1 C (UPDATES.md U2, U6, U14): the signed rules file (core/rules.py). Where it is fetched (ZUGZWANG_RULES_URL overrides it;
+# "off" fetches nothing: the tests), how long a fetch may take, how old the last fetch may be before a sync fetches again, and the
+# two public keys a file may be signed with (the current and the next; their private halves are only at ~/.config/zugzwang/, never
+# in the repository). A file signed by any other key is refused.
+RULES_URL = "https://api.zugzwangapp.com/v1/rules"
+RULES_FETCH_TIMEOUT_S = 5.0
+RULES_REFRESH_S = 600.0
+RULES_PUBLIC_KEYS = {
+    "current": "bY5hkXFpUZPhEmXeIEfTnIFf+WmOo24G9PJCrgp2DJA=",   # key id f4aa49772dcc026d, made 2026-12-10
+    "next": "vTgLlk6CoIvvF/B1mHOH4ZeKT7AeEvYD2bBU/teT1kg=",      # key id 15a907af31b8037f, made 2026-12-10
+}
+
 # ── Insights ──────────────────────────────────────────────────────────────────
 
 # Game sources that count as the player's own games for Insights aggregation

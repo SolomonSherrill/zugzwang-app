@@ -17,6 +17,7 @@
  */
 import { MemoryLimiter, allowed, type RateLimitBinding } from './ratelimit'
 import { sha256Hex } from './encoding'
+import { channel, type Channel } from './rules'
 
 /** the fixed update address compiled into every beta (`.claude/rules/release.md`): the counter serves what it serves */
 export const FEED_URL = 'https://github.com/SolomonSherrill/zugzwang-app/releases/latest/download/latest.json'
@@ -95,19 +96,27 @@ async function count(env: { DB: D1Database }, periods: string[], version: string
   await env.DB.batch(periods.map((p) => add.bind(p, version, platform)))
 }
 
-async function feed(): Promise<Response> {
-  const res = await fetch(FEED_URL, {
+/** a release's own description (GitHub keeps each release's latest.json among its files): UPDATE-1 U15's `offer` */
+export const releaseFeedUrl = (version: string) =>
+  `https://github.com/SolomonSherrill/zugzwang-app/releases/download/v${version}/latest.json`
+
+async function feed(ch: Channel | null = null): Promise<Response> {
+  // UPDATE-1 U15: the rules' offer replaces GitHub's latest; a withdrawn latest with no offer is "no update" (204: the updater
+  // ends that check and asks again at the next one)
+  const res = await fetch(ch?.offer ? releaseFeedUrl(ch.offer) : FEED_URL, {
     headers: { Accept: 'application/json' },
     // Cloudflare's cache keeps GitHub's answer five minutes: a new release reaches the apps within five minutes
     cf: { cacheTtl: 300, cacheEverything: true },
   } as RequestInit)
   if (!res.ok) return new Response('the update feed is unavailable', { status: 502 })
   const text = await res.text()
+  let version: unknown
   try {
-    JSON.parse(text)
+    version = JSON.parse(text)?.version
   } catch {
     return new Response('the update feed is unavailable', { status: 502 })
   }
+  if (ch && typeof version === 'string' && ch.withdrawn.includes(version)) return new Response(null, { status: 204 })
   return new Response(text, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
@@ -127,7 +136,9 @@ export async function updates(
   const known = TARGETS.has(target) && ARCHES.has(arch) && VERSION.test(version)
   const periods = known ? parseMarkers(req.headers.get(COUNT_HEADER), now) : []
   const [served] = await Promise.all([
-    feed().catch(() => new Response('the update feed is unavailable', { status: 502 })),
+    channel(env, now)
+      .then((ch) => feed(ch))
+      .catch(() => new Response('the update feed is unavailable', { status: 502 })),
     count(env, periods, version, `${target}-${arch}`).catch((e) => {
       // the route and the message only (V4)
       console.error('error', 'count', e instanceof Error ? e.message : 'unknown')

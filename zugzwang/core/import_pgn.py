@@ -36,6 +36,7 @@ class ParsedGame:
     external_id: str | None = None   # source platform game id (sync dedup)
     not_owner: bool = False          # handles were configured and neither side matched
     external_uuid: str | None = None  # SYNC-FIX: Chess.com's game UUID (its Link since 2026-12; core/game_identity)
+    file_index: int = 0              # 1-based position in the file, as GameIssue.index (0: not from a file)
 
 
 @dataclass
@@ -161,6 +162,13 @@ _CHESSCOM_GAME_ID = re.compile(r"/(\d{6,})(?=[/?#]|$)")
 
 
 def _external_id(headers: chess.pgn.Headers) -> str | None:
+    """UPDATE-1 C3 (UPDATES.md U7): the platform id, read through the rules file's recipes (core/rules.py: Chess.com's number, else
+    Lichess's id). The code below them, kept as `_external_id_legacy`, is what the shipped recipes reproduce (tests/test_rules.py)."""
+    from .rules import ids_from_headers
+    return ids_from_headers(headers)[0]
+
+
+def _external_id_legacy(headers: chess.pgn.Headers) -> str | None:
     """Extract the source platform's game id from the Site (Lichess) or Link
     (Chess.com) header.
 
@@ -177,15 +185,26 @@ def _external_id(headers: chess.pgn.Headers) -> str | None:
             if found:
                 return found[-1]
         elif "lichess.org/" in url:
-            seg = url.rstrip("/").rsplit("/", 1)[-1]
-            # Lichess game ids are 8 chars; a study/embed adds a colour suffix.
-            seg = seg.split("#")[0].split("?")[0]
-            if seg:
-                return seg
+            # Lichess game ids are 8 chars; a game's web URL may add the side (`/<id>/black`), which the last segment used to be
+            # read as (SYNC-FIX C5: the xfail in tests/test_data_integrity.py). The query and fragment never belong to the id.
+            path = url.split("#")[0].split("?")[0]
+            segs = [s for s in path.split("lichess.org", 1)[1].split("/") if s]
+            if segs and segs[-1].lower() in ("white", "black"):
+                segs = segs[:-1]
+            if segs:
+                seg = segs[-1]
+                # a player's own view of a game is the 8-character id plus 4 (`/abcd1234efgh`): the game is the first 8
+                return seg[:8] if len(seg) == 12 and seg.isalnum() else seg
     return None
 
 
 def _external_uuid(headers: chess.pgn.Headers) -> str | None:
+    """UPDATE-1 C3: Chess.com's game UUID, read through the rules file's recipes; `_external_uuid_legacy` is the code they reproduce."""
+    from .rules import ids_from_headers
+    return ids_from_headers(headers)[1]
+
+
+def _external_uuid_legacy(headers: chess.pgn.Headers) -> str | None:
     """SYNC-FIX: Chess.com's game UUID from the Site or Link header (`…/game/live/<UUID>`, Chess.com's form since 2026-12), or None.
     `_external_id` reads only the numeric id, which such a Link no longer carries (the archive's JSON still does: platform_sync)."""
     from .game_identity import chesscom_uuid
@@ -368,4 +387,5 @@ def _parse(
             opening_name=last_opening[1] if last_opening else None,
             external_id=_external_id(headers),
             external_uuid=_external_uuid(headers),
+            file_index=index,
         )

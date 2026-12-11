@@ -12,6 +12,11 @@ on:
   push:
     tags: ["wintest-*"]
   workflow_dispatch:
+    inputs:
+      update_from:
+        description: 'UPDATE-1 B1: a JSON list of published tags to update from, e.g. ["v0.1.0-beta.33"]; empty runs the usual tests'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -28,6 +33,7 @@ env:
 jobs:
   tests:
     name: Windows x86_64 tests
+    if: ${{ !inputs.update_from }}
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -88,6 +94,7 @@ jobs:
   # installMode, so the update to the first quiet build still runs passive; the ones after it run quiet.
   update-install:
     name: Windows quiet update (the published installers)
+    if: ${{ !inputs.update_from }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
@@ -163,6 +170,115 @@ jobs:
           Start-Sleep -Seconds 10
           Run-Update 'passive' '/P /UPDATE /R /ARGS'
 
+      - name: Stop the app
+        if: always()
+        run: |
+          Get-Process | Where-Object { $_.ProcessName -match 'zugzwang|stockfish' } | Stop-Process -Force -ErrorAction SilentlyContinue
+
+  # UPDATE-1 B1 (UPDATES.md U10): the REAL update, as a tester's installed app does it. The published setup of an older beta is installed
+  # per-user and started with WebView2's remote debugging port; tools/win_update_probe.mjs reads its console and its update notice and
+  # presses "Update and restart" (the app's own check, download, signature check, exit and setup, in the installMode that build carries).
+  # Every process of the app, its sidecar, Stockfish and the setup is logged as it starts and stops; the installed files' versions and
+  # times before and after; the app's own logs. By hand only (workflow_dispatch with update_from); counts nothing (the counter's host
+  # points nowhere here, so the app asks GitHub's feed, which serves the same description the counter would).
+  update-real:
+    if: ${{ inputs.update_from }}
+    name: Real update from ${{ matrix.from }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ${{ fromJSON(inputs.update_from || '["none"]') }}
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: SolomonSherrill/zugzwang-app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Keep this run out of the install count
+        run: |
+          Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`n127.0.0.1 api.zugzwangapp.com`n::1 api.zugzwangapp.com"
+          ipconfig /flushdns | Out-Null
+          $addrs = @(); try { $addrs = [System.Net.Dns]::GetHostAddresses('api.zugzwangapp.com') } catch { }
+          if ($addrs | Where-Object { -not [System.Net.IPAddress]::IsLoopback($_) }) { throw "api.zugzwangapp.com still resolves off this runner" }
+      - name: The setup, and what GitHub's feed offers
+        run: |
+          New-Item -ItemType Directory -Force setup-old | Out-Null
+          gh release download ${{ matrix.from }} --repo $env:REPO --pattern '*_x64-setup.exe' --dir setup-old
+          $latest = gh release view --repo $env:REPO --json tagName -q .tagName
+          Write-Host "from ${{ matrix.from }}; GitHub's latest release: $latest"
+          $feed = Invoke-RestMethod "https://github.com/$env:REPO/releases/latest/download/latest.json"
+          Write-Host "latest.json: version $($feed.version); windows-x86_64 url $($feed.platforms.'windows-x86_64'.url)"
+      - name: Install it per-user
+        run: |
+          $setup = (Get-ChildItem setup-old\*.exe)[0].FullName
+          $p = Start-Process $setup -ArgumentList '/S' -PassThru -Wait
+          Write-Host "install: exit $($p.ExitCode)"
+          $exe = Join-Path $env:LOCALAPPDATA 'Zugzwang\Zugzwang.exe'
+          if (-not (Test-Path $exe)) { throw "Zugzwang.exe not at $exe" }
+          "APP=$exe" >> $env:GITHUB_ENV
+          $dir = Split-Path $exe
+          "APPDIR=$dir" >> $env:GITHUB_ENV
+          Write-Host "installed at $exe, version $((Get-Item $exe).VersionInfo.ProductVersion)"
+          Get-ChildItem $dir -Recurse -File | Where-Object { $_.Name -match '\.exe$|_version' } | ForEach-Object { "{0}  {1:u}  {2}" -f $_.FullName.Substring($dir.Length), $_.LastWriteTimeUtc, $_.Length } | Out-File before.txt
+          Get-Content before.txt | Write-Host
+      - name: Start the app, watch its processes, press "Update and restart"
+        run: |
+          $mon = Start-Job -ScriptBlock {
+            $prev = ''
+            $t0 = Get-Date
+            while (((Get-Date) - $t0).TotalSeconds -lt 420) {
+              $now = (Get-Process | Where-Object { $_.ProcessName -match 'zugzwang|stockfish|setup|^Un_|^Au_' } |
+                Sort-Object Id | ForEach-Object { "$($_.ProcessName)#$($_.Id) [$($_.Path)]" }) -join '; '
+              if ($now -ne $prev) { "{0,7:N1}s  {1}" -f ((Get-Date) - $t0).TotalSeconds, $(if ($now) { $now } else { '(none)' }); $prev = $now }
+              Start-Sleep -Milliseconds 250
+            }
+          }
+          # WebView2's per-app policy (it wins over what the app passes; the environment variable alone was ignored: UPDATE-1 B1, review/scratch/update1/b1_windows.md)
+          $pol = 'HKCU:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+          New-Item -Path $pol -Force | Out-Null
+          New-ItemProperty -Path $pol -Name 'Zugzwang.exe' -Value '--remote-debugging-port=9222' -PropertyType String -Force | Out-Null
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
+          Start-Process $env:APP
+          Start-Sleep -Seconds 15
+          Write-Host "== WebView2's processes and their arguments (is the debugging port among them?)"
+          Get-CimInstance Win32_Process -Filter "name='msedgewebview2.exe'" | ForEach-Object { Write-Host "  $($_.ProcessId): $($_.CommandLine.Substring(0, [math]::Min(300, $_.CommandLine.Length)))" }
+          $cdp = $false; try { Invoke-RestMethod http://127.0.0.1:9222/json/version -TimeoutSec 3 | Out-Null; $cdp = $true } catch { }
+          Write-Host "== DevTools on 9222: $cdp"
+          if ($cdp) { node tools/win_update_probe.mjs 9222 150 before } else { pwsh tools/win_update_uia.ps1 -WaitS 150 -Label before }
+          Write-Host "probe exit $LASTEXITCODE"
+          Start-Sleep -Seconds 120
+          Write-Host "== processes as they changed (seconds since the app started)"
+          Receive-Job $mon | Write-Host
+          Write-Host "== installed version after: $((Get-Item $env:APP).VersionInfo.ProductVersion)"
+          $run = Get-Process -Name Zugzwang -ErrorAction SilentlyContinue
+          Write-Host "== the app running now: $(if ($run) { "yes, pid $($run.Id -join ',')" } else { 'no' })"
+          Get-ChildItem $env:APPDIR -Recurse -File | Where-Object { $_.Name -match '\.exe$|_version' } | ForEach-Object { "{0}  {1:u}  {2}" -f $_.FullName.Substring($env:APPDIR.Length), $_.LastWriteTimeUtc, $_.Length } | Out-File after.txt
+          Write-Host "== files before -> after (name, time, size)"
+          Compare-Object (Get-Content before.txt) (Get-Content after.txt) | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" } | Write-Host
+          Get-ChildItem $env:APPDIR -Recurse -Filter '_version*' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.FullName): $(Get-Content $_.FullName -Raw)" }
+          Write-Host "== the setup the updater downloaded (TEMP)"
+          Get-ChildItem $env:TEMP -Recurse -Filter '*setup*.exe' -ErrorAction SilentlyContinue | ForEach-Object { "{0}  {1:u}  {2}" -f $_.FullName, $_.LastWriteTimeUtc, $_.Length } | Write-Host
+          $logs = Join-Path $env:LOCALAPPDATA 'dev.zugzwang.desktop\logs'
+          Write-Host "== the app's logs ($logs)"
+          Get-ChildItem $logs -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "-- $($_.Name)"; Get-Content $_.FullName -Tail 40 | Write-Host }
+      - name: If it runs again, read it once more (a second launch, as the next day's)
+        run: |
+          $run = Get-Process -Name Zugzwang -ErrorAction SilentlyContinue
+          if (-not $run) {
+            Start-Process $env:APP
+            Write-Host "started it again (it was not running)"
+            pwsh tools/win_update_uia.ps1 -WaitS 60 -Label second-launch
+          } else {
+            pwsh tools/win_update_uia.ps1 -WaitS 60 -Label after-relaunch
+          }
+          Write-Host "installed version: $((Get-Item $env:APP).VersionInfo.ProductVersion)"
       - name: Stop the app
         if: always()
         run: |

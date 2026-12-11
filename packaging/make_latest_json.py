@@ -13,6 +13,7 @@ release download URL for the tag (the public repository, BETA-PUB Q1).
 import argparse
 import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -22,6 +23,13 @@ UPDATERS = {
     "darwin-x86_64": "Zugzwang_darwin-x86_64.app.tar.gz",
     "windows-x86_64": "*_x64-setup.exe",
 }
+
+
+def whats_new_lines(text: str) -> str:
+    """UPDATE-1 U16: the release's notes for the update's offer: packaging/whats_new.md's bullets, one per line, plain text (the app
+    shows the first sentence of the first two: desktop/src/lib/requiredUpdate.ts notesLine)."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    return "\n".join(ln.strip()[2:].strip() for ln in text.splitlines() if ln.strip().startswith("- "))
 
 
 def main() -> None:
@@ -51,10 +59,15 @@ def main() -> None:
         raise SystemExit("error: no signed updater artifacts found")
     print(json.dumps({
         "version": a.tag.removeprefix("v"),
-        "notes": a.notes or f"Zugzwang {a.tag.removeprefix('v')}",
+        "notes": a.notes or _default_notes() or f"Zugzwang {a.tag.removeprefix('v')}",
         "pub_date": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "platforms": platforms,
     }, indent=2))
+
+
+def _default_notes() -> str:
+    p = Path(__file__).resolve().parent / "whats_new.md"
+    return whats_new_lines(p.read_text(encoding="utf-8")) if p.exists() else ""
 
 
 if __name__ == "__main__":

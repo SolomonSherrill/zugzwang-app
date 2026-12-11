@@ -69,6 +69,7 @@ from features import cost as F_cost  # noqa: E402
 from features import whynow as F_whynow  # noqa: E402
 from features import level as F_level  # noqa: E402
 from features import reports as F_reports  # noqa: E402
+from features import rules as F_rules  # noqa: E402
 from features.books import BookRunner, RelabelRunner  # noqa: E402
 from features.coach import CoachRunner  # noqa: E402
 from features.common import PROTOCOL_VERSION, _log_path  # noqa: E402
@@ -132,14 +133,14 @@ def _setup_file_logging() -> Path | None:
 # CLEAN-1 C: each feature module lists its own (`DEFERRED`).
 _DEFERRED_METHODS = frozenset().union(*(m.DEFERRED for m in (
     F_app, F_books, F_play, F_games, F_review, F_records, F_coach, F_insights, F_spar, F_maia, F_puzzles, F_trainer,
-    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level, F_whynow, F_reports)))
+    F_repertoire, F_explorer, F_friends, F_backups, F_check, F_cost, F_level, F_whynow, F_reports, F_rules)))
 
 
 class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.GamesMixin, F_review.ReviewMixin,
              F_records.RecordsMixin, F_coach.CoachMixin, F_insights.InsightsMixin, F_spar.SparMixin, F_maia.MaiaMixin,
              F_puzzles.PuzzlesMixin, F_trainer.TrainerMixin, F_repertoire.RepertoireMixin, F_explorer.ExplorerMixin,
              F_friends.FriendsMixin, F_backups.BackupsMixin, F_check.CheckMixin, F_cost.CostMixin,
-             F_level.LevelMixin, F_whynow.WhyNowMixin, F_reports.ReportsMixin):
+             F_level.LevelMixin, F_whynow.WhyNowMixin, F_reports.ReportsMixin, F_rules.RulesMixin):
     """Runs on the app thread; everything that touches the session or the DB
     goes through the inbox."""
 

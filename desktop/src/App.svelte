@@ -38,6 +38,7 @@
   import FriendGame from './lib/play/FriendGame.svelte'
   import { incomingChallenges, live, liveHooks, startLive } from './lib/friends/live.svelte'
   import UpdateCheck from './lib/UpdateCheck.svelte'
+  import RulesNotice from './lib/RulesNotice.svelte'
   import NoticeStack from './lib/shell/NoticeStack.svelte'
   import ReportLine from './lib/reports/ReportLine.svelte'
   import ReportDialog from './lib/reports/ReportDialog.svelte'
@@ -587,6 +588,8 @@
 <NoticeStack>
   {#if !spawnError}<HintLine {route} />{/if}
   <UpdateCheck />
+  <!-- UPDATE-1 (U7, U9): the rules file's banner, and the message of a site whose Sync is off -->
+  <RulesNotice />
   <!-- REPORTS-1 (R4-R6): "Something went wrong." with "Send a report", the latest one -->
   <ReportLine />
   <!-- Relabel on update (BETA item 5) -->

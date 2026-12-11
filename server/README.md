@@ -37,6 +37,7 @@ linked Chess.com / Lichess accounts, for the app's Friends screens. Published wi
 | DELETE | `/v1/account` | delete the account and every row about it |
 | GET | `/v1/updates/<target>/<arch>/<version>/latest.json` | STATS-1: GitHub's current `latest.json` (unsigned); with the app's `Zugzwang-Count` header, 1 added to each period's count (below) |
 | POST | `/v1/reports` | REPORTS-1: an error report or a flag the user chose to send (unsigned; below) |
+| GET | `/v1/rules` | UPDATE-1: the signed rules file (unsigned route; below), exactly as published; 404 before the first publish |
 | POST | `/v1/admin/remove-handle` | `{ handle }`, signed with the owner's admin key only (`scripts/admin.mjs`) |
 
 ## Test and run locally (no network, no Cloudflare account)
@@ -160,3 +161,16 @@ The steps, as run (and to redeploy). Nothing here prints or stores the token any
 8. **The app's address** is `FRIENDS_SERVER_URL` in `zugzwang/config.py`; `ZUGZWANG_FRIENDS_URL` overrides it
    (the tests, the end-to-end run).
 9. **Remove an abusive handle:** `node scripts/admin.mjs remove <handle> https://api.zugzwangapp.com`.
+
+## The rules file (UPDATE-1; UPDATES.md U8, U13-U15)
+
+`GET /v1/rules` serves one row of `rules_file` (`0006_rules_file.sql`): the signed envelope `tools/rules.py` published, byte for byte,
+read from D1 at most once a minute per instance and sent with `Cache-Control: public, max-age=60`. Nothing is logged and nothing is
+written when it is read. The app checks the signature (Ed25519, its own key pair, not the updater's), the schema, the serial and the
+expiry itself (`zugzwang/core/rules.py`). The update route reads the same file's `channels.beta`: `offer` replaces GitHub's latest
+with that release's own `latest.json`, and a withdrawn latest with no offer answers 204 ("no update").
+
+The owner's commands (from the repository root, with `~/.config/zugzwang/cloudflare-token` and the signing keys in place):
+`.venv/bin/python tools/rules.py status | sign | publish | off <site> "<message>" | on <site> | minimum <version> |
+withdraw <version> --offer <version> | banner "<text>" | ship` (the tool's docstring has each). `npm run installs` prints, after the
+totals, each version's share of each day's checks (`scripts/uptake.sql`, U18).

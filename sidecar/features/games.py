@@ -28,8 +28,9 @@ from zugzwang.core.engine_supervisor import DeathBreaker, SupervisedEngine
 from zugzwang.core.import_pgn import parse_pgn_report
 from zugzwang.core.openings import OpeningsBook
 from zugzwang.core.platform_sync import check_usernames, fetch_chesscom_games, fetch_lichess_games, SyncError
+from zugzwang.core import rules as core_rules
 from zugzwang.core.game_identity import names_a_platform
-from zugzwang.core.sync_store import store_fetched
+from zugzwang.core.sync_store import store_fetched, unread_ids_message
 
 from features import common
 from features.engine import EngineBudget, _analysis_engine_starter, _death_message
@@ -150,6 +151,11 @@ class SyncRunner:
         db: Database | None = None
         openings: OpeningsBook | None = None
         try:
+            # UPDATE-1 C3 (U6): a sync reads the rules file again when the last fetch is over RULES_REFRESH_S old (5 s at most)
+            try:
+                core_rules.store().refresh_if_stale()
+            except Exception:
+                logger.exception("rules: the refresh before a sync failed; the rules in force stay")
             db = Database(db_path)
             openings = OpeningsBook()
             for source, username in jobs:
@@ -235,6 +241,11 @@ class SyncRunner:
         fetch = self._FETCHERS.get(source)
         if fetch is None:
             raise SyncError(f"unknown sync source: {source}")
+        # UPDATE-1 C3 (UPDATES.md U7, U9): the rules file's switch for this site, and the minimum version, before any fetch
+        refused = core_rules.sync_refusal(source)
+        if refused:
+            logger.info("sync %s not run: %s", source, refused)
+            raise SyncError(refused)
 
         self._emit("sync_progress",
               {"phase": "fetching", "source": source, "done": 0, "total": 0})
@@ -247,6 +258,9 @@ class SyncRunner:
             self._emit("sync_warning", {"source": source, "message": f"Skipped {message}"})
         if stored.stopped is not None:
             raise SyncError(stored.stopped)
+        if stored.stored_without_id:            # C5: never silent
+            self._emit("sync_warning", {"source": source, "message": unread_ids_message(
+                {"chesscom": "Chess.com", "lichess": "Lichess"}.get(source, source), stored.stored_without_id)})
         new_count = stored.new
 
         # Only the account's most recent games, and the gaps inside what is already analysed, are analysed by a
@@ -668,7 +682,7 @@ class GamesMixin:
             if dup is None and names_a_platform(pg.pgn):
                 dup = known.match_content(pg.played_at, pg.final_fen, pg.move_count, pg.pgn, self._db.game_pgn)
             if dup is not None:
-                refused.append({"index": n, "label": _pgn_label(pg.pgn),
+                refused.append({"index": pg.file_index or n + 1, "label": _pgn_label(pg.pgn),
                                 "reason": (f"already in your library (game {pg.external_id})" if pg.external_id
                                            else "already in your library"),
                                 "imported": False})
@@ -693,10 +707,15 @@ class GamesMixin:
                 ))
                 mines.append(own)
                 known.add(game_ids[-1], pg.external_id, pg.external_uuid, pg.played_at, pg.final_fen, pg.move_count)
+                if not pg.external_id and not pg.external_uuid and names_a_platform(pg.pgn):
+                    # SYNC-FIX C5: a Chess.com or Lichess game whose id cannot be read is never stored silently
+                    refused.append({"index": pg.file_index or n + 1, "label": _pgn_label(pg.pgn), "imported": True, "noId": True,
+                                    "reason": "Zugzwang could not read its Chess.com or Lichess game id; checked by its moves, "
+                                              "it is not already in your library"})
             except AttributionPending as exc:
                 # Per game, not per file: one game nobody can attribute must not
                 # abort the rest, and must not be stored under a guessed colour.
-                refused.append({"index": n, "label": _pgn_label(pg.pgn),
+                refused.append({"index": pg.file_index or n + 1, "label": _pgn_label(pg.pgn),
                                 "reason": str(exc), "imported": False})
         if not game_ids:
             raise RuntimeError(refused[0]["reason"] if refused else "Nothing imported.")

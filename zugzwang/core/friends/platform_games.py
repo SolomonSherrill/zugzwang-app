@@ -44,10 +44,21 @@ GAP_S = 0.25
 MAX_WAIT_S = 60.0
 
 
+from zugzwang.core import rules  # noqa: E402  (UPDATE-1: the recipes and the switches)
+
+
 class FetchError(Exception):
     def __init__(self, message: str, status: int = 0) -> None:
         super().__init__(message)
         self.status = status
+
+
+def _refuse(site: str) -> None:
+    """UPDATE-1 U7: a site whose Sync is off in the rules file (or a build below its minimum) is not fetched for scouting either."""
+    from zugzwang.core import rules
+    why = rules.sync_refusal(site)
+    if why:
+        raise FetchError(why)
 
 
 def chesscom_api() -> str:
@@ -150,6 +161,7 @@ def _tc(tc: str | None) -> tuple[int | None, int | None]:
 # ── Chess.com ───────────────────────────────────────────────────────────────
 
 def chesscom_archives(username: str) -> list[str]:
+    _refuse("chesscom")
     url = f"{chesscom_api()}/pub/player/{urllib.parse.quote(username.lower(), safe='')}/games/archives"
     try:
         return list(json.loads(_get(url, "application/json")).get("archives", []))
@@ -191,7 +203,9 @@ def chesscom_rows(username: str, games: list[dict], eco_book) -> list[dict]:
         result = game.headers.get("Result", "*")
         rows.append({
             "site": "chesscom",
-            "platform_id": str(g.get("url", "")).rstrip("/").split("/")[-1] or str(g.get("uuid", "")),
+            # the game's number by the rules file's recipes (UPDATE-1 C3), else its UUID
+            "platform_id": rules.chesscom_ids_from_json(g)[0] or str(g.get("url", "")).rstrip("/").split("/")[-1]
+            or str(g.get("uuid", "")),
             "player": username.lower(),
             "white": w.get("username"), "black": b.get("username"),
             "white_elo": w.get("rating"), "black_elo": b.get("rating"),
@@ -278,6 +292,7 @@ def lichess_rows(username: str, games: list[dict], eco_book) -> list[dict]:
 
 
 def lichess_created(username: str) -> float | None:
+    _refuse("lichess")
     try:
         u = json.loads(_get(f"{lichess_api()}/api/user/{urllib.parse.quote(username, safe='')}",
                             "application/json"))
@@ -295,6 +310,7 @@ def fetch_lichess(username: str, *, since: datetime, until: datetime | None = No
               "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence"}
     if until is not None:
         params["until"] = int(until.timestamp() * 1000)
+    _refuse("lichess")
     url = (f"{lichess_api()}/api/games/user/{urllib.parse.quote(username, safe='')}?"
            + urllib.parse.urlencode(params))
     try:

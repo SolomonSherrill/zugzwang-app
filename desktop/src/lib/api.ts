@@ -19,6 +19,26 @@ export type Color = 'white' | 'black'
 
 export type GameSource = 'local' | 'imported' | 'lichess' | 'chesscom' | 'friends' | 'coach'
 
+/** UPDATE-1 (UPDATES.md U1-U9): the rules file in force, as the sidecar answers rules_status (zugzwang/core/rules.py status) */
+export interface RulesStatus {
+  serial: number
+  source: 'shipped' | 'kept'
+  key: string
+  issued: string
+  expires: string
+  /** what the last fetch did, in words */
+  fetch: string
+  banner: string | null
+  minVersion: string | null
+  offer: string | null
+  withdrawn: string[]
+  version: string
+  beta: boolean
+  /** a beta build below the minimum version: it must update before it opens; its Sync is off until it does */
+  belowMinimum: boolean
+  sites: Record<'chesscom' | 'lichess', { sync: boolean; message: string }>
+}
+
 export interface GameEndInfo {
   result: string // '1-0' | '0-1' | '1/2-1/2' | '*'
   termination: string
@@ -334,6 +354,8 @@ export interface ImportIssue {
   /** True = stored anyway, but truncated at the point parsing stopped. That is
    *  the case worth showing: it used to be counted as a plain success. */
   imported: boolean
+  /** SYNC-FIX C5: stored, whole, but its Chess.com or Lichess game id could not be read (checked by its moves first) */
+  noId?: boolean
 }
 
 export interface ImportResult {
@@ -1860,6 +1882,8 @@ export const api = {
   clientError: (screen: string, message: string, stack: string) =>
     rpc.client_error<{ ok: boolean }>({ screen, message, stack }),
   appInfo: () => rpc.app_info<AppInfo>(),
+  /** UPDATE-1 C3 (UPDATES.md U6, U7, U9): the rules file in force; fetch: read it again from the server first (5 s at most) */
+  rulesStatus: (fetch = false) => rpc.rules_status<RulesStatus>({ fetch }),
   /** REPORTS-1 C (STATS.md "REPORTS-1"): an error report's text, built and scrubbed by the sidecar; whether this build sends */
   reportBuild: (p: { where: 'screen' | 'app'; screen: string; kind: string; message: string; stack: string; usernames: string[] }) =>
     rpc.report_build<{ text: string; canSend: boolean }>(p),

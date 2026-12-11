@@ -38,4 +38,11 @@ describe('importSummary', () => {
       'Imported 0 games, 2 games skipped.',
     )
   })
+
+  // SYNC-FIX C5: a game stored whole whose platform id could not be read is said, apart from a truncated one
+  it('reports a game stored without a readable id apart from a truncated one', () => {
+    expect(importSummary(2, [issue(true, 1), { ...issue(true, 2), noId: true }])).toBe(
+      'Imported 2 games, 1 game stored incomplete, 1 game with no game id Zugzwang could read.',
+    )
+  })
 })

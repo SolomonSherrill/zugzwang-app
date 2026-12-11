@@ -28,3 +28,9 @@ def _isolated_user_dir(tmp_path, monkeypatch):
     monkeypatch.delenv("ZUGZWANG_FRIENDS_URL", raising=False)
     # FRIENDS-1B C: config now names the deployed server; a test that wants one starts its own
     monkeypatch.setattr("zugzwang.config.FRIENDS_SERVER_URL", "")
+    # UPDATE-1 C: the rules file is never fetched from the real server, and each test's store reads its own folder
+    monkeypatch.setenv("ZUGZWANG_RULES_URL", "off")
+    from zugzwang.core import rules
+    rules.reset()
+    yield
+    rules.reset()

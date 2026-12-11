@@ -49,10 +49,10 @@ def chesscom_uuid(text: str | None) -> str | None:
 
 
 def chesscom_ids_from_json(game: dict) -> tuple[str | None, str | None]:
-    """(numeric id, UUID) from one game of a Chess.com monthly archive: `url` ends in the number, `uuid` is the UUID."""
-    number = chesscom_number(str(game.get("url") or ""))
-    uuid = chesscom_uuid(str(game.get("uuid") or ""))
-    return number, uuid
+    """(numeric id, UUID) from one game of a Chess.com monthly archive: `url` ends in the number, `uuid` is the UUID. UPDATE-1 C3: read
+    through the rules file's recipes (core/rules.py), so tools/id_watch.py checks what the app reads."""
+    from zugzwang.core.rules import chesscom_ids_from_json as by_rules
+    return by_rules(game)
 
 
 def content_key(played_at: str | None, final_fen: str | None, move_count: int | None) -> tuple:
