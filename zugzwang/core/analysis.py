@@ -151,6 +151,34 @@ def _build_summary(
 
 # ── Whole-game analysis loop ─────────────────────────────────────────────────
 
+class SearchPending(BaseException):
+    """WEB-1 B1 (WEB.md Y2): raised by the website's engine when a search it was asked for has been started on its engine
+    worker and has not finished. `analyze_game_plies` answers it by yielding `("searching",)` and calling the same code again,
+    which then finds the search finished (the engine keeps it until `settled()`); everything it re-runs is a function of the
+    searches, so the retry gives the same answer, and each search is sent once, in order. A BaseException, so the core's
+    `except Exception` around a search (a failed search proves nothing) never takes it for a failure. The desktop's engine
+    never raises it."""
+
+
+def _settled(engine, call):
+    """WEB-1 B1: *call()*'s value; while the web's engine has a search of it running, `("searching",)` is yielded instead,
+    so the job's step returns and the core answers requests while the engine searches. Desktop: one call, nothing yielded."""
+    while True:
+        settle = getattr(engine, "settled", None)
+        try:
+            value = call()
+        except SearchPending:
+            yield ("searching",)
+            continue
+        except BaseException:
+            if callable(settle):
+                settle()                 # a call that failed keeps nothing for the next one
+            raise
+        if callable(settle):
+            settle()
+        return value
+
+
 def analyze_game_plies(
     engine: chess.engine.SimpleEngine,
     pgn_str: str,
@@ -272,12 +300,12 @@ def analyze_game_plies(
         # engine entirely, which made the `book` label unfalsifiable and left
         # ~19 % of every game with no eval to show.
         try:
-            info_list = engine.analyse(
+            info_list = yield from _settled(engine, lambda: engine.analyse(
                 board,
                 chess.engine.Limit(depth=depth),
                 multipv=C.ANALYSIS_MULTIPV,
                 game=this_game,
-            )
+            ))
         except DEATH as exc:
             yield ("engine_died", ply, fen_before, exc)
             return
@@ -331,7 +359,8 @@ def analyze_game_plies(
             lines=top_lines,
         ))
         if ply >= 2:
-            yield ("ply", ply - 2, total, _labelled(ply - 2, None))
+            ma_done = yield from _settled(engine, lambda: _labelled(ply - 2, None))
+            yield ("ply", ply - 2, total, ma_done)
 
         # Push the played move to get the resulting score
         board.push(move)
@@ -342,12 +371,12 @@ def analyze_game_plies(
         # Analyse the position *after* the played move from the opponent's
         # perspective, then negate to get the score from the mover's perspective
         try:
-            after_info = engine.analyse(
+            after_info = yield from _settled(engine, lambda: engine.analyse(
                 board,
                 chess.engine.Limit(depth=max(depth - 4, 10)),
                 multipv=1,
                 game=this_game,
-            )
+            ))
             score_after_cp, score_after_mate = _extract_score_negated(
                 after_info[0] if after_info else None
             )
@@ -376,10 +405,11 @@ def analyze_game_plies(
     final_lines: list[dict] = []
     if any(board.legal_moves):
         try:
-            final_lines = _lines_from_info(engine.analyse(
+            final_info = yield from _settled(engine, lambda: engine.analyse(
                 board, chess.engine.Limit(depth=depth), multipv=C.ANALYSIS_MULTIPV,
                 game=this_game,
-            ), board)
+            ))
+            final_lines = _lines_from_info(final_info, board)
         except DEATH as exc:
             yield ("engine_died", total, board.fen(), exc)
             return
@@ -389,8 +419,10 @@ def analyze_game_plies(
             return
 
     if total >= 2:
-        yield ("ply", total - 2, total, _labelled(total - 2, final_lines))
-    yield ("ply", total - 1, total, _labelled(total - 1, final_lines))
+        ma_done = yield from _settled(engine, lambda: _labelled(total - 2, final_lines))
+        yield ("ply", total - 2, total, ma_done)
+    ma_done = yield from _settled(engine, lambda: _labelled(total - 1, final_lines))
+    yield ("ply", total - 1, total, ma_done)
     # BOARD-2 E1 (owner, 2026-11-29: "checking brilliant moves should happen at the same time as analysis"): M1's proof
     # ("The only move that avoids mate.") for each brilliant ply, before the run is done, so a finished analysis has its
     # final labels and note and no brilliant job follows it. Each proven ply is sent again with its proof (the row is
@@ -403,7 +435,7 @@ def analyze_game_plies(
             return
         from .brilliant_backfill import ONLY_MOVE_DEPTH, only_move_proof
         try:
-            proof = only_move_proof(engine, ma)
+            proof = yield from _settled(engine, lambda: only_move_proof(engine, ma))
         except DEATH as exc:
             yield ("engine_died", total, board.fen(), exc)
             return

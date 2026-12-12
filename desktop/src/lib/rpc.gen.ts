@@ -85,17 +85,19 @@ export interface RpcParams {
   friends_unlink: { site?: string } // sidecar/features/friends.py
   game_pgn: { game_id: number; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
   game_report: { game_id: number; run_id?: number | null } // sidecar/features/review.py
+  games_overview: Record<string, never> // sidecar/features/games.py
   games_page: Record<string, unknown> // sidecar/features/games.py
   get_game: { game_id: number; run_id?: number | null } // sidecar/features/review.py
   get_puzzle_rating: Record<string, never> // sidecar/features/puzzles.py
   get_state: Record<string, never> // sidecar/features/play.py
-  home_summary: { now?: string | null } // sidecar/features/games.py
+  home_summary: { now?: string | null; reviewedOnly?: boolean } // sidecar/features/games.py
   import_pgn: { pgn?: string; usernames?: unknown[] | null; path?: string | null; mine?: boolean | null; side?: string | null } // sidecar/features/games.py
   import_puzzles: { csv_path?: string | null } // sidecar/features/puzzles.py
   insights: { color?: string; speeds?: string[] | null; since?: string | null; rated?: string; include_local?: boolean; view?: string } // sidecar/features/insights.py
   judge_move: { fen: string; uci: string } // sidecar/features/review.py
   label_line: { key: string; startFen: string; moves: string[]; fromIndex?: number; screen?: string; gameId?: number | null } // sidecar/features/review.py
   level_status: Record<string, never> // sidecar/features/level.py
+  library_import: { path: string } // sidecar/features/backups.py
   line_checks_delete: Record<string, never> // sidecar/features/check.py
   line_checks_status: Record<string, never> // sidecar/features/check.py
   list_games: { limit?: number | null } // sidecar/features/games.py
@@ -137,7 +139,7 @@ export interface RpcParams {
   report_status: Record<string, never> // sidecar/features/reports.py
   resign: Record<string, never> // sidecar/features/play.py
   review_extras: { game_id: number; run_id?: number | null } // sidecar/features/review.py
-  rules_status: { fetch?: boolean } // sidecar/features/rules.py
+  rules_status: { fetch?: boolean; raw?: string | null } // sidecar/features/rules.py
   save_game_pgn: { game_id: number; path: string; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
   save_puzzle_attempt: { puzzle_id: string; session_id: number | null; mode: string; solved: boolean; failed: boolean; used_hint: boolean; gave_up: boolean; solve_time_s: number | null; rating_before: number | null; rating_after: number | null } // sidecar/features/puzzles.py
   set_active_screen: { screen?: string | null } // sidecar/features/app.py
@@ -147,7 +149,7 @@ export interface RpcParams {
   spar_new_game: { opponent?: string; color?: string; time_control?: string; option?: string; aim?: string; rating?: number | null; fallback_reason?: string | null } // sidecar/features/spar.py
   spar_setup: { time_control?: string; opponent?: string } // sidecar/features/spar.py
   start_puzzle_session: { mode: string; time_limit_s?: number | null } // sidecar/features/puzzles.py
-  start_sync: { lichess?: string; chesscom?: string; depth?: number | null } // sidecar/features/games.py
+  start_sync: { lichess?: string; chesscom?: string; depth?: number | null; full?: boolean } // sidecar/features/games.py
   sync_status: { depth?: number | null } // sidecar/features/games.py
   threat: { fen: string } // sidecar/features/review.py
   trainer_attempt: { eco: string; name: string; color: string } // sidecar/features/trainer.py
@@ -248,6 +250,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'friends_unlink',
   'game_pgn',
   'game_report',
+  'games_overview',
   'games_page',
   'get_game',
   'get_puzzle_rating',
@@ -259,6 +262,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'judge_move',
   'label_line',
   'level_status',
+  'library_import',
   'line_checks_delete',
   'line_checks_status',
   'list_games',
@@ -410,6 +414,7 @@ export function rpcClient(transport: RpcTransport) {
     friends_unlink: <T>(params?: RpcParams['friends_unlink']) => transport.request<T>('friends_unlink', params),
     game_pgn: <T>(params: RpcParams['game_pgn']) => transport.request<T>('game_pgn', params),
     game_report: <T>(params: RpcParams['game_report']) => transport.request<T>('game_report', params),
+    games_overview: <T>(params?: RpcParams['games_overview']) => transport.request<T>('games_overview', params),
     games_page: <T>(params?: RpcParams['games_page']) => transport.request<T>('games_page', params),
     get_game: <T>(params: RpcParams['get_game']) => transport.request<T>('get_game', params),
     get_puzzle_rating: <T>(params?: RpcParams['get_puzzle_rating']) => transport.request<T>('get_puzzle_rating', params),
@@ -421,6 +426,7 @@ export function rpcClient(transport: RpcTransport) {
     judge_move: <T>(params: RpcParams['judge_move']) => transport.request<T>('judge_move', params),
     label_line: <T>(params: RpcParams['label_line']) => transport.request<T>('label_line', params),
     level_status: <T>(params?: RpcParams['level_status']) => transport.request<T>('level_status', params),
+    library_import: <T>(params: RpcParams['library_import']) => transport.request<T>('library_import', params),
     line_checks_delete: <T>(params?: RpcParams['line_checks_delete']) => transport.request<T>('line_checks_delete', params),
     line_checks_status: <T>(params?: RpcParams['line_checks_status']) => transport.request<T>('line_checks_status', params),
     list_games: <T>(params?: RpcParams['list_games']) => transport.request<T>('list_games', params),

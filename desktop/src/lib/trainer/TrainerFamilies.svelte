@@ -392,7 +392,7 @@
     color: var(--text);
   }
   .tabs button:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .tabs button:focus-visible {

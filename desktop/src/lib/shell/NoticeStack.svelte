@@ -13,14 +13,31 @@
     const r = document.querySelector('main.content')?.getBoundingClientRect()
     box = r ? { left: r.left, width: r.width } : null
   }
+  // WEB-1 E (REPORTS-1's gap 1: the quiet line covered Home's last row at 1440x940): while a notice shows, the content keeps
+  // the column's height clear at its foot (--notice-clearance on main.content's padding), so the last row scrolls above it
+  let stack: HTMLDivElement | undefined = $state()
+  function clearance() {
+    if (!stack) return
+    const h = stack.getBoundingClientRect().height
+    const bottom = parseFloat(getComputedStyle(stack).bottom) || 0
+    document.documentElement.style.setProperty('--notice-clearance', h > 0 ? `${Math.ceil(h + bottom + 8)}px` : '0px')
+  }
   onMount(() => {
     measure()
     addEventListener('resize', measure)
-    return () => removeEventListener('resize', measure)
+    const ro = new ResizeObserver(clearance)
+    if (stack) ro.observe(stack)
+    clearance()
+    return () => {
+      removeEventListener('resize', measure)
+      ro.disconnect()
+      document.documentElement.style.removeProperty('--notice-clearance')
+    }
   })
 </script>
 
 <div
+  bind:this={stack}
   class="notice-stack"
   data-testid="notice-stack"
   style:left={box ? `${box.left + box.width / 2}px` : '50%'}

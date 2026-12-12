@@ -1,6 +1,10 @@
 <!-- The tester-facing lines of the next release, one "- " bullet each; packaging/release_notes.py puts them under
 "What's new" in the release's notes. Replaced at each release (BETA.md: the release's entry). -->
-- Updates now download in the background as soon as one is offered, and install when you close the Zugzwang window, after a backup of your games. "Update and restart" still installs at once, and the offer shows what is new in the release. On a Mac, quitting with Cmd+Q skips the install; the next start offers it again.
-- Zugzwang checks for an update every 4 hours while it is open, not only when it starts, until it finds one.
-- If Chess.com or Lichess changes the way it sends your games, Zugzwang's developer can now pause Sync for that site (and the username check, friends' games and their starting ratings there), with a message saying why, instead of Zugzwang storing games it cannot read properly. A new form of a site's game links or download address can also be taught to Zugzwang without a new release. This comes from a small signed file Zugzwang reads from its own server; the request carries nothing about you (Privacy policy, version 5).
-- When an update is needed for Sync to keep working safely, Zugzwang backs up your games and installs it before you use the app. If that cannot finish, the app opens with Sync off and says why, with Try again.
+- Sync is quicker: once a sync of an account has finished in full with this version, each later sync starts a day before that sync's newest game (on Chess.com, at that day's month) instead of reading the account's whole history. "Check all games" in Settings → Game sync reads an account's whole history again.
+- Settings → Backups → Import… brings in a Zugzwang library from another computer or from Zugzwang's website: its games, reviews and Practice join yours, after a backup of your games.
+- The games list has a Moves column and shows rating changes: both players' on Lichess games, and yours on rated Chess.com games (from your previous rated game of the same kind).
+- In the games list, a game's "Analyse" button and its Share button are always shown on the row, not only when you point at it.
+- Home's average accuracy and win rate show once 5 of your games count for them, and say how many count so far.
+- Settings → Accounts says why a username could not be checked; a notice at the bottom of the window no longer covers a screen's last row; Review's panel says when a game is already being analysed instead of offering to analyse it.
+- In a narrow window the sidebar's icons have their names under them, and buttons you cannot use yet are easier to tell apart.
+- The Privacy policy is at version 6, which takes effect the day Zugzwang's website (zugzwangapp.com) opens: the website runs the app's review in your browser.

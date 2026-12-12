@@ -61,4 +61,10 @@ describe('the keyboard registry (BOARD-1 C8)', () => {
     // the tests run as a dev build: the default is on
     expect(sheet()).toEqual(sheet(true))
   })
+  it("the website's sheet lists its own screens and no Show threat (WEB-1 E, the checker's round 5)", () => {
+    const web = sheet(true, true)
+    expect(web.map((g) => g.screen)).toEqual(['Everywhere', 'Board', 'Review', 'Practice'])
+    expect(web.flatMap((g) => g.items.map((i) => i.does))).not.toContain('Show threat')
+    expect(sheet(true, false).map((g) => g.screen)).toContain('Analysis')
+  })
 })

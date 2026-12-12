@@ -1,0 +1,5 @@
+{
+  "//": "WEB-0: the engine files here and the worker's scripts are classic scripts (CommonJS in Node), not ES modules",
+  "type": "commonjs",
+  "private": true
+}

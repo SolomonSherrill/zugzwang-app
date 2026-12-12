@@ -52,7 +52,7 @@ export function soundFile(set: string, e: SoundEvent): string | null {
   const s = SOUND_SETS.find((x) => x.id === set) ?? SOUND_SETS[0]
   if (s.id === 'wood') {
     const f = WOOD_FILE[e]
-    return f ? `/sounds/wood/${f}` : null
+    return f ? `${import.meta.env.BASE_URL}sounds/wood/${f}` : null   // WEB-0: the site serves the app under its own path
   }
-  return `/sounds/${s.id}/${EVENT_FILE[e]}.mp3`
+  return `${import.meta.env.BASE_URL}sounds/${s.id}/${EVENT_FILE[e]}.mp3`
 }

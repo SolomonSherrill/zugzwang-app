@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<script>document.documentElement.className="js";</script>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Zugzwang: understand your chess games</title>
+<meta name="description" content="A free, open-source desktop app that reviews your own Chess.com and Lichess games with Stockfish 18 on your computer, and explains your moves in plain words.">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon.png" alt="">Zugzwang</a>
+  <nav class="links"><a href="../">Open in your browser</a><a href="../download/">Download</a><a href="../faq/">Questions</a><a href="https://github.com/SolomonSherrill/zugzwang-app">Source</a></nav>
+</header>
+
+<div class="hero">
+  <span class="tag">Free · open source · beta</span>
+  <h1>Understand your chess games.</h1>
+  <p class="sub">Zugzwang fetches your games from Chess.com or Lichess, analyses every move with Stockfish 18 on your own computer, and explains what each move did, in plain words.</p>
+  <div class="dl" id="dl">
+    <a class="btn primary" data-os="mac-arm" href="https://github.com/SolomonSherrill/zugzwang-app/releases/latest">Mac · Apple silicon <small id="sz-mac-arm"></small></a>
+    <a class="btn" data-os="mac-intel" href="https://github.com/SolomonSherrill/zugzwang-app/releases/latest">Mac · Intel <small id="sz-mac-intel"></small></a>
+    <a class="btn" data-os="win" href="https://github.com/SolomonSherrill/zugzwang-app/releases/latest">Windows 10/11 <small id="sz-win"></small></a>
+  </div>
+  <div class="meta"><span id="ver">Latest release</span> · updates install themselves · <a href="#install">first-time install help</a></div>
+  <div class="shot"><img src="../img/review.webp" width="2160" height="1350" alt="Zugzwang reviewing a game against the coach: the board with the threat drawn, a move card explaining a back-rank mate, the engine lines and the move list"></div>
+  <p class="caption">Game review: every move labelled, a card saying what happened, and a line saying what the move does.</p>
+</div>
+
+<section id="features" class="reveal">
+  <h2>A coach that only says what it can prove</h2>
+  <p class="lead">The explanations are built from the board and the engine's lines, and each kind of sentence is checked for truth before it ships. If it can't prove something, it doesn't say it.</p>
+</section>
+
+<section class="row reveal">
+  <div class="txt">
+    <span class="eyebrow">Coach</span>
+    <h2>Your patterns, not just one game</h2>
+    <p>Focus counts the mistakes that cost you most across all your games. Practice brings those positions back for you to try again. Spar puts you against a coach that plays like a person at your level, blunders included, and aims at those same mistakes.</p>
+  </div>
+  <div class="shot"><img src="../img/coach.webp" width="1800" height="1088" alt="The Coach screen: Focus with missed hanging pieces, mates in one and loose pieces, the Spar settings and Practice" loading="lazy"></div>
+</section>
+
+<section class="row flip reveal">
+  <div class="txt">
+    <span class="eyebrow">Openings</span>
+    <h2>Learn the openings you actually play</h2>
+    <p>Your repertoire comes from your own games. Each line shows how often it's played at your level or by strong players, and the trainer tests you on the lines you choose.</p>
+  </div>
+  <div class="shot"><img src="../img/openings.webp" width="1800" height="1341" alt="The opening trainer on the Ruy Lopez: the main line on the board, the lines most played first, and the training options" loading="lazy"></div>
+</section>
+
+<section class="row reveal">
+  <div class="txt">
+    <span class="eyebrow">Analysis</span>
+    <h2>Analyse any position</h2>
+    <p>Engine lines from Stockfish 18 beside an explorer of what players at your level, strong players or you yourself have played from the position. Annotate moves and copy the game out as PGN.</p>
+  </div>
+  <div class="shot"><img src="../img/analysis.webp" width="1800" height="1341" alt="Analysis of a Ruy Lopez position: engine lines at depth 24 and the explorer for players at your level" loading="lazy"></div>
+</section>
+
+<section class="reveal">
+  <p class="also"><span>Also in the app:</span> puzzles · insights across your games · play the engine or your friends · automatic updates</p>
+</section>
+
+<section id="install" class="reveal">
+  <h2>Installing</h2>
+  <p class="lead">Zugzwang isn't signed by Apple or Microsoft yet, so the first launch needs one extra click. After that, updates install normally.</p>
+  <div class="install">
+    <div class="card"><h3>Mac</h3><ol>
+      <li>Open the <code>.dmg</code> and drag Zugzwang into Applications, then open it.</li>
+      <li>macOS says it can't check the app: click <b>Done</b>.</li>
+      <li>Open System Settings → Privacy &amp; Security, scroll down and click <b>Open Anyway</b>, then confirm with your password.</li>
+      <li>If there's no Open Anyway, or macOS says the app is damaged, run this in Terminal once:<br><code>xattr -dr com.apple.quarantine /Applications/Zugzwang.app</code></li>
+    </ol></div>
+    <div class="card"><h3>Windows</h3><ol>
+      <li>Run the setup <code>.exe</code>. It installs for your user only, with no admin rights needed.</li>
+      <li>If “Windows protected your PC” appears, click <b>More info</b>, then <b>Run anyway</b>.</li>
+    </ol></div>
+  </div>
+</section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div>Zugzwang · <a href="https://github.com/SolomonSherrill/zugzwang-app/blob/main/LICENSE">GPL-3.0-or-later</a></div>
+    <div><a href="https://github.com/SolomonSherrill/zugzwang-app">Source code</a> · <a href="https://github.com/SolomonSherrill/zugzwang-app/blob/main/desktop/src/assets/legal/PRIVACY.md">Privacy</a> · <a href="mailto:privacy@zugzwangapp.com">privacy@zugzwangapp.com</a></div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  // Sections fade in as they scroll into view (off for reduced motion, and everything stays visible without JavaScript).
+  var els = document.querySelectorAll('.reveal');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }); }, {threshold: 0.12});
+    els.forEach(function(el){ io.observe(el); });
+  } else { els.forEach(function(el){ el.classList.add('in'); }); }
+
+  // A question card opens or closes on a click anywhere in it (not while selecting its text, not on a link).
+  document.querySelectorAll('.faq details').forEach(function(d){ d.addEventListener('click', function(e){
+    if (e.target.closest('summary') || e.target.closest('a')) return;
+    var sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed) return;
+    d.open = !d.open; }); });
+  // Point the buttons at the latest release's installers; on any failure they keep linking to the releases page.
+  var ua = navigator.userAgent, isWin = /Windows/.test(ua), isMac = /Macintosh|Mac OS X/.test(ua);
+  if (isWin) { var w = document.querySelector('[data-os=win]'), m = document.querySelector('[data-os=mac-arm]');
+    w.classList.add('primary'); m.classList.remove('primary'); w.parentNode.insertBefore(w, w.parentNode.firstChild); }
+  var pick = {'mac-arm': /_aarch64\.dmg$/, 'mac-intel': /_x64\.dmg$/, 'win': /_x64-setup\.exe$/};
+  fetch('https://api.github.com/repos/SolomonSherrill/zugzwang-app/releases/latest').then(function(r){ if(!r.ok) throw 0; return r.json(); })
+  .then(function(rel){
+    (rel.assets || []).forEach(function(a){ Object.keys(pick).forEach(function(k){ if (pick[k].test(a.name)) {
+      document.querySelector('[data-os="'+k+'"]').href = a.browser_download_url;
+      document.getElementById('sz-'+k).textContent = Math.round(a.size/1e6) + ' MB'; } }); });
+    if (rel.tag_name) document.getElementById('ver').textContent = 'Latest: ' + rel.tag_name;
+  }).catch(function(){});
+})();
+</script>
+</body>
+</html>

@@ -25,6 +25,9 @@
   import { checkLine, checksAnswered, checksFailed, checksStarted, connected, type CheckState, type Source } from '../settings/settingsModel'
   import { markWelcomed } from './welcome.svelte'
   import { tourCards, tourProgressText, type TourRoute } from './welcomeModel'
+  import { PLATFORM } from '../platform'
+  import MomentCard from '../web/MomentCard.svelte'
+  import { MOMENTS } from '../web/moments'
 
   interface Props {
     mode: 'welcome' | 'tour'
@@ -76,6 +79,18 @@
     sources = connected(names)
     syncing = true
     progress = null
+    if (PLATFORM === 'web') {
+      // WEB-1 E: the website brings every game in and reviews only what is asked: straight to Games, where they arrive
+      try {
+        await api.startSync(names.lichess, names.chesscom)
+        onnav('games')
+      } catch (e) {
+        syncError = e instanceof Error ? e.message : String(e)
+        syncing = false
+        busy = false
+      }
+      return
+    }
     step = 'cards'
     try {
       await api.startSync(names.lichess, names.chesscom)
@@ -115,7 +130,9 @@
     progress = d
     if (d.phase === 'analyzing' && d.done > 0) void checkLatest()
   }
+  let reviewedN = $state(0)
   const onDone = (d: SyncDoneEvent) => {
+    reviewedN += d.analyzed ?? 0
     if (d.source === 'lichess' || d.source === 'chesscom') markSynced(d.source)
     void checkLatest()
   }
@@ -128,7 +145,8 @@
 
   /** the cards are done (or skipped): the report at once if it is ready, else the wait for it (the replay goes Home) */
   function finishCards() {
-    if (mode === 'tour' && !syncing) return onnav('home')
+    // WEB-1 E (the checker's round 9): the website's sync reviews nothing, so its walkthrough never waits for a report
+    if (mode === 'tour' && (!syncing || PLATFORM === 'web')) return onnav('home')
     if (ready !== null) return onopen(ready)
     if (ended && none) return onnav('home')
     step = 'wait'
@@ -141,14 +159,22 @@
   })
 
   const fraction = $derived(progress && progress.phase === 'analyzing' && progress.total ? Math.min(1, progress.done / progress.total) : null)
+  // WEB-1 E (the checker's round 10): on the website a run is a sync (which reviews nothing) or a review the user started
+  const webRun = $derived(PLATFORM === 'web' ? (progress?.phase === 'analyzing' ? 'review' : 'sync') : null)
   const progressLine = $derived(
     syncError
-      ? `The sync stopped: ${syncError}`
+      ? `${webRun === 'review' ? 'The review stopped' : 'The sync stopped'}: ${syncError}`
       : none
         ? 'No games were found for these usernames yet.'
-        : syncing || ready === null
+        : syncing
           ? tourProgressText(progress, sources)
-          : 'Your games are analysed.',
+          : webRun === 'review'
+            ? reviewedN > 0 ? 'Your chosen games are reviewed.' : 'Review finished: no game was reviewed.'
+            : webRun === 'sync'
+              ? 'Your games are in. Review any of them from Games.'
+              : ready === null
+                ? tourProgressText(progress, sources)
+                : 'Your games are analysed.',
   )
 
   onMount(() => {
@@ -179,8 +205,41 @@
   </div>
 {/snippet}
 
-<div class="welcome" data-testid="welcome" data-step={step}>
-  {#if step === 'form'}
+<div class="welcome" class:web={PLATFORM === 'web' && step === 'form'} data-testid="welcome" data-step={step}>
+  {#if step === 'form' && PLATFORM === 'web'}
+    <!-- WEB-1 E: the website's first visit (the board WB1Start): two names, one button; the curated moment beside it -->
+    <div class="front" data-testid="first-visit">
+      <div class="door">
+        <h1>Review your chess games, right here.</h1>
+        <p class="lede">Free, and no account. Give your Chess.com or Lichess name: Zugzwang brings in every game, and you choose which ones to review.</p>
+        <label class="field">
+          <span class="flab">Chess.com username</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input type="text" spellcheck="false" autocomplete="off" placeholder="Your username" autofocus bind:value={chesscom}
+            onkeydown={(e) => e.key === 'Enter' && go()} />
+          {#if errors.chesscom}<span class="state err">{errors.chesscom}</span>
+          {:else if lines.chesscom}<span class="state check {lines.chesscom.tone}">{lines.chesscom.text}{#if lines.chesscom.detail}<span class="checkd"> {lines.chesscom.detail}</span>{/if}</span>{/if}
+        </label>
+        <label class="field">
+          <span class="flab">Lichess username <span class="opt">(optional)</span></span>
+          <input type="text" spellcheck="false" autocomplete="off" placeholder="Your username" bind:value={lichess}
+            onkeydown={(e) => e.key === 'Enter' && go()} />
+          {#if errors.lichess}<span class="state err">{errors.lichess}</span>
+          {:else if lines.lichess}<span class="state check {lines.lichess.tone}">{lines.lichess.text}{#if lines.lichess.detail}<span class="checkd"> {lines.lichess.detail}</span>{/if}</span>{/if}
+        </label>
+        <button type="button" class="bring" disabled={!canContinue} onclick={go}>{busy ? 'Checking…' : 'Bring in my games'}</button>
+        {#if syncError}<p class="state err" role="alert">{syncError}</p>{/if}
+        <ul class="facts">
+          <li><span class="dot" aria-hidden="true"></span><div><div class="ft">Your games stay in this browser</div><div class="fs">Nothing you play or review is uploaded. Install Zugzwang from your browser to keep them for good.</div></div></li>
+          <li><span class="dot" aria-hidden="true"></span><div><div class="ft">The app's own review, in this tab</div><div class="fs">Stockfish 18 runs on your computer, in this browser tab. Your reviews are never sent to a server.</div></div></li>
+          <li><span class="dot" aria-hidden="true"></span><div><div class="ft">You choose what to review</div><div class="fs">Every game comes in at once; a review runs only when you ask for one.</div></div></li>
+        </ul>
+        <!-- WEB-1 F (WEB.md Y12): the landing page's two other parts, now plain pages beside the app -->
+        <p class="pages" data-testid="first-visit-pages"><a href="download/">Zugzwang for Mac and Windows</a><span class="sep" aria-hidden="true">·</span><a href="faq/">Questions</a></p>
+      </div>
+      {#if MOMENTS.length}<MomentCard moments={MOMENTS} />{/if}
+    </div>
+  {:else if step === 'form'}
     <div class="panel" data-testid="welcome-form">
       <h1>Welcome to Zugzwang</h1>
       <p class="lede">Add your Chess.com or Lichess username, or both. Your games are brought in and analysed, newest first.</p>
@@ -242,6 +301,125 @@
 </div>
 
 <style>
+  /* WEB-1 E: the website's first visit (WB1Start) */
+  .front {
+    display: flex;
+    /* the card's top on the form's (WB1Start): the card is the taller of the two */
+    align-items: flex-start;
+    justify-content: center;
+    gap: 72px;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .door {
+    width: min(480px, 100%);
+    display: flex;
+    flex-direction: column;
+  }
+  .door h1 {
+    font-size: 28px;
+    line-height: 1.2;
+    font-weight: 600;
+    margin: 0 0 10px;
+  }
+  .door .lede {
+    font-size: 15px;
+    margin: 0 0 26px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .flab {
+    color: var(--text-2);
+  }
+  .opt {
+    color: var(--text-3);
+  }
+  .field input {
+    box-sizing: border-box;
+    width: 100%;
+  }
+  .bring {
+    width: 100%;
+    margin: 6px 0 26px;
+    background: var(--primary);
+    color: var(--primary-ink);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius-control);
+    padding: 10px 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bring:hover:not(:disabled) {
+    background: var(--primary-hover);
+  }
+  .bring:disabled {
+    background: var(--raised);
+    border-color: var(--raised);
+    color: var(--disabled-control);
+    cursor: default;
+  }
+  .bring:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  /* under the facts' text (their dot and gap: 16 px), in their size; the links underlined */
+  .pages {
+    margin: 8px 0 0;
+    padding-left: 16px;
+    color: var(--text-2);
+  }
+  .pages a {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--text-3);
+    text-underline-offset: 3px;
+  }
+  .pages .sep {
+    margin: 0 6px;
+  }
+  .pages a:hover {
+    color: var(--text);
+  }
+  .facts {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+  }
+  .facts li {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .facts .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--text-3);
+    margin-top: 7px;
+  }
+  .ft {
+    font-weight: 500;
+  }
+  .fs {
+    color: var(--text-3);
+  }
+  .checkd {
+    color: var(--text-3);
+  }
+  @media (max-width: 700px) {
+    .front {
+      gap: var(--space-6);
+    }
+    .welcome.web {
+      padding: var(--space-5) var(--space-4);
+      justify-content: flex-start;
+    }
+  }
   .welcome {
     min-height: 100%;
     display: flex;

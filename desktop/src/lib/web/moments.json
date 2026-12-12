@@ -1,0 +1,695 @@
+{
+ "version": 1,
+ "note": "WEB-1 E: the first screen's curated moments: the owner's 20 picks (2026-12-12) from review/reads/WEB-1-moments-1.md to -3.md (items 3, 6, 9, 16, 19, 23, 24, 28, 31, 37, 40, 42, 43, 44, 46, 47, 49, 53, 54, 55), copied from the candidates tools/web1/moments.py computed. Evaluations are White's view in pawns; none for a mate. Their why-now marks (WEB-1 F, addendum point 6) from tools/web1/moment_marks.py: the same pipeline again on each game, every sentence word for word as shipped (20 of 20, 2026-12-12).",
+ "moments": [
+  {
+   "id": "lichess-02AeY",
+   "source": "A public Lichess game, the mover rated 2609",
+   "fenBefore": "8/4k3/4p3/p2pP3/2pPb3/2K1P2B/PP2r3/4N1R1 b - - 4 54",
+   "fenAfter": "8/4k3/4p3/p2pP3/2pPb3/2K1r2B/PP6/4N1R1 w - - 0 55",
+   "san": "Rxe3+",
+   "moveText": "54... Rxe3+",
+   "uci": "e2e3",
+   "label": "great",
+   "sentence": "Their 54. Rg1 left the bishop on h3 unprotected, so 54... Rxe3+ now forks the king and the bishop.",
+   "line": [
+    "Kd2",
+    "Rxh3",
+    "Rg7+",
+    "Kd8",
+    "Rb7",
+    "a4"
+   ],
+   "evalBefore": -1.24,
+   "evalAfter": -1.59,
+   "find": {
+    "1100": 0.778,
+    "1500": 0.832,
+    "1900": 0.882
+   },
+   "marks": {
+    "their": "g3g1",
+    "red": [
+     "h3"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "e3",
+      "c3"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-00AB1",
+   "source": "A public Lichess game, the mover rated 1772",
+   "fenBefore": "8/7Q/3p1kp1/1p6/2b5/2q4P/5PPK/8 w - - 0 37",
+   "fenAfter": "7Q/8/3p1kp1/1p6/2b5/2q4P/5PPK/8 b - - 1 37",
+   "san": "Qh8+",
+   "moveText": "37. Qh8+",
+   "uci": "h7h8",
+   "label": "great",
+   "sentence": "Their 36... Qxc3 put the queen on c3, so 37. Qh8+ now skewers the king and the queen.",
+   "line": [],
+   "evalBefore": 5.71,
+   "evalAfter": 5.97,
+   "find": {
+    "1100": 0.529,
+    "1500": 0.734,
+    "1900": 0.86
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "c3"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "h8",
+      "f6"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-02TFJ",
+   "source": "A public Lichess game, the mover rated 1957",
+   "fenBefore": "8/p5p1/4p2p/3p1k2/5P2/1B1n1KP1/P6P/8 w - - 5 43",
+   "fenAfter": "8/p5p1/4p2p/3p1k2/5P2/3n1KP1/P1B4P/8 b - - 6 43",
+   "san": "Bc2",
+   "moveText": "43. Bc2",
+   "uci": "b3c2",
+   "label": "great",
+   "sentence": "Their 42... Nd3 left c2 unguarded, so 43. Bc2 now pins the knight to the king.",
+   "line": [
+    "e5",
+    "g4+",
+    "Kf6",
+    "Bxd3",
+    "e4+",
+    "Bxe4"
+   ],
+   "evalBefore": 3.67,
+   "evalAfter": 4.05,
+   "find": {
+    "1100": 0.415,
+    "1500": 0.41,
+    "1900": 0.386
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "d3"
+    ],
+    "yellow": null,
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-033rG",
+   "source": "A public Lichess game, the mover rated 1695",
+   "fenBefore": "5r1k/1p3qbp/3Q2p1/2P5/1P6/8/6PP/3R1NK1 b - - 2 29",
+   "fenAfter": "5r1k/1p4bp/3Q2p1/2P5/1P6/8/5qPP/3R1NK1 w - - 3 30",
+   "san": "Qf2+",
+   "moveText": "29... Qf2+",
+   "uci": "f7f2",
+   "label": "great",
+   "sentence": "Their 29. Qd6 took away a guard of f2, so 29... Qf2+ now mates in 3 on the back rank.",
+   "line": [],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.552,
+    "1500": 0.745,
+    "1900": 0.856
+   },
+   "marks": {
+    "their": "d4d6",
+    "red": [],
+    "yellow": null,
+    "check": [
+     [
+      "f2",
+      "g1"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-03E3Y",
+   "source": "A public Lichess game, the mover rated 1824",
+   "fenBefore": "2rr2k1/p6p/1p4p1/5p2/4pP2/PN2N1P1/1P5P/1K5R b - - 1 25",
+   "fenAfter": "2r3k1/p6p/1p4p1/5p2/4pP2/PN1rN1P1/1P5P/1K5R w - - 2 26",
+   "san": "Rd3",
+   "moveText": "25... Rd3",
+   "uci": "d8d3",
+   "label": "great",
+   "sentence": "Their 25. Ne3 put the knight on e3, so 25... Rd3 now forks the knight on b3 and the knight on e3.",
+   "line": [
+    "Re1",
+    "Rxb3",
+    "g4",
+    "Rd3",
+    "gxf5",
+    "gxf5"
+   ],
+   "evalBefore": -4.72,
+   "evalAfter": -4.62,
+   "find": {
+    "1100": 0.622,
+    "1500": 0.775,
+    "1900": 0.856
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "b3",
+     "e3"
+    ],
+    "yellow": null,
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-04MdN",
+   "source": "A public Lichess game, the mover rated 1584",
+   "fenBefore": "r1b1rqk1/pp3p1p/2n1p1pQ/3p3N/3P4/2PB4/P4PPP/R4RK1 w - - 3 18",
+   "fenAfter": "r1b1rqk1/pp3p1p/2n1pNpQ/3p4/3P4/2PB4/P4PPP/R4RK1 b - - 4 18",
+   "san": "Nf6+",
+   "moveText": "18. Nf6+",
+   "uci": "h5f6",
+   "label": "great",
+   "sentence": "Their 17... Qf8 left f6 unguarded, so 18. Nf6+ now mates in 2.",
+   "line": [
+    "Kh8",
+    "Qxh7#"
+   ],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.858,
+    "1500": 0.928,
+    "1900": 0.953
+   },
+   "marks": {
+    "their": "e7f8",
+    "red": [],
+    "yellow": null,
+    "check": [
+     [
+      "f6",
+      "g8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-00AFG",
+   "source": "A public Lichess game, the mover rated 1925",
+   "fenBefore": "r4rk1/5ppp/p3bp2/2q2N1Q/Ppp5/8/1PP2PPP/R2R2K1 w - - 0 22",
+   "fenAfter": "r4rk1/5ppp/p3bp1N/2q4Q/Ppp5/8/1PP2PPP/R2R2K1 b - - 1 22",
+   "san": "Nh6+",
+   "moveText": "22. Nh6+",
+   "uci": "f5h6",
+   "label": "brilliant",
+   "sentence": "Their 21... Qxc5 put the queen on c5, so 22. Nh6+ now uncovers an attack on the queen.",
+   "line": [],
+   "evalBefore": 5.19,
+   "evalAfter": 5.64,
+   "find": {
+    "1100": 0.262,
+    "1500": 0.637,
+    "1900": 0.811
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "c5"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "h6",
+      "g8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-02YGv",
+   "source": "A public Lichess game, the mover rated 1785",
+   "fenBefore": "1r3rk1/p7/2Q3pp/3p4/7P/4q3/2PR4/2K3R1 w - - 4 27",
+   "fenAfter": "1r3rk1/p7/6Qp/3p4/7P/4q3/2PR4/2K3R1 b - - 0 27",
+   "san": "Qxg6+",
+   "moveText": "27. Qxg6+",
+   "uci": "c6g6",
+   "label": "great",
+   "sentence": "Their 26... Qe3 left the pawn on g6 unguarded, so 27. Qxg6+ now mates in 2.",
+   "line": [],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.646,
+    "1500": 0.708,
+    "1900": 0.727
+   },
+   "marks": {
+    "their": "e4e3",
+    "red": [],
+    "yellow": null,
+    "check": [
+     [
+      "g6",
+      "g8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-02kCY",
+   "source": "A public Lichess game, the mover rated 1826",
+   "fenBefore": "8/8/8/7p/p1b4k/P6P/2p3P1/2B3K1 w - - 8 47",
+   "fenAfter": "8/8/8/7p/p1b4k/P6P/2p3PK/2B5 b - - 9 47",
+   "san": "Kh2",
+   "moveText": "47. Kh2",
+   "uci": "g1h2",
+   "label": "great",
+   "sentence": "Their 46... Kh4 left h2 unguarded, so 47. Kh2 now mates in 2.",
+   "line": [
+    "Bf1",
+    "g3#"
+   ],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.485,
+    "1500": 0.359,
+    "1900": 0.303
+   },
+   "marks": {
+    "their": "g3h4",
+    "red": [],
+    "yellow": null,
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-03gNg",
+   "source": "A public Lichess game, the mover rated 1837",
+   "fenBefore": "r4rk1/pp2b1pp/2n2p2/4p3/8/2qB1QB1/P4P1P/R3R1K1 w - - 0 19",
+   "fenAfter": "r4rk1/pp2b1pB/2n2p2/4p3/8/2q2QB1/P4P1P/R3R1K1 b - - 0 19",
+   "san": "Bxh7+",
+   "moveText": "19. Bxh7+",
+   "uci": "d3h7",
+   "label": "brilliant",
+   "sentence": "Their 18... Qxc3 put the queen on c3, so 19. Bxh7+ now uncovers an attack on the queen.",
+   "line": [
+    "Kxh7",
+    "Qxc3",
+    "Bb4",
+    "Qd3+",
+    "f5",
+    "Red1"
+   ],
+   "evalBefore": 4.4,
+   "evalAfter": 4.56,
+   "find": {
+    "1100": 0.18,
+    "1500": 0.551,
+    "1900": 0.814
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "c3"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "h7",
+      "g8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-03tzC",
+   "source": "A public Lichess game, the mover rated 1836",
+   "fenBefore": "r3kb1r/pp2pppp/5nn1/3P4/2p1P1b1/2P2NB1/PqB1Q1PP/RN2K2R w KQkq - 0 13",
+   "fenAfter": "r3kb1r/pp2pppp/5nn1/3P4/B1p1P1b1/2P2NB1/Pq2Q1PP/RN2K2R b KQkq - 1 13",
+   "san": "Ba4+",
+   "moveText": "13. Ba4+",
+   "uci": "c2a4",
+   "label": "great",
+   "sentence": "Their 12... Qxb2 put the queen on b2, so 13. Ba4+ now uncovers an attack on the queen.",
+   "line": [
+    "b5",
+    "Qxb2",
+    "bxa4",
+    "Qb7",
+    "Rd8",
+    "Nbd2"
+   ],
+   "evalBefore": 5.43,
+   "evalAfter": 5.46,
+   "find": {
+    "1100": 0.337,
+    "1500": 0.428,
+    "1900": 0.534
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "b2"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "a4",
+      "e8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-03ELV",
+   "source": "A public Lichess game, the mover rated 2172",
+   "fenBefore": "r3r3/pp3p1k/2p3pb/3b4/8/2qB2QP/P1P3P1/3R1R1K w - - 0 23",
+   "fenAfter": "r3r3/pp3p1k/2p3Bb/3b4/8/2q3QP/P1P3P1/3R1R1K b - - 0 23",
+   "san": "Bxg6+",
+   "moveText": "23. Bxg6+",
+   "uci": "d3g6",
+   "label": "brilliant",
+   "sentence": "Their 22... Bxh6 left the queen on c3 unprotected, so 23. Bxg6+ now uncovers an attack on the queen.",
+   "line": [
+    "fxg6",
+    "Qxc3",
+    "Re3",
+    "Qb4",
+    "Rxh3+",
+    "Kg1"
+   ],
+   "evalBefore": 2.57,
+   "evalAfter": 2.69,
+   "find": {
+    "1100": 0.244,
+    "1500": 0.518,
+    "1900": 0.74
+   },
+   "marks": {
+    "their": "g7h6",
+    "red": [
+     "c3"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "g6",
+      "h7"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-03Ooe",
+   "source": "A public Lichess game, the mover rated 2617",
+   "fenBefore": "6k1/p5pp/1bp1r3/3P4/2p4P/5QK1/PP4P1/8 b - - 0 29",
+   "fenAfter": "6k1/p5pp/1bp5/3P4/2p4P/4rQK1/PP4P1/8 w - - 1 30",
+   "san": "Re3",
+   "moveText": "29... Re3",
+   "uci": "e6e3",
+   "label": "great",
+   "sentence": "Their 29. d5 opened the diagonal for your bishop on b6, so 29... Re3 now pins the queen to the king.",
+   "line": [
+    "Qxe3",
+    "Bxe3",
+    "dxc6",
+    "Bb6",
+    "Kf4",
+    "Kf7"
+   ],
+   "evalBefore": -3.79,
+   "evalAfter": -3.97,
+   "find": {
+    "1100": 0.027,
+    "1500": 0.083,
+    "1900": 0.19
+   },
+   "marks": {
+    "their": "d4d5",
+    "red": [
+     "f3"
+    ],
+    "yellow": "d4",
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-03RRS",
+   "source": "A public Lichess game, the mover rated 2230",
+   "fenBefore": "5rk1/p4ppp/2N2n2/2p5/5P2/1PqB1Q1P/2P3P1/7K w - - 2 25",
+   "fenAfter": "5rk1/p4ppB/2N2n2/2p5/5P2/1Pq2Q1P/2P3P1/7K b - - 0 25",
+   "san": "Bxh7+",
+   "moveText": "25. Bxh7+",
+   "uci": "d3h7",
+   "label": "brilliant",
+   "sentence": "Their 24... Qc3 put the queen on c3, so 25. Bxh7+ now uncovers an attack on the queen.",
+   "line": [
+    "Kxh7",
+    "Qxc3",
+    "Re8",
+    "Ne5",
+    "Nh5",
+    "Qf3"
+   ],
+   "evalBefore": 5.29,
+   "evalAfter": 5.91,
+   "find": {
+    "1100": 0.039,
+    "1500": 0.111,
+    "1900": 0.23
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "c3"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "h7",
+      "g8"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-048Ua",
+   "source": "A public Lichess game, the mover rated 1834",
+   "fenBefore": "4rrk1/pp3ppp/5q2/2bp4/8/2PQ4/PP1NRPPP/4R1K1 b - - 3 16",
+   "fenAfter": "4rrk1/pp3ppp/5q2/3p4/8/2PQ4/PP1NRbPP/4R1K1 w - - 0 17",
+   "san": "Bxf2+",
+   "moveText": "16... Bxf2+",
+   "uci": "c5f2",
+   "label": "brilliant",
+   "sentence": "Their 16. Rae1 put the rook on e1, so 16... Bxf2+ now forks the king and the rook.",
+   "line": [
+    "Rxf2",
+    "Rxe1+",
+    "Nf1",
+    "Qe6",
+    "a4",
+    "Qe4"
+   ],
+   "evalBefore": -4.97,
+   "evalAfter": -4.83,
+   "find": {
+    "1100": 0.156,
+    "1500": 0.199,
+    "1900": 0.307
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "e1"
+    ],
+    "yellow": null,
+    "check": [
+     [
+      "f2",
+      "g1"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-04sEr",
+   "source": "A public Lichess game, the mover rated 1785",
+   "fenBefore": "r3kb1r/p2b2p1/2p1pP2/q5N1/Pn1PB2p/1Q5P/1P2NPP1/R4RK1 b kq - 0 20",
+   "fenAfter": "r3kb1r/p2b2p1/2p1pP2/6q1/Pn1PB2p/1Q5P/1P2NPP1/R4RK1 w kq - 0 21",
+   "san": "Qxg5",
+   "moveText": "20... Qxg5",
+   "uci": "a5g5",
+   "label": "great",
+   "sentence": "Their 20. exf6 opened the fifth rank for your queen on a5, so 20... Qxg5 now wins the knight on g5.",
+   "line": [
+    "fxg7",
+    "Qxg7",
+    "Rfe1",
+    "Bd6",
+    "Nf4",
+    "Rh6"
+   ],
+   "evalBefore": -2.01,
+   "evalAfter": -1.91,
+   "find": {
+    "1100": 0.072,
+    "1500": 0.151,
+    "1900": 0.27
+   },
+   "marks": {
+    "their": "e5f6",
+    "red": [],
+    "yellow": "e5",
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-03zfX",
+   "source": "A public Lichess game, the mover rated 2387",
+   "fenBefore": "1rb2rk1/p1q2pnp/2pR1Q2/1p4P1/4P3/1P3NNP/P7/1K5R b - - 0 27",
+   "fenAfter": "1rb1nrk1/p1q2p1p/2pR1Q2/1p4P1/4P3/1P3NNP/P7/1K5R w - - 1 28",
+   "san": "Ne8",
+   "moveText": "27... Ne8",
+   "uci": "g7e8",
+   "label": "great",
+   "sentence": "Their 27. Rxd6 put the rook on d6, so 27... Ne8 now forks the queen and the rook.",
+   "line": [
+    "Qc3",
+    "Qxd6",
+    "e5",
+    "Qg6+",
+    "Kb2",
+    "Ng7"
+   ],
+   "evalBefore": -2.18,
+   "evalAfter": -2.93,
+   "find": {
+    "1100": 0.128,
+    "1500": 0.046,
+    "1900": 0.036
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "f6",
+     "d6"
+    ],
+    "yellow": null,
+    "check": []
+   }
+  },
+  {
+   "id": "lichess-06OET",
+   "source": "A public Lichess game, the mover rated 1884",
+   "fenBefore": "1k1r3r/pp2np1p/5p2/qQb2b2/8/1BN2N2/PP3PPP/2KR3R b - - 14 19",
+   "fenAfter": "1k1r3r/pp2np1p/5p2/1Qb2b2/8/1Bq2N2/PP3PPP/2KR3R w - - 0 20",
+   "san": "Qxc3+",
+   "moveText": "19... Qxc3+",
+   "uci": "a5c3",
+   "label": "brilliant",
+   "sentence": "Their 19. Qb5 took away a guard of the rook on d1, so 19... Qxc3+ now mates in 2.",
+   "line": [
+    "bxc3",
+    "Ba3#"
+   ],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.002,
+    "1500": 0.002,
+    "1900": 0.004
+   },
+   "marks": {
+    "their": "e2b5",
+    "red": [],
+    "yellow": "d1",
+    "check": [
+     [
+      "c3",
+      "c1"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-07CXf",
+   "source": "A public Lichess game, the mover rated 1906",
+   "fenBefore": "1k2r2r/8/QPp2p2/6p1/1R2B1np/3P2P1/PR4KP/2B1q3 b - - 0 33",
+   "fenAfter": "1k2r2r/8/QPp2p2/6p1/1R2B1n1/3P2Pp/PR4KP/2B1q3 w - - 0 34",
+   "san": "h3+",
+   "moveText": "33... h3+",
+   "uci": "h4h3",
+   "label": "great",
+   "sentence": "Their 33. Qxa6 left e5 unguarded, so 33... h3+ now mates in 2.",
+   "line": [
+    "Kf3",
+    "Ne5#"
+   ],
+   "evalBefore": null,
+   "evalAfter": null,
+   "find": {
+    "1100": 0.551,
+    "1500": 0.721,
+    "1900": 0.77
+   },
+   "marks": {
+    "their": "a5a6",
+    "red": [],
+    "yellow": "e5",
+    "check": [
+     [
+      "h3",
+      "g2"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "lichess-09VPj",
+   "source": "A public Lichess game, the mover rated 1782",
+   "fenBefore": "1r3rk1/p1q3bp/1p2R1p1/5p2/2N3N1/2P2P2/PPQ3PP/3R2K1 b - - 0 23",
+   "fenAfter": "1r3rk1/p5bp/1p2R1p1/5p2/2q3N1/2P2P2/PPQ3PP/3R2K1 w - - 0 24",
+   "san": "Qxc4",
+   "moveText": "23... Qxc4",
+   "uci": "c7c4",
+   "label": "great",
+   "sentence": "Their 23. Rxe6 left the knight on c4 unprotected, so 23... Qxc4 now takes the knight on c4 and hits the rook on e6.",
+   "line": [
+    "Qe2",
+    "Qxe2",
+    "Rxe2",
+    "fxg4",
+    "fxg4",
+    "a5"
+   ],
+   "evalBefore": -3.5,
+   "evalAfter": -3.51,
+   "find": {
+    "1100": 0.183,
+    "1500": 0.193,
+    "1900": 0.302
+   },
+   "marks": {
+    "their": null,
+    "red": [
+     "e6"
+    ],
+    "yellow": null,
+    "check": []
+   }
+  }
+ ]
+}

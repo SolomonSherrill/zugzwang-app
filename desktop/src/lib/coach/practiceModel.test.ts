@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueLine, minutesLeft, percent, promptText, sourceParts } from './practiceModel'
+import { dueLine, minutesLeft, percent, promptText, sourceParts, fewItemsText, FEW_ITEMS } from './practiceModel'
 import type { PracticeItem } from '../api'
 
 const base: PracticeItem = {
@@ -27,5 +27,15 @@ describe('Practice words (COACH-2 C)', () => {
     expect(dueLine({ due: 7, minutes: 5 })).toBe('due today, about 5 minutes')
     expect(percent(0.678)).toBe('68%')
     expect(percent(null)).toBe('—')
+  })
+})
+
+
+describe('WEB-1 E: the website\'s few-items state', () => {
+  it('says how many and that reviewing more adds more, until FEW_ITEMS', () => {
+    expect(fewItemsText(0)).toBe('No positions from your games yet: review a game and the moments you missed in it come here. Until then, puzzles not from your games.')
+    expect(fewItemsText(1)).toBe('1 position from your games so far. Each game you review adds the moments you missed in it.')
+    expect(fewItemsText(4)).toBe('4 positions from your games so far. Each game you review adds the moments you missed in it.')
+    expect(fewItemsText(FEW_ITEMS)).toBeNull()
   })
 })

@@ -25,13 +25,16 @@ DEFERRED: frozenset[str] = frozenset({"rules_status"})
 
 
 class RulesMixin:
-    def rpc_rules_status(self, req_id, fetch: bool = False) -> None:
+    def rpc_rules_status(self, req_id, fetch: bool = False, raw: str | None = None) -> None:
         """{"serial", "source": "shipped" | "kept", "key", "issued", "expires", "fetch", "banner", "minVersion", "offer", "withdrawn",
-        "version", "beta", "belowMinimum", "sites": {site: {"sync", "message"}}}; *fetch* fetches the file again first."""
+        "version", "beta", "web", "belowMinimum", "sites": {site: {"sync", "message"}}}; *fetch* fetches the file again first; *raw*
+        (WEB-1 F: the website's page fetched it) is a fetched file handed in, checked and kept as one."""
 
         def run() -> None:
             try:
-                if fetch:
+                if raw is not None:
+                    core_rules.store().take(raw.encode("utf-8"))
+                elif fetch:
                     core_rules.store().fetch()
                 common._reply(req_id, core_rules.status())
             except Exception as exc:

@@ -55,7 +55,7 @@
     cursor: default;
   }
   input[type='range']:disabled::-webkit-slider-thumb {
-    background: var(--disabled);
+    background: var(--disabled-control);
     cursor: default;
   }
   input[type='range']:focus-visible {
@@ -68,7 +68,7 @@
     font-variant-numeric: tabular-nums;
   }
   .val.off {
-    color: var(--disabled);
+    color: var(--disabled-control);
   }
   .note {
     margin: 0;

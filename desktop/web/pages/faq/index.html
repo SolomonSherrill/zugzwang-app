@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<script>document.documentElement.className="js";</script>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questions about Zugzwang</title>
+<meta name="description" content="Questions about Zugzwang, the desktop app and the website: what it costs, where your games come from, what it counts and sends.">
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="../"><img src="../img/icon.png" alt="">Zugzwang</a>
+  <nav class="links"><a href="../">Open in your browser</a><a href="../download/">Download</a><a href="../faq/">Questions</a><a href="https://github.com/SolomonSherrill/zugzwang-app">Source</a></nav>
+</header>
+
+<section id="faq">
+  <h2>Questions</h2>
+  <div class="faq">
+    <details><summary>Is it free?</summary><p>Yes. Zugzwang is free and open source under the GPL (version 3 or later), and the source code is on GitHub.</p></details>
+    <details><summary>Which computers does it run on?</summary><p>Macs with Apple silicon or an Intel processor, and Windows 10 or 11.</p></details>
+    <details><summary>Where do my games come from?</summary><p>You give it your Chess.com or Lichess username and it fetches your games, newest first. Stockfish 18 analyses them on your own computer.</p></details>
+    <details><summary>How do updates work?</summary><p>Updates come through the app itself, so you only download it once. The extra click on first launch is only needed that first time.</p></details>
+    <details><summary>Does the app count me?</summary><p>Only as an anonymous total. The first update check each day, week and month adds one to a count kept by version and platform, with no account, address or identifier attached. You can turn it off in Settings, under About.</p></details>
+    <details><summary>Is it finished?</summary><p>It's a beta: it works, and it still has rough edges.</p></details>
+    <details><summary>What is the website?</summary><p>Zugzwang in your browser: the app's own review, with Stockfish 18 running on your device. Your games and reviews stay in this browser's storage; nothing of yours is uploaded. Settings lets you download your library as one file, import it into the app, or delete it from this browser.</p></details>
+    <details><summary>Does the website count me?</summary><p>Only as an anonymous total. The first visit each day, week and month adds one to a count kept by the site's version, with no account, address, cookie or identifier attached. You can turn it off in Settings, under About.</p></details>
+    <details><summary>What does the website send?</summary><p>It fetches its own files, your games from Chess.com or Lichess when you ask, and the rules file that can pause a sync. It sends the anonymous visit count above, unless you turn it off; the download page asks GitHub for the latest release. An error report goes only if you choose to send one, and only what the report dialog shows you.</p></details>
+  </div>
+</section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div>Zugzwang · <a href="https://github.com/SolomonSherrill/zugzwang-app/blob/main/LICENSE">GPL-3.0-or-later</a></div>
+    <div><a href="https://github.com/SolomonSherrill/zugzwang-app">Source code</a> · <a href="https://github.com/SolomonSherrill/zugzwang-app/blob/main/desktop/src/assets/legal/PRIVACY.md">Privacy</a> · <a href="mailto:privacy@zugzwangapp.com">privacy@zugzwangapp.com</a></div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  // A question card opens or closes on a click anywhere in it (not while selecting its text, not on a link).
+  document.querySelectorAll('.faq details').forEach(function(d){ d.addEventListener('click', function(e){
+    if (e.target.closest('summary') || e.target.closest('a')) return;
+    var sel = window.getSelection && window.getSelection(); if (sel && !sel.isCollapsed) return;
+    d.open = !d.open; }); });
+})();
+</script>
+</body>
+</html>

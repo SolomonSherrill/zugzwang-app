@@ -78,7 +78,7 @@
     color: var(--text);
   }
   button:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   button:focus-visible {

@@ -67,21 +67,24 @@ describe.skipIf(!ready)(`small windows (fifth rulings, 2) [${harnessBrowserName}
     await server?.close()
   })
 
-  it('at 1280 x 720 the sidebar is a rail: labels are names and tooltips, on hover and on focus', async () => {
+  it('at 1280 x 720 the sidebar is a rail: each section labelled under its icon, shown without hover (WEB-1 E, C9)', async () => {
     const page = await open('/?screen=home', 1280, 720)
     const nav = page.getByRole('navigation', { name: 'Sidebar' })
     expect(await nav.evaluate((el) => el.classList.contains('rail'))).toBe(true)
     expect(Math.round((await nav.boundingBox())!.width)).toBe(52)
     for (const name of ['Home', 'Play', 'Puzzles', 'Openings', 'Games', 'Insights', 'Settings', 'Search or jump to'])
       await expect(nav.getByRole('button', { name, exact: true }).count()).resolves.toBe(1)
-    expect(await tipShown(page, 'Games')).toBe(false)
-    await nav.getByRole('button', { name: 'Games', exact: true }).hover()
-    expect(await tipShown(page, 'Games')).toBe(true)
-    await page.mouse.move(800, 400)
-    expect(await tipShown(page, 'Games')).toBe(false)
-    await page.keyboard.press('Shift')
-    await nav.getByRole('button', { name: 'Insights', exact: true }).focus()
-    expect(await tipShown(page, 'Insights')).toBe(true)
+    for (const name of ['Home', 'Play', 'Puzzles', 'Openings', 'Games', 'Insights', 'Settings']) {
+      const label = nav.getByRole('button', { name, exact: true }).locator('.rl')
+      expect(await label.textContent()).toBe(name)
+      expect(await label.evaluate((el) => getComputedStyle(el).visibility === 'visible' && (el as HTMLElement).offsetWidth > 0)).toBe(true)
+      // the label fits its 50 px button
+      expect(await label.evaluate((el) => el.scrollWidth <= (el.parentElement as HTMLElement).clientWidth)).toBe(true)
+    }
+    // the search keeps its tooltip (its shortcut), on hover
+    expect(await tipShown(page, 'Search or jump to')).toBe(false)
+    await nav.getByRole('button', { name: 'Search or jump to', exact: true }).hover()
+    expect(await tipShown(page, 'Search or jump to')).toBe(true)
     await page.close()
   }, 30_000)
 

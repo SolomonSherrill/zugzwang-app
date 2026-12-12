@@ -17,7 +17,8 @@
   --text: #ededef; /* Primary text and numbers. 16:1 on bg. */
   --text-2: #a1a1aa; /* Secondary text: descriptions, opponent figures, idle buttons. 7.6:1 on bg. */
   --text-3: #85858f; /* Muted labels, captions, move numbers. 5.2:1 on bg, 4.9:1 on surface; not on selected. */
-  --disabled: #4a4b52; /* Zero counts, disabled controls, separators like '/'. Not for text anyone must read (2.2:1). */
+  --disabled: #4a4b52; /* Zero counts, separators like '/'. Not for text anyone must read (2.2:1). */
+  --disabled-control: #6b6c73; /* A disabled control's label (WEB-1 E: was disabled, 1.9:1 on raised): 3.6:1 on bg, 3.2:1 on raised, still well under text-3. */
   --focus: #8b8ff8; /* Keyboard focus ring, 2px with 1px offset. The one non-semantic hue. */
   --yours: #8b8ff8; /* What is yours (OPEN-6, owner 2026-12-01): progress fills (learned), work in progress (a running job's bar or ring: FIX-1 F7), counts waiting for you, the active sidebar item, the selected tab and row, links. Never the board, move lists, quality labels, evals, charts or the primary button. */
   --yours-mid: rgba(139,143,248,0.45); /* The lighter part of a progress fill: what is being learned. */

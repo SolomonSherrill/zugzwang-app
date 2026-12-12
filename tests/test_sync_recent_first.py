@@ -65,7 +65,7 @@ def runner(monkeypatch):
 
 
 def _fetcher(games):
-    return lambda username, usernames=None, openings=None: list(games)
+    return lambda username, usernames=None, openings=None, **kw: list(games)     # kw: WEB-1 C's since
 
 
 # ── the query ────────────────────────────────────────────────────────────────

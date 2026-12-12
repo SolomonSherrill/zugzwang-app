@@ -197,13 +197,41 @@ def standard_run_sql(alias: str = "r") -> str:
     these; a deeper Analyse again run sits beside it for Review alone. A Stockfish run at any
     other depth (a beta tester's preset run at 10 or 18, before ruling 17) is not standard:
     the game stays pending until it has a depth-14 run."""
-    return (f"({alias}.engine_name != 'Stockfish' "
-            f"OR {alias}.depth = {int(C.ANALYSIS_STANDARD_DEPTH)})")
+    # WEB-0 B6 (WEB.md W2): a run of the website's lite engine ("Stockfish lite …") is never standard, at any depth: it
+    # would otherwise pass as a finished run (not 'Stockfish', so the cloud-eval branch) and the game would never be
+    # analysed by the app. The game stays pending; the lite run sits beside the others as Review's own.
+    # WEB-0b X3: the website's full engine ("Stockfish web …") likewise, until WEB-1 decides whether its runs count.
+    return (f"(COALESCE({alias}.engine_name, '') NOT LIKE '{LITE_ENGINE_PREFIX}%' "
+            f"AND COALESCE({alias}.engine_name, '') NOT LIKE '{WEB_FULL_ENGINE_NAME}%' "
+            f"AND ({alias}.engine_name != 'Stockfish' "
+            f"OR {alias}.depth = {int(C.ANALYSIS_STANDARD_DEPTH)}))")
+
+
+#: WEB-0 B6 (WEB.md W1, W2): the engine name a run of the website's engine (Stockfish 18 lite, WebAssembly) is stored with,
+#: or its prefix. Such a run is never standard (`standard_run_sql`, `run_slot`).
+LITE_ENGINE_PREFIX = "Stockfish lite"
+#: WEB-0b X3: the engine name a run of the website's full engine (Stockfish.js's full Stockfish 18) is stored with. Never
+#: standard either (`standard_run_sql`, `run_slot`): whether such a run may stand for the app's is WEB-1's decision.
+WEB_FULL_ENGINE_NAME = "Stockfish web"
+
+
+def is_lite_engine(engine_name: str | None) -> bool:
+    """WEB-0 B6: whether a run's engine is the website's lite engine (case as SQLite's LIKE: ASCII case-insensitive)."""
+    return (engine_name or "").lower().startswith(LITE_ENGINE_PREFIX.lower())
+
+
+def is_web_full_engine(engine_name: str | None) -> bool:
+    """WEB-0b X3: whether a run's engine is the website's full engine (case as SQLite's LIKE)."""
+    return (engine_name or "").lower().startswith(WEB_FULL_ENGINE_NAME.lower())
 
 
 def run_slot(engine_name: str, depth: int) -> str:
     """Which run a newly completed run replaces (RUNS-DEPTH): the standard run, or a
-    Stockfish run of the same depth."""
+    Stockfish run of the same depth. WEB-0 B6: a lite run has its own slot per depth, never the standard one."""
+    if is_lite_engine(engine_name):
+        return f"lite-depth-{int(depth)}"
+    if is_web_full_engine(engine_name):                  # WEB-0b X3: its own slot per depth too
+        return f"web-depth-{int(depth)}"
     if engine_name != "Stockfish" or int(depth) == int(C.ANALYSIS_STANDARD_DEPTH):
         return "standard"
     return f"depth-{int(depth)}"

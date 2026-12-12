@@ -128,13 +128,13 @@
   }
   .btn:disabled {
     cursor: default;
-    color: var(--disabled);
+    color: var(--disabled-control);
     border-color: var(--border);
     background: transparent;
   }
   .primary:disabled {
     background: var(--raised);
-    color: var(--disabled);
+    color: var(--disabled-control);
     border-color: var(--raised);
   }
   .btn:focus-visible {

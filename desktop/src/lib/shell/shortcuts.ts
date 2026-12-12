@@ -4,6 +4,7 @@
  */
 
 import { SHOW_LINE_CHECK } from '../build'
+import { PLATFORM } from '../platform'
 
 export type ShortcutScreen = 'Everywhere' | 'Board' | 'Review' | 'Analysis' | 'Play' | 'Openings' | 'Practice'
 
@@ -87,11 +88,13 @@ export function whichShortcut<T extends string>(ids: readonly T[], e: Pick<Keybo
 
 /** The sheet: shortcuts by screen, in the registry's order; Check my line's keys only where it is on (`SHOW_LINE_CHECK`: every
  *  build since FIX-2 C; CHECK-2 B had it off in a packaged build). */
-export function sheet(lineCheck: boolean = SHOW_LINE_CHECK): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
-  const order: ShortcutScreen[] = ['Everywhere', 'Board', 'Review', 'Analysis', 'Play', 'Openings', 'Practice']
+export function sheet(lineCheck: boolean = SHOW_LINE_CHECK && PLATFORM !== 'web', web: boolean = PLATFORM === 'web'): { screen: ShortcutScreen; items: { keys: string; does: string }[] }[] {
+  // WEB-1 E (the checker's round 5): the website's sheet lists only its screens (no Analysis, Play or Openings) and no Show
+  // threat (its Review has no live engine: Gap 8); by default no Check my line there either (round 6)
+  const order: ShortcutScreen[] = web ? ['Everywhere', 'Board', 'Review', 'Practice'] : ['Everywhere', 'Board', 'Review', 'Analysis', 'Play', 'Openings', 'Practice']
   return order.map((screen) => ({
     screen,
-    items: SHORTCUTS.filter((s) => s.screen === screen && (lineCheck || !s.lineCheck)).map((s) => ({
+    items: SHORTCUTS.filter((s) => s.screen === screen && (lineCheck || !s.lineCheck) && !(web && s.id === 'review.threat')).map((s) => ({
       keys: s.label ?? s.keys.join(' / '),
       does: !lineCheck && s.doesWithoutLineCheck ? s.doesWithoutLineCheck : s.does,
     })),

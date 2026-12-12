@@ -10,6 +10,7 @@
     .venv/bin/python tools/rules.py off chesscom "Chess.com sync is paused while we fix a problem. Your games are safe."
     .venv/bin/python tools/rules.py on chesscom
     .venv/bin/python tools/rules.py minimum 0.1.0-beta.38       # builds below it update before they open
+    .venv/bin/python tools/rules.py minimum 0.1.0-beta.38 --channel web   # WEB-1 F: website pages below it say to reload
     .venv/bin/python tools/rules.py withdraw 0.1.0-beta.38 --offer 0.1.0-beta.37   # the update route stops offering it
     .venv/bin/python tools/rules.py banner "A short note shown in the app."   # or: banner --clear
     .venv/bin/python tools/rules.py ship                         # the signed file into zugzwang/data/ (the copy a build ships)
@@ -244,6 +245,8 @@ def main(argv=None) -> int:
     on.add_argument("site", choices=R.SITES)
     mn = common(sub.add_parser("minimum"))
     mn.add_argument("version")
+    mn.add_argument("--channel", default="beta", choices=("beta", "web"),
+                    help="beta: the app (default); web: the website (WEB-1 F), whose pages below it say to reload")
     wd = common(sub.add_parser("withdraw"))
     wd.add_argument("version")
     wd.add_argument("--offer", help="the version offered instead (default: none, so no update is offered)")
@@ -275,7 +278,8 @@ def main(argv=None) -> int:
     if a.cmd == "on":
         return _change(a, lambda d: d["sites"][a.site].update(sync=True, message=""))
     if a.cmd == "minimum":
-        return _change(a, lambda d: d["channels"]["beta"].update(min_version=a.version))
+        return _change(a, lambda d: d["channels"].setdefault(a.channel, {"min_version": None, "offer": None, "withdrawn": []})
+                       .update(min_version=a.version))
     if a.cmd == "withdraw":
         def w(d):
             ch = d["channels"]["beta"]

@@ -526,7 +526,9 @@ def test_a_game_against_stockfish_has_no_spar_marks(spar_server):
     assert "spar" not in end and "spar" not in s.rpc_game_report(end["gameId"])
 
 
-def test_home_leaves_games_played_here_out_of_the_win_rate_and_names_their_opponent():
+def test_home_leaves_games_played_here_out_of_the_win_rate_and_names_their_opponent(monkeypatch):
+    # these counts are below WEB-1 E's minimum (FIGURE_MIN_GAMES); the definitions are what this test reads
+    monkeypatch.setattr("zugzwang.core.home_summary.FIGURE_MIN_GAMES", 1)
     from datetime import datetime, timezone
     from zugzwang.core import home_summary as HS
 

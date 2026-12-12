@@ -19,6 +19,8 @@
   import { dueLine, percent } from './practiceModel'
   import SparCard from './SparCard.svelte'
   import type { SparConfig } from '../spar/sparModel'
+  import { PLATFORM } from '../platform'
+  import { fewItemsText } from './practiceModel'
 
   let { onopen, onspar }: { onopen?: (gameId: number, ply: number) => void; onspar?: (cfg: SparConfig) => void } = $props()
   let spar: SparCard | undefined = $state()
@@ -62,6 +64,39 @@
   }
 </script>
 
+{#snippet practicePanel()}
+      <section class="panel practice" aria-labelledby="coach-practice" data-testid="coach-practice">
+        <div class="ph">
+          <h2 id="coach-practice">Practice</h2>
+          <span>Positions from your games</span>
+        </div>
+        {#if !ps && practice.error}
+          <p class="quiet pq" role="alert">Practice could not be read: {practice.error} <button type="button" class="link" onclick={refreshPractice}>Try again</button></p>
+        {:else if !ps}
+          <p class="quiet pq">Reading your practice…</p>
+        {:else}
+          <div class="pbody">
+            <div class="pdue"><b class:due={ps.due > 0}>{ps.due.toLocaleString('en-GB')}</b><span>{dueLine(ps)}</span></div>
+            <dl>
+              <div><dt>Find the move</dt><dd>{ps.find}</dd></div>
+              <div><dt>Spot the threat</dt><dd>{ps.threat}</dd></div>
+              <div><dt>Right first time, this week</dt><dd>{percent(ps.rightWeek)}</dd></div>
+              <div><dt>Learned, now shown less often</dt><dd>{ps.learned.toLocaleString('en-GB')}</dd></div>
+            </dl>
+            <p class="pnote">
+              Right answers come back after a few days, then weeks; misses come back sooner. At most {ps.newPerDay} new positions
+              a day{ps.probes ? ', about one in five a puzzle that is not from your games' : ''}.
+            </p>
+          </div>
+          <div class="pact">
+            <Button variant="primary" disabled={ps.due === 0} onclick={() => practise(null, 'Practice')}>Start practice</Button>
+            {#if PLATFORM === 'web' && fewItemsText(ps.items)}<span class="quiet" data-testid="practice-few">{fewItemsText(ps.items)}</span>
+            {:else if ps.due === 0}<span class="quiet">{ps.items ? (ps.nextText ? `Nothing due today. Next: ${ps.nextText.toLowerCase()}.` : 'Nothing due today.') : 'Missed moments from your games come here.'}</span>{/if}
+          </div>
+        {/if}
+      </section>
+{/snippet}
+
 {#if practising}
   {#key practising}
     <PracticeSession group={practising.group} title={practising.title} onexit={endPractice} onopengame={onopen} />
@@ -69,12 +104,16 @@
 {:else}
 <div class="coach">
   <header>
-    <h1>Coach</h1>
-    {#if ready}<span class="count">{(ready.windowGames ?? ready.games).toLocaleString('en-GB')} analysed games in the {windowText(ready.windowDays)}</span>{/if}
+    <h1>{PLATFORM === 'web' ? 'Practice' : 'Coach'}</h1>
+    {#if ready && PLATFORM !== 'web'}<span class="count">{(ready.windowGames ?? ready.games).toLocaleString('en-GB')} analysed games in the {windowText(ready.windowDays)}</span>{/if}
   </header>
 
   <main>
-    {#if error}
+    {#if PLATFORM === 'web'}
+      <!-- WEB-1 E: the website's Practice alone (core/practice.py's items from reviewed games), no Focus, Spar or the moments
+           behind them; a few-items state says how many and that reviewing more adds more -->
+      {@render practicePanel()}
+    {:else if error}
       <EmptyState tone="error" sentence="The coach could not read your games." sub={error} action={{ label: 'Try again', run: load }} />
     {:else if !ready}
       <!-- UX-2 (24; UX-1 P14): the page's shape while the overview is read (it can take a while: coach_overview answers
@@ -147,35 +186,7 @@
         />
       {/if}
 
-      <section class="panel practice" aria-labelledby="coach-practice" data-testid="coach-practice">
-        <div class="ph">
-          <h2 id="coach-practice">Practice</h2>
-          <span>Positions from your games</span>
-        </div>
-        {#if !ps && practice.error}
-          <p class="quiet pq" role="alert">Practice could not be read: {practice.error} <button type="button" class="link" onclick={refreshPractice}>Try again</button></p>
-        {:else if !ps}
-          <p class="quiet pq">Reading your practice…</p>
-        {:else}
-          <div class="pbody">
-            <div class="pdue"><b class:due={ps.due > 0}>{ps.due.toLocaleString('en-GB')}</b><span>{dueLine(ps)}</span></div>
-            <dl>
-              <div><dt>Find the move</dt><dd>{ps.find}</dd></div>
-              <div><dt>Spot the threat</dt><dd>{ps.threat}</dd></div>
-              <div><dt>Right first time, this week</dt><dd>{percent(ps.rightWeek)}</dd></div>
-              <div><dt>Learned, now shown less often</dt><dd>{ps.learned.toLocaleString('en-GB')}</dd></div>
-            </dl>
-            <p class="pnote">
-              Right answers come back after a few days, then weeks; misses come back sooner. At most {ps.newPerDay} new positions
-              a day{ps.probes ? ', about one in five a puzzle that is not from your games' : ''}.
-            </p>
-          </div>
-          <div class="pact">
-            <Button variant="primary" disabled={ps.due === 0} onclick={() => practise(null, 'Practice')}>Start practice</Button>
-            {#if ps.due === 0}<span class="quiet">{ps.items ? (ps.nextText ? `Nothing due today. Next: ${ps.nextText.toLowerCase()}.` : 'Nothing due today.') : 'Missed moments from your games come here.'}</span>{/if}
-          </div>
-        {/if}
-      </section>
+      {@render practicePanel()}
 
       {#if ready.focus.length}
         <section class="panel" aria-labelledby="coach-behind">
@@ -510,6 +521,11 @@
     gap: 12px;
     padding: 0 16px 16px;
     min-width: 0;
+  }
+  /* the few-items line says how many and what adds more: it wraps rather than cut (the checker's round 1, 2) */
+  .pact .quiet[data-testid='practice-few'] {
+    white-space: normal !important;
+    overflow: visible !important;
   }
   .pact .quiet {
     padding: 0;

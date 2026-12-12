@@ -187,4 +187,13 @@ describe('the username check on Save (UI-BUILD-3 G, ruling 5)', () => {
     expect(checkLine('chesscom', 'alice', { status: 'checking' })).toEqual({ text: 'Checking…', tone: 'checking', detail: null })
     expect(checkLine('chesscom', '', null)).toBeNull()
   })
+  it("the website's sync lines say reviewed, and its sync reviews nothing (WEB-1 E, the checker's round 8)", () => {
+    expect(finishedText([{ new: 3, analyzed: 0 }], true)).toBe('Sync finished: 3 new games.')
+    expect(finishedText([{ new: 3, analyzed: 2 }], false)).toBe('Sync finished: 3 new games, 2 analysed.')
+    expect(waitingLine({ lichess: { pending: 2 } } as never, ['lichess'], true)).toBe('2 games from Lichess not reviewed yet')
+    expect(waitingLine({ lichess: { pending: 0 } } as never, ['lichess'], true)).toBe('Every synced game is reviewed')
+    // round 9: a review run on the website ends with what it reviewed, and runs as "Reviewing"
+    expect(finishedText([{ new: 0, analyzed: 4 }], true)).toBe('Review finished: 4 games reviewed.')
+    expect(progressText({ phase: 'analyzing', done: 2, total: 5 } as never, true)).toBe('Reviewing games at depth 14: 2 of 5.')
+  })
 })

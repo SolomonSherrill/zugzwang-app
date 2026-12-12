@@ -16,6 +16,12 @@
     type RelabelResult,
   } from './lib/api'
   import Sidebar, { type NavRoute } from './lib/shell/Sidebar.svelte'
+  import { capabilities, offers, PLATFORM } from './lib/platform'
+  import { initWebEngine, webEngine } from './lib/web/webEngine.svelte'
+  import WebEngineNotice from './lib/web/WebEngineNotice.svelte'
+  import PhoneReviewSheet from './lib/web/PhoneReviewSheet.svelte'
+  import PhoneTabs from './lib/web/PhoneTabs.svelte'
+  import { phone } from './lib/web/phone.svelte'
   import CommandMenu from './lib/shell/CommandMenu.svelte'
   import { startSound } from './lib/sound/sound.svelte'
   import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte'
@@ -29,6 +35,7 @@
   import SettingsView from './lib/settings/SettingsView.svelte'
   import PuzzlesView from './lib/puzzles/PuzzlesView.svelte'
   import type { GameSummary } from './lib/api'
+  import { prefs } from './lib/prefs.svelte'
   import { SHOW_FRIENDS, SHOW_TRAINER } from './lib/build'
   import FriendsView from './lib/friends/FriendsView.svelte'
   import FriendProfile from './lib/friends/FriendProfile.svelte'
@@ -79,6 +86,7 @@
   // svelte-ignore state_referenced_locally
   let analysisTarget = $state<AnalysisTarget>({ fen: initial?.route === 'review' && initial.gameId == null ? (initial?.fen ?? null) : (initial?.route === 'analysis' ? (initial?.fen ?? null) : null), key: 0 })
   function openAnalysis(t: Omit<AnalysisTarget, 'key'>) {
+    if (!offers(capabilities, 'analysis')) return   // WEB-0 B1: not on this platform (the website's Analysis is WEB-1's)
     analysisTarget = { ...t, key: ++analysisKey }
     route = 'analysis'
   }
@@ -203,20 +211,25 @@
     }
   }
   function playFromFen(fen: string) {
+    if (!offers(capabilities, 'play')) return       // WEB-0 B1: as openAnalysis
     route = 'play'
     play?.startFromFen(fen)
   }
   /** C6: Play from here, the side and level chosen; C7: a rematch from Review (the same start, colours swapped) */
   function playFrom(fen: string, side: 'white' | 'black', level: number, tc?: string | null) {
+    if (!offers(capabilities, 'play')) return
     route = 'play'
     play?.startFrom(fen, side, level, tc)
   }
   /** COACH-3 D: a Spar game, set on the Coach page, played on Play's board (the sidebar keeps Coach marked) */
   function startSpar(cfg: SparConfig) {
+    if (!offers(capabilities, 'play')) return
     route = 'play'
     play?.startSpar(cfg)
   }
   function navTo(r: Route) {
+    // WEB-0 B1: a section this platform does not offer (the website's Play, Analysis, …) opens Home instead
+    if (!offers(capabilities, r)) r = 'home'
     friendGameError = null
     if (r === 'analysis' && route !== 'analysis') analysisTarget = { fen: null, key: ++analysisKey }
     route = r
@@ -251,6 +264,20 @@
   })
   // REPORTS-1 (R4): the sidecar's reports and the window's uncaught errors offer "Send a report"
   onMount(startReports)
+  // WEB-1 B2 (WEB.md Y3): the website's engine (its download on computers when games are here; the phone's sheet)
+  onMount(() => {
+    if (PLATFORM === 'web') {
+      initWebEngine()
+      // WEB-1 D: the browser asked to keep the library when the first games come in
+      void import('./lib/web/library').then((m) => m.initLibrary())
+      // WEB-1 F (WEB.md Y13): the rules file, fetched by the page and checked by the core
+      void import('./lib/web/webRules').then((m) => m.readWebRules())
+      // WEB-1 F (WEB.md Y13): the anonymous visit count, once a visit, with the site's version (Settings → About's switch)
+      void Promise.all([import('./lib/web/webCount'), api.appInfo()])
+        .then(([m, i]) => m.sendWebCount({ on: prefs.countInstall, origin: location.origin, version: i.version, now: new Date() }))
+        .catch(() => {})
+    }
+  })
   // OPEN-6 D4: while the app is idle, the repertoire's openings are engine-checked in the background
   $effect(() => {
     if (!SHOW_TRAINER || backend !== 'up') return
@@ -311,16 +338,12 @@
     route = 'review'
   }
 
+  // WEB-0 B1: "Go to" lists what the platform offers (capabilities.nav, in its order), as the sidebar does
   const NAV_COMMANDS: { route: Route; label: string }[] = [
-    { route: 'home', label: 'Home' },
-    { route: 'play', label: 'Play' },
-    { route: 'puzzles', label: 'Puzzles' },
-    ...(SHOW_TRAINER ? [{ route: 'trainer' as Route, label: 'Openings' }] : []),
-    { route: 'coach', label: 'Coach' },
-    { route: 'games', label: 'Games' },
-    { route: 'analysis', label: 'Analysis' },
-    { route: 'insights', label: 'Insights' },
-    ...(SHOW_FRIENDS ? [{ route: 'friends' as Route, label: 'Friends' }] : []),
+    ...capabilities.nav
+      .filter((n) => n.route !== 'trainer' || SHOW_TRAINER)
+      .map((n) => ({ route: n.route as Route, label: n.label })),
+    ...(SHOW_FRIENDS && capabilities.friends ? [{ route: 'friends' as Route, label: 'Friends' }] : []),
     { route: 'settings', label: 'Settings' },
   ]
   onMount(() =>
@@ -414,11 +437,14 @@
   })
 </script>
 
-<div class="shell">
+<div class="shell" class:phone={phone.on && route !== 'welcome'}>
+  {#if phone.on}
+    {#if route !== 'welcome'}<PhoneTabs active={sidebarActive ?? route} onnav={(r) => navTo(r as Route)} />{/if}
+  {:else}
   <Sidebar
     active={sidebarActive}
     showOpenings={SHOW_TRAINER}
-    showFriends={SHOW_FRIENDS}
+    showFriends={SHOW_FRIENDS && capabilities.friends}
     friendsCount={SHOW_FRIENDS ? incomingCount() + incomingChallenges().length : 0}
     coachCount={dueCount()}
     recent={route === 'review' ? recent : null}
@@ -428,6 +454,7 @@
     onsearch={() => (commandMenu.open = true)}
     onopenjob={openJob}
   />
+  {/if}
 
   <!-- FIX-B7 (ruling HF2): each screen in a ScreenBoundary, so one that fails while drawing says so instead of staying
        on its loading state -->
@@ -462,7 +489,9 @@
       {#if route === 'home'}
         <ScreenBoundary screen="home">
           <HomeView
-            showTrain={SHOW_TRAINER}
+            showTrain={SHOW_TRAINER && offers(capabilities, 'trainer')}
+            canPlay={offers(capabilities, 'play')}
+            canAnalyse={offers(capabilities, 'analysis')}
             onnav={(r) => navTo(r)}
             onanalyze={openPositionDialog}
             onimport={importFromHome}
@@ -489,7 +518,7 @@
               onplayfrom={playFrom}
               onback={() => navTo(reviewOrigin)}
               onsettings={() => navTo('settings')}
-              onanalysis={(fen, moves, ply) => openAnalysis({ fen, moves, ply, origin: 'review' })}
+              onanalysis={PLATFORM === 'web' ? undefined : (fen, moves, ply) => openAnalysis({ fen, moves, ply, origin: 'review' })}
             />
           </ScreenBoundary>
         {/key}
@@ -558,8 +587,8 @@
           <ScreenBoundary screen="welcome">
             <WelcomeView
               mode={welcomeMode}
-              showTrainer={SHOW_TRAINER}
-              showFriends={SHOW_FRIENDS}
+              showTrainer={SHOW_TRAINER && offers(capabilities, 'trainer')}
+              showFriends={SHOW_FRIENDS && capabilities.friends}
               onnav={(r) => navTo(r)}
               onopen={openFromWelcome}
             />
@@ -590,6 +619,7 @@
   <UpdateCheck />
   <!-- UPDATE-1 (U7, U9): the rules file's banner, and the message of a site whose Sync is off -->
   <RulesNotice />
+  {#if PLATFORM === 'web'}<WebEngineNotice />{/if}
   <!-- REPORTS-1 (R4-R6): "Something went wrong." with "Send a report", the latest one -->
   <ReportLine />
   <!-- Relabel on update (BETA item 5) -->
@@ -614,6 +644,7 @@
 <CommandMenu />
 {#if reports.dialog}<ReportDialog />{/if}
 {#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
+{#if PLATFORM === 'web' && webEngine.sheet}<PhoneReviewSheet />{/if}
 {#if meterOn}<FrameMeter />{/if}
 <svelte:window onkeydown={onGlobalKey} />
 
@@ -653,6 +684,10 @@
     height: 100vh;
     display: flex;
   }
+  /* WEB-1 E: a phone's content ends above the bottom tabs */
+  .shell.phone {
+    height: calc(100dvh - var(--phone-tabs, 56px));
+  }
 
   .content {
     flex: 1;
@@ -661,6 +696,7 @@
     display: flex;
     flex-direction: column;
     overflow: auto;
+    padding-bottom: var(--notice-clearance, 0px);   /* WEB-1 E: a bottom notice never covers the content's last row */
   }
   .screen {
     height: 100%;

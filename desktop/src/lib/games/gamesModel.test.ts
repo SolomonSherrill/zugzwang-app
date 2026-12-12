@@ -16,6 +16,8 @@ import {
   opponentCell,
   pageParams,
   playerLines,
+  changeText,
+  movesOf,
   analysisNote,
   recordText,
   resultCell,
@@ -274,5 +276,30 @@ describe('This is my game (UX-2 C)', () => {
     expect(notYours({ mine: false })).toBe(true)
     expect(notYours({ mine: true })).toBe(false)
     expect(notYours({})).toBe(false)
+  })
+})
+
+
+describe('WEB-1 E: the rating change and the Moves column', () => {
+  it('writes a change with its sign, a real minus', () => {
+    expect(changeText(8)).toBe('+8')
+    expect(changeText(-7)).toBe('\u22127')
+    expect(changeText(0)).toBe('0')
+  })
+  it('counts moves from plies', () => {
+    expect(movesOf(0)).toBe(0)
+    expect(movesOf(1)).toBe(1)
+    expect(movesOf(40)).toBe(20)
+    expect(movesOf(41)).toBe(21)
+  })
+  it('tones a change green up, red down, grey in a draw or at zero, and shows none when there is none', () => {
+    const [w, b] = playerLines(game({ ratingChange: { white: 8, black: -7 }, result: '1-0' }))
+    expect([w.change, w.changeTone, b.change, b.changeTone]).toEqual(['+8', 'up', '\u22127', 'down'])
+    const [dw, db] = playerLines(game({ ratingChange: { white: 2, black: -2 }, result: '1/2-1/2' }))
+    expect([dw.changeTone, db.changeTone]).toEqual(['even', 'even'])
+    const [nw, nb] = playerLines(game({ ratingChange: { white: null, black: 5 } }))
+    expect([nw.change, nb.change]).toEqual([null, '+5'])
+    const [xw] = playerLines(game())
+    expect(xw.change).toBeNull()
   })
 })

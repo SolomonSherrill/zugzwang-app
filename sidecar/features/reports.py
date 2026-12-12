@@ -57,7 +57,8 @@ def reports_url() -> str | None:
     if url:
         return url.rstrip("/")
     from zugzwang.build_info import info
-    if not (C.FROZEN or info().get("beta")):
+    # WEB-1 F (WEB.md Y13b): the website's build sends too (its page posts the report: web_entry's report_send)
+    if not (C.FROZEN or info().get("beta") or info().get("target") == "web"):
         return None
     from zugzwang.core.friends.client import server_url
     return server_url() or None

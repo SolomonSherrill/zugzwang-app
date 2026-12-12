@@ -15,6 +15,7 @@
   import { countPgnGames, importLabel } from './gamesModel'
   import { asksSide, choiceOf, initialMine, linkedUsernames, type MineState } from './mineModel'
   import MineSwitch from './MineSwitch.svelte'
+  import { PLATFORM } from '../platform'
   import type { Color } from '../api'
   import { focusTrap } from '../ui/focusTrap'
 
@@ -93,7 +94,7 @@
 <div class="pop" role="dialog" aria-modal="true" aria-label="Import PGN" tabindex="-1" onkeydown={key} use:focusTrap>
   <div class="title">Import PGN</div>
   <textarea bind:this={field} bind:value={text} rows="7" spellcheck="false" aria-label="PGN" disabled={importing}></textarea>
-  <div class="hint">Paste one game or many. They are added to your games and analysed at depth 14.</div>
+  <div class="hint">{PLATFORM === 'web' ? 'Paste one game or many. One game is reviewed at once; several are added to your games for you to review.' : 'Paste one game or many. They are added to your games and analysed at depth 14.'}</div>
   {#if single}
     <MineSwitch checked={mine.mine} asking={mine.mine && mine.matched === null} side={mine.side} disabled={importing} onchange={setMine} onside={setSide} />
   {:else if count > 1}
@@ -232,7 +233,7 @@
   }
   button:disabled {
     cursor: default;
-    color: var(--disabled);
+    color: var(--disabled-control);
     background: transparent;
     border-color: var(--border);
   }

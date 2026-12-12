@@ -689,7 +689,7 @@
     cursor: pointer;
   }
   .reset:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   main {

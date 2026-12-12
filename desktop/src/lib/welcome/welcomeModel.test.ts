@@ -115,4 +115,13 @@ describe('the backup before an update installs (FIX-1 E4, updateFlow.ts)', () =>
     const notice = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'UpdateNotice.svelte'), 'utf8')
     expect(notice).toMatch(/onclick=\{onanyway\}>Update anyway</)
   })
+  it("the website's walkthrough and hints are its own (WEB-1 E, the checker's round 8)", () => {
+    const web = tourCards({ trainer: false, friends: false, web: true })
+    expect(web.map((c) => c.route)).toEqual(['games', 'coach', 'puzzles'])
+    expect(web.map((c) => c.text).join(' ')).not.toMatch(/Focus|Spar|Stockfish|analysed/)
+    const on = { on: true, seen: [] }
+    expect(hintFor('coach', on, true)?.text).toBe('Practice brings back the moments you missed in your reviewed games.')
+    expect(hintFor('analysis', on, true)).toBeNull()
+    expect(hintFor('coach', on, false)?.text).toBe('The coach reads your analysed games and picks what to work on.')
+  })
 })

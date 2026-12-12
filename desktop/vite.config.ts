@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => ({
      *  opening trainer, and shows "flag this", the version and the updater. Any other
      *  mode — the owner's `npm run tauri dev` — is unchanged. */
     __BETA__: JSON.stringify(mode === 'beta'),
+    /** WEB-0 B1: the website's build (`vite build --mode web`; src/lib/platform.ts); every other mode is the desktop. */
+    __PLATFORM__: JSON.stringify(mode === 'web' ? 'web' : 'desktop'),
     /** The local updater proof only (BETA item 8; src/lib/build.ts). */
     __UPDATE_AUTOCONFIRM__: JSON.stringify(process.env.ZUGZWANG_UPDATE_AUTOCONFIRM === '1'),
   },

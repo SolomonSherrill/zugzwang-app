@@ -64,7 +64,9 @@ def test_puzzle_row_changes_from_the_window_start_and_peaks_only_on_the_day():
     assert HS.puzzle_row([], 1500, NOW) is None
 
 
-def test_summarize_counts_accuracy_and_win_rate_as_insights_defines_them():
+def test_summarize_counts_accuracy_and_win_rate_as_insights_defines_them(monkeypatch):
+    # these counts are below WEB-1 E's minimum (FIGURE_MIN_GAMES); the definitions are what this test reads
+    monkeypatch.setattr("zugzwang.core.home_summary.FIGURE_MIN_GAMES", 1)
     rows = [
         (1, "2026-11-19T10:00:00+00:00", "white", "1-0", "checkmate", "chesscom", "blitz", pgn(), "B01", "Scandinavian", 90.0, 80.0, True),
         (2, "2026-11-18T10:00:00+00:00", "black", "1-0", "resignation", "chesscom", "blitz", pgn(), None, None, 70.0, 60.0, True),

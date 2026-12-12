@@ -6,6 +6,9 @@
   import { prefs, setPref } from '../prefs.svelte'
   import { ANALYSIS_DEPTHS } from '../prefsModel'
   import { SHOW_LINE_CHECK } from '../build'
+  import { PLATFORM } from '../platform'
+  // WEB-1 E (the checker's round 8): the website has no Check my line and no Analysis board (Gap 8), so not their settings
+  const web = PLATFORM === 'web'
 
   const depthOptions = ANALYSIS_DEPTHS.map((d) => ({ value: String(d), label: String(d) }))
 </script>
@@ -18,7 +21,7 @@
   <div class="sw">
     <Switch label="Guess first" sub="At each key moment, the explanation stays hidden until you've chosen a move." checked={prefs.guessFirst} onchange={(v) => setPref('guessFirst', v)} />
   </div>
-  {#if SHOW_LINE_CHECK}
+  {#if SHOW_LINE_CHECK && !web}
     <!-- FIX-2 C (owner, 2026-12-06): brings back the question "Don't ask again" turned off -->
     <div class="sw" data-testid="settings-ask-line-check">
       <Switch label="Ask to check lines I play" sub="After two moves of a line you play on the board, Review and Analysis ask “Check this line?”. L or ⌘K checks a line either way." checked={prefs.askLineCheck} onchange={(v) => setPref('askLineCheck', v)} />
@@ -27,6 +30,7 @@
   <div class="sw" data-testid="settings-best-arrow">
     <Switch label="Best-move arrow in Review" sub="A green arrow of the engine's best move for the side to move (A turns it on and off)." checked={prefs.bestArrowReview} onchange={(v) => setPref('bestArrowReview', v)} />
   </div>
+  {#if !web}
   <div class="sw">
     <Switch label="Best-move arrow in Analysis" sub="On by default; shown once the live lines reach depth 14 (A turns it on and off)." checked={prefs.bestArrowAnalysis} onchange={(v) => setPref('bestArrowAnalysis', v)} />
   </div>
@@ -34,6 +38,7 @@
     <span class="cap">Analysis: maximum depth<span class="sub">The analysis board's engine lines search until they reach it, or until you pause them.</span></span>
     <SegmentedControl label="Analysis: maximum depth" value={String(prefs.analysisDepth)} onchange={(v: string) => setPref('analysisDepth', Number(v))} options={depthOptions} />
   </div>
+  {/if}
 </div>
 
 <style>

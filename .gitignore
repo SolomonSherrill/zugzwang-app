@@ -36,3 +36,8 @@ zugzwang/build_info.json
 
 # Scratch dumps over 1 MB are not committed (P0, 2026-11-13); scripts, .out, .set.txt are.
 review/scratch/**/*.jsonl
+
+# WEB-0: the website's build output (tools/web0/build_web.py: Pyodide, the lite engine, the core's zip; npm run build:web: the app)
+desktop/web/public/
+# WEB-1 F: the app's build, copied to the site's root by tools/web0/build_web.py
+desktop/web/app-build/

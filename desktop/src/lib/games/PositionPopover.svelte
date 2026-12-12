@@ -282,7 +282,7 @@
   }
   button:disabled {
     cursor: default;
-    color: var(--disabled);
+    color: var(--disabled-control);
     background: transparent;
     border-color: var(--border);
   }

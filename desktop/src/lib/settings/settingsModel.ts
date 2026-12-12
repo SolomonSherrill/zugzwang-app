@@ -3,6 +3,7 @@
  * figures the screen shows, from stored data only (sync_status, engine_status, books_status,
  * the last-sync stamps the Games screen already keeps). Pure, so it is tested in Node.
  */
+import { PLATFORM } from '../platform'
 import type { BookInfo, EngineStatus, SyncProgressEvent, SyncSourceCounts, SyncStatus, UsernameCheck, UsernameChecks } from '../api'
 
 export type Source = 'lichess' | 'chesscom'
@@ -12,6 +13,9 @@ export const SOURCE_NAME: Record<Source, string> = { chesscom: 'Chess.com', lich
 /** Ruling 17's line, word for word. */
 export const DEPTH_LINE =
   'Every game is analysed at depth 14, so all your games compare. To look deeper at one game, use Analyse again in its review.'
+
+/** WEB-1 E: the website's Review has no Analyse again (the checker's round 1, 5), so its line stops at the comparison */
+export const WEB_DEPTH_LINE = 'Every game is reviewed at depth 14, so all your games compare.'
 
 /** Ruling 20's sentence under the books, word for word from the mockup. */
 export const BOOK_SWITCH_LINE = 'Switching books relabels book moves in your games.'
@@ -26,14 +30,15 @@ export function connected(accounts: { lichess: string; chesscom: string }): Sour
 
 /** Game sync's first line: the synced games still waiting for their depth-14 analysis.
  *  Named by platform when only one has any. Null with no account. */
-export function waitingLine(status: SyncStatus, sources: Source[]): string | null {
+export function waitingLine(status: SyncStatus, sources: Source[], web: boolean = PLATFORM === 'web'): string | null {
   if (sources.length === 0) return null
   const by = sources.map((s) => [s, status[s]?.pending ?? 0] as const)
   const total = by.reduce((n, [, p]) => n + p, 0)
-  if (total === 0) return 'Every synced game is analysed'
+  // WEB-1 E (the checker's round 8): the website reviews a game when asked, so a game not reviewed is not "waiting"
+  if (total === 0) return web ? 'Every synced game is reviewed' : 'Every synced game is analysed'
   const withAny = by.filter(([, p]) => p > 0)
   const where = withAny.length === 1 ? ` from ${SOURCE_NAME[withAny[0][0]]}` : ''
-  return `${fmt(total)} ${plural(total, 'game')}${where} waiting for analysis`
+  return web ? `${fmt(total)} ${plural(total, 'game')}${where} not reviewed yet` : `${fmt(total)} ${plural(total, 'game')}${where} waiting for analysis`
 }
 
 /** "3,615 imported, last synced today at 21:12": the games synced from the connected
@@ -55,7 +60,7 @@ export function importedLine(
 /** Games that a sync stopped retrying (VAL-DEATH-2): said, never hidden. */
 export function attentionLine(status: SyncStatus, sources: Source[]): string | null {
   const n = sources.reduce((acc, s) => acc + ((status[s] as SyncSourceCounts | undefined)?.needsAttention ?? 0), 0)
-  return n > 0 ? `${fmt(n)} ${plural(n, 'game')} could not be analysed and are left out; Games lists them.` : null
+  return n > 0 ? `${fmt(n)} ${plural(n, 'game')} could not be ${PLATFORM === 'web' ? 'reviewed' : 'analysed'} and are left out; Games lists them.` : null
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -73,9 +78,11 @@ export function whenText(t: Date, now: Date = new Date()): string {
 }
 
 /** What a running sync is doing, for its panel. */
-export function progressText(p: SyncProgressEvent | null): string {
+export function progressText(p: SyncProgressEvent | null, web: boolean = PLATFORM === 'web'): string {
   const name = p?.source ? SOURCE_NAME[p.source as Source] ?? '' : ''
   if (!p || p.phase === 'fetching') return `Syncing: fetching your games${name ? ` from ${name}` : ''}…`
+  // WEB-1 E (the checker's round 9): on the website an "analyzing" run is a review the user started (Review now, Review several…)
+  if (web) return p.total ? `Reviewing games at depth 14: ${fmt(p.done)} of ${fmt(p.total)}.` : 'Reviewing games at depth 14…'
   if (!p.total) return `Syncing: analysing${name ? ` ${name}` : ''} games at depth 14…`
   return `Syncing: analysing${name ? ` ${name}` : ''} games at depth 14, ${fmt(p.done)} of ${fmt(p.total)}.`
 }
@@ -85,10 +92,13 @@ export function progressFraction(p: SyncProgressEvent | null): number | null {
 }
 
 /** The finished panel's sentence, from the run's sync_done events. */
-export function finishedText(done: { new: number; analyzed: number }[]): string {
+export function finishedText(done: { new: number; analyzed: number }[], web: boolean = PLATFORM === 'web'): string {
   const added = done.reduce((n, d) => n + d.new, 0)
   const analysed = done.reduce((n, d) => n + d.analyzed, 0)
   if (added === 0 && analysed === 0) return 'Sync finished: no new games.'
+  // the website's sync reviews nothing (WEB-1 E, the checker's round 8); its reviews end with what they reviewed (round 9)
+  if (web && added === 0) return `Review finished: ${fmt(analysed)} ${plural(analysed, 'game')} reviewed.`
+  if (web) return `Sync finished: ${fmt(added)} new ${plural(added, 'game')}.`
   return `Sync finished: ${fmt(added)} new ${plural(added, 'game')}, ${fmt(analysed)} analysed.`
 }
 

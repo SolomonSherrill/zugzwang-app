@@ -572,6 +572,13 @@
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-7);
   }
+  /* WEB-1 E: a phone stacks the three cards (Survival's button reached past a 390 px screen) */
+  @media (max-width: 600px) {
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+  }
   .card {
     display: flex;
     flex-direction: column;

@@ -121,44 +121,54 @@ class CoachRunner:
             try:
                 if db is None:
                     db = Database(self._db_path, read_only=True)
-                t0 = time.monotonic()
-                games = _coach_games(db)
-                # COACH-3 (decided for the owner): Spar's games are steered at his Focus, so they would bias it; they
-                # feed Practice (ruling 1) and the report's lines, not Focus or "Behind your focus"
-                focus_games = [g for g in games if g.source != C.SPAR_SOURCE]
-                # LEVEL-1 C (P6, B3): Focus by the findable cost once Maia's rows cover its window; else CF1 as before
-                try:
-                    focus_games, findable = level_feature.findable_losses(db, focus_games)
-                except Exception:
-                    logger.exception("findable cost not read")
-                    findable = False
-                overview = coach_core.build_overview(focus_games, pending=pending)
-                overview["findable"] = findable
-                index = {g.game_id: g for g in games}
-                with self._lock:
-                    self.latest = {"overview": overview, "index": index,
-                                   "order": sorted(games, key=lambda g: (g.played_at or "", g.game_id))}
-                logger.info("coach overview: %d games, %d focus items, %.1f s", overview["games"],
-                            len(overview["focus"]), time.monotonic() - t0)
-                common._emit("coach_updated", {"games": overview["games"], "focus": len(overview["focus"]),
-                                        "pending": pending})
-                if self.on_items is not None:
-                    try:
-                        items = _practice_items_for(db, games, self._items_done)
-                    except Exception:
-                        logger.exception("practice items not read")
-                        items = []
-                    self.on_items(items)
-                if self.on_retire is not None:
-                    try:
-                        plan = _retire_plan(db, games)
-                    except Exception:
-                        logger.exception("practice retirement not read")
-                        plan = ([], [])
-                    if plan[0] or plan[1]:
-                        self.on_retire(plan)
+                for _ in self._build_steps(db, pending):
+                    pass
             except Exception:
                 logger.exception("coach overview failed")
+
+    def _build_steps(self, db: Database, pending: int):
+        """One overview and its Practice items, yielding between its parts: the website steps it between other work (WEB-1 C,
+        WEB.md Y7: the coach's scans that make Practice items); the desktop's thread runs it whole."""
+        t0 = time.monotonic()
+        games = _coach_games(db)
+        yield
+        # COACH-3 (decided for the owner): Spar's games are steered at his Focus, so they would bias it; they
+        # feed Practice (ruling 1) and the report's lines, not Focus or "Behind your focus"
+        focus_games = [g for g in games if g.source != C.SPAR_SOURCE]
+        # LEVEL-1 C (P6, B3): Focus by the findable cost once Maia's rows cover its window; else CF1 as before
+        try:
+            focus_games, findable = level_feature.findable_losses(db, focus_games)
+        except Exception:
+            logger.exception("findable cost not read")
+            findable = False
+        yield
+        overview = coach_core.build_overview(focus_games, pending=pending)
+        overview["findable"] = findable
+        index = {g.game_id: g for g in games}
+        with self._lock:
+            self.latest = {"overview": overview, "index": index,
+                           "order": sorted(games, key=lambda g: (g.played_at or "", g.game_id))}
+        logger.info("coach overview: %d games, %d focus items, %.1f s", overview["games"],
+                    len(overview["focus"]), time.monotonic() - t0)
+        common._emit("coach_updated", {"games": overview["games"], "focus": len(overview["focus"]),
+                                "pending": pending})
+        yield
+        if self.on_items is not None:
+            try:
+                items = _practice_items_for(db, games, self._items_done)
+            except Exception:
+                logger.exception("practice items not read")
+                items = []
+            self.on_items(items)
+        yield
+        if self.on_retire is not None:
+            try:
+                plan = _retire_plan(db, games)
+            except Exception:
+                logger.exception("practice retirement not read")
+                plan = ([], [])
+            if plan[0] or plan[1]:
+                self.on_retire(plan)
 
     def history(self, game_id: int) -> tuple[dict[str, list[str]], set[str]]:
         """The outcomes per (kind:theme) in the user's games before *game_id* (oldest first), and the

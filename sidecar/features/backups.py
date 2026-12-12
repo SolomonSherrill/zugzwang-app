@@ -7,17 +7,20 @@ from __future__ import annotations
 
 import logging
 import os
+import shutil
+import tempfile
 import threading
 from pathlib import Path
 
 from zugzwang.core import backups as B
+from zugzwang.core import library
 
 from features import common
 
 logger = logging.getLogger("__main__")
 
 #: backing up reads the whole database: a thread of its own, then the reply
-DEFERRED: frozenset[str] = frozenset({"backup_now", "backup_restore"})
+DEFERRED: frozenset[str] = frozenset({"backup_now", "backup_restore", "library_import"})
 
 #: the weekly check runs this long after the start, off the start's own work
 WEEKLY_AFTER_S = 20.0
@@ -60,6 +63,65 @@ class BackupsMixin:
         restarts the backend (sidecar.stop, then a reload), whose start puts it in the database's place."""
         db = self._backup_db()
         self._in_thread(req_id, lambda: {"before": B.request_restore(db, file).as_dict(), "restart": True})
+
+    # ── WEB-1 D (WEB.md Y8): Import a library ────────────────────────────────────────────────────────────────
+
+    def rpc_library_import(self, req_id, path: str) -> None:
+        """Deferred: merge another Zugzwang library (a website's download, another computer's database or a backup) into this
+        one: its games, its standard reviews and its Practice (`core/library.py`). This database is backed up first (kind
+        "import"), and the chosen file is copied (never opened in place); the merge runs on this thread, where SQLite lives."""
+        db = self._backup_db()
+        src = Path(path)
+
+        def prepare() -> None:
+            try:
+                if not src.is_file():
+                    raise library.LibraryError("That file is not there any more.")
+                try:
+                    if db.exists() and src.resolve() == db.resolve():
+                        raise library.LibraryError("That is the library this app is using.")
+                except OSError:
+                    pass
+                tmp = Path(tempfile.mkdtemp(prefix="library-", dir=str(db.parent)))
+                copy = tmp / "library.db"
+                shutil.copyfile(src, copy)
+                wal = src.with_name(src.name + "-wal")           # a live database's last writes
+                if wal.is_file():
+                    shutil.copyfile(wal, copy.with_name(copy.name + "-wal"))
+                with self._backup_lock:
+                    if db.exists():
+                        B.back_up(db, "import")
+            except Exception as exc:
+                logger.exception("library import: not started")
+                common._reply_exception(req_id, exc)
+                return
+            self.post_call(lambda: self._library_merge(req_id, copy, tmp))
+        threading.Thread(target=prepare, name="library-import", daemon=True).start()
+
+    def _library_merge(self, req_id, path, cleanup=None) -> None:
+        try:
+            out = library.import_library(self._db, str(path))
+            out["sentence"] = library.summary(out)
+            common._reply(req_id, out)
+        except Exception as exc:
+            logger.exception("library import failed")
+            common._reply_exception(req_id, exc)
+            return
+        finally:
+            if cleanup is not None:
+                shutil.rmtree(cleanup, ignore_errors=True)
+        self._after_library_import(out)
+
+    def _after_library_import(self, out: dict) -> None:
+        """What a sync's new games start: the refills (pattern facts, the coach's moments and overview) for the runs that came
+        in, and an event the screens refresh on."""
+        common._emit("library_imported", {k: v for k, v in out.items() if k != "sentence"})
+        if out.get("reviews"):
+            for start in ("_start_facts_refill", "_start_coach_refill"):
+                try:
+                    getattr(self, start)()
+                except Exception:
+                    logger.exception("%s after a library import not started", start)
 
     def _start_weekly_backup(self) -> None:
         """A weekly backup when the app's newest is a week old or there is none, WEEKLY_AFTER_S after the start, on its

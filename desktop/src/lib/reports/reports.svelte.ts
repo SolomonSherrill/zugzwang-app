@@ -4,6 +4,8 @@
  */
 import { api, sidecar } from '../api'
 import { BETA } from '../build'
+import { PLATFORM } from '../platform'
+import { sendFromWeb } from './webSend'
 import { prefs } from '../prefs.svelte'
 import { accounts } from '../settings.svelte'
 import { ReportSession, errorParts, ignoredWindowError, notSent } from './reportsModel'
@@ -48,6 +50,9 @@ export const reports = $state<{ line: Offer | null; screens: Record<string, Offe
 const session = new ReportSession()
 let canSendCache: Promise<boolean> | null = null
 
+/** the report sent: by the core (the app), or (WEB-1 F) checked by the core and posted by the page (the website) */
+const send = (text: string) => (PLATFORM === 'web' ? sendFromWeb(text) : api.reportSend(text))
+
 function usernames(): string[] {
   return [accounts.chesscom, accounts.lichess].filter((u) => !!u)
 }
@@ -73,7 +78,7 @@ export async function offer(text: string, can: boolean, screen?: string): Promis
   const o: Offer = { text, canSend: can, sent: false }
   if (d === 'auto') {
     try {
-      await api.reportSend(text)
+      await send(text)
       o.sent = true
     } catch {
       // not sent: offered as if the switch were off
@@ -138,7 +143,7 @@ export async function sendDialog(): Promise<void> {
   if (!d || !d.canSend || d.refreshing || d.state === 'sending' || d.state === 'sent') return
   d.state = 'sending'
   try {
-    await api.reportSend(d.text)
+    await send(d.text)
     d.state = 'sent'
     if (d.offer) d.offer.sent = true
   } catch (e) {

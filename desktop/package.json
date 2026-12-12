@@ -11,7 +11,8 @@
     "test": "vitest run",
     "tokens": "node scripts/gen-tokens.ts",
     "tauri": "tauri",
-    "build:beta": "vite build --mode beta"
+    "build:beta": "vite build --mode beta",
+    "build:web": "vite build --mode web --base ./ --outDir web/app-build --emptyOutDir"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.1.2",

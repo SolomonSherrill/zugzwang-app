@@ -661,3 +661,28 @@ def test_round_4_check_text_takes_only_what_the_builder_writes():
     e["error"] = "TypeError\n"
     with pytest.raises(er.NotAReport):
         check_text(report_text(e), s)
+
+
+def test_the_website_names_itself_and_its_frames(monkeypatch):
+    """WEB-1 F (WEB.md Y13b): a report from the website: platform "web", os "browser", the site's own scripts kept as assets/…"""
+    assert er.platform_tag("web") == "web"
+    monkeypatch.setattr(er.sys, "platform", "emscripten")
+    assert er.platform_tag(None) == "web" and er.os_tag() == "browser"
+    for origin in ("https://zugzwangapp.com", "https://www.zugzwangapp.com", "https://web1-preview.zugzwang-site.pages.dev"):
+        assert er.js_app_path(origin + "/assets/index-B1x2.js") == "assets/index-B1x2.js"
+    for origin in ("https://evil.test", "http://zugzwangapp.com", "https://zugzwangapp.com.evil.test"):
+        assert er.js_app_path(origin + "/assets/index-B1x2.js") is None
+
+
+def test_the_website_has_somewhere_to_send(monkeypatch):
+    import sys as _sys
+    from pathlib import Path
+    _sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sidecar"))
+    from features import reports as fr
+    from zugzwang import build_info
+    monkeypatch.delenv("ZUGZWANG_REPORTS_URL", raising=False)
+    monkeypatch.setattr("zugzwang.config.FRIENDS_SERVER_URL", "https://api.zugzwangapp.com")   # only read, never reached
+    monkeypatch.setattr(build_info, "info", lambda: {"version": "0.1.0-beta.38", "beta": False, "target": "web"})
+    assert fr.reports_url() == "https://api.zugzwangapp.com"
+    monkeypatch.setattr(build_info, "info", lambda: {"version": "dev", "beta": False, "target": None})
+    assert fr.reports_url() is None

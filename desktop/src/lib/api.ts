@@ -5,6 +5,7 @@
 import { Sidecar, type SidecarStatus } from './sidecar'
 import type { JobsSnapshot } from './background/jobsModel'
 import { rpcClient } from './rpc.gen'
+import { PLATFORM } from './platform'
 
 export type { SidecarStatus }
 
@@ -34,7 +35,10 @@ export interface RulesStatus {
   withdrawn: string[]
   version: string
   beta: boolean
-  /** a beta build below the minimum version: it must update before it opens; its Sync is off until it does */
+  /** WEB-1 F: the website's build (its minimum is the channel "web"'s) */
+  web?: boolean
+  /** a beta build below the minimum version: it must update before it opens; its Sync is off until it does (the website: a page
+   *  older than the web's minimum, which a reload replaces) */
   belowMinimum: boolean
   sites: Record<'chesscom' | 'lichess', { sync: boolean; message: string }>
 }
@@ -642,7 +646,7 @@ export interface ReportSpar {
 }
 
 export type GameReport =
-  | { analysed: false; opening: ReportOpening | null; lines: string[]; spar?: ReportSpar | null }
+  | { analysed: false; opening: ReportOpening | null; lines: string[]; spar?: ReportSpar | null; /** WEB-1 B5: a lite run's (no labels) */ lite?: boolean }
   | {
       analysed: true
       spar?: ReportSpar | null
@@ -740,6 +744,10 @@ export interface HomeSummary {
   analysed: number
   avgAccuracy: number | null
   winRate: number | null
+  /** WEB-1 E: the games each figure rests on, and the minimum before it shows (null below it) */
+  accuracyGames?: number
+  winRateGames?: number
+  figureMin?: number
   ratings: HomeRating[]
   puzzles: HomeRating | null
   recent: HomeRecent[]
@@ -970,6 +978,24 @@ export interface GamesItem extends GameSummary {
   timeControl: string | null
   /** the user's result; null when unfinished or the side is unknown */
   outcome: 'win' | 'loss' | 'draw' | null
+  /** WEB-1 E: each side's rating change as the platform gives it (Lichess both sides, Chess.com his own only), null for none */
+  ratingChange?: { white: number | null; black: number | null } | null
+}
+
+/** WEB-1 E: `rpc_games_overview` (core/games_list.games_overview). */
+export interface GamesOverviewColour {
+  win: number
+  draw: number
+  loss: number
+  games: number
+  score: number | null
+  shown: boolean
+}
+export interface GamesOverview {
+  minimum: number
+  byColour: { white: GamesOverviewColour; black: GamesOverviewColour }
+  losses: { games: number; ends: { key: string; label: string; count: number }[]; wonOnTime: number; shown: boolean }
+  openings: { color: 'white' | 'black'; name: string; games: number; score: number | null; shown: boolean }[]
 }
 
 export interface GamesMonth {
@@ -1818,7 +1844,7 @@ export interface BackupInfo {
   file: string
   /** local time, "YYYY-MM-DDTHH:MM:SS" */
   at: string
-  kind: 'weekly' | 'update' | 'manual' | 'restore' | 'other'
+  kind: 'weekly' | 'update' | 'manual' | 'restore' | 'import' | 'other'
   app: boolean
   bytes: number
 }
@@ -1830,6 +1856,17 @@ export interface BackupStatus {
   last: BackupInfo | null
   backups: BackupInfo[]
   lastRestore: { ok: boolean; file: string | null; before: string | null; error: string | null; at: string } | null
+}
+
+/** `rpc_library_import` (WEB-1 D): what came in, and the sentence the screen says */
+export interface LibraryImport {
+  games: number
+  gamesHere: number
+  reviews: number
+  reviewsHere: number
+  practice: number
+  attempts: number
+  sentence: string
 }
 
 /** The user_move params (UI-BUILD-3 F): the move and, when the game has a clock, the user's clock
@@ -1876,6 +1913,9 @@ const sendUserMove = userMoveSender(
   (fn) => sidecar.onStatus(fn),
 )
 
+/** WEB-1 B2: what api.analyzeGame rejects with when the phone's sheet was answered "Not now" */
+export const REVIEW_NOT_NOW = 'Not now'
+
 export const api = {
   engineStatus: () => rpc.engine_status<EngineStatus>(),
   /** FIX-B7 (ruling HF2): a screen failed while drawing; the sidecar logs it at ERROR in logs/sidecar.log */
@@ -1883,7 +1923,7 @@ export const api = {
     rpc.client_error<{ ok: boolean }>({ screen, message, stack }),
   appInfo: () => rpc.app_info<AppInfo>(),
   /** UPDATE-1 C3 (UPDATES.md U6, U7, U9): the rules file in force; fetch: read it again from the server first (5 s at most) */
-  rulesStatus: (fetch = false) => rpc.rules_status<RulesStatus>({ fetch }),
+  rulesStatus: (fetch = false, raw?: string) => rpc.rules_status<RulesStatus>(raw === undefined ? { fetch } : { fetch, raw }),
   /** REPORTS-1 C (STATS.md "REPORTS-1"): an error report's text, built and scrubbed by the sidecar; whether this build sends */
   reportBuild: (p: { where: 'screen' | 'app'; screen: string; kind: string; message: string; stack: string; usernames: string[] }) =>
     rpc.report_build<{ text: string; canSend: boolean }>(p),
@@ -2019,6 +2059,8 @@ export const api = {
   backupNow: (kind: 'manual' | 'update' = 'manual') => rpc.backup_now<BackupStatus & { backup: BackupInfo }>({ kind }),
   /** the current database backed up first, the chosen one named for the next start; the caller restarts the backend */
   backupRestore: (file: string) => rpc.backup_restore<{ before: BackupInfo; restart: true }>({ file }),
+  /** WEB-1 D: another library's games, standard reviews and Practice merged into this one (the app backs up first) */
+  libraryImport: (path: string) => rpc.library_import<LibraryImport>({ path }),
   /** clockMs: the user's clock after this move, increment included, saved as its [%clk]
    *  (UI-BUILD-3 F); left out when there is none, or when the running sidecar is older than the
    *  clocks (userMoveSender) */
@@ -2060,24 +2102,36 @@ export const api = {
   gameReport: (gameId: number, runId?: number | null) =>
     rpc.game_report<GameReport>({ game_id: gameId, ...(runId != null ? { run_id: runId } : {}) }),
   /** The redesigned Home's figures (UI-BUILD C, core/home_summary.py). Read-only. */
-  homeSummary: () => rpc.home_summary<HomeSummary>(),
+  /** WEB-1 E: the website asks for every figure from reviewed games (reviewedOnly) */
+  homeSummary: (reviewedOnly = false) => rpc.home_summary<HomeSummary>(reviewedOnly ? { reviewedOnly } : {}),
   /** The redesigned Review's figures (UI-BUILD B3): phases, accuracy by phase,
    *  tactical errors, N of M (gate P, ruling 3; never "positional"), clocks. Read-only. */
   reviewExtras: (gameId: number, runId?: number | null) =>
     rpc.review_extras<ReviewExtras>({ game_id: gameId, ...(runId != null ? { run_id: runId } : {}) }),
-  analyzeGame: (gameId: number, depth?: number) =>
-    rpc.analyze_game<{ runId: number; depth: number }>({
+  /** WEB-1 B2 (WEB.md Y3): on the website, the engine first (a phone's first Review asks: webEngine.svelte.ts); "Not now"
+   *  rejects with REVIEW_NOT_NOW */
+  analyzeGame: async (gameId: number, depth?: number) => {
+    if (PLATFORM === 'web') {
+      const { readyForReview } = await import('./web/webEngine.svelte')
+      if (!(await readyForReview())) throw new Error(REVIEW_NOT_NOW)
+    }
+    return rpc.analyze_game<{ runId: number; depth: number; waitingForEngine?: boolean }>({
       game_id: gameId,
       ...(depth ? { depth } : {}),
-    }),
+    })
+  },
   cancelAnalysis: () => rpc.cancel_analysis<{ ok: boolean }>(),
   /** *choice* (UX-2 C): the dialog's "This is my game" for one game; none, each game by its own name match */
-  importPgn: (pgn: string, usernames: string[] = [], choice?: MineChoice) =>
-    rpc.import_pgn<ImportResult>({
+  importPgn: async (pgn: string, usernames: string[] = [], choice?: MineChoice) => {
+    const r = await rpc.import_pgn<ImportResult>({
       pgn,
       usernames,
       ...(choice ? { mine: choice.mine, ...(choice.side ? { side: choice.side } : {}) } : {}),
-    }),
+    })
+    // WEB-1 B2 (WEB.md Y3): games came in: a computer starts the full engine's download
+    if (PLATFORM === 'web') void import('./web/webEngine.svelte').then((m) => m.startFullIfComputer())
+    return r
+  },
   /** UX-2 C: Review's "This is my game": on (his side by *side*, else the name match) or off */
   setGameMine: (gameId: number, mine: boolean, usernames: string[] = [], side?: Color | null) =>
     rpc.set_game_mine<MineResult>({ game_id: gameId, mine, usernames, ...(side ? { side } : {}) }),
@@ -2121,8 +2175,9 @@ export const api = {
   syncStatus: () => rpc.sync_status<SyncStatus>({}),
   /** COACH-2 D (ruling CB1): what runs in the background, for the store in background/jobs.svelte.ts */
   backgroundJobs: () => rpc.background_jobs<JobsSnapshot>(),
-  startSync: (lichess: string, chesscom = '') =>
-    rpc.start_sync<{ started: boolean; sources: GameSource[] }>({ lichess, chesscom }),
+  /** WEB-1 C: each account's games from its newest stored one on; *full* checks the whole history */
+  startSync: (lichess: string, chesscom = '', full = false) =>
+    rpc.start_sync<{ started: boolean; sources: GameSource[] }>({ lichess, chesscom, ...(full ? { full: true } : {}) }),
   cancelSync: () => rpc.cancel_sync<{ ok: boolean }>(),
   /** Analyse synced games still pending, newest first. *count* is one "Analyse more"
    *  step (the *count* most recent pending games); omitted, all of them (BETA-PUB Q4). */
@@ -2139,6 +2194,8 @@ export const api = {
     rpc.analyze_pending<{ started: boolean; sources: GameSource[]; count: number }>({
       game_ids: gameIds,
     }),
+  /** WEB-1 E: the website's Games figures that need no engine, each with its games and the minimum before it shows */
+  gamesOverview: () => rpc.games_overview<GamesOverview>(),
   /** The Games screen's page (UI-BUILD-3 E, core/games_list.py): the games under the filters,
    *  the count they keep, and each month's record over all of them. Read-only. */
   gamesPage: (params: GamesPageParams) => rpc.games_page<GamesPage>({ ...params }),

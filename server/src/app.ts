@@ -18,7 +18,7 @@ import { MemoryLimiter, allowed, type RateLimitBinding } from './ratelimit'
 import type { Game } from './game'
 import type { Lobby } from './lobby'
 import { isTimeControl, type Player } from './gamecore'
-import { updates } from './updates'
+import { WEB_COUNT_PATH, sitePreflight, updates, webCount, withSiteCors } from './updates'
 import { REPORTS_PATH, reports } from './reports'
 import { RULES_PATH, rules } from './rules'
 
@@ -691,10 +691,16 @@ async function dispatch(req: Request, env: Env, now: number): Promise<Response> 
   if (url.pathname === '/v1/health' && req.method === 'GET') return json(200, { ok: true, version: VERSION })
   // STATS-1: the update feed and the anonymous install count (updates.ts), unsigned, no body
   if (url.pathname.startsWith('/v1/updates/')) return (await updates(req, env, now)) ?? err(404, 'not_found', 'No such route.')
-  // REPORTS-1: error reports the user chose to send (reports.ts), unsigned
-  if (url.pathname === REPORTS_PATH) return await reports(req, env, now)
-  // UPDATE-1: the signed rules file (rules.ts), unsigned route, nothing logged or written
-  if (url.pathname === RULES_PATH) return await rules(req, env, now)
+  // WEB-1 F: the website's routes (the visit count, error reports, the rules file) answer its origins (CORS), and only those
+  if (url.pathname === WEB_COUNT_PATH || url.pathname === REPORTS_PATH || url.pathname === RULES_PATH) {
+    if (req.method === 'OPTIONS') return sitePreflight(req)
+    // WEB-1 F (WEB.md Y13): the website's anonymous visit count (updates.ts), unsigned
+    if (url.pathname === WEB_COUNT_PATH) return withSiteCors(req, await webCount(req, env, now))
+    // REPORTS-1: error reports the user chose to send (reports.ts), unsigned
+    if (url.pathname === REPORTS_PATH) return withSiteCors(req, await reports(req, env, now))
+    // UPDATE-1: the signed rules file (rules.ts), unsigned route, nothing logged or written
+    return withSiteCors(req, await rules(req, env, now))
+  }
   let match: RegExpMatchArray | null = null
   const route = ROUTES.find(([m, re]) => m === req.method && (match = url.pathname.match(re)))
   if (!route || !match) {

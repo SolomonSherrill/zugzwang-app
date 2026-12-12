@@ -28,6 +28,7 @@
   import { RunGuard } from '../background/runGuard'
   import {
     DEPTH_LINE,
+    WEB_DEPTH_LINE,
     SOURCE_NAME,
     attentionLine,
     checkLine,
@@ -54,9 +55,17 @@
   import AboutSection from './AboutSection.svelte'
   import FriendsSection from './FriendsSection.svelte'
   import BackupsSection from './BackupsSection.svelte'
+  import LibrarySection from './LibrarySection.svelte'
   import LineChecksSection from './LineChecksSection.svelte'
   import { tour } from '../welcome/welcome.svelte'
   import { SHOW_FRIENDS, SHOW_LINE_CHECK } from '../build'
+  import { PLATFORM, capabilities, type SettingsSection } from '../platform'
+  import { jobs } from '../background/jobs.svelte'
+  /** WEB-0 B1: the sections this platform has (lib/platform.ts); the desktop has every one */
+  const has = (s: SettingsSection): boolean => capabilities.settings.includes(s)
+  /** the order the sections are drawn in: the website's list as platform.ts gives it; the desktop's as this file has them */
+  const FILE_ORDER: SettingsSection[] = ['accounts', 'sync', 'library', 'engine', 'book', 'appearance', 'boardPlay', 'review', 'sound', 'friends', 'maia', 'backups', 'tour', 'about']
+  const sectionOrder: SettingsSection[] = PLATFORM === 'web' ? capabilities.settings : FILE_ORDER
 
   interface Props {
     onnav?: (route: 'games') => void
@@ -132,6 +141,8 @@
       if (v === 'revive') {
         guard.started()
         phase = 'running'
+        // WEB-1 E (the checker's round 11): Settings opened during a review run started in Games knows it from the job store
+        webReview = PLATFORM === 'web' && (jobs.now.sync?.kind === 'analyse' || jobs.now.sync?.phase === 'analyzing')
       } else if (v === 'close' && phase === 'running') {
         phase = runErrors.length ? 'failed' : 'finished'
         progress = null
@@ -141,8 +152,10 @@
     }
   }
 
-  async function syncNow() {
+  /** WEB-1 C: a sync reads each account's games from its last completed sync on; *full* checks the whole history */
+  async function syncNow(full = false) {
     if (!canSync) return
+    webReview = false                                  // a sync, never a review (WEB-1 E, the checker's round 12)
     runDone = []
     runErrors = []
     warnings = []
@@ -151,7 +164,7 @@
     phase = 'running'
     guard.started()
     try {
-      await api.startSync(accounts.lichess, accounts.chesscom)
+      await api.startSync(accounts.lichess, accounts.chesscom, full === true)
     } catch (e) {
       runErrors = [e instanceof Error ? e.message : String(e)]
       phase = 'failed'
@@ -166,8 +179,14 @@
   }
 
   const label = (s: string) => SOURCE_NAME[s as Source] ?? ''
+  // WEB-1 E (the checker's round 10): on the website an "analyzing" run is a review the user started in Games, not a sync
+  let webReview = $state(false)
+  $effect(() => {
+    if (PLATFORM === 'web' && phase === 'running' && jobs.now.sync?.kind === 'analyse') webReview = true
+  })
   const onProgress = (d: SyncProgressEvent) => {
     if (phase !== 'running') guard.started()
+    if (phase !== 'running') webReview = PLATFORM === 'web' && d.phase === 'analyzing'
     progress = d
     phase = 'running'
   }
@@ -251,7 +270,8 @@
     // POLISH-1 D: the sidecar answers before Stockfish is up; its version is read again once `ready` says it is
     sidecar.on('ready', onEngineReady)
     off = registerCommands('settings', () => [
-      ...(canSync ? [{ id: 'settings-sync', group: 'Actions', label: 'Sync now', run: syncNow }] : []),
+      ...(canSync ? [{ id: 'settings-sync', group: 'Actions', label: 'Sync now', run: () => syncNow() },
+        { id: 'settings-sync-all', group: 'Actions', label: 'Check all games', run: () => syncNow(true) }] : []),
       { id: 'settings-engine', group: 'Actions', label: 'Use a different Stockfish binary', run: chooseEngine },
     ])
   })
@@ -274,212 +294,261 @@
   </header>
 
   <main>
-    <section aria-labelledby="s-accounts">
-      <div class="lead">
-        <h2 id="s-accounts">Accounts</h2>
-        <p>Your usernames, so your games can be imported.</p>
-      </div>
-      <div class="body">
-        <label class="acct">
-          <span class="name">Chess.com</span>
-          <input
-            bind:this={chesscomInput}
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            placeholder="Username"
-            bind:value={chesscom}
-            oninput={() => (saved = false)}
-            onkeydown={(e) => e.key === 'Enter' && save()}
-          />
-          <span class="state" aria-live="polite">
-            {#if errors.chesscom}<span class="err">{errors.chesscom}</span>
-            {:else if lines.chesscom}<span class="check {lines.chesscom.tone}" title={lines.chesscom.detail}>{lines.chesscom.text}</span>{/if}
-          </span>
-        </label>
-        <label class="acct">
-          <span class="name">Lichess</span>
-          <input
-            type="text"
-            spellcheck="false"
-            autocomplete="off"
-            placeholder="Username"
-            bind:value={lichess}
-            oninput={() => (saved = false)}
-            onkeydown={(e) => e.key === 'Enter' && save()}
-          />
-          <span class="state" aria-live="polite">
-            {#if errors.lichess}<span class="err">{errors.lichess}</span>
-            {:else if lines.lichess}<span class="check {lines.lichess.tone}" title={lines.lichess.detail}>{lines.lichess.text}</span>{/if}
-          </span>
-        </label>
-        <div class="row-actions">
-          <Button disabled={!valid || !dirty} onclick={save}>Save</Button>
-          {#if saved && !dirty}<span class="note">Saved</span>{:else if dirty && valid}<span class="note">Not saved yet</span>{/if}
+    {#snippet sec_accounts()}
+    {#if has('accounts')}
+      <section aria-labelledby="s-accounts">
+        <div class="lead">
+          <h2 id="s-accounts">Accounts</h2>
+          <p>Your usernames, so your games can be imported.</p>
         </div>
-      </div>
-    </section>
+        <div class="body">
+          <label class="acct">
+            <span class="name">Chess.com</span>
+            <input
+              bind:this={chesscomInput}
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Username"
+              bind:value={chesscom}
+              oninput={() => (saved = false)}
+              onkeydown={(e) => e.key === 'Enter' && save()}
+            />
+            <span class="state" aria-live="polite">
+              {#if errors.chesscom}<span class="err">{errors.chesscom}</span>
+              {:else if lines.chesscom}<span class="check {lines.chesscom.tone}" title={lines.chesscom.detail}>{lines.chesscom.text}{#if lines.chesscom.detail}<span class="checkd">{lines.chesscom.detail}</span>{/if}</span>{/if}
+            </span>
+          </label>
+          <label class="acct">
+            <span class="name">Lichess</span>
+            <input
+              type="text"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="Username"
+              bind:value={lichess}
+              oninput={() => (saved = false)}
+              onkeydown={(e) => e.key === 'Enter' && save()}
+            />
+            <span class="state" aria-live="polite">
+              {#if errors.lichess}<span class="err">{errors.lichess}</span>
+              {:else if lines.lichess}<span class="check {lines.lichess.tone}" title={lines.lichess.detail}>{lines.lichess.text}{#if lines.lichess.detail}<span class="checkd">{lines.lichess.detail}</span>{/if}</span>{/if}
+            </span>
+          </label>
+          <div class="row-actions">
+            <Button disabled={!valid || !dirty} onclick={save}>Save</Button>
+            {#if saved && !dirty}<span class="note">Saved</span>{:else if dirty && valid}<span class="note">Not saved yet</span>{/if}
+          </div>
+        </div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-sync">
-      <div class="lead">
-        <h2 id="s-sync">Game sync</h2>
-        <p>Imports new games and analyses them.</p>
-      </div>
-      <div class="body">
-        {#if sources.length === 0}
-          <EmptyState
-            sentence="No account to sync yet."
-            sub="Add your Chess.com or Lichess username above, then Save."
-            action={{ label: 'Add a username', run: () => chesscomInput?.focus() }}
-          />
-        {:else if statusError && !status}
-          <EmptyState
-            tone="error"
-            sentence="Your sync status could not be read."
-            sub={statusError}
-            action={{ label: 'Try again', run: refreshSync }}
-          />
-        {:else if !status}
-          <!-- POLISH-1 D: the sync row as it will stand, its two lines placeholders -->
-          <div class="sync-row" data-testid="skeleton" data-section="sync" role="status" aria-busy="true" aria-label="Reading your games">
-            <div>
-              <div class="strong"><Placeholder w="240px" /></div>
-              <div class="sub"><Placeholder w="320px" /></div>
-            </div>
-            <Button variant="primary" disabled>Sync now</Button>
-          </div>
-        {:else}
-          <div class="sync-row" data-section="sync">
-            <div>
-              <div class="strong">{waitingLine(status, sources)}</div>
-              <div class="sub">{importedLine(status, sources, lastSynced)}</div>
-            </div>
-            <!-- one primary per screen: with no engine, choosing one is it -->
-            <Button variant={engine && !engine.ok ? 'ghost' : 'primary'} disabled={!canSync} onclick={syncNow}>Sync now</Button>
-          </div>
-          {#if dirty}<p class="quiet">Save your usernames before syncing.</p>{/if}
-          {#if attentionLine(status, sources)}<p class="quiet">{attentionLine(status, sources)}</p>{/if}
-          {#if phase === 'running'}
+    {#snippet sec_sync()}
+    {#if has('sync')}
+      <section aria-labelledby="s-sync">
+        <div class="lead">
+          <h2 id="s-sync">Game sync</h2>
+          <p>{PLATFORM === 'web' ? 'Brings in new games. You choose which to review.' : 'Imports new games and analyses them.'}</p>
+        </div>
+        <div class="body">
+          {#if sources.length === 0}
             <EmptyState
-              sentence={progressText(progress)}
-              sub="You can keep using the app; new games appear as they are analysed."
-              progress={progressFraction(progress)}
-              action={{ label: 'Cancel', run: cancelSync }}
+              sentence="No account to sync yet."
+              sub="Add your Chess.com or Lichess username above, then Save."
+              action={{ label: 'Add a username', run: () => chesscomInput?.focus() }}
             />
-            {#if cancelError}<p class="quiet err">The sync could not be cancelled: {cancelError}</p>{/if}
-          {:else if phase === 'finished'}
-            <EmptyState
-              sentence={finishedText(runDone)}
-              sub={syncWarningLines(warnings, label).join(' ') || null}
-              action={{ label: 'Open Games', run: () => onnav?.('games') }}
-            />
-          {:else if phase === 'failed'}
+          {:else if statusError && !status}
             <EmptyState
               tone="error"
-              sentence="The sync stopped."
-              sub={[...runErrors, ...syncWarningLines(warnings, label)].join(' ')}
-              action={{ label: 'Try again', run: syncNow }}
+              sentence="Your sync status could not be read."
+              sub={statusError}
+              action={{ label: 'Try again', run: refreshSync }}
+            />
+          {:else if !status}
+            <!-- POLISH-1 D: the sync row as it will stand, its two lines placeholders -->
+            <div class="sync-row" data-testid="skeleton" data-section="sync" role="status" aria-busy="true" aria-label="Reading your games">
+              <div>
+                <div class="strong"><Placeholder w="240px" /></div>
+                <div class="sub"><Placeholder w="320px" /></div>
+              </div>
+              <Button variant="primary" disabled>Sync now</Button>
+            </div>
+          {:else}
+            <div class="sync-row" data-section="sync">
+              <div>
+                <div class="strong">{waitingLine(status, sources)}</div>
+                <div class="sub">{importedLine(status, sources, lastSynced)}</div>
+              </div>
+              <!-- one primary per screen: with no engine, choosing one is it -->
+              <div class="sync-actions">
+                <!-- WEB-1 C: the whole history, for a game a sync from the last one did not bring in -->
+                <Button variant="ghost" disabled={!canSync || phase === 'running'} onclick={() => syncNow(true)} title="Fetch every game of your accounts again, not only those since the last sync">Check all games</Button>
+                <Button variant={engine && !engine.ok ? 'ghost' : 'primary'} disabled={!canSync} onclick={() => syncNow()}>Sync now</Button>
+              </div>
+            </div>
+            {#if dirty}<p class="quiet">Save your usernames before syncing.</p>{/if}
+            {#if attentionLine(status, sources)}<p class="quiet">{attentionLine(status, sources)}</p>{/if}
+            {#if phase === 'running'}
+              <EmptyState
+                sentence={webReview && !progress ? 'Reviewing games at depth 14…' : progressText(progress)}
+                sub={PLATFORM !== 'web' ? 'You can keep using the app; new games appear as they are analysed.' : webReview || progress?.phase === 'analyzing' ? 'You can keep using the site; each game\'s review appears as it finishes.' : 'You can keep using the site; new games appear as they come in.'}
+                progress={progressFraction(progress)}
+                action={{ label: 'Cancel', run: cancelSync }}
+              />
+              {#if cancelError}<p class="quiet err">The {webReview ? 'review' : 'sync'} could not be cancelled: {cancelError}</p>{/if}
+            {:else if phase === 'finished'}
+              <EmptyState
+                sentence={webReview && runDone.every((d) => !d.new && !d.analyzed) ? 'Review finished: no game was reviewed.' : finishedText(runDone)}
+                sub={syncWarningLines(warnings, label).join(' ') || null}
+                action={{ label: 'Open Games', run: () => onnav?.('games') }}
+              />
+            {:else if phase === 'failed'}
+              <EmptyState
+                tone="error"
+                sentence={webReview ? 'The review stopped.' : 'The sync stopped.'}
+                sub={[...runErrors, ...syncWarningLines(warnings, label)].join(' ')}
+                action={webReview ? { label: 'Open Games', run: () => onnav?.('games') } : { label: 'Try again', run: () => syncNow() }}
+              />
+            {/if}
+          {/if}
+          <p class="quiet">{PLATFORM === 'web' ? WEB_DEPTH_LINE : DEPTH_LINE}</p>
+        </div>
+      </section>
+    {/if}
+    {/snippet}
+
+    {#snippet sec_library()}
+    {#if has('library')}
+      <section aria-labelledby="s-library">
+        <div class="lead">
+          <h2 id="s-library">Your library</h2>
+          <p>Your games, reviews and Practice, kept in this browser.</p>
+        </div>
+        <div class="body"><LibrarySection /></div>
+      </section>
+    {/if}
+    {/snippet}
+
+    {#snippet sec_engine()}
+    {#if has('engine')}
+      <section aria-labelledby="s-engine">
+        <div class="lead">
+          <h2 id="s-engine">Engine</h2>
+          <p>Stockfish plays your games and analyses them.</p>
+        </div>
+        <div class="body">
+          {#if engineError && !engine}
+            <EmptyState
+              tone="error"
+              sentence="The engine's status could not be read."
+              sub={engineError}
+              action={{ label: 'Try again', run: refreshEngine }}
+            />
+          {:else if !engine}
+            <!-- POLISH-1 D: the engine row as it will stand -->
+            <div class="engine" data-section="engine" role="status" aria-busy="true" aria-label="Looking for Stockfish">
+              <div>
+                <div class="strong dotted"><span class="dot" aria-hidden="true"></span><Placeholder w="120px" /></div>
+                <div class="sub"><Placeholder w="200px" /></div>
+              </div>
+              <Button size="sm" disabled>Use a different binary</Button>
+            </div>
+          {:else if !engine.ok}
+            <EmptyState
+              tone="error"
+              sentence="Stockfish was not found, so play and analysis are off."
+              sub="Choose a Stockfish binary on this computer; it is checked before it is used."
+              action={{ label: picking ? 'Checking…' : 'Choose a Stockfish binary', run: chooseEngine, primary: true }}
+            />
+          {:else}
+            <div class="engine" data-section="engine">
+              <div>
+                <div class="strong dotted"><span class="dot win" aria-hidden="true"></span>{engineTitle(engine)}</div>
+                <div class="sub" title={engine.path ?? ''}>{engineSource(engine)}</div>
+              </div>
+              <Button size="sm" disabled={picking} onclick={chooseEngine}>{picking ? 'Checking…' : 'Use a different binary'}</Button>
+            </div>
+          {/if}
+          {#if pickError}
+            <EmptyState
+              tone="error"
+              sentence="That file is not a usable Stockfish."
+              sub={pickError}
+              action={{ label: 'Choose another', run: chooseEngine }}
             />
           {/if}
-        {/if}
-        <p class="quiet">{DEPTH_LINE}</p>
-      </div>
-    </section>
+          {#if pickNote}<p class="quiet">{pickNote}</p>{/if}
+          {#if pickFail}<p class="quiet err">{pickFail}</p>{/if}
+        </div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-engine">
-      <div class="lead">
-        <h2 id="s-engine">Engine</h2>
-        <p>Stockfish plays your games and analyses them.</p>
-      </div>
-      <div class="body">
-        {#if engineError && !engine}
-          <EmptyState
-            tone="error"
-            sentence="The engine's status could not be read."
-            sub={engineError}
-            action={{ label: 'Try again', run: refreshEngine }}
-          />
-        {:else if !engine}
-          <!-- POLISH-1 D: the engine row as it will stand -->
-          <div class="engine" data-section="engine" role="status" aria-busy="true" aria-label="Looking for Stockfish">
-            <div>
-              <div class="strong dotted"><span class="dot" aria-hidden="true"></span><Placeholder w="120px" /></div>
-              <div class="sub"><Placeholder w="200px" /></div>
-            </div>
-            <Button size="sm" disabled>Use a different binary</Button>
-          </div>
-        {:else if !engine.ok}
-          <EmptyState
-            tone="error"
-            sentence="Stockfish was not found, so play and analysis are off."
-            sub="Choose a Stockfish binary on this computer; it is checked before it is used."
-            action={{ label: picking ? 'Checking…' : 'Choose a Stockfish binary', run: chooseEngine, primary: true }}
-          />
-        {:else}
-          <div class="engine" data-section="engine">
-            <div>
-              <div class="strong dotted"><span class="dot win" aria-hidden="true"></span>{engineTitle(engine)}</div>
-              <div class="sub" title={engine.path ?? ''}>{engineSource(engine)}</div>
-            </div>
-            <Button size="sm" disabled={picking} onclick={chooseEngine}>{picking ? 'Checking…' : 'Use a different binary'}</Button>
-          </div>
-        {/if}
-        {#if pickError}
-          <EmptyState
-            tone="error"
-            sentence="That file is not a usable Stockfish."
-            sub={pickError}
-            action={{ label: 'Choose another', run: chooseEngine }}
-          />
-        {/if}
-        {#if pickNote}<p class="quiet">{pickNote}</p>{/if}
-        {#if pickFail}<p class="quiet err">{pickFail}</p>{/if}
-      </div>
-    </section>
+    {#snippet sec_book()}
+    {#if has('book')}
+      <section aria-labelledby="s-book">
+        <div class="lead">
+          <h2 id="s-book">Opening book</h2>
+          <p>Labels book moves and runs the opening trainer. Downloads from GitHub.</p>
+        </div>
+        <div class="body"><BookSection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-book">
-      <div class="lead">
-        <h2 id="s-book">Opening book</h2>
-        <p>Labels book moves and runs the opening trainer. Downloads from GitHub.</p>
-      </div>
-      <div class="body"><BookSection /></div>
-    </section>
-
-    <section aria-labelledby="s-appearance">
-      <div class="lead">
-        <h2 id="s-appearance">Appearance</h2>
-        <p>How the board looks everywhere in the app.</p>
-      </div>
-      <div class="body"><AppearanceSection /></div>
-    </section>
+    {#snippet sec_appearance()}
+    {#if has('appearance')}
+      <section aria-labelledby="s-appearance">
+        <div class="lead">
+          <h2 id="s-appearance">Appearance</h2>
+          <p>How the board looks everywhere in the app.</p>
+        </div>
+        <div class="body"><AppearanceSection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
     <!-- UX-2 B (the read's 56, decided): the ruled order (Accounts, Game sync, Engine, Opening book, Appearance), then the
          sections added since, in the order they had among themselves -->
-    <section aria-labelledby="s-board-play">
-      <div class="lead">
-        <h2 id="s-board-play">Board and play</h2>
-        <p>How you move pieces and what the board shows, in Play, Review, Puzzles and the trainer.</p>
-      </div>
-      <div class="body"><BoardPlaySection /></div>
-    </section>
+    {#snippet sec_boardPlay()}
+    {#if has('boardPlay')}
+      <section aria-labelledby="s-board-play">
+        <div class="lead">
+          <h2 id="s-board-play">Board and play</h2>
+          <p>{PLATFORM === 'web' ? 'How you move pieces and what the board shows, in Review, Practice and Puzzles.' : 'How you move pieces and what the board shows, in Play, Review, Puzzles and the trainer.'}</p>
+        </div>
+        <div class="body"><BoardPlaySection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-review">
-      <div class="lead">
-        <h2 id="s-review">Review</h2>
-        <p>What Review shows as you step through a game.</p>
-      </div>
-      <div class="body"><ReviewPrefsSection /></div>
-    </section>
+    {#snippet sec_review()}
+    {#if has('review')}
+      <section aria-labelledby="s-review">
+        <div class="lead">
+          <h2 id="s-review">Review</h2>
+          <p>What Review shows as you step through a game.</p>
+        </div>
+        <div class="body"><ReviewPrefsSection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-sound">
-      <div class="lead">
-        <h2 id="s-sound">Sound</h2>
-        <p>Move sounds in Play, Review, Puzzles and the trainer.</p>
-      </div>
-      <div class="body"><SoundSection /></div>
-    </section>
+    {#snippet sec_sound()}
+    {#if has('sound')}
+      <section aria-labelledby="s-sound">
+        <div class="lead">
+          <h2 id="s-sound">Sound</h2>
+          <p>Move sounds in Play, Review, Puzzles and the trainer.</p>
+        </div>
+        <div class="body"><SoundSection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    {#if SHOW_FRIENDS}
+    {#snippet sec_friends()}
+    {#if SHOW_FRIENDS && has('friends')}
       <section aria-labelledby="s-friends">
         <div class="lead">
           <h2 id="s-friends">Friends</h2>
@@ -488,38 +557,75 @@
         <div class="body"><FriendsSection /></div>
       </section>
     {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-maia">
-      <div class="lead">
-        <h2 id="s-maia">Humanlike model</h2>
-        <p>Maia-3 plays the coach in Spar and Play's Humanlike opponent. Downloads from GitHub.</p>
-      </div>
-      <div class="body"><HumanlikeSection /></div>
-    </section>
+    {#snippet sec_maia()}
+    {#if has('maia')}
+      <section aria-labelledby="s-maia">
+        <div class="lead">
+          <h2 id="s-maia">Humanlike model</h2>
+          <p>Maia-3 plays the coach in Spar and Play's Humanlike opponent. Downloads from GitHub.</p>
+        </div>
+        <div class="body"><HumanlikeSection /></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-backups">
-      <div class="lead">
-        <h2 id="s-backups">Backups</h2>
-        <p>Copies of your games and their analysis, to go back to.</p>
-      </div>
-      <div class="body"><BackupsSection />{#if SHOW_LINE_CHECK}<LineChecksSection />{/if}</div>
-    </section>
+    {#snippet sec_backups()}
+    {#if has('backups')}
+      <section aria-labelledby="s-backups">
+        <div class="lead">
+          <h2 id="s-backups">Backups</h2>
+          <p>Copies of your games and their analysis, to go back to.</p>
+        </div>
+        <div class="body"><BackupsSection />{#if SHOW_LINE_CHECK}<LineChecksSection />{/if}</div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-tour">
-      <div class="lead">
-        <h2 id="s-tour">Getting started</h2>
-        <p>The walkthrough, and the one-line hints in each section.</p>
-      </div>
-      <div class="body"><div><Button size="sm" onclick={() => tour.show()}>Show me around again</Button></div></div>
-    </section>
+    {#snippet sec_tour()}
+    {#if has('tour')}
+      <section aria-labelledby="s-tour">
+        <div class="lead">
+          <h2 id="s-tour">Getting started</h2>
+          <p>The walkthrough, and the one-line hints in each section.</p>
+        </div>
+        <div class="body"><div><Button size="sm" onclick={() => tour.show()}>Show me around again</Button></div></div>
+      </section>
+    {/if}
+    {/snippet}
 
-    <section aria-labelledby="s-about" class="last">
-      <div class="lead">
-        <h2 id="s-about">About</h2>
-        <p>This build, its files and its licences.</p>
-      </div>
-      <div class="body"><AboutSection /></div>
-    </section>
+    {#snippet sec_about()}
+    {#if has('about')}
+      <section aria-labelledby="s-about" class="last">
+        <div class="lead">
+          <h2 id="s-about">About</h2>
+          <p>This build, its files and its licences.</p>
+        </div>
+        <div class="body"><AboutSection /></div>
+      </section>
+    {/if}
+    {/snippet}
+
+    <!-- WEB-1 E: the sections in the platform's order (the website's is the prompt's: Accounts, Game sync, Appearance, Board
+         and play, Review, Sound, Getting started, Your library, About); the desktop's stays the file's order above -->
+    {#each sectionOrder as k (k)}
+      {#if k === 'accounts'}{@render sec_accounts()}
+      {:else if k === 'sync'}{@render sec_sync()}
+      {:else if k === 'library'}{@render sec_library()}
+      {:else if k === 'engine'}{@render sec_engine()}
+      {:else if k === 'book'}{@render sec_book()}
+      {:else if k === 'appearance'}{@render sec_appearance()}
+      {:else if k === 'boardPlay'}{@render sec_boardPlay()}
+      {:else if k === 'review'}{@render sec_review()}
+      {:else if k === 'sound'}{@render sec_sound()}
+      {:else if k === 'friends'}{@render sec_friends()}
+      {:else if k === 'maia'}{@render sec_maia()}
+      {:else if k === 'backups'}{@render sec_backups()}
+      {:else if k === 'tour'}{@render sec_tour()}
+      {:else if k === 'about'}{@render sec_about()}
+      {/if}
+    {/each}
   </main>
 </div>
 
@@ -612,6 +718,10 @@
   /* The check's answer (as the mockup's "Found"): secondary text after a 6px dot, green when
      found, red when the site has no such player, grey when it could not be asked; none while
      checking. */
+  /* WEB-1 E (C9's touch list): the reason behind "Couldn't reach … to check" was in the tooltip only */
+  .checkd {
+    color: var(--text-3);
+  }
   .check {
     display: inline-flex;
     align-items: baseline;
@@ -683,5 +793,11 @@
   }
   .dot.win {
     background: var(--win);
+  }
+  .sync-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-shrink: 0;
   }
 </style>

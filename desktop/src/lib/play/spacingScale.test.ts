@@ -24,6 +24,8 @@ const KEPT = new Set([
   'FriendGame.svelte | .chat input | padding: 6px 10px;',
   'FriendGame.svelte | .two :global(.btn) | padding: 7px 12px;',
   'PlayFromHere.svelte | .row button | padding: 3px 10px;',
+  // WEB-1 E: the website's Review now in a games row, a row's button as Play from here's
+  '../games/GamesView.svelte | .row > .revnow | padding: 3px 10px;',
   '../games/GamesView.svelte | .zq | padding: 5px 8px;',
   '../games/GamesView.svelte | .sync | padding: 5px 10px;',
   '../games/GamesView.svelte | .search | padding: 5px 10px;',

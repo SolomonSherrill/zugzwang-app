@@ -491,6 +491,10 @@ SYNC_EVAL_BEST_WPL = 0.005
 # many pending games dated inside the span already analysed (FIX-B8 D, note 12:
 # Database.games_pending_for_sync), which no sync analysed before.
 SYNC_AUTO_ANALYSE_RECENT = 100
+# WEB-1 C (WEB.md Y7): a sync fetches from the newest game of the account's last completed sync on (core/sync_store.sync_since:
+# Lichess `since`, Chess.com's archives from its month), less this margin; Settings' "Check all games" (full=True) fetches the
+# whole history, as every sync did before
+SYNC_SINCE_MARGIN_S = 24 * 3600
 # SYNC-FIX (APPROVED 2026-12-10; BETA.md "SYNC-FIX" S5): the copy guard. A sync stops, adding nothing, when of the games no id
 # recognised at least SYNC_COPY_GUARD_MIN and more than SYNC_COPY_GUARD_SHARE of them match stored games by content (core/game_identity).
 SYNC_COPY_GUARD_MIN = 10
@@ -715,3 +719,8 @@ CLASS_GLYPHS = {
     "miss":       "✗",
     "blunder":    "??",
 }
+
+
+# WEB-1 E (the prompt: "every figure with its sample size and a minimum before it shows"): a figure over games (Home's average
+# accuracy and win rate, the website's no-engine figures) shows only once it rests on this many games, and always says how many.
+FIGURE_MIN_GAMES = 5

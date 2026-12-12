@@ -38,7 +38,7 @@
     box-shadow: inset 0 0 0 1px var(--border-strong);
   }
   .chip:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .chip:focus-visible {

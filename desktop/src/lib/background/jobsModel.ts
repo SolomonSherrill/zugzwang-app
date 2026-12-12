@@ -1,3 +1,4 @@
+import { PLATFORM } from '../platform'
 /**
  * COACH-2 D (ruling CB1): one store of the work running in the background, read by the sidebar's activity line, the
  * Review header and the Games rows. This file is the pure part: the state, how each sidecar event and the
@@ -213,18 +214,20 @@ export interface JobLine {
 const fmt = (n: number) => n.toLocaleString('en-US')
 const mb = (b: number) => Math.round(b / 1_000_000).toLocaleString('en-US')
 
-/** "Analysing at depth 24: 38 of 90 moves" */
-export function analysisText(a: Pick<AnalysisJob, 'depth' | 'done' | 'total'>): string {
-  return a.total ? `Analysing at depth ${a.depth}: ${fmt(a.done)} of ${fmt(a.total)} moves` : `Analysing at depth ${a.depth}…`
+/** "Analysing at depth 24: 38 of 90 moves" ("Reviewing" on the website: WEB-1 E, the checker's round 6) */
+export function analysisText(a: Pick<AnalysisJob, 'depth' | 'done' | 'total'>, web: boolean = PLATFORM === 'web'): string {
+  const verb = web ? 'Reviewing' : 'Analysing'
+  return a.total ? `${verb} at depth ${a.depth}: ${fmt(a.done)} of ${fmt(a.total)} moves` : `${verb} at depth ${a.depth}…`
 }
 
-export function syncText(s: SyncJob): string {
+export function syncText(s: SyncJob, web: boolean = PLATFORM === 'web'): string {
+  const ing = web ? 'Reviewing' : 'Analysing'
   if (s.phase === 'analyzing' && s.total) {
     return s.kind === 'analyse'
-      ? `Analysing your games: ${fmt(s.done)} of ${fmt(s.total)}`
-      : `Syncing: analysing ${fmt(s.done)} of ${fmt(s.total)} games`
+      ? `${ing} your games: ${fmt(s.done)} of ${fmt(s.total)}`
+      : `Syncing: ${ing.toLowerCase()} ${fmt(s.done)} of ${fmt(s.total)} games`
   }
-  if (s.kind === 'analyse') return 'Analysing your games…'
+  if (s.kind === 'analyse') return `${ing} your games…`
   return 'Syncing: fetching your games…'
 }
 

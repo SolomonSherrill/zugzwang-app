@@ -5,12 +5,15 @@
  * desktop/src goes back to either.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { capabilitiesFor } from './platform'
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const self = fileURLToPath(import.meta.url)
+/** a path under src with '/' on every system (Windows' relative() gives '\\') */
+const rel = (p: string) => relative(src, p).split(sep).join('/')
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
@@ -19,6 +22,10 @@ function files(dir: string): string[] {
     return /\.(svelte|ts|js|html)$/.test(n) && p !== self ? [p] : []
   })
 }
+
+/** WEB-1 D: the website's own code, where a browser saves a download as browsers do (Download my library). Only the site reaches
+ *  it: Settings' "library" section is in the website's list alone (checked below), and App loads it only on the web. */
+const WEB_ONLY = new Set(['lib/web/library.ts'])
 
 const PATTERNS: [string, RegExp][] = [
   ['an <a download> link', /<a\b[^>]*\sdownload\b/i],
@@ -34,10 +41,15 @@ describe('no download links in the webview (BETA-5 B)', () => {
   })
   for (const [what, re] of PATTERNS) {
     it(`nothing under desktop/src uses ${what}`, () => {
-      const hits = all.filter((f) => re.test(readFileSync(f, 'utf8'))).map((f) => relative(src, f))
+      const hits = all.filter((f) => re.test(readFileSync(f, 'utf8'))).map(rel).filter((f) => !WEB_ONLY.has(f))
       expect(hits).toEqual([])
     })
   }
+  it("the website's download is the website's alone (WEB-1 D)", () => {
+    expect(capabilitiesFor('desktop').settings).not.toContain('library')
+    expect(capabilitiesFor('web').settings).toContain('library')
+    for (const f of WEB_ONLY) expect(all.some((p) => rel(p) === f)).toBe(true)
+  })
   it('the patterns catch what RecoveryView used to do', () => {
     const old = "const a = document.createElement('a')\na.href = URL.createObjectURL(blob)\na.download = 'x.txt'"
     expect(PATTERNS.filter(([, re]) => re.test(old)).length).toBe(2)

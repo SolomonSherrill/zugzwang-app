@@ -146,3 +146,70 @@ export async function updates(
   ])
   return served
 }
+
+// ── WEB-1 F (WEB.md Y13): the website's visit count ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * `POST /v1/count/web`, unsigned: the website's anonymous visit count, STATS-1's way. The body is a short JSON object sent as plain
+ * text (so the browser sends it without asking first), `{"version": "0.1.0-beta.38", "count": "day=2026-12-12, week=2026-W50,
+ * month=2026-12"}`: the site's version and the periods this browser has not been counted in yet (the same markers as the app's
+ * header, the same checks). 1 is added to each period's row for (version, platform "web"). **Nothing else is stored: no address,
+ * no identifier, no user agent, no cookie.** The address is read only as the update route reads it, hashed, as the rate limit's key.
+ * Answers 204 (counted or not: a marker that does not parse counts nothing), 429 over the limit, 413 over 200 bytes.
+ */
+export const WEB_COUNT_PATH = '/v1/count/web'
+const webFallback = new MemoryLimiter(20, 60_000)
+
+export async function webCount(req: Request, env: { DB: D1Database; ANON_LIMITER?: RateLimitBinding }, now: number): Promise<Response> {
+  if (req.method !== 'POST') return new Response('method not allowed', { status: 405 })
+  const key = 'w:' + (await sha256Hex('zz-web-count:' + (req.headers.get('CF-Connecting-IP') ?? 'local'))).slice(0, 32)
+  if (!(await allowed(env.ANON_LIMITER, webFallback, key, now))) return new Response('too many requests', { status: 429 })
+  const bytes = new Uint8Array(await req.arrayBuffer())
+  if (bytes.length > 200) return new Response('too large', { status: 413 })
+  let version = ''
+  let periods: string[] = []
+  try {
+    const o = JSON.parse(new TextDecoder().decode(bytes))
+    if (o && typeof o === 'object' && typeof o.version === 'string' && VERSION.test(o.version) && typeof o.count === 'string') {
+      version = o.version
+      periods = parseMarkers(o.count, now)
+    }
+  } catch {
+    periods = []
+  }
+  await count(env, periods, version, 'web').catch((e) => {
+    console.error('error', 'web count', e instanceof Error ? e.message : 'unknown')
+  })
+  return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+}
+
+/** The website's addresses (production, www, and the Pages project's previews), the only origins the browser routes answer */
+export const SITE_ORIGIN = /^https:\/\/(?:(?:www\.)?zugzwangapp\.com|(?:[a-z0-9-]+\.)?zugzwang-site\.pages\.dev)$/
+
+/** The website may read these routes' answers (the visit count, the rules file, an error report): CORS for its origins only, and
+ *  Cross-Origin-Resource-Policy so the site's cross-origin isolation (COEP require-corp) lets the answer in. */
+export function withSiteCors(req: Request, res: Response): Response {
+  const origin = req.headers.get('Origin')
+  if (!origin || !SITE_ORIGIN.test(origin)) return res
+  const out = new Response(res.body, res)
+  out.headers.set('Access-Control-Allow-Origin', origin)
+  out.headers.append('Vary', 'Origin')
+  out.headers.set('Cross-Origin-Resource-Policy', 'cross-origin')
+  return out
+}
+
+/** The browser's question before a request it does not send outright (a report's JSON): allowed from the website only */
+export function sitePreflight(req: Request): Response {
+  const origin = req.headers.get('Origin')
+  if (!origin || !SITE_ORIGIN.test(origin)) return new Response(null, { status: 403 })
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Methods': 'GET, POST',
+      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Max-Age': '86400',
+      Vary: 'Origin',
+    },
+  })
+}

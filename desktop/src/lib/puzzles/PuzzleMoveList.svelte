@@ -113,7 +113,7 @@
     background: var(--surface);
   }
   .nav button:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .list {

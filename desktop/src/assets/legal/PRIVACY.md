@@ -1,7 +1,8 @@
 # Zugzwang Friends — Privacy policy
 
-Version 5, effective the day the first release of Zugzwang that reads the rules file is published
-(https://github.com/SolomonSherrill/zugzwang-app/releases; its "What's new" says so). Version 5 adds the **rules file**: a
+Version 6, effective the day Zugzwang's **website** (https://zugzwangapp.com) opens with the app in the browser. Version 6 adds
+the website: what your browser fetches, that nothing of yours is uploaded, its anonymous visit count, and error reports sent
+from it ("The website" below). Version 5 (effective with the first release that reads the rules file) added the **rules file**: a
 small signed file the app reads from Zugzwang's server, a request that carries nothing about you; and the update check runs every 4
 hours while the app is open, not only when it starts. Version 4 (effective with
 0.1.0-beta.36) added error reports you choose to send, and flags you send to the developer. Version 3 (effective with 0.1.0-beta.33) added the anonymous
@@ -10,7 +11,8 @@ challenges, live games and chat.
 
 This policy covers **Friends**: the part of Zugzwang that lets you add friends by a handle, see when they
 are online, look at their public games, and play them; the **update check**, with its anonymous count of active
-installs; the **rules file** the app reads; and **error reports** and flags, sent only when you choose to. Everything else in Zugzwang runs on your computer
+installs; the **rules file** the app reads; **error reports** and flags, sent only when you choose to; and the **website**,
+Zugzwang in your browser, with its anonymous visit count. Everything else in Zugzwang runs on your computer (or, on the website, in your browser)
 and sends nothing to us: your games, analysis, puzzles
 and settings stay in the app's own files.
 
@@ -99,6 +101,36 @@ data, the oldest version of Zugzwang that may still sync, which version the upda
 shown in the app. It cannot make the app run anything, open other addresses, or send anything anywhere. If the file cannot be read, the app
 uses the last one it read, or the copy that came with it.
 
+## The website
+
+Zugzwang's website (https://zugzwangapp.com) is the app's own review running in your browser: Stockfish 18 and the app's code run
+on your device, and **nothing of yours is uploaded**. Your games, their reviews, your Practice items and your settings are kept
+in your browser's own storage for this site (its private file storage, its cache and its local storage), on your device only.
+Settings → Your library → **Download my library** saves them as one file (which the app can import), and **Delete
+everything** there removes them from this browser, with your settings; only the visit count's switch (when you turned it off) and
+the last day, week and month it sent stay, so the count keeps your choice and does not count you twice. The site sets **no cookies**.
+
+**What your browser fetches.** The site's own files from zugzwangapp.com (the app, Stockfish 18, the Python runtime the app's
+code runs in, the opening book and the puzzles, in pieces as they are needed); your games, straight from Chess.com's and
+Lichess's public APIs, when you sync or check a username (those sites see the request as any visitor's); and the rules file
+(above) from `https://api.zugzwangapp.com/v1/rules`, a request that carries nothing about you. The download page
+(zugzwangapp.com/download/) also asks GitHub's API for the latest release, to point its buttons at the installers; GitHub sees
+that request as any visitor's. Like any web host, Cloudflare receives your network address with each request in order to answer
+it.
+
+**The anonymous visit count.** On your first visit of a calendar day, of a week and of a month, by your device's calendar, the
+site sends Zugzwang's server (`https://api.zugzwangapp.com/v1/count/web`) the site's version and those periods, for example
+`{"version": "0.1.0-beta.38", "count": "day=2026-12-12, week=2026-W50, month=2026-12"}`. The server adds 1 to the count kept for
+that period and version, under the platform `web`, and stores **nothing else**: no network address, no identifier, no cookie,
+no account and no user agent, as for the app's install count above. The site remembers, in this browser's local storage, the
+last day, week and month it sent. **To turn it off:** Settings → About → **"Count this browser in Zugzwang's anonymous daily
+total"** (on until you turn it off). With it off the site sends nothing for the count.
+
+**Error reports from the website.** When something goes wrong on the website, it offers the same "Send a report" as the app:
+it shows you **exactly the text that would be sent**, and nothing is sent unless you press **Send**. The website never sends a
+report without asking. A report from the website holds the same fields as the app's (below), with `platform` `web` and `os`
+`browser`, and the same things taken out of it.
+
 ## Error reports
 
 When something goes wrong in Zugzwang (a screen that cannot be drawn, an unexpected error in the app's engine room), the app
@@ -145,15 +177,17 @@ automatic reports, turn that switch off in Settings → About.
 ## Who else handles the data
 
 - **Cloudflare** runs the server and its database (as our processor), for Friends, for the update check and for error
-  reports.
+  reports, and hosts the website (Cloudflare Pages) and its visit count.
   Like any web host it receives the network address your requests come from in order to answer them and to
   count requests against abuse limits; our code does not store it. Cloudflare's own logs and retention are described in Cloudflare's
   privacy policy (https://www.cloudflare.com/privacypolicy/). Deleted rows can remain in the database's
   automatic point-in-time backups for up to 30 days before they are gone for good.
 - **GitHub** hosts Zugzwang's releases: an update is downloaded from GitHub, and the app asks GitHub for the
-  latest release in the cases named in "The update check and the anonymous install count" above. GitHub's privacy statement
+  latest release in the cases named in "The update check and the anonymous install count" above, and the website's download
+  page asks GitHub's API for it too. GitHub's privacy statement
   (https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement) applies to those requests.
-- **Chess.com and Lichess.** The app fetches your friends' public games and ratings straight from those
+- **Chess.com and Lichess.** On the website, your browser fetches your games straight from those sites' public APIs.
+  The app fetches your friends' public games and ratings straight from those
   sites' public APIs, from your computer, so those sites see the request as any visitor's. Their own
   privacy policies apply to what they publish and log.
 
@@ -171,6 +205,8 @@ automatic reports, turn that switch off in Settings → About.
   app's own storage.
 - For error reports: the "Send error reports automatically" switch, in the app's own storage. A report you did not send
   is not kept.
+- On the website: everything the website keeps is in your browser's storage for zugzwangapp.com (above), with the visit
+  count's switch and the last day, week and month it sent.
 - Your **games against friends**, saved to your library like your other games (the "Friends" source),
   with both players' ratings at the game's start when the app could find them. The chat is not saved.
 
@@ -188,6 +224,8 @@ automatic reports, turn that switch off in Settings → About.
 - **Error reports:** nothing is sent unless you press Send in the report's window; "Send error reports automatically" in
   Settings → About sends them without asking, and is off until you turn it on. Flags are sent only from "Send to the
   developer", the game's link only if you tick it.
+- **The website:** turn its visit count off in Settings → About ("Count this browser in Zugzwang's anonymous daily
+  total"); Settings → Your library → "Delete everything" removes everything else the website keeps.
 - **Recovery code:** it is the only way back into your account on another computer. We cannot recover it
   or reset it for you, because we never had it.
 
@@ -201,7 +239,8 @@ belongs to someone younger, we delete it.
 There are no passwords to steal: every Friends request about your account is signed by a key made on your
 computer, and the server keeps only the public half; signed requests are valid for one minute. The update check
 is not signed: it carries no account and nothing about you beyond the app's version, platform and the dates above. Nor is an
-error report: it carries no account and nothing about you beyond what "Error reports" above lists.
+error report: it carries no account and nothing about you beyond what "Error reports" above lists. Nor is the website's
+visit count: it carries the site's version and the dates above, and nothing else.
 Every request is sent over HTTPS.
 
 ## Changes

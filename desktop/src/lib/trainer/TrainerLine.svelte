@@ -1621,7 +1621,7 @@
     background: var(--surface);
   }
   .tline:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .tln {

@@ -13,11 +13,13 @@ SyncRunner / PyQt worker), keeping this module free of threading and DB code.
 from __future__ import annotations
 
 import functools
+import re
 import ssl
 import json
 import logging
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,6 +47,93 @@ _CHESSCOM_STANDARD_SETUP = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -
 
 class SyncError(Exception):
     """Raised when a platform fetch fails irrecoverably."""
+
+
+# ── Incremental sync (WEB-1 C, WEB.md Y7): from the newest stored game, on the site and in the app ─────────────────
+
+def _since_time(since: str) -> datetime:
+    """The stored game time *since* (an ISO played_at), less C.SYNC_SINCE_MARGIN_S: a game the platform files a little
+    earlier than we stored it is fetched again (and known by its id) rather than missed."""
+    t = datetime.fromisoformat(since)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t - timedelta(seconds=C.SYNC_SINCE_MARGIN_S)
+
+
+def lichess_since_ms(since: str | None) -> int | None:
+    """Lichess's `since` (milliseconds since 1970: the games created at or after it) for the newest stored game *since*."""
+    return None if not since else int(_since_time(since).timestamp() * 1000)
+
+
+def chesscom_from_month(since: str | None) -> str | None:
+    """"YYYY/MM", the first of Chess.com's monthly archives an incremental sync reads, for the newest stored game *since*."""
+    return None if not since else _since_time(since).strftime("%Y/%m")
+
+
+_ARCHIVE_MONTH = re.compile(r"/(\d{4})/(\d{2})/?$")
+
+
+def chesscom_archives_from(archives: list[str], from_month: str | None) -> list[str]:
+    """The archive addresses of *from_month* ("YYYY/MM") and after, oldest first as Chess.com lists them; all of them for None.
+    An address whose month cannot be read is kept (never a game missed for a changed address)."""
+    if not from_month:
+        return list(archives)
+    out = []
+    for url in archives:
+        m = _ARCHIVE_MONTH.search(url or "")
+        if m is None or f"{m.group(1)}/{m.group(2)}" >= from_month:
+            out.append(url)
+    return out
+
+
+def lichess_games_url(username: str, *, max_games: int | None = C.SYNC_MAX_GAMES, since_ms: int | None = None) -> str:
+    """The address of *username*'s standard games on Lichess (the app's query), from *since_ms* when given.
+
+    ``perfType`` restricts to standard time-control play; this excludes variants, mirroring the chess.com
+    ``rules == "chess"`` filter."""
+    params = {
+        "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence",
+        "evals": "true",
+        "opening": "true",
+        "clocks": "false",
+        "moves": "true",
+    }
+    if max_games is not None:
+        params["max"] = max_games  # omitted ⇒ Lichess streams the full history
+    if since_ms is not None:
+        params["since"] = since_ms
+    # UPDATE-1 C3: the address from the rules file (core/rules.py: lichess.org only), the query from here
+    from zugzwang.core.rules import endpoint
+    return f"{endpoint('lichess', 'games', username)}?{urllib.parse.urlencode(params)}"
+
+
+def chesscom_archive_records(games: list) -> list[tuple[str, str | None, str | None]]:
+    """One monthly archive's standard games (its JSON's `games`), newest first, each (pgn tagged rated or casual, numeric
+    id, UUID): `rules == "chess"` and the standard start only (fetch_chesscom_records' filters)."""
+    from zugzwang.core.rules import chesscom_ids_from_json
+    out: list[tuple[str, str | None, str | None]] = []
+    for g in reversed(games or []):  # newest-first within the month
+        if g.get("rules") != "chess":  # exclude 960/bughouse/etc.
+            continue
+        setup = g.get("initial_setup")
+        if setup and setup != _CHESSCOM_STANDARD_SETUP:
+            continue  # odds / custom-position game — not standard chess
+        pgn = g.get("pgn")
+        if pgn:
+            number, uuid = chesscom_ids_from_json(g)
+            out.append((_tag_rated(pgn, g.get("rated")), number, uuid))
+    return out
+
+
+def chesscom_parsed(pgn: str, number: str | None, uuid: str | None, *, usernames: list[str],
+                    openings: "OpeningsBook | None" = None) -> list[ParsedGame]:
+    """One Chess.com record parsed alone, the JSON's ids over the PGN's (SYNC-FIX)."""
+    out = []
+    for pg in parse_pgn_games(pgn, usernames=usernames, openings=openings, keep_comments=True):
+        pg.external_id = number or pg.external_id
+        pg.external_uuid = uuid or pg.external_uuid
+        out.append(pg)
+    return out
 
 
 @functools.lru_cache(maxsize=1)
@@ -147,6 +236,20 @@ def check_username(platform: str, username: str, *,
     return {"status": "unreachable", "message": f"HTTP {status}"}
 
 
+def username_answer(status: int | None, message: str | None = None) -> dict:
+    """WEB-1 C: check_username's answer for an HTTP status the page's fetch got (0 or None: no answer, *message* says why):
+    2xx found; 404 and 410 not found; anything else unreachable, as check_username reads it."""
+    if not status:
+        return {"status": "unreachable", "message": message or "No answer"}
+    if 200 <= status < 300:
+        return {"status": "found", "message": None}
+    if status in (404, 410):
+        return {"status": "not_found", "message": None}
+    if status == 429:
+        return {"status": "unreachable", "message": "Too many requests (HTTP 429)"}
+    return {"status": "unreachable", "message": f"HTTP {status}"}
+
+
 def check_usernames(names: dict[str, str], *,
                     timeout: float = C.USERNAME_CHECK_TIMEOUT_S) -> dict[str, dict | None]:
     """check_username for each platform at once, in parallel: {platform: result or None}, None
@@ -184,7 +287,7 @@ def check_usernames(names: dict[str, str], *,
             for p in USERNAME_PLATFORMS}
 
 
-def fetch_lichess_pgn(username: str, *, max_games: int | None = C.SYNC_MAX_GAMES) -> str:
+def fetch_lichess_pgn(username: str, *, max_games: int | None = C.SYNC_MAX_GAMES, since_ms: int | None = None) -> str:
     """Return the raw multi-game PGN for *username*'s last *max_games* standard
     games (rated and casual), with embedded ``[%eval]`` annotations and opening
     tags requested. ``max_games=None`` fetches the player's entire history.
@@ -195,19 +298,7 @@ def fetch_lichess_pgn(username: str, *, max_games: int | None = C.SYNC_MAX_GAMES
     username = username.strip()
     if not username:
         raise SyncError("No Lichess username configured.")
-    params = {
-        "perfType": "ultraBullet,bullet,blitz,rapid,classical,correspondence",
-        "evals": "true",
-        "opening": "true",
-        "clocks": "false",
-        "moves": "true",
-    }
-    if max_games is not None:
-        params["max"] = max_games  # omitted ⇒ Lichess streams the full history
-    query = urllib.parse.urlencode(params)
-    # UPDATE-1 C3: the address from the rules file (core/rules.py: lichess.org only), the query from here
-    from zugzwang.core.rules import endpoint
-    url = f"{endpoint('lichess', 'games', username)}?{query}"
+    url = lichess_games_url(username, max_games=max_games, since_ms=since_ms)
     return _http_get(
         url,
         {
@@ -223,10 +314,14 @@ def fetch_lichess_games(
     usernames: list[str] | None = None,
     openings: "OpeningsBook | None" = None,
     max_games: int | None = C.SYNC_MAX_GAMES,
+    since: str | None = None,
 ) -> list[ParsedGame]:
     """Fetch and parse *username*'s recent rated Lichess games. The PGN keeps
-    move comments so embedded evals survive for later classification."""
-    pgn = fetch_lichess_pgn(username, max_games=max_games)
+    move comments so embedded evals survive for later classification. *since* (WEB-1 C): the newest stored game's
+    time; only the games from it on are fetched (all of them: an incremental sync is never capped)."""
+    if since:
+        max_games = None
+    pgn = fetch_lichess_pgn(username, max_games=max_games, since_ms=lichess_since_ms(since))
     return list(
         parse_pgn_games(
             pgn,
@@ -269,7 +364,7 @@ def fetch_chesscom_pgn(
 
 
 def fetch_chesscom_records(
-    username: str, *, max_games: int | None = C.SYNC_MAX_GAMES
+    username: str, *, max_games: int | None = C.SYNC_MAX_GAMES, from_month: str | None = None
 ) -> list[tuple[str, str | None, str | None]]:
     """*username*'s last *max_games* standard games, each with its ids.
     ``max_games=None`` collects the player's entire archive history.
@@ -289,31 +384,23 @@ def fetch_chesscom_records(
     Returns (pgn, numeric id, UUID) per game, oldest first. SYNC-FIX: the ids come from the archive's JSON (`url` ends in the number,
     `uuid` is the UUID), because the PGN's `Link` carries only the UUID since 2026-12 (review/scratch/syncfix/b1_read.out)."""
     # UPDATE-1 C3: the ids and the archives' address through the rules file (core/rules.py)
-    from zugzwang.core.rules import chesscom_ids_from_json, endpoint
+    from zugzwang.core.rules import endpoint
 
     username = username.strip().lower()
     if not username:
         raise SyncError("No Chess.com username configured.")
     archives_url = endpoint("chesscom", "archives", username)
-    archives = _http_get_json(archives_url).get("archives", [])
+    # WEB-1 C: an incremental sync reads the archives of the newest stored game's month and after
+    archives = chesscom_archives_from(_http_get_json(archives_url).get("archives", []), from_month)
 
     collected: list[tuple[str, str | None, str | None]] = []
     for archive_url in reversed(archives):
         if max_games is not None and len(collected) >= max_games:
             break
-        games = _http_get_json(archive_url).get("games", [])
-        for g in reversed(games):  # newest-first within the month
+        for rec in chesscom_archive_records(_http_get_json(archive_url).get("games", [])):
             if max_games is not None and len(collected) >= max_games:
                 break
-            if g.get("rules") != "chess":  # exclude 960/bughouse/etc.
-                continue
-            setup = g.get("initial_setup")
-            if setup and setup != _CHESSCOM_STANDARD_SETUP:
-                continue  # odds / custom-position game — not standard chess
-            pgn = g.get("pgn")
-            if pgn:
-                number, uuid = chesscom_ids_from_json(g)
-                collected.append((_tag_rated(pgn, g.get("rated")), number, uuid))
+            collected.append(rec)
 
     collected.reverse()  # back to chronological order
     return collected
@@ -325,16 +412,17 @@ def fetch_chesscom_games(
     usernames: list[str] | None = None,
     openings: "OpeningsBook | None" = None,
     max_games: int | None = C.SYNC_MAX_GAMES,
+    since: str | None = None,
 ) -> list[ParsedGame]:
     """Fetch and parse *username*'s recent standard Chess.com games (rated and
     casual; variants and custom-position games excluded by fetch_chesscom_records).
 
     Each game is parsed alone so it keeps the ids the JSON gave it (SYNC-FIX): the JSON's numeric id and UUID win over what the PGN's
-    headers say, and the headers are the fallback when the JSON has none."""
+    headers say, and the headers are the fallback when the JSON has none. *since* (WEB-1 C): the newest stored game's time;
+    only the archives of its month and after are read, whole."""
+    if since:
+        max_games = None
     out: list[ParsedGame] = []
-    for pgn, number, uuid in fetch_chesscom_records(username, max_games=max_games):
-        for pg in parse_pgn_games(pgn, usernames=usernames or [username], openings=openings, keep_comments=True):
-            pg.external_id = number or pg.external_id
-            pg.external_uuid = uuid or pg.external_uuid
-            out.append(pg)
+    for pgn, number, uuid in fetch_chesscom_records(username, max_games=max_games, from_month=chesscom_from_month(since)):
+        out.extend(chesscom_parsed(pgn, number, uuid, usernames=usernames or [username], openings=openings))
     return out

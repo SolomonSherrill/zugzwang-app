@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte'
   import { api, type AppInfo } from '../api'
   import { BETA, SHOW_FRIENDS } from '../build'
+  import { PLATFORM } from '../platform'
   import { updateState } from '../updateState.svelte'
   import Switch from '../friends/Switch.svelte'
   import { prefs, setPref } from '../prefs.svelte'
@@ -120,6 +121,16 @@
     </p>
     {/if}
     {#if revealError}<p class="err">{revealError}</p>{/if}
+  {:else if PLATFORM === 'web'}
+    <!-- WEB-1 F (WEB.md Y13): the website's anonymous visit count, on by default (STATS-1's switch, its own words) -->
+    <div class="count" data-part="count">
+      <Switch
+        checked={prefs.countInstall}
+        label="Count this browser in Zugzwang's anonymous daily total"
+        sub="On your first visit of each day, week and month, Zugzwang's server adds 1 to a count by the site's version. Nothing that identifies you or this browser is sent, and no cookie is set."
+        onchange={(v) => setPref('countInstall', v)}
+      />
+    </div>
   {/if}
 
   <p class="quiet">

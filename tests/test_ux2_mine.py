@@ -313,7 +313,9 @@ def test_off_is_out_of_the_coach_focus_and_practice(server):
     assert (len(db.coach_rows(1, 1)), len(db.practice_items())) == before
 
 
-def test_off_is_out_of_homes_figures(server):
+def test_off_is_out_of_homes_figures(server, monkeypatch):
+    # these counts are below WEB-1 E's minimum (FIGURE_MIN_GAMES); the definitions are what this test reads
+    monkeypatch.setattr("zugzwang.core.home_summary.FIGURE_MIN_GAMES", 1)
     s, db = server
     (_a, _ra), (b, _rb) = _two(db)
     before = s.rpc_home_summary(now="2026-12-09T12:00:00+00:00")

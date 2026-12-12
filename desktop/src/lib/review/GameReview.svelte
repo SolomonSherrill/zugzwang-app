@@ -5,6 +5,11 @@
    * overflow; the board filling its column between the player strips, with the eval bar and
    * the move navigator; a resizable split; the panel with the Report and Moves tabs.
    */
+  import { PLATFORM } from '../platform'
+  import { WEB_DEPTH_LINE } from '../settings/settingsModel'
+  import { phone } from '../web/phone.svelte'
+  import { FALLBACK_LINE } from '../web/webEngineModel'
+  import { tryFullAgain } from '../web/webEngine.svelte'
   import { tick, onDestroy, onMount } from 'svelte'
   import { jobs, analysisStarted } from '../background/jobs.svelte'
   import { analysisFor, analysisText } from '../background/jobsModel'
@@ -111,6 +116,11 @@
   let extras = $state<ReviewExtras | null>(null)
   let loadError = $state<string | null>(null)
   let engineOk = $state(false)
+  // WEB-1 E (the checker's round 4): the website reviews on the page's own engine, so Review is always open there; its live
+  // engine (lines, Show threat, judging a tried move) is not on the website yet, so engineOk stays false and those stay off
+  const canReview = $derived(PLATFORM === 'web' || engineOk)
+  // WEB-1 E (the checker's round 6): Check my line runs on its own thread and engine, which the tab does not start (Gap 8)
+  const LINE_CHECK = SHOW_LINE_CHECK && PLATFORM !== 'web'
   /** RUNS-DEPTH: the run shown; null = the deepest complete run (the sidecar's default) */
   let runId = $state<number | null>(null)
 
@@ -209,6 +219,10 @@
   let cur = $state(0)
   let orientation = $state<'white' | 'black'>('white')
   let tab = $state<'report' | 'moves'>('report')
+  // WEB-1 E: a phone's review is one screen (the board, the moment, a move strip through the game, the graph): the Moves panel
+  $effect(() => {
+    if (phone.on) tab = 'moves'
+  })
   let openPly = $state<number | null>(null)
   /** "Flag this" on the Moves tab's explanation is open (⌘K "Flag this move", BETA-4 B) */
   let flagOpen = $state(false)
@@ -482,6 +496,13 @@
     const later = analysed.moments.shown.map((m) => m.ply).filter((p) => p > cur - 1).sort((a, b) => a - b)
     return later.length ? later[0] : null
   })
+  // WEB-1 E: a phone's review steps from moment to moment (the board WB5PhoneReview: ‹ Moment n of m ›)
+  const momentPlies = $derived(analysed ? analysed.moments.shown.map((m) => m.ply).sort((a, b) => a - b) : [])
+  const momentAt = $derived(momentPlies.indexOf(cur - 1))
+  const prevMoment = $derived.by(() => {
+    const earlier = momentPlies.filter((p) => p < cur - 1)
+    return earlier.length ? earlier[earlier.length - 1] : null
+  })
   const cardTry = $derived.by(() => {
     if (!analysed) return null
     const m = analysed.moments.shown.find((x) => x.ply === cur - 1)
@@ -674,7 +695,17 @@
       }
     })
   })
-  const hasBar = $derived(!!analysed && prefs.evalBar)
+  // WEB-1 E: no bar on a phone: the board takes the width and the graph under the moves shows the evaluation (WB5)
+  const hasBar = $derived(!!analysed && prefs.evalBar && !phone.on)
+  // WEB-1 E: a phone's strip keeps the current move in view (the board WB5: the strip scrolled to it)
+  $effect(() => {
+    if (!phone.on) return
+    void cur
+    requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLElement>(".review.phone aside [role='grid'] [aria-selected='true']")
+      el?.scrollIntoView({ block: 'nearest', inline: 'end' })
+    })
+  })
   onMount(() => {
     const ro = new ResizeObserver(() => {
       if (!section) return
@@ -683,6 +714,13 @@
       // board keeps its size when the analysis arrives. (It counted, but this callback ran before
       // the game loaded in Chromium and after it in WebKit, so the two drew 720 and 704 px boards
       // at 1440 x 940; UI-BUILD-4 E. Chromium's 720 is the mockup's.)
+      // WEB-1 E: on a phone the board takes the screen's width (8 px each side), the panel goes under it
+      if (phone.on) {
+        // the width, and the height left for the card, the strip and the graph under it (500 px of a 844 px phone: measured
+        // at 390 x 844, review-phone's parts in review/scratch/web1/e/e_screens.json)
+        boardPx = Math.max(240, Math.min(Math.floor((r.width - 16) / 8) * 8, Math.floor((window.innerHeight - 500) / 8) * 8))
+        return
+      }
       const w = r.width - 64
       // and the legend's line under the navigator (EXPLAIN-1: it names the card's marks), so it never clips at 940
       const h = r.height - 44 - 72 - 53 - 28
@@ -781,7 +819,9 @@
     if (!engineOk)
       return game?.analysis && !onVar
         ? { ...base, status: { kind: 'note', text: 'No stored lines for this position.' } }
-        : { ...base, status: { kind: 'no-engine', onsettings } }
+        : PLATFORM === 'web'
+          ? { ...base, status: { kind: 'note', text: game?.analysis ? 'No stored lines for this position.' : 'The engine\'s lines come with the review.' } }
+          : { ...base, status: { kind: 'no-engine', onsettings } }
     const s = liveNow
     if (s?.kind === 'done')
       return { ...base, rows: liveRows(s.ev), status: { kind: 'lines' }, depth: s.ev.depth ?? null, live: true }
@@ -994,7 +1034,7 @@
     if (game.analysis?.moves.some((m) => m.classification === 'blunder'))
       out.push({ id: 'blunder', group: 'Actions', label: 'Next blunder', kbd: 'B', run: nextBlunder })
     if (onVar || lineActive) out.push({ id: 'leave', group: 'Actions', label: 'Back to the game', kbd: 'Esc', run: leaveVariation })
-    if (!trying && SHOW_LINE_CHECK) out.push({ id: 'check-line', group: 'Actions', label: 'Check my line', kbd: 'L', run: () => { tab = 'moves'; lc.openCard() } })
+    if (!trying && LINE_CHECK) out.push({ id: 'check-line', group: 'Actions', label: 'Check my line', kbd: 'L', run: () => { tab = 'moves'; lc.openCard() } })
     if (tree.nodes.size) out.push({ id: 'clear-vars', group: 'Actions', label: 'Clear variations', run: clearVariations })
     // FLAG-RESTORE (DESIGN.md "Owner rulings, 2026-11-21", 2): beta builds, a main-line move selected
     if (BETA && game.analysis && cur > 0 && !onVar) {
@@ -1012,7 +1052,7 @@
     }
     out.push({ id: 'flip', group: 'Actions', label: 'Flip the board', kbd: 'F', run: flip })
     out.push({ id: 'fen', group: 'Actions', label: 'Copy the position as FEN', kbd: '⌘⇧C', run: copyFen })
-    out.push({ id: 'again', group: 'Actions', label: 'Analyse again', run: () => (depthMenu = true) })
+    if (PLATFORM !== 'web') out.push({ id: 'again', group: 'Actions', label: 'Analyse again', run: () => (depthMenu = true) })
     for (const r of game?.runs ?? []) {   // RUNS-DEPTH: switch to a kept run
       if (r.id !== game?.analysis?.runId && r.engine === 'Stockfish')
         out.push({ id: `run-${r.id}`, group: 'Actions', label: `Show the depth-${r.depth} analysis`, run: () => showRun(r.id) })
@@ -1069,12 +1109,12 @@
         nextBlunder()
         break
       case 'review.check':
-        if (!SHOW_LINE_CHECK || trying || !game || lc.open) return
+        if (!LINE_CHECK || trying || !game || lc.open) return
         tab = 'moves'
         lc.openCard()
         break
       case 'review.answer':
-        if (!SHOW_LINE_CHECK || !lc.canAnswer) return
+        if (!LINE_CHECK || !lc.canAnswer) return
         void lc.answer()
         break
       case 'review.escape':
@@ -1155,7 +1195,7 @@
 
 <svelte:window onkeydown={onKey} onpointerdown={outsideMenu} />
 
-<div class="review">
+<div class="review" class:phone={phone.on} style:--phone-board={phone.on ? `${boardPx}px` : undefined}>
   <header bind:this={headerEl}>
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Games</button>
@@ -1178,11 +1218,15 @@
     {#if copyNote}<span class="copynote" role="status" data-testid="review-copy-status">{copyNote}</span>{/if}
     <div class="actions">
       <Button kbd="F" onclick={flip}>Flip</Button>
-      <Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => threat.toggle()}>Show threat</Button>
+      {#if PLATFORM !== 'web'}<Button kbd="X" pressed={threat.on} disabled={!engineOk || !!trying || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => threat.toggle()}>Show threat</Button>{/if}
       <!-- POLISH-1 D: drawn (disabled) while the game opens, so the buttons beside it do not move when it arrives -->
       <!-- UX-2 (next pass): opening it closes the depth menu, Share and ··· (one header popover at a time) -->
-      {#if onplayfrom}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} reason={!engineOk ? NEEDS_STOCKFISH : undefined} onplay={(f, s, l) => onplayfrom(f, s, l)}
+      {#if onplayfrom && PLATFORM !== 'web'}<PlayFromHere fen={boardFen} disabled={!engineOk || !game} reason={!engineOk ? NEEDS_STOCKFISH : undefined} onplay={(f, s, l) => onplayfrom(f, s, l)}
           onopen={() => { depthMenu = false; sharing = false; overflow = false }} />{/if}
+      {#if PLATFORM === 'web'}
+        <!-- WEB-1 E: the website's Review has no Play from here, Analyse again or Share yet; a game not reviewed has Review -->
+        {#if game && !game.analysis && !run && !bgRun}<Button variant="primary" disabled={!canReview} onclick={() => analyse(14)}>Review</Button>{/if}
+      {:else}
       <Button ariaHaspopup="dialog" ariaExpanded={depthMenu} pressed={depthMenu} disabled={!engineOk || !game} title={!engineOk ? NEEDS_STOCKFISH : undefined} onclick={() => { sharing = false; overflow = false; depthMenu = !depthMenu }}
         >{!game || game.analysis ? 'Analyse again' : 'Analyse'}
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
@@ -1192,6 +1236,7 @@
         >Share
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></Button
       >
+      {/if}
       <Button ariaLabel="More actions" ariaHaspopup="menu" ariaExpanded={overflow} pressed={overflow} onclick={() => { sharing = false; depthMenu = false; overflow = !overflow }}>···</Button>
     </div>
     {#if sharing && game}
@@ -1269,7 +1314,14 @@
               captured={caps ? stripOf(caps, bottom) : null}
             />
           </div>
-          <div class="nav" class:barpad={hasBar}>
+          {#if phone.on && momentPlies.length && !onVar && !guessing}
+            <div class="mnav" data-testid="moment-nav">
+              <button type="button" aria-label="Previous moment" disabled={prevMoment === null} onclick={() => jump(prevMoment! + 1)}>‹</button>
+              <span>{momentAt >= 0 ? `Moment ${momentAt + 1} of ${momentPlies.length}` : `${momentPlies.length} moment${momentPlies.length === 1 ? '' : 's'} · move ${cur} of ${n}`}</span>
+              <button type="button" aria-label="Next moment" disabled={nextMoment === null} onclick={() => jump(nextMoment! + 1)}>›</button>
+            </div>
+          {/if}
+          <div class="nav" class:barpad={hasBar} class:phonehide={phone.on && momentPlies.length && !onVar && !guessing}>
             <div class="btns">
               <button type="button" aria-label={onVar ? 'Back to the game' : 'Start'} onclick={() => go('start')}>|‹</button>
               <button type="button" aria-label="Previous move" onclick={() => go('back')}>‹</button>
@@ -1368,7 +1420,7 @@
         {#if run?.state === 'error'}
           <!-- UX-1 C: a failed Analyse says so on this tab too (the Report tab's state, word for word) -->
           <div class="pad runerr" data-testid="moves-run-error">
-            <EmptyState tone="error" sentence="The analysis stopped." sub={run.message ?? null} action={{ label: 'Try again', run: () => analyse(run!.depth), primary: true }} />
+            <EmptyState tone="error" sentence={PLATFORM === 'web' ? 'The review stopped.' : 'The analysis stopped.'} sub={run.message ?? null} action={{ label: 'Try again', run: () => analyse(run!.depth), primary: true }} />
           </div>
         {/if}
         <MovesTab
@@ -1402,7 +1454,7 @@
           boardFen={trying || tryFen ? null : boardFen}
           nextUci={!onVar && game.plies[cur] ? game.plies[cur].uci : null}
           onexplore={(uci) => void playUcis([uci])}
-          lc={SHOW_LINE_CHECK ? lc : null}
+          lc={LINE_CHECK ? lc : null}
         />
       {:else}
         <div class="scroll pad" data-section="panel">
@@ -1415,13 +1467,13 @@
           {/if}
           {#if run?.state === 'running'}
             <EmptyState
-              sentence="Analysing at depth {run.depth}: {run.done} of {run.total} moves."
+              sentence="{PLATFORM === 'web' ? 'Reviewing' : 'Analysing'} at depth {run.depth}: {run.done} of {run.total} moves."
               sub="You can keep reviewing; the report appears when it finishes."
               progress={run.total ? run.done / run.total : 0}
               action={{ label: 'Cancel', run: cancelAnalysis }}
             />
           {:else if run?.state === 'error'}
-            <EmptyState tone="error" sentence="The analysis stopped." sub={run.message ?? null} action={{ label: 'Try again', run: () => analyse(run!.depth), primary: true }} />
+            <EmptyState tone="error" sentence={PLATFORM === 'web' ? 'The review stopped.' : 'The analysis stopped.'} sub={run.message ?? null} action={{ label: 'Try again', run: () => analyse(run!.depth), primary: true }} />
           {/if}
           {#if analysed}
             <ReportTab
@@ -1460,11 +1512,21 @@
                 <h1>{names.white} vs {names.black}</h1>
                 <div class="meta">{#each meta as m, i (i)}<span>{m}</span>{/each}</div>
               </div>
-              {#if engineOk}
+              {#if report && !report.analysed && report.lite}
+                <!-- WEB-1 B5 (WEB.md Y6): the lite fallback's review: the board, the graph and the lines, no labels -->
                 <EmptyState
-                  sentence="This game has not been analysed yet."
-                  sub="Every game is analysed at depth 14, so all your games compare."
-                  action={{ label: 'Analyse at depth 14', run: () => analyse(14), primary: true }}
+                  sentence={FALLBACK_LINE}
+                  sub="The graph and the engine's lines are from a quick engine, without move labels."
+                  action={{ label: 'Try the full review', run: () => { tryFullAgain(); void analyse(14) }, primary: true }}
+                />
+              {:else if bgRun}
+                <!-- WEB-1 E (the checker's round 5): a review started from Games is running: no second start from here -->
+                <EmptyState sentence={PLATFORM === 'web' ? 'This game is being reviewed.' : 'This game is being analysed.'} sub={analysisText(bgRun)} />
+              {:else if canReview}
+                <EmptyState
+                  sentence={PLATFORM === 'web' ? 'This game is not reviewed yet.' : 'This game has not been analysed yet.'}
+                  sub={PLATFORM === 'web' ? WEB_DEPTH_LINE : 'Every game is analysed at depth 14, so all your games compare.'}
+                  action={{ label: PLATFORM === 'web' ? 'Review this game' : 'Analyse at depth 14', run: () => analyse(14), primary: true }}
                 />
               {:else}
                 <EmptyState
@@ -1934,5 +1996,113 @@
     margin: 0;
     color: var(--text-3);
     font: var(--secondary);
+  }
+  /* WEB-1 E: the phone's review, one screen down: header, board, the moment's card, the moves as a strip, the graph */
+  .review.phone header .actions > :global(*:not([aria-label='More actions'])),
+  .review.phone .minebox,
+  .review.phone .tabs,
+  .review.phone [role='separator'] {
+    display: none;
+  }
+  .review.phone header {
+    padding: 0 8px 0 12px;
+  }
+  .review.phone .body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .review.phone .board-col {
+    flex: none;
+    padding: 4px 8px 0;
+    overflow: visible;
+  }
+  /* the panel under the board takes the board's width, so the card, the strip and the graph share its edges (WB5) */
+  .review.phone aside {
+    flex: none;
+    min-width: 0;
+    width: var(--phone-board, 100%);
+    align-self: center;
+  }
+  .review.phone aside :global(.scroll) {
+    overflow: visible;
+  }
+  .review.phone aside :global([role='grid']) {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  /* the board WB5PhoneReview has the moment, the strip and the graph only: the engine's lines, the explorer, the list's
+     Eval/Time switch and the move counts stay on computers */
+  .review.phone aside :global(.lines),
+  .review.phone aside :global(.xpl),
+  .review.phone aside :global(.lmode),
+  .review.phone aside :global(.counts),
+  .review.phone aside :global(.pane) {
+    display: none;
+  }
+  /* the strip shows the moves alone (no evaluation after each, no time bars), and the board's column is tighter */
+  .review.phone aside :global([role='grid'] .cev),
+  .review.phone aside :global([role='grid'] .tbar),
+  .review.phone .legend {
+    display: none;
+  }
+  .review.phone .nav {
+    margin-top: 4px;
+    padding-top: 4px;
+    border-top: 0;
+  }
+  .review.phone .nav.phonehide {
+    display: none;
+  }
+  .mnav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+    color: var(--text-2);
+    font: var(--secondary);
+  }
+  .mnav button {
+    width: 38px;
+    height: 34px;
+    background: transparent;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    color: var(--text);
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .mnav button:disabled {
+    color: var(--disabled-control);
+    cursor: default;
+  }
+  .review.phone aside :global(.moves) {
+    display: flex;
+    flex-direction: column;
+  }
+  .review.phone aside :global(.moves > .graph) {
+    order: 3;
+    padding: 2px 0 4px;
+    border-bottom: 0;
+  }
+  .review.phone aside :global(.moves > .scroll) {
+    order: 2;
+    flex: none;
+    padding: 0 0 2px;
+  }
+  .review.phone aside :global([data-testid='move-card']) {
+    margin: 4px 0;
+    padding: 8px 12px;
+  }
+  .review.phone aside :global(.moves .result) {
+    display: none;
+  }
+  .review.phone aside :global([role='grid'] .mrow) {
+    display: inline-flex;
+    flex: none;
+    width: auto;
   }
 </style>

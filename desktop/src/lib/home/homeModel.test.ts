@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeText, dayWord, openingFamily, resultSentence, retryMoment, shortTimeControl, sparkCoords, sparkline } from './homeModel'
+import { changeText, dayWord, openingFamily, resultSentence, retryMoment, shortTimeControl, sparkCoords, sparkline, sampleText } from './homeModel'
 import type { ReportMoment } from '../api'
 
 describe('Home wording', () => {
@@ -41,5 +41,15 @@ describe('Home wording', () => {
     expect(sparkCoords([1000, 1010, 1020])).toEqual([[0, 22], [48, 12], [96, 2]])
     expect(sparkline([1000, 1010, 1020])).toBe('0.0,22.0 48.0,12.0 96.0,2.0')
     expect(sparkCoords([1000])).toEqual([])
+  })
+})
+
+
+describe('WEB-1 E: a figure says the games it rests on', () => {
+  it('names the count from the minimum, and the minimum below it', () => {
+    expect(sampleText(12, 5, 'analysed game')).toBe('From 12 analysed games')
+    expect(sampleText(1, 1, 'game')).toBe('From 1 game')
+    expect(sampleText(2, 5, 'reviewed game')).toBe('Shows after 5 reviewed games (2 so far)')
+    expect(sampleText(1340, 5, 'game')).toBe('From 1,340 games')
   })
 })

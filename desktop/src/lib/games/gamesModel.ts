@@ -8,6 +8,7 @@
 import type { GameSource, GamesItem, GamesMonth, GamesPageParams, GamesSort, GamesSpeed } from '../api'
 import { shortTimeControl } from '../home/homeModel'
 import { whenText } from '../settings/settingsModel'
+import { PLATFORM } from '../platform'
 
 export type ResultFilter = 'all' | 'win' | 'draw' | 'loss'
 export type ColorFilter = 'all' | 'white' | 'black'
@@ -240,13 +241,28 @@ export interface PlayerLine {
   accuracy: string
   /** your accuracy bright, theirs dim, "—" off */
   accTone: Tone
+  /** WEB-1 E: the rating change ("+8", "−7", "0"), null when the platform gives none (nothing estimated) */
+  change: string | null
+  /** green up, red down; a draw's change and a zero grey (the prompt's rule) */
+  changeTone: 'up' | 'down' | 'even'
+}
+
+/** WEB-1 E: a rating change's text, with a real minus sign. */
+export function changeText(v: number): string {
+  return v > 0 ? `+${v}` : v < 0 ? `\u2212${-v}` : '0'
+}
+
+/** WEB-1 E: the Moves column, from the stored plies. */
+export function movesOf(plies: number): number {
+  return Math.floor((plies + 1) / 2)
 }
 
 /** A row's two lines, White on top. In a game played here the engine's line is "Stockfish
  *  (Level N)" as before (F5's "old scale" kept) and the user's line is the stored name ("You").
  *  A game whose side is unknown has no "yours": both names bright, both accuracies dim. */
 export function playerLines(
-  g: Pick<GamesItem, 'source' | 'playerColor' | 'white' | 'black' | 'whiteElo' | 'blackElo' | 'startRatings' | 'skillLevel' | 'ladderVersion' | 'analyzed' | 'whiteAccuracy' | 'blackAccuracy'>,
+  g: Pick<GamesItem, 'source' | 'playerColor' | 'white' | 'black' | 'whiteElo' | 'blackElo' | 'startRatings' | 'skillLevel' | 'ladderVersion' | 'analyzed' | 'whiteAccuracy' | 'blackAccuracy'> &
+    Partial<Pick<GamesItem, 'ratingChange' | 'result'>>,
 ): [PlayerLine, PlayerLine] {
   const line = (color: 'white' | 'black'): PlayerLine => {
     const you = g.playerColor === color
@@ -256,6 +272,7 @@ export function playerLines(
     const elo = ratingOf(g, color)
     const level = g.ladderVersion === null ? `Level ${g.skillLevel}, old scale` : `Level ${g.skillLevel}`
     const acc = g.analyzed ? (color === 'white' ? g.whiteAccuracy : g.blackAccuracy) : null
+    const ch = g.ratingChange?.[color] ?? null
     return {
       color,
       name: named ? (g.source === 'coach' ? 'Coach' : 'Humanlike') : engine ? 'Stockfish' : stored || 'Unknown',
@@ -264,6 +281,8 @@ export function playerLines(
       nameTone: you ? 'dim' : 'bright',
       accuracy: accText(acc),
       accTone: acc == null ? 'off' : you ? 'bright' : 'dim',
+      change: ch == null ? null : changeText(ch),
+      changeTone: ch == null || ch === 0 || g.result === '1/2-1/2' ? 'even' : ch > 0 ? 'up' : 'down',
     }
   }
   return [line('white'), line('black')]
@@ -286,15 +305,18 @@ export function analysisNote(
   error: string | undefined,
   /** COACH-2 D (ruling CB1): the store's running game analysis, wherever it was started (a re-analysis included) */
   bg: { gameId: number; depth: number; done: number; total: number } | null = null,
+  /** WEB-1 E (the checker's round 7): the website's words are "review" */
+  web: boolean = PLATFORM === 'web',
 ): { text: string; canAnalyse: boolean } | null {
+  const ing = web ? 'Reviewing' : 'Analysing'
   if (bg?.gameId === g.id) {
-    const what = g.analyzed ? `Re-analysing at depth ${bg.depth}` : `Analysing at depth ${bg.depth}`
+    const what = g.analyzed ? `Re-${ing.toLowerCase()} at depth ${bg.depth}` : `${ing} at depth ${bg.depth}`
     return { text: bg.total ? `${what}: ${bg.done} of ${bg.total}` : `${what}…`, canAnalyse: false }
   }
-  if (run?.id === g.id) return { text: run.total ? `Analysing ${run.done} of ${run.total}` : 'Analysing…', canAnalyse: false }
-  if (queue.includes(g.id)) return { text: 'Waiting to analyse', canAnalyse: false }
+  if (run?.id === g.id) return { text: run.total ? `${ing} ${run.done} of ${run.total}` : `${ing}…`, canAnalyse: false }
+  if (queue.includes(g.id)) return { text: web ? 'Waiting to review' : 'Waiting to analyse', canAnalyse: false }
   if (g.analyzed) return null
-  return { text: error ? 'Analysis stopped' : 'Not analysed', canAnalyse: true }
+  return { text: error ? (web ? 'Review stopped' : 'Analysis stopped') : web ? 'Not reviewed' : 'Not analysed', canAnalyse: true }
 }
 
 /** "3+2", "10+0", "Daily"; an unusual control as stored; "—" for none. */
@@ -376,10 +398,12 @@ export function countPgnGames(text: string): number {
 export const importLabel = (n: number) => (n === 0 ? 'Import' : `Import ${fmt(n)} ${n === 1 ? 'game' : 'games'}`)
 
 /** What a bulk run (a sync, Analyse now, or Import PGN's analysis) is doing, for its panel. */
-export function runText(kind: 'sync' | 'analyse', p: { phase: 'fetching' | 'analyzing'; done: number; total: number } | null, syncLine: string): string {
+export function runText(kind: 'sync' | 'analyse', p: { phase: 'fetching' | 'analyzing'; done: number; total: number } | null, syncLine: string,
+  web: boolean = PLATFORM === 'web'): string {
   if (kind === 'sync') return syncLine
-  if (!p || !p.total) return 'Analysing games at depth 14…'
-  return `Analysing games at depth 14: ${fmt(p.done)} of ${fmt(p.total)}.`
+  const ing = web ? 'Reviewing' : 'Analysing'
+  if (!p || !p.total) return `${ing} games at depth 14…`
+  return `${ing} games at depth 14: ${fmt(p.done)} of ${fmt(p.total)}.`
 }
 
 /** The Opening column's name, shortened as the mockup draws it (UI-BUILD-3 E): "Italian Game: Two

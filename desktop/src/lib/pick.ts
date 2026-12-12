@@ -14,6 +14,10 @@ async function pick(title: string, filters: { name: string; extensions: string[]
 export const pickPgn = () =>
   pick('Import PGN', [{ name: 'PGN', extensions: ['pgn'] }])
 
+/** WEB-1 D: a library to import (the website's download, another computer's database or a backup) */
+export const pickLibrary = () =>
+  pick('Import a library', [{ name: 'Zugzwang library', extensions: ['db', 'sqlite', 'sqlite3'] }])
+
 export const pickPuzzleCsv = () =>
   pick('Choose the Lichess puzzle file', [
     // the .zst as Lichess ships it (decompressed as it is read, FIX-B6 B) or the CSV

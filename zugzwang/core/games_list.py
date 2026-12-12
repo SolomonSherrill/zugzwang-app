@@ -307,8 +307,43 @@ def start_ratings(w: int | None, w_est: int | None, b: int | None, b_est: int | 
             "black": {"rating": b, "estimated": bool(b_est)} if b is not None else None}
 
 
-def game_item(r: Row) -> dict:
-    """One listed game, in `list_games`'s field names plus `timeControl` and `outcome`."""
+def _diff(v: str | None) -> int | None:
+    v = (v or "").strip()
+    try:
+        return int(v) if v else None
+    except ValueError:
+        return None
+
+
+def rating_changes(rows: Sequence[Row]) -> dict[int, dict]:
+    """WEB-1 E (the prompt's rule): each game's rating change as the platform gives it, nothing estimated.
+    Lichess: both sides, from the WhiteRatingDiff and BlackRatingDiff tags. Chess.com: his own side only, this game's listed
+    rating minus his previous rated Chess.com game's in the same time class (the listed rating is the one after the game:
+    WEB-0 C11). None for an unrated game, a game whose side is unknown (Chess.com), a first game in its class, and every
+    other source. *rows* in any order; the result maps a game id to {"white": int | None, "black": int | None}."""
+    out: dict[int, dict] = {}
+    last: dict[str, int] = {}                      # Chess.com time class -> his listed rating in his latest rated game
+    for r in sorted(rows, key=lambda r: (r.played_at or "", r.id)):
+        if r.rated is False:
+            continue
+        if r.source == "lichess":
+            w, b = _diff(r.h.get("WhiteRatingDiff")), _diff(r.h.get("BlackRatingDiff"))
+            if w is not None or b is not None:
+                out[r.id] = {"white": w, "black": b}
+        elif r.source == "chesscom" and r.rated and r.side is not None:
+            cls = (r.speed or r.speed_bucket or "").lower()
+            mine = r.elo(r.side)
+            if not cls or mine is None:
+                continue
+            if cls in last:
+                out[r.id] = {"white": None, "black": None, r.side: mine - last[cls]}
+            last[cls] = mine
+    return out
+
+
+def game_item(r: Row, change: dict | None = None) -> dict:
+    """One listed game, in `list_games`'s field names plus `timeControl` and `outcome`, and `ratingChange` (WEB-1 E;
+    rating_changes)."""
     return {
         # UX-2 C: a game he turned off has no side of his here (the list reads it as an unknown side's) and says so (mine)
         "id": r.id, "playedAt": r.played_at, "playerColor": r.side, "mine": bool(r.mine),
@@ -326,6 +361,7 @@ def game_item(r: Row) -> dict:
         "blackAccuracy": r.black_accuracy if r.run_id is not None else None,
         "analyzed": r.run_id is not None,
         "outcome": r.outcome,
+        "ratingChange": change,
     }
 
 
@@ -338,10 +374,62 @@ def games_page(conn, q: GamesQuery, tz: tzinfo | None = None) -> dict:
     kept = [r for r in rows if matches(r, q, since, until, tz)]
     ordered = _sorted(kept, q.sort)
     page = ordered[q.offset:q.offset + q.limit]
+    changes = rating_changes(rows)              # over every game: the previous rated game may be filtered out
     return {
-        "games": [game_item(r) for r in page],
+        "games": [game_item(r, changes.get(r.id)) for r in page],
         "total": len(kept),
         "all": len(rows),
         "offset": q.offset,
         "months": month_records(kept, tz),
+    }
+
+
+# ── WEB-1 E: the website's Games figures that need no engine (the board WB2Games' row of four) ──────────────────────────
+
+#: games played here (against Stockfish, Humanlike or the coach) are out of these figures, as Home's win rate leaves them out
+_HERE = ("local", "coach")
+_LOSS_ENDS = (("resignation", "Resigned"), ("checkmate", "Checkmated"), ("timeout", "On time"), ("abandonment", "Left the game"))
+
+
+def games_overview(rows: Sequence[Row], minimum: int) -> dict:
+    """Results by colour, how his losses end, and his most-played openings with his score in each: over his games whose side
+    is known, games played here left out. Every figure carries the games it rests on (`games`) and `shown`: whether it
+    rests on *minimum* games or more (the prompt: "every figure with its sample size and a minimum before it shows")."""
+    colours = {"white": {"win": 0, "draw": 0, "loss": 0}, "black": {"win": 0, "draw": 0, "loss": 0}}
+    lost: dict[str, int] = {}
+    won_on_time = 0
+    openings: dict[tuple[str, str], list[int]] = {}
+    for r in rows:
+        o = r.outcome
+        if o is None or r.source in _HERE:
+            continue
+        colours[r.side][o] += 1
+        if o == "loss":
+            lost[r.termination or ""] = lost.get(r.termination or "", 0) + 1
+        elif o == "win" and r.termination == "timeout":
+            won_on_time += 1
+        if r.opening_name:
+            fam = r.opening_name.split(":")[0].strip()
+            w = openings.setdefault((r.side, fam), [0, 0, 0])
+            w[("win", "draw", "loss").index(o)] += 1
+
+    def score(w: int, d: int, n: int) -> float | None:
+        return round(100.0 * (w + d / 2) / n, 1) if n else None
+
+    by_colour = {}
+    for side, c in colours.items():
+        n = c["win"] + c["draw"] + c["loss"]
+        by_colour[side] = {**c, "games": n, "score": score(c["win"], c["draw"], n), "shown": n >= minimum}
+    losses = sum(lost.values())
+    ends = [{"key": k, "label": lab, "count": lost.get(k, 0)} for k, lab in _LOSS_ENDS]
+    other = losses - sum(e["count"] for e in ends)
+    if other:
+        ends.append({"key": "other", "label": "Other ways", "count": other})
+    top = sorted(openings.items(), key=lambda kv: (-sum(kv[1]), kv[0][1]))[:4]
+    return {
+        "minimum": minimum,
+        "byColour": by_colour,
+        "losses": {"games": losses, "ends": ends, "wonOnTime": won_on_time, "shown": losses >= minimum},
+        "openings": [{"color": side, "name": fam, "games": sum(w), "score": score(w[0], w[1], sum(w)),
+                      "shown": sum(w) >= minimum} for (side, fam), w in top],
     }

@@ -26,6 +26,33 @@ logger = logging.getLogger(__name__)
 SITE_NAMES = {"chesscom": "Chess.com", "lichess": "Lichess"}
 
 
+def _mark_key(source: str, username: str) -> str:
+    return f"sync_mark:{source}:{(username or '').strip().lower()}"
+
+
+def sync_since(db, source: str, username: str) -> str | None:
+    """WEB-1 C (WEB.md Y7): where an incremental sync of this account starts: the newest game of its last *completed* sync
+    (`set_sync_mark`); None when no sync of it has completed, and the sync then reads the whole history. A sync cancelled or
+    stopped part way writes no mark, so the games it did not store are fetched by the next (Lichess sends the newest first:
+    the newest stored game is no sign that the older ones are). By the account, not the source alone: a new username's games
+    are fetched whole the first time."""
+    if not (username or "").strip():
+        return None
+    row = db._conn.execute("SELECT value FROM meta WHERE key=?", (_mark_key(source, username),)).fetchone()
+    return row[0] if row and row[0] else None
+
+
+def set_sync_mark(db, source: str, username: str, games, since: str | None) -> str | None:
+    """A sync of this account completed: every game it fetched is stored or known. The mark is the newest of them (or the
+    mark it started from, when it fetched nothing newer)."""
+    times = [pg.played_at for pg in games if getattr(pg, "played_at", None)]
+    mark = max([t for t in times + [since] if t], default=None)
+    if mark is not None and (username or "").strip():
+        db._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (_mark_key(source, username), mark))
+        db._conn.commit()
+    return mark
+
+
 def unread_ids_message(site: str, n: int) -> str:
     """SYNC-FIX C5: the warning when a sync stored games whose id it could not read (each checked first against the library by its
     content: the start time, final position and moves). A game whose id cannot be read is never stored silently as new."""
@@ -56,10 +83,27 @@ class StoreResult:
 
 def store_fetched(db, source: str, games, *, cancelled=lambda: False) -> StoreResult:
     """Store the games of *source* that are really new (see the module's docstring). *games* are ParsedGame objects."""
+    steps = store_fetched_steps(db, source, games, cancelled=cancelled)
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
+
+
+#: games looked at between two of store_fetched_steps' yields
+STORE_STEP = 50
+
+
+def store_fetched_steps(db, source: str, games, *, cancelled=lambda: False):
+    """store_fetched in steps (WEB-1 C: the website stores a sync between requests): the same order and the same guard,
+    over the whole fetch, before anything is stored; it yields None every STORE_STEP games and returns the StoreResult."""
     res = StoreResult()
     known = db.known_games((source, "imported"))
     new_by_id = []
-    for pg in games:
+    for n, pg in enumerate(games):
+        if n and n % STORE_STEP == 0:
+            yield None
         gid = known.match_ids(pg.external_id, getattr(pg, "external_uuid", None))
         if gid is not None:
             res.known_by_id += 1
@@ -73,7 +117,9 @@ def store_fetched(db, source: str, games, *, cancelled=lambda: False) -> StoreRe
     db._conn.commit()
     content = []
     rest = []
-    for pg in new_by_id:
+    for n, pg in enumerate(new_by_id):
+        if n and n % STORE_STEP == 0:
+            yield None
         gid = known.match_content(pg.played_at, pg.final_fen, pg.move_count, pg.pgn, db.game_pgn)
         (content.append((pg, gid)) if gid is not None else rest.append(pg))
     res.known_by_content = len(content)
@@ -88,7 +134,9 @@ def store_fetched(db, source: str, games, *, cancelled=lambda: False) -> StoreRe
             res.ids_filled += 1
             known.learn(gid, filled.get("external_id"), filled.get("external_uuid"))
     db._conn.commit()
-    for pg in rest:
+    for n, pg in enumerate(rest):
+        if n and n % STORE_STEP == 0:
+            yield None
         if cancelled():
             break
         # a game this very fetch named twice is stored once

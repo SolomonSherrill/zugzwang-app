@@ -35,7 +35,7 @@ from zugzwang.core.relabel import backup_database
 KEEP = 3
 #: a weekly backup is due when the app's newest is this old (or there is none)
 WEEK = timedelta(days=7)
-KINDS = ("weekly", "update", "manual", "restore")
+KINDS = ("weekly", "update", "manual", "restore", "import")     # import: WEB-1 D, before a library is merged in
 _NAME = re.compile(r"^zugzwang-(\d{8}-\d{6})(?:-(.+))?\.db$")
 PENDING = "restore-pending.json"
 RESULT = "restore-result.json"

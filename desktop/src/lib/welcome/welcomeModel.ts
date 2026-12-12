@@ -5,6 +5,7 @@
  * of Settings → Backups. App texts only: nothing here says anything about chess.
  */
 import type { BackupInfo, SyncProgressEvent } from '../api'
+import { PLATFORM } from '../platform'
 
 /** localStorage: the welcome screen has been answered (Continue or Skip); never shown again after */
 export const WELCOME_KEY = 'zugzwang-welcome'
@@ -16,7 +17,7 @@ export function isNewInstall(s: { hasAccount: boolean; games: number; welcomed: 
   return !s.hasAccount && s.games === 0 && !s.welcomed
 }
 
-export type TourRoute = 'games' | 'coach' | 'trainer' | 'play'
+export type TourRoute = 'games' | 'coach' | 'trainer' | 'play' | 'puzzles'
 export interface TourCard {
   id: string
   title: string
@@ -26,7 +27,24 @@ export interface TourCard {
 }
 
 /** The walkthrough's cards, in order. Openings only where the build shows Openings; friends only where it shows Friends. */
-export function tourCards(o: { trainer: boolean; friends: boolean }): TourCard[] {
+export function tourCards(o: { trainer: boolean; friends: boolean; web?: boolean }): TourCard[] {
+  // WEB-1 E (the checker's round 8): the website's walkthrough is its own screens: no Focus, Spar, Openings or Play there
+  if (o.web ?? PLATFORM === 'web')
+    return [
+      {
+        id: 'reports',
+        title: 'Your game reviews',
+        text: 'Bring in your games from Chess.com or Lichess. A game is reviewed when you ask; its review shows the moments that decided it.',
+        route: 'games',
+      },
+      {
+        id: 'coach',
+        title: 'Practice',
+        text: 'The moments you missed in your reviewed games come back here, to play again until you find them.',
+        route: 'coach',
+      },
+      { id: 'puzzles', title: 'Puzzles', text: 'Rated puzzles, chosen near your puzzle rating.', route: 'puzzles' },
+    ]
   return [
     {
       id: 'reports',
@@ -94,10 +112,16 @@ export function readHints(raw: string | null): HintsState {
  *  (Explore opens first), Analysis' board, Insights' patterns once one clears the bar, and Puzzles' Start rated after the
  *  one download (FIX-1 checker E, rounds 1 and 2). */
 /** The hint to show on *route*, or null: hints on, a section with one, not dismissed. */
-export function hintFor(route: string, s: HintsState): (Hint & { route: HintRoute }) | null {
+/** WEB-1 E (the checker's round 8): the website's Practice has no Focus */
+const WEB_HINTS: Partial<Record<HintRoute, Hint>> = {
+  coach: { text: 'Practice brings back the moments you missed in your reviewed games.', tryText: 'Review a game in Games, then come back here.' },
+  puzzles: { text: 'Puzzles are rated and chosen near your puzzle rating.', tryText: 'Press "Start rated".' },
+}
+export function hintFor(route: string, s: HintsState, web: boolean = PLATFORM === 'web'): (Hint & { route: HintRoute }) | null {
   if (!s.on || !(route in HINTS)) return null
   const r = route as HintRoute
-  return s.seen.includes(r) ? null : { ...HINTS[r], route: r }
+  if (web && !WEB_HINTS[r]) return null
+  return s.seen.includes(r) ? null : { ...(web ? WEB_HINTS[r]! : HINTS[r]), route: r }
 }
 export function dismiss(s: HintsState, r: HintRoute): HintsState {
   return s.seen.includes(r) ? s : { ...s, seen: [...s.seen, r] }
@@ -110,9 +134,10 @@ export function tourProgressText(p: SyncProgressEvent | null, sources: string[])
     const name = site(p?.source) || (sources.length === 1 ? site(sources[0]) : '')
     return `Bringing in your games${name ? ` from ${name}` : ''}…`
   }
-  if (!p.total) return 'Analysing your games…'
+  const ing = PLATFORM === 'web' ? 'Reviewing' : 'Analysing'
+  if (!p.total) return `${ing} your games…`
   // the sidebar's activity line's words, so the two read the same ("analysing 2 of 6 games")
-  return `Analysing ${p.done.toLocaleString('en-US')} of ${p.total.toLocaleString('en-US')} ${p.total === 1 ? 'game' : 'games'}`
+  return `${ing} ${p.done.toLocaleString('en-US')} of ${p.total.toLocaleString('en-US')} ${p.total === 1 ? 'game' : 'games'}`
 }
 
 // ── Settings → Backups ────────────────────────────────────────────────────────
@@ -122,6 +147,7 @@ export const BACKUP_KIND: Record<BackupInfo['kind'], string> = {
   update: 'before an update',
   manual: 'made by you',
   restore: 'before a restore',
+  import: 'before an import',
   other: 'made outside the app',
 }
 

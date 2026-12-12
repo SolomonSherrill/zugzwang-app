@@ -7,6 +7,9 @@
   import Switch from '../friends/Switch.svelte'
   import { prefs, setPref } from '../prefs.svelte'
   import type { Animation, Coordinates, GameEnd, MoveInput, Promotion } from '../prefsModel'
+  import { PLATFORM } from '../platform'
+  // WEB-1 E (the checker's round 9): the website has no Play, so not the settings only Play reads
+  const web = PLATFORM === 'web'
 
   type LowTime = 'off' | '10' | '20' | '30'
   const lowTime = $derived<LowTime>(!prefs.lowTime ? 'off' : (String(prefs.lowTimeSeconds) as LowTime))
@@ -22,8 +25,8 @@
 <div class="rows" data-testid="settings-board-play">
   <div class="line">
     <span class="cap">Promotion</span>
-    <SegmentedControl label="Promotion" value={prefs.promotion} onchange={(v: Promotion) => setPref('promotion', v)}
-      options={[{ value: 'queen', label: 'Always queen' }, { value: 'premove', label: 'Queen when premoving' }, { value: 'ask', label: 'Ask' }]} />
+    <SegmentedControl label="Promotion" value={web && prefs.promotion === 'premove' ? 'ask' : prefs.promotion} onchange={(v: Promotion) => setPref('promotion', v)}
+      options={web ? [{ value: 'queen', label: 'Always queen' }, { value: 'ask', label: 'Ask' }] : [{ value: 'queen', label: 'Always queen' }, { value: 'premove', label: 'Queen when premoving' }, { value: 'ask', label: 'Ask' }]} />
   </div>
   <div class="line">
     <span class="cap">Moving pieces</span>
@@ -45,14 +48,16 @@
     <SegmentedControl label="Game end" value={prefs.gameEnd} onchange={(v: GameEnd) => setPref('gameEnd', v)}
       options={[{ value: 'tip', label: 'Badges and king tips over' }, { value: 'badges', label: 'Badges only' }, { value: 'off', label: 'Off' }]} />
   </div>
+  {#if !web}
   <div class="line">
     <span class="cap">Low-time warning</span>
     <SegmentedControl label="Low-time warning" value={lowTime} onchange={setLowTime}
       options={[{ value: 'off', label: 'Off' }, { value: '10', label: '10 s' }, { value: '20', label: '20 s' }, { value: '30', label: '30 s' }]} />
   </div>
-  <div class="sw"><Switch label="Premoves" sub="Make your next move while the opponent is thinking." checked={prefs.premoves} onchange={(v) => setPref('premoves', v)} /></div>
+  {/if}
+  {#if !web}<div class="sw"><Switch label="Premoves" sub="Make your next move while the opponent is thinking." checked={prefs.premoves} onchange={(v) => setPref('premoves', v)} /></div>{/if}
   <div class="sw"><Switch label="Show legal moves" sub="Dots on the squares a picked-up piece can go to." checked={prefs.legalMoves} onchange={(v) => setPref('legalMoves', v)} /></div>
-  <div class="sw"><Switch label="Confirm resigning and draw offers" checked={prefs.confirmResign} onchange={(v) => setPref('confirmResign', v)} /></div>
+  {#if !web}<div class="sw"><Switch label="Confirm resigning and draw offers" checked={prefs.confirmResign} onchange={(v) => setPref('confirmResign', v)} /></div>{/if}
   <div class="sw">
     <Switch
       label="Draw arrows and highlight squares"
@@ -61,8 +66,10 @@
       onchange={(v) => setPref('drawing', v)}
     />
   </div>
+  {#if !web}
   <div class="sw"><Switch label="Tenths of a second under 10 seconds" checked={prefs.tenths} onchange={(v) => setPref('tenths', v)} /></div>
   <div class="sw"><Switch label="Zen mode" sub="Hide ratings and names while you play." checked={prefs.zen} onchange={(v) => setPref('zen', v)} /></div>
+  {/if}
   <div class="sw">
     <Switch label="Follow the system's reduced motion" sub="Badges instead of the king tipping over, no shimmer or sliding." checked={prefs.followReducedMotion} onchange={(v) => setPref('followReducedMotion', v)} />
   </div>

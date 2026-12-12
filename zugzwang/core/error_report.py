@@ -56,8 +56,9 @@ PLACEHOLDERS = ("path", "user", "computer", "url", "email", "address", "position
 # ── frames ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 #: the webview's own origins: the packaged app on macOS and Linux (tauri://localhost), on Windows (http(s)://tauri.localhost),
-#: and the dev server (vite, localhost:1420)
-_APP_ORIGIN = re.compile(r"^(?:tauri://localhost|https?://tauri\.localhost|https?://(?:localhost|127\.0\.0\.1)(?::\d+)?)(/[^?#\s]*)")
+#: and the dev server (vite, localhost:1420); WEB-1 F: the website (zugzwangapp.com, www, the Pages project's previews)
+_APP_ORIGIN = re.compile(r"^(?:tauri://localhost|https?://tauri\.localhost|https?://(?:localhost|127\.0\.0\.1)(?::\d+)?"
+                         r"|https://(?:www\.)?zugzwangapp\.com|https://(?:[a-z0-9-]+\.)?zugzwang-site\.pages\.dev)(/[^?#\s]*)")
 _JS_APP_PATH = re.compile(r"^/((?:assets|src)/[A-Za-z0-9_.\-/]+\.(?:js|mjs|ts|svelte))\Z")
 #: a Python module of the app: the package's files, or the sidecar's (an entry point and its features)
 _PY_APP_PATH = re.compile(r"zugzwang/(?:[a-z_][a-z0-9_]*/){0,4}[a-z_][a-z0-9_]*\.py|sidecar/(?:features/)?[a-z_][a-z0-9_]*\.py")
@@ -520,6 +521,8 @@ _ARCH = {"arm64": "aarch64", "aarch64": "aarch64", "amd64": "x86_64", "x86_64": 
 def platform_tag(target: str | None = None) -> str:
     """The updater's target and architecture, as the install count names them: darwin-aarch64, windows-x86_64. From the
     build's Rust target triple when there is one (aarch64-apple-darwin), else this Python's."""
+    if target == "web" or sys.platform == "emscripten":
+        return "web"                       # WEB-1 F: the website (its build's target), as the visit count names it
     if target:
         t = target.lower()
         arch = t.split("-", 1)[0]
@@ -533,6 +536,8 @@ def platform_tag(target: str | None = None) -> str:
 def os_tag() -> str:
     """The operating system's name and major version only: macOS 26, Windows 11, Linux 6."""
     try:
+        if sys.platform == "emscripten":
+            return "browser"               # WEB-1 F: the website; the core cannot see the device's system, and does not ask
         if sys.platform == "darwin":
             major = (platform.mac_ver()[0] or "").split(".")[0]
             return f"macOS {major}".strip()

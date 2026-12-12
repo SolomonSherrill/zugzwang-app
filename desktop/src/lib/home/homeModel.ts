@@ -118,3 +118,12 @@ export function saveLayout(l: HomeLayout, store: Pick<Storage, 'setItem'> | null
     /* storage full or blocked: the next open predicts the first layout */
   }
 }
+
+
+/** WEB-1 E ("every figure with its sample size and a minimum before it shows"): a figure's line under it. "From 12 analysed
+ *  games", or below the minimum "Shows after 5 analysed games (2 so far)". */
+export function sampleText(n: number, min: number, what: string, plural = `${what}s`): string {
+  const fmt = (k: number) => k.toLocaleString('en-US')
+  if (n >= min) return `From ${fmt(n)} ${n === 1 ? what : plural}`
+  return `Shows after ${fmt(min)} ${plural} (${fmt(n)} so far)`
+}

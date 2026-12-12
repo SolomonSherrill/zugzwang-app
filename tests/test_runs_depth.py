@@ -182,7 +182,9 @@ def test_rpc_get_game_lists_the_runs_and_switches_between_them(server):
     assert seen == [14, 18]
 
 
-def test_rpc_home_summary_reads_the_depth_14_run(server):
+def test_rpc_home_summary_reads_the_depth_14_run(server, monkeypatch):
+    # these counts are below WEB-1 E's minimum (FIGURE_MIN_GAMES); the definitions are what this test reads
+    monkeypatch.setattr("zugzwang.core.home_summary.FIGURE_MIN_GAMES", 1)
     gid = _game(server._db)
     _run(server._db, gid, 14, 80.0)
     _run(server._db, gid, 24, 99.0)

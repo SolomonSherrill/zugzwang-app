@@ -713,6 +713,12 @@ class RulesStore:
             self.last_result = f"not reached ({type(exc).__name__}: {exc}); the rules in force stay"
             logger.info("rules: fetch: %s", self.last_result)
             return self.last_result
+        return self.take(raw)
+
+    def take(self, raw: bytes) -> str:
+        """A file fetched by someone else (WEB-1 F: the website's page, which can fetch where the core cannot), checked and kept as
+        a fetched one is; what happened, in words; never raises."""
+        self.last_fetch = time.monotonic()
         try:
             rules = self.accept(raw)
         except RulesError as exc:
@@ -834,18 +840,28 @@ def off_message(source: str, rules: Rules | None = None) -> str:
                    f"Zugzwang will sync again once it is turned back on.")
 
 
-def minimum_message(minimum: str) -> str:
-    """What every sync says in a build below the minimum version (U9: the app opens with Sync off and says why)."""
+def minimum_message(minimum: str, web: bool = False) -> str:
+    """What every sync says in a build below the minimum version (U9: the app opens with Sync off and says why); on the website
+    (WEB-1 F) a page older than the web's minimum, which a reload replaces."""
+    if web:
+        return (f"Sync is off: this page is older than {minimum}, the oldest version that can sync safely. "
+                f"Reload the page and Sync comes back on.")
     return (f"Sync is off: this version of Zugzwang is older than {minimum}, the oldest version that can sync safely. "
             f"Update Zugzwang (Settings, About, Updates: Check now) and Sync comes back on.")
 
 
+def is_web(build: Mapping) -> bool:
+    """WEB-1 F (WEB.md Y13): the website's build (tools/web0/build_web.py writes target "web" into its build_info.json)."""
+    return build.get("target") == "web"
+
+
 def below_minimum(rules: Rules | None = None, build: Mapping | None = None) -> str | None:
-    """The minimum version this build is below, or None: only a beta build (a dev build has no updater and no minimum)."""
+    """The minimum version this build is below, or None: only a beta build (a dev build has no updater and no minimum), and (WEB-1
+    F) the website's, against the channel "web" (the beta's where the file has none)."""
     from zugzwang.build_info import info
     b = build if build is not None else info()
-    m = (rules or current()).channel("beta").min_version
-    return m if b.get("beta") and below(str(b.get("version") or ""), m) else None
+    m = (rules or current()).channel("web" if is_web(b) else "beta").min_version
+    return m if (b.get("beta") or is_web(b)) and below(str(b.get("version") or ""), m) else None
 
 
 def sync_refusal(source: str, rules: Rules | None = None, build: Mapping | None = None) -> str | None:
@@ -855,7 +871,8 @@ def sync_refusal(source: str, rules: Rules | None = None, build: Mapping | None 
         return None
     m = below_minimum(r, build)
     if m:
-        return minimum_message(m)
+        from zugzwang.build_info import info
+        return minimum_message(m, is_web(build if build is not None else info()))
     if source in r.sites and not r.site(source).sync:
         return off_message(source, r)
     return None
@@ -867,13 +884,13 @@ def status(build: Mapping | None = None) -> dict:
     s = store()
     r, source = s.in_force()
     b = build if build is not None else info()
-    ch = r.channel("beta")
+    ch = r.channel("web" if is_web(b) else "beta")
     return {
         "serial": r.serial, "source": source, "key": r.key,
         "issued": f"{r.issued:%Y-%m-%dT%H:%M:%SZ}", "expires": f"{r.expires:%Y-%m-%dT%H:%M:%SZ}",
         "fetch": s.last_result, "banner": r.banner,
         "minVersion": ch.min_version, "offer": ch.offer, "withdrawn": list(ch.withdrawn),
-        "version": b.get("version"), "beta": bool(b.get("beta")), "belowMinimum": below_minimum(r, b) is not None,
+        "version": b.get("version"), "beta": bool(b.get("beta")), "web": is_web(b), "belowMinimum": below_minimum(r, b) is not None,
         "sites": {name: {"sync": site.sync, "message": off_message(name, r) if not site.sync else ""}
                   for name, site in r.sites.items()},
     }

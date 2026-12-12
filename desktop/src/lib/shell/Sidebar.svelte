@@ -12,7 +12,12 @@
    * games hidden. ⌘K is App's and unchanged.
    *
    * At the very bottom, while anything runs in the background, the activity line (COACH-2 D, ruling CB1).
+   *
+   * WEB-0 B1: the sections are the platform's (lib/platform.ts: the desktop's list above; the website's Home, Games, Practice,
+   * Puzzles).
    */
+  import { PLATFORM } from '../platform'
+  import { getApp, initGetApp } from '../web/getApp.svelte'
   import { hereOpponent } from '../spar/sparModel'
   import { onMount } from 'svelte'
   import type { GameSummary } from '../api'
@@ -21,6 +26,7 @@
   import type { JobTarget } from '../background/jobsModel'
   // the app mark (LOGO-1): the TeX \mathbb{Z} on the light tile, design/logo/
   import logoMark from '../../assets/logo/zugzwang-mark.png'
+  import { capabilities } from '../platform'
 
   export type NavRoute = 'home' | 'play' | 'puzzles' | 'trainer' | 'coach' | 'games' | 'analysis' | 'insights' | 'friends' | 'settings'
   interface Props {
@@ -59,17 +65,10 @@
     settings:
       '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   }
-  const items = $derived<{ route: NavRoute; label: string }[]>([
-    { route: 'home', label: 'Home' },
-    { route: 'play', label: 'Play' },
-    { route: 'puzzles', label: 'Puzzles' },
-    ...(showOpenings ? [{ route: 'trainer' as NavRoute, label: 'Openings' }] : []),
-    { route: 'coach', label: 'Coach' },
-    { route: 'games', label: 'Games' },
-    // ANALYSIS-1 ruling 1: its own section, after Games
-    { route: 'analysis', label: 'Analysis' },
-    { route: 'insights', label: 'Insights' },
-  ])
+  // WEB-0 B1: the sections are the platform's (lib/platform.ts), the trainer only where the build shows it
+  const items = $derived<{ route: NavRoute; label: string }[]>(
+    capabilities.nav.filter((n) => n.route !== 'trainer' || showOpenings),
+  )
 
   function outcome(g: GameSummary): 'win' | 'loss' | 'draw' | null {
     if (!g.playerColor) return null
@@ -108,6 +107,7 @@
     return () => mq.removeEventListener('change', on)
   })
   const iconSize = $derived(rail ? 16 : 15)
+  if (PLATFORM === 'web') initGetApp()
 </script>
 
 <nav class="sidebar" class:rail aria-label="Sidebar">
@@ -120,6 +120,8 @@
       ><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg
     >
     {#if rail}
+      <!-- WEB-1 E (C9's touch list, first): the rail's labels are shown under the icons, not on hover only -->
+      <span class="rl" aria-hidden="true">Search</span>
       <span class="tip" aria-hidden="true">Search or jump to <kbd>⌘K</kbd></span>
     {:else}
       <span class="grow">Search or jump to</span>
@@ -143,7 +145,7 @@
     >
       <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"
         >{@html ICONS[it.route]}</svg
-      >{#if rail}<span class="tip" aria-hidden="true">{it.label}</span>{:else}{it.label}{/if}{#if it.route === 'play' && playState.inGame}<span class="live" role="img" aria-label="Game in progress"></span>{/if}{#if it.route === 'coach' && coachCount}<span
+      >{#if rail}<span class="rl" aria-hidden="true">{it.label}</span>{:else}{it.label}{/if}{#if it.route === 'play' && playState.inGame}<span class="live" role="img" aria-label="Game in progress"></span>{/if}{#if it.route === 'coach' && coachCount}<span
           class="count"
           data-testid="coach-due"
           aria-label="{coachCount} positions to practise">{coachCount}</span
@@ -167,6 +169,12 @@
     {/each}
   {/if}
   <div class="spacer"></div>
+  {#if PLATFORM === 'web' && getApp.show}
+    <!-- WEB-1 E: "Get the app", only after the first review -->
+    <a class="item getapp" href="/download" data-testid="get-the-app">
+      <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>{#if rail}<span class="rl">Get app</span>{:else}Get the app{/if}
+    </a>
+  {/if}
   {#if showFriends}
     <button
       type="button"
@@ -178,7 +186,7 @@
     >
       <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"
         >{@html ICONS.friends}</svg
-      >{#if rail}<span class="tip" aria-hidden="true">Friends</span>{:else}Friends{/if}{#if friendsCount}<span
+      >{#if rail}<span class="rl" aria-hidden="true">Friends</span>{:else}Friends{/if}{#if friendsCount}<span
           class="count"
           aria-label="{friendsCount} friend requests">{friendsCount}</span
         >{/if}
@@ -194,7 +202,7 @@
   >
     <svg width={iconSize} height={iconSize} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"
       >{@html ICONS.settings}</svg
-    >{#if rail}<span class="tip" aria-hidden="true">Settings</span>{:else}Settings{/if}
+    >{#if rail}<span class="rl" aria-hidden="true">Settings</span>{:else}Settings{/if}
   </button>
   <ActivityLine {rail} onopen={(t) => (onopenjob ? onopenjob(t) : t.route === 'review' ? onopengame?.(t.gameId) : onnav(t.route))} />
 </nav>
@@ -338,6 +346,9 @@
     margin-left: auto;
     margin-right: 4px;
   }
+  .getapp {
+    text-decoration: none;
+  }
   .spacer {
     flex: 1;
     min-height: 24px;
@@ -370,7 +381,7 @@
   /* ── the icon rail, below 1440 wide (fifth rulings, 2) ── */
   .sidebar.rail {
     width: var(--rail-width);
-    padding: 12px 8px;
+    padding: 12px 2px;
     align-items: center;
     gap: 4px;
     /* the tooltips reach past the rail's edge; the rail's eight buttons fit 720 px with room */
@@ -387,12 +398,21 @@
   .rail .search,
   .rail .item {
     position: relative;
-    width: 36px;
-    height: 36px;
+    width: 50px;
+    height: 44px;
     padding: 0;
-    gap: 0;
+    gap: 2px;
+    flex-direction: column;
     justify-content: center;
     flex: none;
+  }
+  /* WEB-1 E: the rail's visible label, under its icon (C9: the sections were unlabelled icons on a touch screen) */
+  .rl {
+    font: var(--kbd);
+    font-family: inherit;
+    line-height: 12px;
+    letter-spacing: -0.1px;
+    white-space: nowrap;
   }
   .rail .search {
     margin-bottom: var(--space-3);

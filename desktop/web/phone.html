@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zugzwang: phone test</title>
+<style>
+  body { font: 16px/1.45 system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: #14110d; color: #eee6d8; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 6px 0 14px; color: #c9bfae; }
+  button { font: inherit; padding: 12px 18px; border-radius: 10px; border: 0; background: #e2b45a; color: #14110d; font-weight: 600; margin: 4px 8px 4px 0; }
+  button.quiet { background: #2c261d; color: #eee6d8; font-weight: 400; }
+  button:disabled { opacity: .45; }
+  #status { font-size: 18px; margin: 14px 0; }
+  #kept { font-size: 14px; color: #c9bfae; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #221d16; padding: 12px; border-radius: 8px; font-size: 13px; }
+  .bar { height: 8px; background: #2c261d; border-radius: 4px; overflow: hidden; margin: 8px 0 14px; }
+  .bar i { display: block; height: 100%; width: 0; background: #e2b45a; }
+</style>
+</head>
+<body>
+<h1>Zugzwang website: phone test</h1>
+<p>This page reviews one chess game (a public Lichess game, 54 moves by both sides) at depth 14, on this phone, first with the small
+"lite" engine, then with the full engine, which downloads once (113 MB) and is kept by the browser. It sends nothing anywhere. Each
+result is saved on this phone as soon as it finishes, so if the page closes or reloads, open it again: it shows what finished. Keep
+the screen on, then tap Copy results.</p>
+<button id="both" disabled>Run both</button><button id="lite" disabled>Lite</button><button id="full" disabled>Full</button>
+<div id="kept"></div>
+<div id="status">Loading…</div>
+<div class="bar"><i id="bar"></i></div>
+<button id="copy" disabled>Copy results</button><button id="clear" class="quiet">Clear</button>
+<pre id="out"></pre>
+<script src="engine/engineStore.js"></script>
+<script src="phone.js"></script>
+</body>
+</html>

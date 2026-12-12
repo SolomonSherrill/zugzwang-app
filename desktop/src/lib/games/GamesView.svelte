@@ -61,7 +61,13 @@
     appendPage,
     rowTitle,
     notYours,
+    movesOf,
   } from './gamesModel'
+  import { PLATFORM } from '../platform'
+  import ReviewSeveral from '../web/ReviewSeveral.svelte'
+  import GamesFigures from '../web/GamesFigures.svelte'
+  import { phone } from '../web/phone.svelte'
+  import { several, resumeSeveral } from '../web/several.svelte'
   import { clearFilters, gamesView } from './gamesState.svelte'
   import ImportPopover from './ImportPopover.svelte'
   import PositionPopover from './PositionPopover.svelte'
@@ -299,16 +305,25 @@
   const runSentence = $derived.by(() => {
     if (!run) return ''
     if (run.phase === 'running') return runText(run.kind, run.progress, progressText(run.progress))
-    if (run.phase === 'failed') return run.kind === 'sync' ? 'The sync stopped.' : 'The analysis stopped.'
+    const web = PLATFORM === 'web'
+    if (run.phase === 'failed') return run.kind === 'sync' ? 'The sync stopped.' : web ? 'The review stopped.' : 'The analysis stopped.'
     if (run.kind === 'sync') return finishedText(run.done)
     const n = run.done.reduce((a, d) => a + d.analyzed, 0)
-    return `Analysis finished: ${n.toLocaleString('en-US')} ${n === 1 ? 'game' : 'games'} analysed at depth 14.`
+    return `${web ? 'Review' : 'Analysis'} finished: ${n.toLocaleString('en-US')} ${n === 1 ? 'game' : 'games'} ${web ? 'reviewed' : 'analysed'} at depth 14.`
   })
 
   // ── one game's Analyse (Review's: analyze_game at 14), one at a time, the rest queued ───
   let rowRun = $state<{ id: number; done: number; total: number } | null>(null)
   let rowQueue = $state<number[]>([])
   let rowErrors = $state<Record<number, string>>({})
+  /** WEB-1 E (the website): Review now opens the game and starts its review (the labels fill in as it runs) */
+  let severalOpen = $state(false)
+  function reviewNow(i: number) {
+    const g = games[i]
+    if (!g) return
+    if (!g.analyzed) analyseRow(g.id)
+    open(i)
+  }
   function analyseRow(id: number) {
     delete rowErrors[id]
     if (rowRun) {
@@ -348,7 +363,7 @@
   }
   const onRowError = (d: Record<string, unknown>) => {
     if (!rowRun || (gid(d) !== undefined && gid(d) !== rowRun.id)) return
-    rowErrors[rowRun.id] = String((d as { message?: string }).message ?? 'The analysis stopped.')
+    rowErrors[rowRun.id] = String((d as { message?: string }).message ?? (PLATFORM === 'web' ? 'The review stopped.' : 'The analysis stopped.'))
     rowRun = null
     nextRow()
   }
@@ -385,7 +400,9 @@
   function imported(res: ImportResult, stay: boolean) {
     if (!stay) void closePopover()
     void load('refresh')
-    if (res.gameIds.length) analyseImported(res.gameIds)
+    // WEB-1 E (the checker's round 3): the website reviews by choice: one game pasted is reviewed at once, as its Review now;
+    // several wait for Review now or Review several… (which say the count and the time)
+    if (PLATFORM === 'web' ? res.gameIds.length === 1 : res.gameIds.length) analyseImported(res.gameIds)
   }
 
   // ── keys ────────────────────────────────────────────────────────────────────
@@ -432,9 +449,11 @@
     off = registerCommands('games', () => [
       { id: 'games-search', group: 'Actions', label: 'Search games', kbd: '/', run: () => searchEl?.focus() },
       { id: 'games-import', group: 'Actions', label: 'Import PGN', run: () => (popover = 'import') },
-      { id: 'games-position', group: 'Actions', label: 'Analyse a position', run: () => (popover = 'position') },
+      // WEB-1 E (the checker's round 7): the website has no Analyse a position, and reviews several games only through Review
+      // several… (which says the count and the time)
+      ...(PLATFORM === 'web' ? [] : [{ id: 'games-position', group: 'Actions', label: 'Analyse a position', run: () => (popover = 'position') }]),
       ...(running ? [] : [{ id: 'games-sync', group: 'Actions', label: 'Sync now', run: syncNow }]),
-      ...(pending > 0 && !running ? [{ id: 'games-analyse-now', group: 'Actions', label: `Analyse ${pending} waiting games`, run: analyseNow }] : []),
+      ...(pending > 0 && !running && PLATFORM !== 'web' ? [{ id: 'games-analyse-now', group: 'Actions', label: `Analyse ${pending} waiting games`, run: analyseNow }] : []),
     ])
   })
   onDestroy(() => {
@@ -456,14 +475,21 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="games">
+<div class="games" class:phone={phone.on}>
   <header>
     <h1>Games</h1>
     <div class="actions">
       {#if synced}<span class="synced">{synced}</span>{/if}
+      {#if PLATFORM === 'web'}
+        <!-- WEB-1 E: the website reviews by choice: a game's own Review now, or several at once from this picker -->
+        <button type="button" class="zq" data-testid="review-several-open" aria-haspopup="dialog" aria-expanded={severalOpen} onclick={() => (severalOpen = true)}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>Review several…
+        </button>
+      {:else}
       <button type="button" class="zq" bind:this={positionBtn} aria-haspopup="dialog" aria-expanded={popover === 'position'} onclick={() => (popover = popover === 'position' ? null : 'position')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18M3 15h18M9 3v18M15 3v18"></path></svg>Analyse a position
       </button>
+      {/if}
       <button type="button" class="zq" bind:this={importBtn} aria-haspopup="dialog" aria-expanded={popover === 'import'} onclick={() => (popover = popover === 'import' ? null : 'import')}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg>Import PGN
       </button>
@@ -482,6 +508,7 @@
 
   <div class="scroll" bind:this={scroller}>
     <main>
+      {#if PLATFORM === 'web'}<GamesFigures />{/if}
       <div class="bar" role="toolbar" aria-label="Filters">
         <label class="search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -590,14 +617,14 @@
             {/if}
           </div>
           <div class="mf">
-            <span class="mfl">Analysis</span>
+            <span class="mfl">{PLATFORM === 'web' ? 'Review' : 'Analysis'}</span>
             <SegmentedControl
-              label="Analysis"
+              label={PLATFORM === 'web' ? 'Review' : 'Analysis'}
               bind:value={gamesView.filters.analysis}
               options={[
                 { value: 'all', label: 'All' },
-                { value: 'analyzed', label: 'Analysed' },
-                { value: 'unanalyzed', label: 'Not analysed' },
+                { value: 'analyzed', label: PLATFORM === 'web' ? 'Reviewed' : 'Analysed' },
+                { value: 'unanalyzed', label: PLATFORM === 'web' ? 'Not reviewed' : 'Not analysed' },
               ]}
             />
           </div>
@@ -622,7 +649,11 @@
         <div class="countline" data-section="count">
           <span>{countText(page.total, page.all, filtered)}</span>
           {#if filtered && !gamesView.moreOpen}<button type="button" class="link quiet" onclick={clearFilters}>Clear filters</button>{/if}
-          {#if pending > 0 && !running}
+          {#if PLATFORM === 'web' && several.stopped && several.asked && !running}
+            <span class="vr" aria-hidden="true"></span>
+            <span class="waiting" data-testid="several-stopped">Review several stopped</span>
+            <button type="button" class="link" onclick={() => void resumeSeveral()}>Resume</button>
+          {:else if pending > 0 && !running && PLATFORM !== 'web'}
             <span class="vr" aria-hidden="true"></span>
             <span class="waiting">{pending.toLocaleString('en-US')} waiting for analysis</span>
             <button type="button" class="link" onclick={analyseNow}>Analyse now</button>
@@ -634,7 +665,7 @@
         {#if run.phase === 'running'}
           <EmptyState
             sentence={runSentence}
-            sub="You can keep using the app; new games appear as they are analysed."
+            sub={PLATFORM !== 'web' ? 'You can keep using the app; new games appear as they are analysed.' : run.kind === 'sync' ? 'You can keep using the site; new games appear as they come in.' : 'You can keep using the site; each game\'s review appears as it finishes.'}
             progress={progressFraction(run.progress)}
             action={{ label: 'Cancel', run: () => void api.cancelSync().catch(() => void refreshStatus()) }}
           />
@@ -655,7 +686,7 @@
       {:else if !page}
         <div class="table" data-testid="skeleton" data-section="table" role="status" aria-busy="true" aria-label="Loading your games">
           <div class="zg head" aria-hidden="true">
-            <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span>
+            <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span><span class="r">Moves</span>
             <span class="tc">Time</span><span class="src">Source</span><span class="r">Date</span><span></span>
           </div>
           <ul aria-hidden="true">
@@ -672,6 +703,7 @@
                 </span>
                 <span class="stack r"><span class="acc"><Placeholder w="28px" /></span><span class="acc"><Placeholder w="28px" /></span></span>
                 <span class="stack"><span class="el t2"><Placeholder w="{50 + ((i * 29) % 40)}%" /></span></span>
+                <span class="r"><Placeholder w="20px" /></span>
                 <span class="t2 tc"><Placeholder w="32px" /></span>
                 <span class="el muted src"><Placeholder w="56px" /></span>
                 <span class="r muted"><Placeholder w="44px" /></span>
@@ -689,9 +721,9 @@
       {:else if page.total === 0}
         <EmptyState sentence="No games match these filters." sub={error} action={{ label: 'Clear filters', run: clearFilters }} />
       {:else}
-        <div class="table" class:dim={reloading} data-section="table">
+        <div class="table" class:dim={reloading} class:web={PLATFORM === 'web'} data-section="table">
           <div class="zg head" aria-hidden="true">
-            <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span>
+            <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span><span class="r">Moves</span>
             <span class="tc">Time</span><span class="src">Source</span><span class="r">Date</span><span></span>
           </div>
           <ul>
@@ -708,11 +740,23 @@
                 {@const opp = opponentCell(g)}
                 {@const lines = playerLines(g)}
                 {@const note = analysisNote(g, rowRun, rowQueue, rowErrors[g.id], jobs.now.analysis)}
+                {#if phone.on}
+                  <!-- WEB-1 E: a phone's row (the board WB4Phone): the opponent, the opening, moves · time · date, and Review -->
+                  <li class="prow" data-index={i} data-game-id={g.id}>
+                    <span class="dot {res.tone ?? 'none'}" role="img" aria-label={res.word}></span>
+                    <button type="button" class="pmain" onclick={() => open(i)}>
+                      <span class="pl1">{opp.name}{#if opp.detail}{' '}<span class="muted">({opp.detail})</span>{/if}{#each lines.filter((l) => l.you && l.change) as l (l.color)}{' '}<span class="chg {l.changeTone}">{l.change}</span>{/each}</span>
+                      <span class="pl2">{g.openingName ?? 'Unknown opening'}</span>
+                      <span class="pl2">{movesOf(g.moveCount)} moves · {timeText(g.timeControl)} · {dateText(g.playedAt)}{#if g.analyzed && lines.find((l) => l.you)?.accuracy}{' · '}{lines.find((l) => l.you)?.accuracy}{/if}</span>
+                    </button>
+                    <button type="button" class="pbtn" data-testid="review-now" onclick={() => reviewNow(i)}>{g.analyzed ? 'Open' : 'Review now'}</button>
+                  </li>
+                {:else}
                 <li class="zg row" class:sel={gamesView.selected === i} data-index={i} data-game-id={g.id}>
                   <button
                     type="button"
                     class="open"
-                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}${notYours(g) ? ', not yours' : ''}${note?.canAnalyse && rowErrors[g.id] ? `; analysis stopped: ${rowErrors[g.id]}` : ''}`}
+                    aria-label={`Open the review: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}${notYours(g) ? ', not yours' : ''}${note?.canAnalyse && rowErrors[g.id] ? `; ${PLATFORM === 'web' ? 'review' : 'analysis'} stopped: ${rowErrors[g.id]}` : ''}`}
                     title={rowTitle(lines, g.openingName, note?.canAnalyse ? rowErrors[g.id] : undefined)}
                     onclick={() => open(i)}
                   ></button>
@@ -721,7 +765,7 @@
                     {#each lines as l (l.color)}
                       <span class="pl el">
                         <span class="sq {l.color}" role="img" aria-label={l.color === 'white' ? 'White' : 'Black'}></span>
-                        <span class="el" title={l.name}><span class="pname {l.nameTone}">{l.name}</span>{#if l.detail}{' '}<span class="muted">{l.detail}</span>{/if}</span>
+                        <span class="el" title={l.name}><span class="pname {l.nameTone}">{l.name}</span>{#if l.detail}{' '}<span class="muted">{l.detail}</span>{/if}{#if l.change}{' '}<span class="chg {l.changeTone}" data-testid="rating-change">{l.change}</span>{/if}</span>
                       </span>
                     {/each}
                   </span>
@@ -736,22 +780,33 @@
                       <span class="note">
                         <!-- UX-2 C: a game he turned off ("This is my game") stays here, said quietly -->
                         {#if notYours(g)}<span class="nt" data-testid="not-yours">Not yours</span>{/if}
-                        {#if note}
+                        <!-- WEB-1 E (the checker's round 2, 3): on the website the row's Review now reviews it, so the row has no
+                             second "Analyse"; a stopped review still says why -->
+                        {#if note && !(PLATFORM === 'web' && note.canAnalyse && !rowErrors[g.id])}
                           <span class="nt" class:not={note.canAnalyse} title={rowErrors[g.id] ?? note.text}>{note.text}</span>
-                          {#if note.canAnalyse}<button type="button" class="an" onclick={() => analyseRow(g.id)}>Analyse</button>{/if}
+                          {#if note.canAnalyse && PLATFORM !== 'web'}<button type="button" class="an" onclick={() => analyseRow(g.id)}>Analyse</button>{/if}
                         {/if}
                       </span>
                     {/if}
                   </span>
+                  <span class="r t2" data-testid="moves">{movesOf(g.moveCount)}</span>
                   <span class="t2 tc">{timeText(g.timeControl)}</span>
                   <span class="el muted src">{SOURCE_LABEL[g.source]}</span>
                   <span class="r muted">{dateText(g.playedAt)}</span>
+                  {#if PLATFORM === 'web'}
+                    <!-- WEB-1 E: the website's row action, always shown: open the game and review it at once (labels fill in) -->
+                    <button type="button" class="revnow" class:done={g.analyzed} data-testid="review-now"
+                      aria-label={`${g.analyzed ? 'Open the review' : 'Review now'}: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}`}
+                      onclick={() => reviewNow(i)}>{g.analyzed ? 'Open' : 'Review now'}</button>
+                  {:else}
                   <!-- FIX-1 D: Copy PGN and Save as .pgn for this game -->
                   <button type="button" class="share" aria-label={`Share this game: ${res.word} against ${opp.name}, ${dateText(g.playedAt)}`}
                     aria-haspopup="dialog" aria-expanded={sharing?.id === g.id} title="Share (Copy PGN, Save as .pgn)"
                     onclick={(e) => openShare(g.id, e.currentTarget as HTMLElement)}
                   ><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 8 5-5 5 5"></path><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"></path></svg></button>
+                  {/if}
                 </li>
+                {/if}
               {/if}
             {/each}
           </ul>
@@ -807,6 +862,8 @@
     </div>
   {/if}
 </div>
+
+{#if severalOpen}<ReviewSeveral onclose={() => (severalOpen = false)} />{/if}
 
 <style>
   .games {
@@ -876,7 +933,7 @@
     color: var(--text);
   }
   .zq:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .small {
@@ -903,7 +960,7 @@
     background: var(--surface);
   }
   .sync:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     border-color: var(--border);
     cursor: default;
   }
@@ -1099,10 +1156,14 @@
   .table.dim {
     opacity: 0.6;
   }
+  /* WEB-1 E: the website's rows end in "Review now" (the board WB2Games), not the Share icon */
+  .table.web {
+    --row-action: 92px;
+  }
   /* the mockup's .zg2: Result, Players, Accuracy, Opening, Time, Source, Date, the arrow */
   .zg {
     display: grid;
-    grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 96px 64px 24px;
+    grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 44px 64px 96px 64px var(--row-action, 24px);
     gap: 24px;
     align-items: center;
     padding: 0 16px;
@@ -1111,7 +1172,7 @@
      sidebar's icon rail switches at the same width) */
   @media (max-width: 1439px) {
     .zg {
-      grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 64px 24px;
+      grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 44px 64px var(--row-action, 24px);
     }
     .tc,
     .src {
@@ -1273,10 +1334,140 @@
   .r {
     text-align: right;
   }
-  /* the row's Analyse: shown on hover and on keyboard focus of the row (its open button or the
-     Analyse button itself), "Not analysed" otherwise, as drawn */
-  .an {
+  /* WEB-1 E: a phone's games (the board WB4Phone): Sync alone in the header (Review several stays on computers, Import PGN
+     on Settings' Your library), the filters one line that scrolls sideways, no column header, rows the screen's width */
+  .games.phone header {
+    padding: 0 12px 0 16px;
+  }
+  .games.phone header .actions > :not(.sync) {
     display: none;
+  }
+  .games.phone main {
+    padding: 12px 0 16px;
+    gap: 8px;
+  }
+  .games.phone .bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 0 16px 4px;
+  }
+  .games.phone .bar > :global(*) {
+    flex: none;
+  }
+  .games.phone .bar .grow {
+    display: none;
+  }
+  .games.phone .head {
+    display: none;
+  }
+  .games.phone .countline {
+    padding: 0 16px;
+  }
+  .games.phone .table {
+    border: 0;
+    border-radius: 0;
+  }
+  .games.phone :global([data-testid='games-figures']) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 0 16px 6px;
+  }
+  .games.phone :global([data-testid='games-figures'] .stat) {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  /* WEB-1 E: a phone's row */
+  .prow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 16px;
+    border-top: 1px solid var(--divider);
+  }
+  .prow .dot {
+    flex: none;
+  }
+  .pmain {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .pl1,
+  .pl2 {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pl2 {
+    color: var(--text-3);
+    font-size: 12px;
+  }
+  .pbtn {
+    flex: none;
+    background: transparent;
+    border: 1px solid var(--border-control);
+    color: var(--text);
+    border-radius: var(--radius-control);
+    padding: 6px 12px;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  /* WEB-1 E: a rating change, green up, red down, a draw's and a zero grey */
+  .chg {
+    font: var(--secondary);
+    font-variant-numeric: tabular-nums;
+  }
+  .chg.up {
+    color: var(--win);
+  }
+  .chg.down {
+    color: var(--loss);
+  }
+  .chg.even {
+    color: var(--text-3);
+  }
+  .row > .revnow {
+    pointer-events: auto;
+    justify-self: end;
+    background: transparent;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    padding: 3px 10px;
+    color: var(--text);
+    font: var(--secondary);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .row > .revnow:hover {
+    background: var(--text);
+    border-color: var(--text);
+    color: var(--bg);
+  }
+  .row > .revnow.done {
+    color: var(--text-2);
+  }
+  .row > .revnow:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+  /* the row's Analyse, always shown beside "Not analysed" (WEB-1 E, C9's touch list: it was shown on hover or focus only, so
+     a touch screen never saw it) */
+  .an {
+    display: inline-block;
+    margin-left: 6px;
     pointer-events: auto;
     background: transparent;
     border: 1px solid var(--border-control);
@@ -1289,15 +1480,8 @@
     background: var(--surface);
     border-color: var(--border-strong);
   }
-  .row:hover .an,
-  .row:focus-within .an {
-    display: inline-block;
-  }
-  .row:hover .not,
-  .row:focus-within .not {
-    display: none;
-  }
-  /* FIX-1 D: the row's Share button, in the arrow's place: shown on the hovered or selected row, and when focused */
+  /* FIX-1 D: the row's Share button, in the arrow's place; always shown, dim until the row is hovered or selected (WEB-1 E,
+     C9's touch list: it was invisible but tappable) */
   .row > .share {
     pointer-events: auto;
     width: 24px;
@@ -1310,7 +1494,7 @@
     background: transparent;
     color: var(--text-3);
     cursor: pointer;
-    opacity: 0;
+    opacity: 0.7;
   }
   .row:hover > .share,
   .row.sel > .share,

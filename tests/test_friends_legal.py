@@ -30,7 +30,11 @@ def test_the_versions_and_no_drafts():
     policy = (ROOT / "legal/PRIVACY.md").read_text()
     # UPDATE-1 C (UPDATES.md U8; decided, for the owner to confirm: the rules fetch is a new request to our server): version 5 adds
     # the rules file, effective with the first release that reads it (the owner approves it by publishing that release)
-    assert "Version 5, effective the day the first release of Zugzwang that reads the rules file is published" in policy
+    # WEB-1 F (WEB.md Y13, Y13b; orchestrator 2026-12-12): version 6 adds the website (what the browser fetches, nothing uploaded,
+    # the visit count, error reports from it), effective when the owner opens the website (his production deploy); version 5's
+    # line is kept in its history
+    assert "Version 6, effective the day Zugzwang's **website** (https://zugzwangapp.com) opens with the app in the browser" in policy
+    assert "Version 5 (effective with the first release that reads the rules file)" in " ".join(policy.split())
     assert "Version 4 (effective with 0.1.0-beta.36)" in " ".join(policy.split())
     assert "Version 3 (effective with 0.1.0-beta.33)" in policy
     # BETA-6 ruling L10 (owner, 2026-11-23): Terms version 2, "(when they arrive)" removed in both places

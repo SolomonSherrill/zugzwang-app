@@ -12,10 +12,11 @@
   import { BACKUP_KIND, backupDate, sizeText } from '../welcome/welcomeModel'
   import { restart } from './restart'
   import { escCloses, focusFirstButton, focusLastButton } from './confirm'
+  import { pickLibrary } from '../pick'
 
   let status = $state<BackupStatus | null>(null)
   let error = $state<string | null>(null)
-  let busy = $state<'backup' | 'restore' | null>(null)
+  let busy = $state<'backup' | 'restore' | 'import' | null>(null)
   let note = $state<string | null>(null)
   let chosen = $state('')
   let confirming = $state(false)
@@ -86,6 +87,22 @@
       confirming = false
     }
   }
+  // WEB-1 D: another library (the website's download, another computer's) merged into this one, backed up first
+  async function importLibrary() {
+    const path = await pickLibrary()
+    if (!path) return
+    busy = 'import'
+    note = null
+    try {
+      const out = await api.libraryImport(path)
+      note = out.sentence
+      await load()
+    } catch (e) {
+      note = `Nothing was imported: ${e instanceof Error ? e.message : String(e)}`
+    } finally {
+      busy = null
+    }
+  }
   const picked = $derived(status?.backups.find((b) => b.file === chosen) ?? null)
   const lastRestore = $derived.by(() => {
     const r = status?.lastRestore
@@ -135,6 +152,11 @@
         </div>
       {/if}
     {/if}
+    <div class="line">
+      <span class="cap">Import</span>
+      <span class="val">A library from the website or another computer: its games, reviews and Practice join yours.</span>
+      <Button size="sm" disabled={busy !== null} onclick={importLibrary}>{busy === 'import' ? 'Importing…' : 'Import…'}</Button>
+    </div>
     {#if note}<p class="note" role="status">{note}</p>{/if}
     {#if lastRestore}<p class="note {lastRestore.tone}">{lastRestore.text}</p>{/if}
     <p class="note">The app backs up your games weekly and before every update, and keeps its newest {keepWord(status.keep)}.</p>

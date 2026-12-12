@@ -377,6 +377,32 @@ def test_a_beta_below_the_minimum_refuses_every_sync_and_a_dev_build_never(tmp_p
     assert R.sync_refusal("lichess", r, {"version": "dev", "beta": False}) is None
 
 
+def test_the_website_reads_the_channel_web_and_says_reload(tmp_path):
+    """WEB-1 F (WEB.md Y13): the site's build (target "web") is held to the channel "web"'s minimum, the beta's where there is none,
+    and its sync refusal says to reload the page."""
+    chans = {"beta": {"min_version": "0.1.0-beta.30", "offer": None, "withdrawn": []},
+             "web": {"min_version": "0.1.0-beta.38", "offer": None, "withdrawn": []}}
+    r = _store(tmp_path).accept(_signed(_doc(5, channels=chans)))
+    site = {"version": "0.1.0-beta.37", "beta": False, "target": "web"}
+    assert R.below_minimum(r, site) == "0.1.0-beta.38"
+    msg = R.sync_refusal("lichess", r, site)
+    assert "this page is older than 0.1.0-beta.38" in msg and "Reload the page" in msg and "Check now" not in msg
+    assert R.below_minimum(r, {"version": "0.1.0-beta.37", "beta": True}) is None          # the app: the beta channel
+    assert R.below_minimum(r, {**site, "version": "0.1.0-beta.38"}) is None
+    (tmp_path / "b").mkdir()
+    beta_only = _store(tmp_path / "b").accept(_signed(_doc(6, channels={"beta": chans["beta"]})))
+    assert R.below_minimum(beta_only, {**site, "version": "0.1.0-beta.29"}) == "0.1.0-beta.30"
+
+
+def test_a_file_handed_in_is_checked_and_kept_as_a_fetched_one(tmp_path):
+    """WEB-1 F: the website's page fetches the file and hands it in (RulesStore.take); a bad one is refused, never raised."""
+    s = _store(tmp_path)
+    assert s.take(_signed(_doc(7))) == "fetched serial 7" and s.current().serial == 7
+    assert s.take(_signed(_doc(8), OTHER)).startswith("refused (") and s.current().serial == 7
+    assert s.take(b"not json").startswith("refused (") and s.current().serial == 7
+    assert s.take(_signed(_doc(6))).startswith("refused (") and s.current().serial == 7
+
+
 @pytest.mark.parametrize("v,m,expect", [
     ("0.1.0-beta.9", "0.1.0-beta.10", True), ("0.1.0-beta.10", "0.1.0-beta.9", False), ("0.1.0-beta.37", "0.1.0-beta.37", False),
     ("0.1.0-beta.99", "0.1.0", True), ("0.1.0", "0.1.0-beta.99", False), ("dev", "0.1.0-beta.37", False),

@@ -132,9 +132,11 @@ def write_records(path: Path, records: Sequence[tuple[int, int, int, int, int]],
 class ExplorerFile:
     """A ZEX1 file opened for lookups: the block index in memory, a few blocks cached."""
 
-    def __init__(self, path: Path, cache_blocks: int = 64) -> None:
+    def __init__(self, path: Path, cache_blocks: int = 64, fileobj=None) -> None:
+        """*fileobj*: a readable, seekable binary file to read instead of opening *path* (the website's range reader,
+        `zugzwang/web/remote.py`, WEB.md W7); *path* then only names it."""
         self.path = Path(path)
-        self._f = open(self.path, "rb")
+        self._f = fileobj if fileobj is not None else open(self.path, "rb")
         self._lock = threading.Lock()
         magic, version, _flags, nb, nrec, mlen = _HEADER.unpack(self._f.read(_HEADER.size))
         if magic != MAGIC or version != VERSION:

@@ -24,6 +24,8 @@ import re
 from collections.abc import Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 
+from zugzwang.config import FIGURE_MIN_GAMES
+
 from .insights import _outcome, _wdl_record
 
 WINDOW_DAYS = 30
@@ -118,9 +120,10 @@ def puzzle_row(attempts: Sequence[tuple], current: float | None, now: datetime) 
 HERE = ("local", "coach")
 
 
-def summarize(rows: Sequence[tuple], now: datetime) -> dict:
+def summarize(rows: Sequence[tuple], now: datetime, reviewed_only: bool = False) -> dict:
     """rows: (id, played_at, player_color, result, termination, source, speed, pgn,
-    opening_eco, opening_name, white_accuracy, black_accuracy, analysed), any order."""
+    opening_eco, opening_name, white_accuracy, black_accuracy, analysed), any order. *reviewed_only* (WEB-1 E, the
+    website): the win rate counts reviewed games only, as the accuracy does."""
     wdl = {"win": 0, "draw": 0, "loss": 0}
     accs: list[float] = []
     rated = []
@@ -132,7 +135,7 @@ def summarize(rows: Sequence[tuple], now: datetime) -> dict:
             a = wa if color == "white" else ba if color == "black" else None
             if a is not None:
                 accs.append(a)
-        if color in ("white", "black") and source not in HERE:    # ruling 4: not vs Stockfish (nor Humanlike, nor the coach)
+        if color in ("white", "black") and source not in HERE and (done or not reviewed_only):    # ruling 4: not vs Stockfish (nor Humanlike, nor the coach)
             o = _outcome(color, result)
             if o:
                 wdl[o] += 1
@@ -156,9 +159,13 @@ def summarize(rows: Sequence[tuple], now: datetime) -> dict:
             "opponentAccuracy": (ba if color == "white" else wa if color == "black" else None) if done else None,
         })
     record = _wdl_record(wdl)
+    # WEB-1 E: each figure with the games it rests on, shown from FIGURE_MIN_GAMES of them
     return {
         "games": len(rows), "analysed": analysed,
-        "avgAccuracy": round(sum(accs) / len(accs), 1) if accs else None,
-        "winRate": record["winRate"] if record["total"] else None,
+        "avgAccuracy": round(sum(accs) / len(accs), 1) if len(accs) >= FIGURE_MIN_GAMES else None,
+        "accuracyGames": len(accs),
+        "winRate": record["winRate"] if record["total"] >= FIGURE_MIN_GAMES else None,
+        "winRateGames": record["total"],
+        "figureMin": FIGURE_MIN_GAMES,
         "ratings": rating_rows(rated, now), "recent": recent,
     }

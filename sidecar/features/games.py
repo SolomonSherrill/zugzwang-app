@@ -30,7 +30,7 @@ from zugzwang.core.openings import OpeningsBook
 from zugzwang.core.platform_sync import check_usernames, fetch_chesscom_games, fetch_lichess_games, SyncError
 from zugzwang.core import rules as core_rules
 from zugzwang.core.game_identity import names_a_platform
-from zugzwang.core.sync_store import store_fetched, unread_ids_message
+from zugzwang.core.sync_store import set_sync_mark, store_fetched, sync_since, unread_ids_message
 
 from features import common
 from features.engine import EngineBudget, _analysis_engine_starter, _death_message
@@ -105,14 +105,16 @@ class SyncRunner:
     }
 
     def start(self, *, jobs: list[tuple[str, str]], usernames: list[str],
-              db_path: Path, depth: int) -> None:
+              db_path: Path, depth: int, full: bool = False) -> None:
         """*jobs* is a list of (source, username) pairs, processed in order.
-        *depth* is the Stockfish search depth for games analysed locally."""
+        *depth* is the Stockfish search depth for games analysed locally. *full* (WEB-1 C): the whole history, not only the
+        games from each account's newest stored one."""
         if self.running():
             raise RuntimeError("a sync is already running")
         self._cancel = False
         self.run_id += 1
         self.kind, self.last_progress = "sync", None
+        self._full = bool(full)
         self._thread = threading.Thread(
             target=self._run, args=(jobs, usernames, db_path, depth),
             name="sync", daemon=True,
@@ -247,9 +249,12 @@ class SyncRunner:
             logger.info("sync %s not run: %s", source, refused)
             raise SyncError(refused)
 
+        # WEB-1 C (WEB.md Y7): from the account's newest stored game on, unless the whole history was asked for
+        since = None if getattr(self, "_full", False) else sync_since(db, source, username)
         self._emit("sync_progress",
-              {"phase": "fetching", "source": source, "done": 0, "total": 0})
-        games = fetch(username, usernames=usernames, openings=openings)
+              {"phase": "fetching", "source": source, "done": 0, "total": 0, "since": since})
+        games = (fetch(username, usernames=usernames, openings=openings, since=since) if since
+                 else fetch(username, usernames=usernames, openings=openings))
 
         # SYNC-FIX: a game is known by its platform id, its Chess.com UUID or its content, and a sync whose "new" games are mostly
         # stored games by content stops and says so (core/sync_store.py)
@@ -262,6 +267,8 @@ class SyncRunner:
             self._emit("sync_warning", {"source": source, "message": unread_ids_message(
                 {"chesscom": "Chess.com", "lichess": "Lichess"}.get(source, source), stored.stored_without_id)})
         new_count = stored.new
+        if not self._cancel and not stored.skipped:   # WEB-1 C: a completed fetch and store moves the account's mark
+            set_sync_mark(db, source, username, games, since)
 
         # Only the account's most recent games, and the gaps inside what is already analysed, are analysed by a
         # sync (BETA-PUB Q4; FIX-B8 D, owner note 12: a gap used to wait forever).
@@ -580,11 +587,18 @@ class GamesMixin:
         record over all of them. Both players' accuracies from the standard run."""
         return GL.games_page(self._db._conn, GL.GamesQuery.from_params(params))
 
-    def rpc_home_summary(self, now: str | None = None) -> dict:
+    def rpc_games_overview(self) -> dict:
+        """WEB-1 E: the website's Games figures that need no engine (core/games_list.games_overview), each with the games it
+        rests on and the minimum before it shows (config.FIGURE_MIN_GAMES)."""
+        from zugzwang.config import FIGURE_MIN_GAMES
+        return GL.games_overview(GL.load_rows(self._db._conn), FIGURE_MIN_GAMES)
+
+    def rpc_home_summary(self, now: str | None = None, reviewedOnly: bool = False) -> dict:
         """Read-only figures for the redesigned Home (UI-BUILD C; core/home_summary.py):
         games and analysed counts, average accuracy, win rate, ratings per time control
         with their 30-day change, the puzzle rating, and the five latest games. *now* (ISO)
-        is for tests; the app sends none."""
+        is for tests; the app sends none. *reviewedOnly* (WEB-1 E, the website): the win rate from reviewed games only, as
+        the accuracy is, so every figure on the website's Home rests on reviewed games."""
         t = HS.parse_time(now) if now else None
         when = t or datetime.now(timezone.utc)
         # POLISH-1 D: the PGN's header block only (what summarize reads, as games_list does), and every row in one SQLite
@@ -603,7 +617,7 @@ class GamesMixin:
                     AND """ + standard_run_sql()      # RUNS-DEPTH: depth-14 runs only
             # UX-2 C: a game he turned off ("This is my game") is in none of Home's figures, nor its latest games
             + " WHERE " + self._db.mine_sql("g"))
-        out = HS.summarize(rows, when)
+        out = HS.summarize(rows, when, reviewed_only=bool(reviewedOnly))
         try:
             attempts = fetch_rows(self._db._conn,
                 "SELECT attempted_at, rating_before, rating_after FROM puzzle_attempts")
@@ -843,12 +857,13 @@ class GamesMixin:
         threading.Thread(target=run, name="username-check", daemon=True).start()
 
     def rpc_start_sync(
-        self, lichess: str = "", chesscom: str = "", depth: int | None = None
+        self, lichess: str = "", chesscom: str = "", depth: int | None = None, full: bool = False
     ) -> dict:
         """Sync the player's recent rated games from any configured platforms.
         *usernames* is the full set of the player's handles so colour detection
         works across platforms. *depth* is the Stockfish search depth for games
-        analysed locally (clamped into the supported range)."""
+        analysed locally (clamped into the supported range). WEB-1 C: each account's games from its newest stored one on;
+        *full* checks the whole history (what every sync did before)."""
         lichess = (lichess or "").strip()
         chesscom = (chesscom or "").strip()
         if not lichess and not chesscom:
@@ -867,7 +882,7 @@ class GamesMixin:
             jobs.append(("chesscom", chesscom))
         self._sync.start(
             jobs=jobs, usernames=usernames, db_path=self._db_path,
-            depth=self._clamp_depth(depth),
+            depth=self._clamp_depth(depth), full=bool(full),
         )
         return {"started": True, "sources": [s for s, _ in jobs]}
 

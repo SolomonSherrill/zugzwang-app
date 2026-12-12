@@ -165,7 +165,7 @@
     color: var(--text);
   }
   .go:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .link {

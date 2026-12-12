@@ -123,7 +123,7 @@
   }
   button[role='radio']:disabled {
     cursor: default;
-    color: var(--disabled);
+    color: var(--disabled-control);
   }
   button[role='radio']:focus-visible {
     outline: 2px solid var(--focus);
@@ -150,7 +150,7 @@
   }
   :disabled .n,
   :disabled .x {
-    color: var(--disabled);
+    color: var(--disabled-control);
   }
   .x {
     color: var(--text-3);

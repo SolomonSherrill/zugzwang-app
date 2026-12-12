@@ -22,10 +22,15 @@
   import {
     SPEED_NAME, changeText, dayWord, openingFamily, readLayout, resultSentence, retryMoment, saveLayout, shortTimeControl,
     sparkCoords, sparkline, type HomeLayout,
+    sampleText,
   } from './homeModel'
+  import { PLATFORM } from '../platform'
 
   interface Props {
     showTrain: boolean
+    /** WEB-0 B1: what the platform offers (capabilities); the desktop offers both */
+    canPlay?: boolean
+    canAnalyse?: boolean
     onnav: (route: 'play' | 'games' | 'trainer' | 'settings') => void
     onanalyze: () => void
     /** UX-1 C: "Import PGN" opens Games' Import PGN popover (App); without it, the Games list */
@@ -35,7 +40,7 @@
     /** OPEN-2: the trainer's Review (the lines due) */
     onreview?: () => void
   }
-  let { showTrain, onnav, onanalyze, onimport, onopen, onopenat, onreview = () => {} }: Props = $props()
+  let { showTrain, canPlay = true, canAnalyse = true, onnav, onanalyze, onimport, onopen, onopenat, onreview = () => {} }: Props = $props()
   /** OPEN-2 (ruling 22c: "Home may show 'due'"): Review's queue length, the lobby's count; the card only when it is > 0 */
   let due = $state(0)
 
@@ -60,7 +65,7 @@
     // POLISH-1 D: each section fills in when its own answer comes; none waits for another's. The sidecar answers in the
     // order asked, so the summary goes first and the due count last (its first count builds the trainer's family
     // index, 1.3–2.4 s measured 2026-11-30, once per sidecar).
-    const summaryP = api.homeSummary()
+    const summaryP = api.homeSummary(PLATFORM === 'web')
     api.syncStatus().then((s) => (sync = s)).catch(() => (sync = null)).finally(() => (syncKnown = true))
     try {
       summary = await summaryP
@@ -157,7 +162,7 @@
   function onKey(e: KeyboardEvent) {
     if (alreadyHandled(e)) return   // B6: a key a focused control handled is not the screen's
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.key === 'n' || e.key === 'N') onnav('play')
+    if ((e.key === 'n' || e.key === 'N') && canPlay) onnav('play')
     else if ((e.key === 't' || e.key === 'T') && moment && latest) onopenat(latest.id, moment.ply, 'try')
     else return
     e.preventDefault()
@@ -168,7 +173,7 @@
     slowTimer = setTimeout(() => (slow = summary === null && error === null), 3000)
     void load()
     off = registerCommands('home', () => [
-      { id: 'home-new', group: 'Actions', label: 'New game', kbd: 'N', run: () => onnav('play') },
+      ...(canPlay ? [{ id: 'home-new', group: 'Actions', label: 'New game', kbd: 'N', run: () => onnav('play') }] : []),
       ...(moment && latest
         ? [{ id: 'home-try', group: 'Actions', label: `Try ${moveLabel(moment.ply, moment.san ?? '')} again`, kbd: 'T', run: () => onopenat(latest.id, moment!.ply, 'try') }]
         : []),
@@ -186,11 +191,13 @@
   <header>
     <h1>Home{#if slow && !summary}<span class="slow" role="status">Still loading your games…</span>{/if}</h1>
     <div class="actions">
-      <Button variant="quiet" onclick={onanalyze}>Analyse a position</Button>
+      {#if canAnalyse}<Button variant="quiet" onclick={onanalyze}>Analyse a position</Button>{/if}
       <Button variant="quiet" onclick={() => (onimport ? onimport() : onnav('games'))}>Import PGN</Button>
       {#if showTrain}<Button variant="quiet" onclick={() => onnav('trainer')}>Train</Button>{/if}
-      <span class="div" aria-hidden="true"></span>
-      <Button variant="primary" kbd="N" onclick={() => onnav('play')}>New game</Button>
+      {#if canPlay}
+        <span class="div" aria-hidden="true"></span>
+        <Button variant="primary" kbd="N" onclick={() => onnav('play')}>New game</Button>
+      {/if}
     </div>
   </header>
 
@@ -202,11 +209,13 @@
     {:else if summary && summary.games === 0}
       <EmptyState
         sentence="No games yet."
-        sub="Connect a Chess.com or Lichess account to sync your games, or play one against Stockfish."
+        sub={PLATFORM === 'web' ? 'Give your Chess.com or Lichess username in Settings to bring in your games.' : 'Connect a Chess.com or Lichess account to sync your games, or play one against Stockfish.'}
         action={{ label: 'Connect an account', run: () => onnav('settings'), primary: true }}
       />
     {:else}
-      {#if syncKnown ? pending > 0 : predicted.pending}
+      <!-- WEB-1 E: the website reviews by choice (Games' Review now and Review several…, which say the count and the
+           time), so Home does not offer to analyse every waiting game at once -->
+      {#if PLATFORM !== 'web' && (syncKnown ? pending > 0 : predicted.pending)}
         <div class="continue" data-section="pending">
           <span class="grow">
             <span class="cap">Continue where you left off</span>
@@ -239,17 +248,17 @@
         <div>
           <dt>Games</dt>
           <dd class="metric">{#if summary}{fmt(summary.games)}{:else}<Placeholder w="72px" />{/if}</dd>
-          <dd class="sub">{#if summary}{fmt(summary.analysed)} analysed{:else}<Placeholder w="84px" />{/if}</dd>
+          <dd class="sub">{#if summary}{fmt(summary.analysed)} {PLATFORM === 'web' ? 'reviewed' : 'analysed'}{:else}<Placeholder w="84px" />{/if}</dd>
         </div>
         <div>
           <dt>Average accuracy</dt>
           <dd class="metric">{#if !summary}<Placeholder w="56px" /><span class="pct ghost" aria-hidden="true">%</span>{:else if summary.avgAccuracy !== null}{Math.round(summary.avgAccuracy)}<span class="pct">%</span>{:else}–{/if}</dd>
-          <dd class="sub">Analysed games</dd>
+          <dd class="sub" data-testid="accuracy-sample">{#if summary}{sampleText(summary.accuracyGames ?? summary.analysed, summary.figureMin ?? 1, PLATFORM === 'web' ? 'reviewed game' : 'analysed game')}{:else}<Placeholder w="120px" />{/if}</dd>
         </div>
         <div>
           <dt>Win rate</dt>
           <dd class="metric">{#if !summary}<Placeholder w="72px" /><span class="pct ghost" aria-hidden="true">%</span>{:else if summary.winRate !== null}{summary.winRate.toFixed(1)}<span class="pct">%</span>{:else}–{/if}</dd>
-          <dd class="sub">Not counting games played here</dd>
+          <dd class="sub" data-testid="winrate-sample">{#if summary}{sampleText(summary.winRateGames ?? summary.games, summary.figureMin ?? 1, PLATFORM === 'web' ? 'reviewed game' : 'game')}{PLATFORM === 'web' ? '' : ', not counting games played here'}{:else}<Placeholder w="120px" />{/if}</dd>
         </div>
       </dl>
 
@@ -590,7 +599,7 @@
     cursor: pointer;
   }
   .link:disabled {
-    color: var(--disabled);
+    color: var(--disabled-control);
     cursor: default;
   }
   .link:hover:not(:disabled) {
