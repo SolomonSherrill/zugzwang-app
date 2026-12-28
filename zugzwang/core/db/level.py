@@ -7,6 +7,7 @@ analysis and for the runs that have none, only with the model installed; read by
 import json
 from datetime import datetime, timezone
 
+from zugzwang.core import real_guard
 from zugzwang.core.db.model import standard_run_sql
 
 
@@ -37,6 +38,11 @@ class LevelMixin:
     def save_maia_run(self, run_id: int, model: str, elo: int | None, opp_elo: int | None, rows: list[dict],
                       seconds: float | None) -> None:
         """One run's rows (each {ply, p_best, p_played, top}), and the run marked done (also with no rows: no rating)."""
+        # ACC-FIX C2: probabilities in 0-1, the seconds not negative (core/real_guard.py), refused before anything is written
+        for r in rows:
+            real_guard.check("probability", r["p_best"], "Maia's p(best move)")
+            real_guard.check("probability", r["p_played"], "Maia's p(his move)")
+        real_guard.check("seconds", seconds, "a Maia read's seconds")
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         with self._conn:
             self._conn.execute("DELETE FROM maia_moves WHERE run_id = ?", (run_id,))

@@ -18,6 +18,7 @@
   import { PLATFORM } from '../platform'
   import type { Color } from '../api'
   import { focusTrap } from '../ui/focusTrap'
+  import { webBusy } from '../web/webBusyState.svelte'
 
   interface Props {
     /** the games are stored: refresh and analyse them; `stay` when the popover shows a report */
@@ -29,6 +30,14 @@
   let text = $state('')
   let field: HTMLTextAreaElement | undefined = $state()
   let importing = $state(false)
+  // WEB-1b C2, C5 (website): an import running is work a hand-over or a reload would cut short
+  $effect(() => {
+    if (PLATFORM !== 'web') return
+    webBusy.importing = importing
+    return () => {
+      webBusy.importing = false
+    }
+  })
   let error = $state<string | null>(null)
   let note = $state<string | null>(null)
   let issues = $state<ImportIssue[]>([])
@@ -127,10 +136,10 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
     font: var(--body);
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -146,7 +155,7 @@
     background: var(--bg);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 8px 10px;
+    padding: var(--space-3) var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
     line-height: 1.5;
@@ -175,9 +184,9 @@
     display: inline-block;
     width: 7px;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     background: var(--loss);
-    margin-right: 8px;
+    margin-right: var(--space-3);
     vertical-align: 1px;
   }
   .issues {
@@ -188,7 +197,7 @@
     overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     font: var(--secondary);
   }
   .where {
@@ -197,7 +206,7 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .grow {
     flex: 1;
@@ -205,7 +214,7 @@
   button {
     font: var(--body);
     border-radius: var(--radius-control);
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     cursor: pointer;
   }
   .ghost {
@@ -229,7 +238,7 @@
     font-weight: 500;
   }
   .primary:hover:not(:disabled) {
-    background: #ffffff; /* as ui/Button's primary (UX-1 C playgames#20) */
+    background: var(--primary-hover); /* as ui/Button's primary (UX-1 C playgames#20); DESIGN-1 (DS-C): was #ffffff, from before the token */
   }
   button:disabled {
     cursor: default;

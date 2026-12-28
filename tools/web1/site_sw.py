@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -22,7 +23,10 @@ PUBLIC = WEB / "public"
 
 #: what is never cached by the service worker (paths relative to the site's root)
 SKIP_DIRS = ("data/", "c/")
-SKIP_FILES = {"sw.js", "_headers", "build.json", "dev.html", "dev.js", "phone.html", "phone.js"}
+SKIP_FILES = {"sw.js", "_headers", "build.json", "version.json", "dev.html", "dev.js", "phone.html", "phone.js",
+              "404.html"}  # WEB-1c C5: Pages' answer for a missing file, not a page of the app's own
+#: WEB-1b C5 (WEB.md "WEB-1b", Z6): the page's own build id, written into the app's index.html (webUpdateModel.ts reads it)
+BUILD_META = '<meta name="zugzwang-build" content="{}">'
 
 
 def listed(public: Path) -> list[str]:
@@ -44,11 +48,19 @@ def build(public: Path = PUBLIC) -> dict:
     (public / "icons").mkdir(exist_ok=True)
     for f in (WEB / "icons").glob("*.png"):
         shutil.copy(f, public / "icons" / f.name)
+    index = public / "index.html"
+    if index.is_file():                  # a build run twice: the id of the first run is not hashed into the second's
+        index.write_text(re.sub(r'\s*<meta name="zugzwang-build" content="[^"]*">', "", index.read_text()))
     files = listed(public)
     h = hashlib.sha256()
     for rel in files:
         h.update(rel.encode() + b"\0" + (public / rel).read_bytes() + b"\0")
     version = h.hexdigest()[:16]
+    # WEB-1b C5: the build id (the service worker's version) in the app's page and in version.json, which open tabs read, not
+    # cached, to learn that a newer build is deployed
+    if index.is_file():
+        index.write_text(index.read_text().replace("<head>", "<head>\n    " + BUILD_META.format(version), 1))
+    (public / "version.json").write_text(json.dumps({"build": version}))
     # WEB-1 F: each page by its address too (the app at the root, ./; the plain pages, download/ and faq/), as a visit asks for it
     pre = files + [("./" if rel == "index.html" else rel[: -len("index.html")]) for rel in files if rel == "index.html" or rel.endswith("/index.html")]
     text = (WEB / "sw.js").read_text().replace("'__VERSION__'", json.dumps(version)).replace("__PRECACHE__", json.dumps(pre))

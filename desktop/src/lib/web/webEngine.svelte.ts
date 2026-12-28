@@ -58,12 +58,21 @@ export function startFullIfComputer(): void {
   if (startOnGames({ phone: phone(), kept: kept() })) load('full')
 }
 
+/** WEB-1c C1: a review a reload stopped starts again with the answer the sheet already had (the next Review only) */
+let resumeAnswer: 'full' | 'lite' | null = null
+export function answerNextReview(a: 'full' | 'lite'): void {
+  resumeAnswer = a
+}
+
 /** Before every Review on the website: the engine it runs on (a phone's first Review asks first). False: not now. */
 export async function readyForReview(): Promise<boolean> {
   if (PLATFORM !== 'web') return true
   const k = kept()
   const fullLoaded = webEngine.kind === 'full' && (webEngine.phase === 'ready' || webEngine.phase === 'download' || webEngine.phase === 'loading')
   let choice = beforeReview({ phone: phone(), fullLoaded, kept: k })
+  const answered = resumeAnswer
+  resumeAnswer = null
+  if (choice === 'sheet' && answered) choice = answered
   if (choice === 'sheet') {
     webEngine.sheet = true
     const a = await new Promise<'full' | 'lite' | 'cancel'>((resolve) => (sheetAnswer = resolve))
@@ -95,6 +104,12 @@ export function tryFullAgain(): void {
 }
 
 let started = false
+/** WEB-1b C2, C4: the page let go of its core on purpose (a hand-over to another tab, a reload onto a new build), so the next
+ *  page's lost-tab check does not read a review cut short as the engine having crashed the tab */
+export function markLeftNormally(): void {
+  set(KEYS.left, '1')
+}
+
 /** Once, at the page's start (App): the events, the lost-tab check, and a computer's download if games are already here */
 export function initWebEngine(): void {
   if (PLATFORM !== 'web' || started) return

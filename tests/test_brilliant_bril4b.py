@@ -55,7 +55,7 @@ def test_both_switches_ship_on_in_version_15():
     # SHIP-1 B (owner's read 2026-12-10: rule 1 18 of 18, rule 2 7 of 8; BRILLIANT.md "SHIP-1")
     assert C.BRILLIANT_MATE_IS_THE_MOVE is True
     assert C.BRILLIANT_CEILING_WITHOUT_MOVE is True
-    assert CLASSIFIER_VERSION == 15
+    assert CLASSIFIER_VERSION == 16
 
 
 def test_bd6_the_sacrifice_part_is_met_on_the_board():
@@ -180,4 +180,4 @@ def test_version_15_ships_both_rules_and_bd6_is_brilliant():
                     ML.before_from_lines(AFTER_BD6), False)]
     assert L.label_ply(plies, 0, AFTER_QXD6, ratings=(RATING, None)).classification == "brilliant"
     assert _label_line()[0].label == "brilliant"
-    assert backfill_key() == f"{CLASSIFIER_VERSION}.1" == "15.1"
+    assert backfill_key() == f"{CLASSIFIER_VERSION}.1" == "16.1"

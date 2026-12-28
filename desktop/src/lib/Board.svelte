@@ -99,9 +99,21 @@
     if (drawing && drawing.to !== drawing.from) out.push({ kind: 'arrow', from: drawing.from, to: drawing.to, color: drawing.color })
     return out
   })
+  // user: one of his own arrows (drawn, or being drawn): it shows under his hand, with no fade (DESIGN-1 checker round 3)
   const arrows = $derived(
-    allMarks.flatMap((m) => (m.kind === 'arrow' && m.from !== m.to ? [{ m, g: arrowGeometry(m.from, m.to, orientation, !!m.short) }] : [])),
+    allMarks.flatMap((m, i) => (m.kind === 'arrow' && m.from !== m.to ? [{ m, g: arrowGeometry(m.from, m.to, orientation, !!m.short), user: i >= marks.length }] : [])),
   )
+  // DESIGN-1 (DS-D, checker round 2): an arrow keeps its element while it stays, so the app's arrows fade in once: keyed by their
+  // squares and colour (a repeat counted), not their place in the list; the one being drawn is 'drawing' whatever square it points at
+  const arrowKeys = $derived.by(() => {
+    const n: Record<string, number> = {}
+    return arrows.map((a, i) => {
+      if (drawing && i === arrows.length - 1 && a.m.from === drawing.from && a.m.to === drawing.to) return 'drawing'
+      const k = a.m.from + a.m.to + a.m.color
+      n[k] = (n[k] ?? 0) + 1
+      return k + '#' + n[k]
+    })
+  })
   // a move clears the user's marks (B1)
   let marksFen: string | null = null
   $effect(() => {
@@ -308,6 +320,23 @@
   // is the side to move of the position given (`fen`), passed by name, never `true`, on every screen.
   const checkColor = $derived<'white' | 'black' | false>(check ? (fen.split(' ')[1] === 'b' ? 'black' : 'white') : false)
 
+  // DESIGN-1 (DS-D): the last-move tint fades in. Web Animations on the squares chessground drew (two frames on: chessground redraws
+  // in a frame of its own), never awaited, so a step never waits on it; none under reduced motion. The token's own values.
+  let lmKey = ''
+  $effect(() => {
+    const k = lastMove ? lastMove.join('') : ''
+    if (k === lmKey) return
+    lmKey = k
+    if (!k || reducedMotion() || !el) return
+    const root = getComputedStyle(document.documentElement)
+    const duration = parseFloat(root.getPropertyValue('--motion-fast')) || 0
+    const easing = root.getPropertyValue('--ease').trim() || 'ease'
+    const board = el
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      for (const sq of board.querySelectorAll<HTMLElement>('square.lm-light, square.lm-dark, square.lq')) sq.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration, easing })
+    }))
+  })
+
   function config(): Config {
     return {
       fen: shownFen,
@@ -471,13 +500,13 @@
     <div class="ovl" style="left: {ovl.left}px; top: {ovl.top}px; width: {ovl.size}px; height: {ovl.size}px">
       {#if arrows.length}
         <svg class="marks" viewBox="0 0 800 800" aria-hidden="true" data-testid="board-marks">
-          {#each arrows as a, i (i + a.m.from + a.m.to + a.m.color)}
+          {#each arrows as a, i (arrowKeys[i])}
             {@const hex = MARK_HEX[a.m.color]}
             {@const ds = a.m.dashed ? dashedShaft(a.g) : null}
             <!-- FIX-1 G3: a check's shaft dashed from its head back (marks.dashedShaft), and the check arrow opaque: its head lands
                  on the king, whose stripes showed through the 0.88 as bands across it, and an opaque head on a 0.88 shaft left a
                  seam at the base -->
-            <g class="arrow" data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={ds ? 1 : ARROW_OPACITY}>
+            <g class="arrow" class:user={a.user} data-from={a.m.from} data-to={a.m.to} data-color={a.m.color} data-dashed={a.m.dashed ? '1' : null} data-tip-x={a.g.tip.x * 100} data-tip-y={a.g.tip.y * 100} opacity={ds ? 1 : ARROW_OPACITY}>
               <path
                 d={ds ? ds.d : shaftPath(a.g)}
                 fill="none"
@@ -640,7 +669,7 @@
     height: 12.5%;
     background-size: cover;
     transform: rotate(90deg);
-    animation: tip 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: tip var(--motion-slow) var(--ease);
     z-index: 3;
   }
   @keyframes tip {
@@ -695,7 +724,7 @@
     height: 100%;
     background-size: cover;
     pointer-events: none;
-    transition: transform 80ms ease;
+    transition: transform var(--motion-fast) var(--ease);
   }
   .promo-choice:hover piece {
     transform: scale(1.06);

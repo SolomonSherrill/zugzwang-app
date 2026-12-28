@@ -65,6 +65,7 @@
     display: grid;
     place-items: center;
     background: var(--scrim);
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): the dimming fades in, as app.css's .scrim */
   }
   .dialog {
     width: min(720px, calc(100vw - 64px));
@@ -82,7 +83,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 12px 0 20px;
+    padding: 0 var(--space-4) 0 var(--space-6);
     height: 48px;
     border-bottom: 1px solid var(--border);
   }
@@ -92,7 +93,7 @@
   }
   pre {
     margin: 0;
-    padding: 16px 20px 20px;
+    padding: var(--space-5) var(--space-6) var(--space-6);
     overflow: auto;
     white-space: pre-wrap;
     font: var(--body);

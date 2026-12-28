@@ -113,13 +113,14 @@
       </div>
       {#if lc.error}<div class="err" role="alert">{lc.error}</div>{/if}
     {:else if lc.result}
-      <div class="expected">
+      <!-- DESIGN-1 C4 (DS-D): the result fades in as it replaces "Checking your line…" -->
+      <div class="expected arrive">
         <span class="hint">You expected</span>
         <span class="seg" role="list">
           {#each EXPECTS as x (x.value)}<span role="listitem" class:on={x.value === chosen}>{x.label}</span>{/each}
         </span>
       </div>
-      <div class="verdict" data-testid="check-result">
+      <div class="verdict arrive" data-testid="check-result">
         <div class="vt" class:bad={failed} class:good={lc.result.verdict === 'holds' || lc.result.verdict === 'about'}>{lc.result.title}</div>
         {#each lc.result.sentences ?? [] as s, i (i)}
           <p class:lead={i === 0}>{keepMoves(s)}</p>
@@ -148,7 +149,7 @@
 <style>
   section {
     flex: none;
-    margin: 12px 12px 0;
+    margin: var(--space-4) var(--space-4) 0;
     border-radius: var(--radius-panel);              /* UX-2 (22): was 10 px */
     background: var(--surface);
     border: 1px solid var(--border);                 /* UX-2 (22): was #232429 */
@@ -158,10 +159,10 @@
     box-shadow: 0 0 0 3px var(--yours-soft);
   }
   .ask {
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4);
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
     border-color: var(--yours-border);
     box-shadow: 0 0 0 3px var(--yours-soft);
   }
@@ -180,13 +181,13 @@
     text-overflow: ellipsis;
   }
   .card {
-    padding: 14px;
+    padding: var(--space-4);
   }
   .head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);
   }
   .hint,
   .cap {
@@ -194,20 +195,20 @@
     font: var(--secondary);
   }
   .cap {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2);
     align-items: center;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);
   }
   .num {
     color: var(--text-3);
   }
   .chip {
-    padding: 3px 7px;
+    padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-control);            /* UX-2 (22): was 5 px */
     background: var(--raised);                       /* was #1e1f23 */
     color: var(--text);
@@ -223,8 +224,14 @@
     cursor: pointer;
   }
   button:disabled {
+    /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
     cursor: default;
-    opacity: 0.5;
+    color: var(--disabled-control);
+    border-color: var(--border);
+  }
+  input:disabled,
+  textarea:disabled {
+    color: var(--disabled-control);
   }
   .undo {
     margin-left: auto;
@@ -238,25 +245,25 @@
   .yours {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     background: var(--yours-soft);
     border: 1px solid var(--yours-border);
     color: var(--text);
     border-radius: var(--radius-control);
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
   }
   .answer {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
   }
   .answered {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: var(--space-1) var(--space-3);
     align-items: baseline;
-    margin: -4px 0 10px;
+    margin: calc(-1 * var(--space-1)) 0 var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -272,7 +279,7 @@
   .note textarea {
     box-sizing: border-box;
     width: 100%;
-    padding: 7px 10px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-control);
     background: var(--bg);                           /* UX-2 (22): was #121316 */
     border: 1px solid var(--border-control);
@@ -287,19 +294,25 @@
     outline-offset: 1px;
   }
   .typed {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .note {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   .note .hint {
-    margin-top: 4px;
+    margin-top: var(--space-1);
   }
   .expects,
   .acts {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2);
     flex-wrap: wrap;
+  }
+  /* DESIGN-1 C4 (DS-A): the hovers below on the fast speed */
+  .yours,
+  .undo,
+  .link {
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
   /* UX-1 C: hovers, as ui/Button's */
   .yours:hover:not(:disabled) {
@@ -311,26 +324,26 @@
     color: var(--text);
   }
   .err {
-    margin-top: 8px;
+    margin-top: var(--space-3);
     color: var(--loss);
     font: var(--secondary);
   }
   .expected {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
   }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);            /* UX-2 (22): was 7 px; as ui/SegmentedControl, 6 outside, 4 inside */
   }
   .seg span {
     border-radius: var(--radius-board);
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-3);
     font-size: 12px;
     color: var(--text-2);
     white-space: nowrap;
@@ -342,11 +355,11 @@
   }
   .verdict {
     border-top: 1px solid var(--border);
-    padding-top: 12px;
+    padding-top: var(--space-4);
   }
   .vt {
     font-weight: 600;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .vt.bad {
     color: var(--loss);
@@ -355,7 +368,7 @@
     color: var(--win);
   }
   .verdict p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     color: var(--text-2);
   }
   .verdict p.lead {
@@ -365,13 +378,13 @@
     line-height: 1.4;
   }
   .rows {
-    margin: 8px 0 12px;
+    margin: var(--space-3) 0 var(--space-4);
   }
   .row {
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: baseline;
-    padding: 3px 0;
+    padding: var(--space-1) 0;
   }
   .mk {
     width: 16px;
@@ -389,7 +402,7 @@
   .mk.unsettled {
     color: var(--text);
     /* on the ticks' centre: the "?" is about 5 px narrower than ✓ and ✗ (E's visual check: 2 to 3 px left) */
-    padding-left: 2px;
+    padding-left: var(--space-1);
   }
   .mv {
     font-weight: 600;

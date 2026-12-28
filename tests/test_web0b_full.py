@@ -113,6 +113,9 @@ def test_the_plan_is_the_searches_the_core_asks_in_order():
     eng.analyse = spy
     from zugzwang.core.analysis import analyze_game_plies
     _rows(analyze_game_plies(eng, PGN, 14))
+    # the plan holds every ply's own searches; the depth-22 ones a rule asks for in between (BR-F, BR-H; D and M since BRIL-6) stay on engine 1
+    from zugzwang.config import BRILLIANT_VERIFY_DEPTH
+    asked = [a for a in asked if a[1] != BRILLIANT_VERIFY_DEPTH]
     jobs = shared.plan(PGN, 14)
     assert [j.key() for j in jobs] == asked[:len(jobs)]
     assert len(jobs) == 2 * 14 + 1
@@ -153,7 +156,8 @@ def test_shared_ranges_answer_every_main_search_from_the_table(n):
     assert _rows(shared.review_shared(live, PGN, 14, run_chunks, n)) == one
     for f in fakes:
         assert f.commands.count("ucinewgame") >= 1 and any(c.startswith("go ") for c in f.commands)
-    live_gos = [c for c in fakes[0].commands[before:] if c.startswith("go ")]
+    # but for the depth-22 searches a rule asks for (D, BRIL-6): those go to engine 1, live, as shared.py says
+    live_gos = [c for c in fakes[0].commands[before:] if c.startswith("go ") and c != "go depth 22"]
     assert len(live_gos) == len(shared.split(shared.plan(PGN, 14), n)[0])   # engine 1: its range only, nothing live
 
 
@@ -175,7 +179,9 @@ def test_the_stepped_shared_review_waits_then_runs_the_core():
     evs = list(rev)
     assert [e[0] for e in evs[:3]] == ["searching", "searching", "searching"]
     assert _rows(e for e in evs if e[0] != "searching") == one
-    assert rev.engine is not None and rev.engine.live_searches == 0 and rev.engine.hits == len(shared.plan(PGN, 14))
+    # live: only the depth-22 searches a rule asks for (D, BRIL-6)
+    deep = sum(c == "go depth 22" for c in fakes[0].commands)
+    assert rev.engine is not None and rev.engine.live_searches == deep and rev.engine.hits == len(shared.plan(PGN, 14))
 
 
 def test_the_web_entry_takes_the_switch(tmp_path, monkeypatch):

@@ -65,48 +65,48 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel) var(--radius-panel) 0 0;
-    padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    padding: var(--space-6) var(--space-6) calc(20px + env(safe-area-inset-bottom, 0px));
     box-shadow: var(--shadow-popover);
     outline: none;
   }
   h2 {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
     font: var(--heading);
   }
   p {
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-3);
     color: var(--text-2);
   }
   .small {
     font-size: 13px;
     color: var(--text-3);
-    margin: 10px 0 0;
+    margin: var(--space-3) 0 0;
   }
   .dont {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-height: 44px;
     color: var(--text-2);
   }
   .actions {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .actions button {
     min-height: 44px;
     border-radius: var(--radius-board);
     border: 1px solid var(--border-strong);
-    background: var(--surface-2, transparent);
+    background: transparent;
     color: var(--text);
     font: inherit;
     cursor: pointer;
   }
   .actions .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent, #fff);
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-ink); /* DESIGN-1 (DS-C): was --on-accent, never defined, so white on the near-white primary (1.1:1) */
   }
   .actions .quiet {
     border-color: transparent;

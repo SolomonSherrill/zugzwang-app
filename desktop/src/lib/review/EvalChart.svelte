@@ -190,7 +190,6 @@
   }
   .phase {
     fill: var(--text-3);
-    font-size: 10px;
-    font-family: var(--sans);
+    font: var(--chart-label);                    /* DESIGN-1 C4: the chart-label token (the same 10 px) */
   }
 </style>

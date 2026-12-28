@@ -81,9 +81,17 @@
       if (profile) profile.data.fetching = false
     })
   }
+  /** DESIGN-1 C4: Show 50 more is disabled while its load runs (a double click asked for 100) */
+  let loadingMore = $state(false)
   async function more() {
-    recentLimit += 50
-    await load(false)
+    if (loadingMore) return
+    loadingMore = true
+    try {
+      recentLimit += 50
+      await load(false)
+    } finally {
+      loadingMore = false
+    }
   }
   function toggleMenu() {
     menu = !menu
@@ -238,7 +246,7 @@
       </div>
     </main>
   {:else}
-    <main class="page">
+    <main class="page arrive">
       <div class="who">
         <Avatar {handle} size={40} online={p.online} />
         <div>
@@ -404,7 +412,7 @@
             <p class="none">{profile.data.fetching ? 'Loading their games…' : 'No games in the last 12 months.'}</p>
           {/if}
           <div class="pfoot center">
-            {#if profile.recentTotal > profile.recent.length}<button type="button" class="q" onclick={more}>Show 50 more</button>{/if}
+            {#if profile.recentTotal > profile.recent.length}<button type="button" class="q" disabled={loadingMore} onclick={more}>Show 50 more</button>{/if}
             {#if !profile.data.complete}<button type="button" class="q" disabled={profile.data.fetching} onclick={older}>Load games older than 12 months</button>{/if}
           </div>
         </section>
@@ -447,14 +455,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 28px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .back {
     background: none;
@@ -477,12 +485,12 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .upd {
     color: var(--text-3);
     font: var(--secondary);
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .more {
     position: relative;
@@ -502,7 +510,7 @@
     top: calc(100% + 4px);
     z-index: 20;
     min-width: 160px;
-    padding: 4px;
+    padding: var(--space-1);
     background: var(--raised);                         /* UX-2 (65, friends#30): the app's popover, as the Challenge popover beside it */
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
@@ -515,7 +523,7 @@
     background: none;
     border: 0;
     border-radius: var(--radius-control);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text-2);
     font: var(--body);
     cursor: pointer;
@@ -527,7 +535,7 @@
   /* ruling S5: the question, then the red confirming button and a quiet Keep */
   .menu.asking {
     width: 240px;
-    padding: 12px;
+    padding: var(--space-4);
     gap: var(--space-3);                         /* UX-2 (66, friends#23): was 10px */
   }
   .askerr {
@@ -553,13 +561,13 @@
     color: var(--loss);
   }
   .pad {
-    padding: 20px 28px;
+    padding: var(--space-6) var(--space-8);
   }
   .page {
-    padding: 20px 28px 28px;
+    padding: var(--space-6) var(--space-8) var(--space-8);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
     max-width: 1180px;
     width: 100%;
     box-sizing: border-box;
@@ -634,7 +642,7 @@
   .lab {
     color: var(--text-2);
     font: var(--secondary);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   .metric {
     font: var(--metric);
@@ -642,7 +650,7 @@
   }
   .sm {
     font: var(--secondary);
-    margin-top: 4px;
+    margin-top: var(--space-1);
     color: var(--text-3);
   }
   .sm.up {
@@ -654,7 +662,7 @@
   .two {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-5);
     align-items: start;
   }
   .panel {
@@ -669,8 +677,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 0 16px;
+    gap: var(--space-4);
+    padding: 0 var(--space-5);
     border-bottom: 1px solid var(--border);
   }
   h2 {
@@ -690,7 +698,7 @@
     grid-template-columns: 72px 12px 44px minmax(0, 1fr) 84px 64px;
     gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.hrow) 14px → 12 */
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     height: 38px;
     border-top: 1px solid var(--divider);
   }
@@ -700,7 +708,7 @@
     grid-template-columns: minmax(0, 1fr) 44px 120px 52px;
     gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.srow) 14px → 12 */
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     height: 40px;
     border-top: 1px solid var(--divider);
   }
@@ -710,7 +718,7 @@
     grid-template-columns: 72px 84px minmax(0, 1fr) 52px;
     gap: var(--space-4);                         /* UX-2 (66, friends#23): gap (.trow) 14px → 12 */
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     height: 40px;
     border-top: 1px solid var(--divider);
   }
@@ -720,9 +728,9 @@
   .rrow {
     display: grid;
     grid-template-columns: 72px minmax(0, 1.1fr) minmax(0, 1.4fr) 56px 64px 14px;
-    gap: 20px;
+    gap: var(--space-6);
     align-items: center;
-    padding: 8px 16px;
+    padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--divider);
   }
   .rrow:not(.colhead):hover {
@@ -757,7 +765,7 @@
   .pl {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .them {
     color: var(--text-2);
@@ -770,7 +778,7 @@
     flex: none;
     width: 9px;
     height: 9px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
     box-sizing: border-box;
   }
   .sq.white {
@@ -787,7 +795,7 @@
   .res {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .rdot {
     width: 7px;
@@ -810,7 +818,7 @@
   .bar {
     display: flex;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     overflow: hidden;
     gap: 1px;
   }
@@ -836,27 +844,27 @@
     background: var(--selected);
   }
   .ends {
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .eh {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .legend {
     display: flex;
     gap: var(--space-5);                         /* UX-2 (66, friends#23): gap (.legend) 18px → 16 */
-    margin-top: 6px;
+    margin-top: var(--space-2);
     color: var(--text-3);
     font: var(--secondary);
   }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
@@ -865,8 +873,8 @@
     white-space: nowrap;
     background: transparent;
     border: 0;
-    border-radius: 4px;
-    padding: 3px 10px;
+    border-radius: var(--radius-board);
+    padding: var(--space-1) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
     cursor: pointer;
@@ -885,7 +893,7 @@
   .pfoot.center {
     display: flex;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .pfoot:empty {
     display: none;
@@ -894,18 +902,22 @@
     background: transparent;
     border: 0;
     border-radius: var(--radius-control);
-    padding: 3px 8px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
   }
-  .q:hover {
+  .q:hover:not(:disabled) {
     background: var(--raised);
     color: var(--text);
   }
+  .q:disabled {
+    color: var(--disabled-control);   /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
+    cursor: default;
+  }
   .none {
     margin: 0;
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
   }

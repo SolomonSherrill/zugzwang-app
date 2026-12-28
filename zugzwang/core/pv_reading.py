@@ -513,11 +513,60 @@ def kept_first(line: LineReading) -> float:
     return _kept_first_from(line, _hold_index(line))
 
 
+def larger_claim(fen_before: str, rd: PlyReading, claim: ProvenClaim) -> ProvenClaim | None:
+    """EXPLAIN-FIX F3 (owner, 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX"): the claim of the most `claim`'s line keeps from a move every
+    move of the attacker's up to which is a check, a capture or a promotion (gate P's own proof), where that is more than `claim`
+    names; else None. F1's measure is the least kept from the hold on, so a line that takes a pawn and then the queen named the pawn."""
+    line = rd.played if claim.subject == "played" else rd.best
+    n, best, at_k = 0, claim.material or 0.0, None
+    for s in line.steps:
+        if s.colour != line.attacker or s.index < line.attack_from:
+            continue
+        n += 1
+        if n > line.forcing_prefix:
+            break
+        kept = _kept_first_from(line, s.index)
+        if kept > best + 1e-9:
+            best, at_k = kept, s.index
+    return None if at_k is None else _claim(fen_before, rd, line, from_index=at_k)
+
+
+def settled_claim(fen_before: str, rd: PlyReading, claim: ProvenClaim, last: int = 12) -> ProvenClaim | None:
+    """EXPLAIN-FIX-2 (owner, 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX-2", X3, X4, X6): the claim read where the stored line has settled: up to the
+    first of the attacker's moves, within *last* half-moves, from which on the balance after each of its moves stays within a pawn of the
+    line's settled end; named in pieces that add up to it. The proof is the line shown, no longer forced throughout: the caller words it so."""
+    line = rd.played if claim.subject == "played" else rd.best
+    if line.mate_on:
+        return None
+    sign = 1.0 if line.attacker == line.pov else -1.0
+    end = (line.settled_end - line.reference) * sign
+    own = [s for s in line.steps if s.colour == line.attacker and s.index >= line.attack_from]
+    got = [(s.balance - line.reference) * sign for s in own]
+    for i, s in enumerate(own):
+        if s.index - line.attack_from >= last:
+            return None
+        if abs(got[i] - end) < 1 - 1e-9 and all(abs(g - end) < 1 - 1e-9 for g in got[i:]):
+            took, gave = net_pieces(line.steps[line.attack_from:s.index + 1], line.attacker)
+            if i and i == len(own) - 1 and got[i] - got[i - 1] >= 2 - 1e-9:
+                return None                       # won on the line's last move only: nothing after it shows it holds (round 3 of the markers)
+            if not took or got[i] < HOLD_MIN or len(took) + len(gave) > 5 or abs(_value(took) - _value(gave) - got[i]) > 1e-9:
+                return None
+            start = chess.Board(fen_before)
+            frm = 1 if claim.subject == "played" else 0
+            if frm:
+                start.push_uci(rd.played.steps[0].uci)
+            proof = Proof(basis="engine", start_fen=start.fen(), line=tuple(x.uci for x in line.steps[frm:s.index + 1]),
+                          forcing_moves=line.forcing_prefix, held_from=line.gain_held_from, mate_on=None, token=_GATE_P)
+            return ProvenClaim(kind="line_wins_material", subject=claim.subject, proof=proof, material=got[i], took=took, gave=gave)
+    return None
+
+
 def _claim(fen_before: str, rd: PlyReading, line: LineReading,
-           kept_rule: str = KEPT_FIRST) -> ProvenClaim | None:
+           kept_rule: str = KEPT_FIRST, from_index: int | None = None) -> ProvenClaim | None:
     """The claim for a forcing carrier: its line from the attacker's start up to the
-    point where what it has taken equals what it keeps, named in pieces."""
-    k = _hold_index(line)
+    point where what it has taken equals what it keeps, named in pieces. `from_index`: the
+    half-move to read what is kept from, in place of the hold (`larger_claim`)."""
+    k = _hold_index(line) if from_index is None else from_index
     sign = 1.0 if line.attacker == line.pov else -1.0
     subject = "played" if line is rd.played else "best"
     took: tuple[str, ...] = ()

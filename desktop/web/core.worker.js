@@ -7,7 +7,8 @@
  * most). Storage (WEB.md W6, chosen by C4): B, SQLite WASM in OPFS (its SAH pool VFS), Python's sqlite3 replaced by
  * zugzwang/web/sqlite_shim.py; each transaction is durable when it commits, nothing to sync. Storage A (Python's sqlite3 on IDBFS,
  * synced after each write) was measured beside it and is kept out of main, on the branch web0/storage-a (review/reports/WEB-0.md).
- * Query string: ?storage=memory keeps nothing (tests); the default is opfs.
+ * Query string: ?storage=memory keeps nothing (tests); the default is opfs, or memory where the browser refuses a private file system
+ * (DESIGN-1 C5: private browsing).
  *
  * WEB-0b (WEB.md X3-X5): ?engine=lite (the default) or full, and ?layout=one (the default: the engine in this worker, driven
  * synchronously), shared:N (N single-threaded full engines, each in its own worker, a review's plies shared between them:
@@ -22,10 +23,31 @@ import { loadPyodide } from './pyodide/pyodide.mjs'
 // the real handler at the end of the module; with no handler yet they were dropped (WEB-0: Home waited forever for its summary).
 const early = []
 self.onmessage = (e) => early.push(e.data)
-await import('./engine/liteDrive.js')
-
 const params = new URLSearchParams(self.location.search)
-const STORAGE = params.get('storage') === 'memory' ? 'memory' : 'opfs'
+// WEB-1b C5: the page's build (?b=, from its index.html). Every file this worker loads itself carries it, so the browser's cache
+// (production's zone kept .js and .zip files 4 hours) does not answer by address, and the service worker of WEB-1b and later sends
+// another build's ?b= to the network (sw.js; the one exception, the service worker of the builds before WEB-1b, is said there).
+// Pyodide's own files are named by its version (pyodide/), not by the build.
+const BUILD = params.get('b') || ''
+const fresh = (u) => BUILD ? u + (u.includes('?') ? '&' : '?') + 'b=' + encodeURIComponent(BUILD) : u
+await import(fresh('./engine/liteDrive.js'))
+const STORAGE_ASKED = params.get('storage') === 'memory' ? 'memory' : 'opfs'
+// DESIGN-1 C5 (DS-G 2, his answer 2026-12-13): a browser that gives this site no private file system (Safari's and Firefox's private
+// browsing: navigator.storage.getDirectory() refuses) runs with the library in memory instead of failing to start; the page says,
+// in one plain line, that nothing is kept after the tab closes (web_ready's memoryWhy), and Download my library still works.
+// Only that refusal falls back: any other failure to open the storage is still an error (a library in the storage is never hidden).
+let STORAGE = STORAGE_ASKED
+let memoryWhy = null
+async function storageRefused() {
+  // only a refusal: a browser without the API at all is not a private window, and fails as before
+  if (!self.navigator || !navigator.storage || !navigator.storage.getDirectory) return null
+  try {
+    await navigator.storage.getDirectory()
+    return null
+  } catch (e) {
+    return 'refused: ' + ((e && e.name) || 'Error') + (e && e.message ? ' (' + e.message + ')' : '')
+  }
+}
 // WEB-0 C2 (WEB.md W8): ?throttle=N stretches this worker's work N times (for each slice that took t ms, it then waits (N-1)·t
 // before going on), as Chromium's CPU throttling would; Chromium's own (CDP Emulation.setCPUThrottlingRate) applies to pages
 // only ("Operation is only supported for pages, not workers"). Measurement only; never set by the site.
@@ -74,7 +96,7 @@ function progress(stage, extra) { post({ event: 'web_progress', data: Object.ass
 
 async function fullBytes() {
   if (params.get('download') === 'worker') {
-    await import('./engine/engineStore.js')
+    await import(fresh('./engine/engineStore.js'))
     const r = await self.zugzwangEngineStore.load(ENGINE_BASE, { onProgress: (p) => progress('download', p) })
     engineInfo.download = { fromCache: r.fromCache, bytes: r.downloadedBytes, ms: r.ms, sha256: r.sha256, by: 'worker' }
     return r.bytes
@@ -94,12 +116,12 @@ async function startHosts(n, script, bytes, threads) {
   const hosts = []
   for (let k = 0; k < n; k++) {
     const sab = new SharedArrayBuffer(16 + 32 * 1048576)
-    const w = new Worker('./engine/engineHost.js?k=' + k)
+    const w = new Worker(fresh('./engine/engineHost.js?k=' + k))
     const h = { w, ctrl: new Int32Array(sab, 0, 4), data: new Uint8Array(sab, 16) }
     await new Promise((resolve, reject) => {
       w.onmessage = (e) => { if (e.data.ready) resolve(); else reject(new Error('engine worker ' + k + ': ' + e.data.error)) }
       w.onerror = (e) => reject(new Error('engine worker ' + k + ': ' + (e.message || e)))
-      w.postMessage({ init: { sab, mode, module, script: new URL('./engine/' + script, self.location.href).href, wasmUrl: url, throttle: THROTTLE } })
+      w.postMessage({ init: { sab, mode, module, script: new URL(fresh('./engine/' + script), self.location.href).href, wasmUrl: url, throttle: THROTTLE } })
     })
     hosts.push(h)
   }
@@ -182,8 +204,8 @@ async function loadEngine(given) {
     return
   }
   self.zugzwangEngines = undefined
-  const text = await (await fetch('./engine/' + ENGINE_BASE + '.js')).text()
-  const wasm = ENGINE === 'full' ? (given || await fullBytes()) : await (await fetch('./engine/stockfish-18-lite-single.wasm')).arrayBuffer()
+  const text = await (await fetch(fresh('./engine/' + ENGINE_BASE + '.js'))).text()
+  const wasm = ENGINE === 'full' ? (given || await fullBytes()) : await (await fetch(fresh('./engine/stockfish-18-lite-single.wasm'))).arrayBuffer()
   // The build starts its own worker mode when it sees a worker's `onmessage`: it is evaluated with that name (and Node's)
   // hidden, so it hands back its factory instead (its "document.currentScript" branch).
   const holder = {}
@@ -274,17 +296,42 @@ async function boot() {
   progress('packages')
   await py.loadPackage(PACKAGES, { messageCallback: () => {} })
   progress('core')
-  const zip = await (await fetch('./py/app.zip')).arrayBuffer()
+  const zip = await (await fetch(fresh('./py/app.zip'))).arrayBuffer()
   py.unpackArchive(zip, 'zip', { extractDir: '/app' })
   py.FS.mkdirTree('/data')
   if (STORAGE === 'opfs') {
+    const why = await storageRefused()
+    if (why) { STORAGE = 'memory'; memoryWhy = why }
+  }
+  if (STORAGE === 'opfs') {
     progress('sqlite')
-    const { default: init } = await import('./sqlite/index.mjs')
-    await import('./sqlite/sqlApi.js')
+    const { default: init } = await import(fresh('./sqlite/index.mjs'))
+    await import(fresh('./sqlite/sqlApi.js'))
+    const { waitForPool } = await import(fresh('./libraryWait.mjs'))
+    // WEB-1b C6: sqlite3's own OPFS VFSes ('opfs', 'opfs-wl') are not used here (the app's storage is the SAH pool) and their async
+    // proxy is not shipped: they are not installed, so a load asks for no missing file and logs no error
+    self.sqlite3ApiConfig = { disable: { vfs: { opfs: true, 'opfs-vfs': true, 'opfs-wl': true } } }
     const sqlite3 = await init({ print: () => {}, printErr: () => {} })
-    const pool = await sqlite3.installOpfsSAHPoolVfs({ name: 'zugzwang-sah', directory: '/zugzwang-sah', initialCapacity: 8 })
+    // WEB-1b C1: the pool has one holder; held by another page, opening waits (libraryWait.mjs). preserveOnInitFailure: a failed
+    // opening never removes the pool (sqlite's default, removeVfs(), deletes the folder and with it the library: B1 measured a
+    // library emptied after "Get the app" then the page's link back); forceReinitIfPreviouslyFailed: each try opens again
+    const got = await waitForPool(() => sqlite3.installOpfsSAHPoolVfs({ name: 'zugzwang-sah', directory: '/zugzwang-sah', initialCapacity: 8,
+      preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true }), { onWait: (w) => progress('library-wait', w) })
+    const pool = got.value
+    if (got.tries > 1) progress('library-free', { tries: got.tries, waitedMs: Math.round(got.waitedMs) })
     self.zugzwangSql = self.makeSqlApi(sqlite3, (name) => new pool.OpfsSAHPoolDb(name))
     self.zugzwangSqlPool = pool
+    py.runPython("import sys; sys.path[:0] = ['/app']; import js; from zugzwang.web import sqlite_shim; sqlite_shim.install(js.zugzwangSql)")
+  } else if (memoryWhy) {
+    // DESIGN-1 C5: a private window: the same SQLite build and shim as the storage's (Pyodide's own sqlite3 is older and refuses some
+    // of the app's SQL), on SQLite's in-memory files instead of the storage pool
+    progress('sqlite')
+    const { default: init } = await import(fresh('./sqlite/index.mjs'))
+    await import(fresh('./sqlite/sqlApi.js'))
+    self.sqlite3ApiConfig = { disable: { vfs: { opfs: true, 'opfs-vfs': true, 'opfs-wl': true } } }
+    const sqlite3 = await init({ print: () => {}, printErr: () => {} })
+    self.zugzwangSql = self.makeSqlApi(sqlite3, (name) => new sqlite3.oo1.DB(name, 'c'))
+    self.zugzwangMem = sqlite3
     py.runPython("import sys; sys.path[:0] = ['/app']; import js; from zugzwang.web import sqlite_shim; sqlite_shim.install(js.zugzwangSql)")
   }
   progress('server')
@@ -298,7 +345,7 @@ async function boot() {
       "js.zugzwangLayout.engine, js.zugzwangLayout.layout, int(js.zugzwangLayout.hash) or None)")
   server.set_data_base(DATA_BASE)                 // WEB-1 C: the site's data (the book, the puzzles) is served from here
   flush()
-  post({ event: 'web_ready', data: { ms: performance.now() - t0, storage: STORAGE, pyodide: py.version, engine: SITE ? null : ENGINE, layout: SITE ? null : LAYOUT, site: SITE,
+  post({ event: 'web_ready', data: { ms: performance.now() - t0, storage: STORAGE, memoryWhy, pyodide: py.version, engine: SITE ? null : ENGINE, layout: SITE ? null : LAYOUT, site: SITE,
     download: engineInfo.download, isolated: !!self.crossOriginIsolated } })
   pump()
   if (pendingEngine) { const k = pendingEngine; pendingEngine = null; siteEngine(k) }
@@ -319,7 +366,7 @@ async function siteEngine(kind) {
     let bytes = null
     let sha = null
     if (kind === 'full') {
-      await import('./engine/engineStore.js')
+      await import(fresh('./engine/engineStore.js'))
       const r = await self.zugzwangEngineStore.load('stockfish-18-single', {
         onProgress: (p) => ev('download', { loaded: p.loaded, total: p.total, cached: !!p.cached }) })
       bytes = r.bytes
@@ -394,6 +441,31 @@ async function webCall(c) {
       reply(true, {})
       return
     }
+    if (!pool && STORAGE === 'memory' && (c.kind === 'libraryExport' || c.kind === 'libraryPut')) {
+      // DESIGN-1 C5: the library in memory (Python's own sqlite3 on the worker's in-memory files): the file read and written there
+      // the in-memory files are SQLite's (a private window: self.zugzwangMem) or, with ?storage=memory (tests), Python's own
+      const mem = self.zugzwangMem
+      if (c.kind === 'libraryExport') {
+        const name = server.library_flush()
+        let bytes
+        if (mem) {
+          const d = new mem.oo1.DB(name, 'r')
+          try { bytes = mem.capi.sqlite3_js_db_export(d) } finally { d.close() }
+        } else {
+          try { server._db._conn.execute('PRAGMA wal_checkpoint(TRUNCATE)') } catch (e) { /* not in WAL mode: the file is whole */ }
+          bytes = py.FS.readFile('/data/zugzwang.db')
+        }
+        reply(true, { bytes: bytes.buffer, name }, [bytes.buffer])
+      } else {
+        const bytes = new Uint8Array(c.bytes)
+        if (bytes.length > 100 && bytes[18] === 2 && bytes[19] === 2) { bytes[18] = 1; bytes[19] = 1 }
+        if (bytes.length < 100 || new TextDecoder().decode(bytes.subarray(0, 15)) !== 'SQLite format 3') throw new Error('This file is not a Zugzwang library.')
+        if (mem) mem.capi.sqlite3_js_posix_create_file('/' + IMPORT_PATH.replace(/^\/+/, '').replace(/\//g, '_'), bytes)    // sqlite_shim.vfs_name
+        else py.FS.writeFile(IMPORT_PATH, bytes)
+        reply(true, { path: IMPORT_PATH })
+      }
+      return
+    }
     if (!pool) throw new Error('This browser keeps no library here.')
     if (c.kind === 'libraryExport') {
       const name = server.library_flush()
@@ -449,7 +521,7 @@ self.onmessage = (e) => {
   }
   if (msg && msg.webEngineState) {
     // whether the full engine is already kept by the browser (no download needed), and the download's size
-    import('./engine/engineStore.js').then(async () => {
+    import(fresh('./engine/engineStore.js')).then(async () => {
       let total = null
       try { total = (await (await fetch('./engine/stockfish-18-single.parts.json', { cache: 'no-cache' })).json()).bytes } catch (e) { /* offline */ }
       post({ event: 'web_engine', data: { state: 'info', kept: await self.zugzwangEngineStore.has('stockfish-18-single'), total,
@@ -468,4 +540,4 @@ self.onmessage = (e) => {
 }
 
 for (const m of early.splice(0)) self.onmessage({ data: m })
-boot().catch((e) => post({ event: 'web_fatal', data: { message: String(e && e.stack || e) } }))
+boot().catch((e) => post({ event: 'web_fatal', data: { message: String(e && e.stack || e), held: !!(e && e.name === 'LibraryHeld') } }))

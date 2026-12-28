@@ -3,7 +3,7 @@ import { env, exports } from 'cloudflare:workers'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handle, type Env } from '../src/app'
 import { COUNT_HEADER, FEED_URL, acceptedPeriods, isoWeek, parseMarkers, periodsOf } from '../src/updates'
-import { jsonResponse, stubFetch } from './helpers'
+import { jsonResponse, stubFetch, roomInTheMinute } from './helpers'
 import installsSql from '../scripts/installs.sql?raw'
 
 const FEED = { version: '0.1.0-beta.31', notes: 'n', pub_date: '2026-12-08T00:00:00Z', platforms: { 'darwin-aarch64': { signature: 's', url: 'https://example.test/a.tar.gz' } } }
@@ -132,12 +132,13 @@ describe('the count (ruling S2)', () => {
     expect(periodsOf(2026, 3, 1)).toEqual({ day: '2026-03-01', week: '2026-W09', month: '2026-03' })
   })
   it('answers an address sending more than 20 requests a minute with a 429 and counts none of them (the updater goes on to GitHub)', async () => {
+    await roomInTheMinute()
     const codes: number[] = []
     for (let i = 0; i < 25; i++) codes.push((await get(PATH, 'day=2026-12-09', { ip: '192.0.2.9', now: NOW + i })).status)
     expect(codes).toEqual([...Array(20).fill(200), ...Array(5).fill(429)])
     expect(await rows()).toEqual([{ period: '2026-12-09', version: '0.1.0-beta.32', platform: 'darwin-aarch64', count: 20 }])
     expect((await get(PATH, 'day=2026-12-09', { ip: '192.0.2.10', now: NOW + 30 })).status).toBe(200)
-  })
+  }, 20_000)
   it("the owner's query (scripts/installs.sql) gives the totals per period, days first", async () => {
     await get(PATH, ALL)
     await get('/v1/updates/windows/x86_64/0.1.0-beta.32/latest.json', ALL)

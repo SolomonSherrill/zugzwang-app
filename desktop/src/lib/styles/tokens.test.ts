@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { renderTokensCss, type TokensJson } from './tokensGen'
+import { MS as PHONE_MS } from '../web/phoneMotion'
 
 // design/ is private: the public export carries desktop/ without it, so there the
 // staleness check has nothing to compare against and is skipped (the CSS still ships).
@@ -10,6 +11,18 @@ const tokens: TokensJson | null = existsSync(SOURCE) ? JSON.parse(readFileSync(S
 const css = { file: readFileSync(new URL('./tokens.css', import.meta.url), 'utf8') }
 
 describe('tokens.css', () => {
+  it('DESIGN-1 (DS-A): the motion tokens, two speeds and one easing, plus the slow value and the loop; the phone mirror equal', () => {
+    const val = (name: string) => css.file.match(new RegExp('--' + name + ': ([^;]+);'))?.[1]
+    expect(val('motion-fast')).toBe('120ms')
+    expect(val('motion-standard')).toBe('180ms')
+    expect(val('motion-slow')).toBe('420ms')
+    expect(val('motion-loop')).toBe('1200ms')
+    expect(val('ease')).toBe('cubic-bezier(0.2, 0, 0, 1)')
+    expect(PHONE_MS.card + 'ms').toBe(val('motion-standard'))
+    expect(PHONE_MS.strip + 'ms').toBe(val('motion-standard'))
+    expect(PHONE_MS.replay + 'ms').toBe(val('motion-fast'))
+  })
+
   it.skipIf(!tokens)('is generated from design/tokens.json and not stale (npm run tokens)', () => {
     expect(css.file).toBe(renderTokensCss(tokens!))
   })

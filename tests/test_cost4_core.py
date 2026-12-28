@@ -12,6 +12,12 @@ from zugzwang.core.cost import reason as RS
 from zugzwang.core.cost import tactics as TA
 
 
+@pytest.fixture(autouse=True)
+def _before_cost6(monkeypatch):
+    from zugzwang.core.cost import cards
+    monkeypatch.setattr(cards, "NEAR", False)                # these rules as COST-2 to COST-4 had them; COST-6 F's: tests/test_cost6_cells.py
+
+
 def line(root: str, ucis: list[str], x: str, sc: float | None = None) -> dict:
     b = chess.Board(root)
     for u in ucis:

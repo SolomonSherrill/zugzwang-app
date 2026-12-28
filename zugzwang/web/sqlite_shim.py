@@ -171,7 +171,9 @@ def _py_value(v, is_float: bool):
     if v is None or type(v).__name__ in ("JsNull", "JsUndefined"):      # SQL NULL comes back as JS null
         return None
     if is_float:
-        return float(v)
+        # REAL-FIX C1 (WEB.md RF3): SQLite's text for the REAL (sqlApi.js), parsed here: round-trip digits, "Inf" and "-Inf";
+        # a number (sqlApi.js before REAL-FIX) is taken as it is
+        return _real_from_text(v) if isinstance(v, str) else float(v)
     if isinstance(v, memoryview):
         return bytes(v)
     if hasattr(v, "to_py"):                     # a Uint8Array (a BLOB)
@@ -179,6 +181,15 @@ def _py_value(v, is_float: bool):
     if isinstance(v, float) and v.is_integer():  # an INTEGER past 2^31 can come back as a JS number
         return int(v)
     return v
+
+
+def _real_from_text(s: str) -> float:
+    """A REAL as SQLite prints it (sqlite3_column_text: "67.3", "1.0e-07", "4.9406564584124654e-324", "Inf", "-Inf") as the same
+    double. Anything else is not a REAL's text: raised, never guessed."""
+    try:
+        return float(s)
+    except ValueError:
+        raise DataError(f"a REAL value came back as text that is not a number ({s[:40]!r})") from None
 
 
 def _raise(exc) -> None:
@@ -226,8 +237,10 @@ class Cursor:
         self.description = tuple((c, None, None, None, None, None, None) for c in self._cols) if self._cols else None
         rf = self.row_factory if self.row_factory is not None else conn.row_factory
         res = []
-        for vals, mask in zip(rows, floats):
-            vals = [_py_value(v, bool(mask & (1 << i))) for i, v in enumerate(vals)]
+        for vals, reals in zip(rows, floats):
+            # ACC-FIX C1: the REAL columns' indexes (sqlApi.js), None when the row has none
+            reals = frozenset(reals) if reals else ()
+            vals = [_py_value(v, i in reals) for i, v in enumerate(vals)]
             res.append(rf(self, vals) if rf is not None else tuple(vals))
         self._rows, self._pos = res, 0
         m = _DML.match(sql)
@@ -328,7 +341,8 @@ class Connection:
         out = res.to_py(depth=1)
         cols = list(out[0].to_py()) if hasattr(out[0], "to_py") else list(out[0])
         rows = out[1].to_py(depth=2) if hasattr(out[1], "to_py") else out[1]
-        floats = list(out[2].to_py()) if hasattr(out[2], "to_py") else list(out[2])
+        floats = out[2].to_py() if hasattr(out[2], "to_py") else list(out[2])
+        floats = [list(f.to_py()) if hasattr(f, "to_py") else f for f in floats]
         return cols, rows, floats, int(out[3]), int(out[4]), int(out[5])
 
     def cursor(self, factory=None) -> Cursor:

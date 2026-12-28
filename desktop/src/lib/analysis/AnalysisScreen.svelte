@@ -27,6 +27,7 @@
   import { soundMove } from '../sound/boardMove'
   import { capturedAt, capturedSeries, stripOf } from '../board/captured'
   import Button from '../ui/Button.svelte'
+  import CopiedCheck from '../ui/CopiedCheck.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import EngineLinesPanel from '../review/EngineLinesPanel.svelte'
@@ -453,7 +454,7 @@
   const curLabel = $derived(curKey ? clsOf(curKey) : null)
   /** EFFECTS-3 D: what the move on the board does ("13. Nc4 develops your knight."), from its depth-14 search; none on a book move.
    *  FIX-2 B: only with the move's final label, never on a mistake, miss or blunder (a saved study's labels too) */
-  /** COST-3 C (dev builds only): the moves from the start to the move on the board, for its good-and-bad line */
+  /** COST-3 C: the moves from the start to the move on the board, for its cost */
   const curMoves = $derived.by(() => {
     const ucis = main.map((m) => m.uci)
     if (varNode) return [...ucis.slice(0, varNode.rootPly), ...pathTo(tree, varNode.id).map((id) => tree.nodes.get(id)!.uci)]
@@ -561,12 +562,15 @@
   let copied = $state<'fen' | 'pgn' | null>(null)
   /** UX-1 C (review#14): a refused copy says so in the button's place, as "Copied" does */
   let copyFailed = $state<'fen' | 'pgn' | null>(null)
+  /** DESIGN-1 C4: the label's timer, cleared by a second copy, so that copy's "Copied" keeps its full 1.5 s */
+  let copyTimer: ReturnType<typeof setTimeout> | undefined
   function copy(what: 'fen' | 'pgn') {
     const text = what === 'fen' ? boardFen : toPgn(startFen, main, tree, notes)
     void copyText(text).then((ok) => {
       copied = ok ? what : null
       copyFailed = ok ? null : what
-      setTimeout(() => {
+      clearTimeout(copyTimer)
+      copyTimer = setTimeout(() => {
         copied = null
         copyFailed = null
       }, 1500)
@@ -949,12 +953,14 @@
 {/if}
 
 {#snippet swap(base: string, now: string | null)}
-  <span class="swap"><span class:off={!!now}>{base}</span>{#if now}<span>{now}</span>{/if}</span>
+  <span class="swap"><span class:off={!!now}>{base}</span>{#if now}<span>{#if now === 'Copied'}<CopiedCheck />{/if}{now}</span>{/if}</span>
 {/snippet}
 
 {#if replaceAsk && incoming}
-  <!-- ANALYSIS-2 B4: opening another position or game asks before it replaces a board with moves or annotations -->
-  <div class="scrim dim"></div>
+  <!-- ANALYSIS-2 B4: opening another position or game asks before it replaces a board with moves or annotations. DESIGN-1 (DS-D): a
+       click outside does what Esc does, keeps the board -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="scrim dim" onclick={() => { replaceAsk = false; keptOwn = true }}></div>
   <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="cf-t" data-testid="replace-ask" tabindex="-1" use:focusFirst use:modal={{ trap: true }}>
     <h2 id="cf-t">Replace your analysis board?</h2>
     <p>{whatGoes().replace(' will be cleared.', ' will be replaced by the new position.')}</p>
@@ -992,12 +998,12 @@
   /* FIX-1 F6: a small section (the .sec divider below it), its height kept when empty so the explorer never jumps */
   .sec.moveline {
     min-height: 21px;
-    padding: 4px 16px;
+    padding: var(--space-1) var(--space-5);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    gap: 2px;
+    gap: var(--space-1);
     font: var(--body-strong);
   }
   /* EFFECTS-3 D: what the move does, in grey under the label (Review's card's grey line) */
@@ -1008,7 +1014,14 @@
   .ml {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
+  }
+  /* DESIGN-1 C4 (DS-D): the move's label, its effects line and the opening name fade in slightly when they load; opacity only, on the
+     fast speed, so stepping never waits on them */
+  .ml,
+  .effects,
+  .opname {
+    animation: d1-soft var(--motion-fast) var(--ease);
   }
   .scrim.dim {
     position: fixed;
@@ -1024,7 +1037,7 @@
     z-index: 1061;
     width: 380px;
     box-sizing: border-box;
-    padding: 18px 18px 14px;
+    padding: var(--space-5) var(--space-5) var(--space-4);
     background: var(--raised);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
@@ -1041,17 +1054,17 @@
     visibility: hidden;
   }
   .confirm h2 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     font: var(--body-strong);
   }
   .confirm p {
-    margin: 0 0 14px;
+    margin: 0 0 var(--space-4);
     color: var(--text-2);
   }
   .cf-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .review {
     flex: 1;
@@ -1070,15 +1083,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 20px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-6);
     border-bottom: 1px solid var(--border);
   }
 
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -1091,6 +1104,7 @@
     color: var(--text-3);
     font: var(--body);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): hovers on the fast speed */
   }
 
   .back:hover {
@@ -1110,7 +1124,7 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
 
   .body {
@@ -1123,7 +1137,7 @@
     flex: 1 1 520px;
     min-width: 0;
     box-sizing: border-box;
-    padding: 20px 28px 24px;
+    padding: var(--space-6) var(--space-8) var(--space-7);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -1140,7 +1154,7 @@
 
   .row {
     display: flex;
-    gap: 10px;
+    gap: 10px; /* token-exempt: with the eval bar's 26 px it makes the 36 px beside the board (.barpad, boardPx) */
   }
 
 
@@ -1148,9 +1162,9 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 10px;
-    padding-top: 12px;
+    gap: var(--space-4);
+    margin-top: var(--space-3);
+    padding-top: var(--space-4);
     border-top: 1px solid var(--border);
   }
 
@@ -1161,7 +1175,7 @@
 
   .btns {
     display: flex;
-    gap: 4px;
+    gap: var(--space-1);
   }
 
   .btns button {
@@ -1173,6 +1187,7 @@
     color: var(--text-2);
     cursor: pointer;
     font: var(--body);
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
 
   .btns button:hover {
@@ -1188,13 +1203,14 @@
   .leave {
     margin-left: auto;
     height: 30px;
-    padding: 0 10px;
+    padding: 0 var(--space-3);
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--body);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);
   }
 
   .leave:hover {
@@ -1213,14 +1229,14 @@
   .where {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
     color: var(--text-3);
   }
 
   .cm {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     color: var(--text);
     font-weight: 500;
   }
@@ -1251,9 +1267,10 @@
     width: 5px;
     height: 32px;
     margin-top: -16px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--border-control);
     opacity: 0.7;
+    transition: opacity var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);
   }
 
   .split:focus-visible {
@@ -1288,15 +1305,15 @@
   .tomove {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-right: 8px;
+    gap: var(--space-2);
+    margin-right: var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
   }
   .tomove .dot {
     width: 9px;
     height: 9px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     box-shadow: inset 0 0 0 1px var(--border-control);
   }
   .tomove .dot.white {
@@ -1306,15 +1323,15 @@
     background: var(--track);
   }
   .list {
-    padding: 8px 12px 16px;
+    padding: var(--space-3) var(--space-4) var(--space-5);
   }
   .hint {
-    margin: 6px 8px;
+    margin: var(--space-2) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
   }
   .from {
-    margin: 16px 8px 0;
+    margin: var(--space-5) var(--space-3) 0;
     color: var(--text-3);
     font: var(--secondary);
     overflow-wrap: anywhere;
@@ -1330,7 +1347,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: var(--space-4);
     padding: 40px;
   }
   .illegal :global(> *:first-child) {
@@ -1345,12 +1362,12 @@
   }
   .sec {
     flex: none;
-    padding: 14px 16px 12px;
+    padding: var(--space-4) var(--space-5) var(--space-4);
     border-bottom: 1px solid var(--border);
   }
   /* Check my line's panel brings its own margin (12 px all round, as in Review's card place) */
   .checksec {
-    padding: 0 0 12px;
+    padding: 0 0 var(--space-4);
   }
   .evh {
     display: contents;
@@ -1358,8 +1375,8 @@
   /* the engine lines' own padding and divider give way to the section's (visual-check: one left edge, one rule) */
   /* in line with the explorer table's content (its cells sit 6 px inside the section) */
   .opname {
-    margin-top: 8px;
-    padding: 0 6px;
+    margin-top: var(--space-3);
+    padding: 0 var(--space-2);
     min-width: 0;
     font: var(--secondary);
   }
@@ -1378,6 +1395,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);
   }
   .oplink:hover {
     color: var(--text);
@@ -1397,7 +1415,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin: 0 4px 8px;
+    margin: 0 var(--space-1) var(--space-3);
   }
   .mh .t {
     font: var(--body-strong);
@@ -1421,14 +1439,14 @@
     z-index: 41;
     width: 280px;
     box-sizing: border-box;
-    padding: 12px;
+    padding: var(--space-4);
     background: var(--raised);
     border: 1px solid var(--border-control);
-    border-radius: 8px;
+    border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .np-head {
     font: var(--secondary);
@@ -1440,7 +1458,7 @@
   }
   .glyphs {
     display: flex;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .glyphs button {
     flex: 1;
@@ -1451,6 +1469,7 @@
     font: var(--body-strong);
     font-weight: 700;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
   }
   .glyphs button[aria-pressed='true'] {
     background: var(--selected);
@@ -1462,19 +1481,20 @@
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--body);
-    padding: 5px 8px;
+    padding: var(--space-1) var(--space-3);
   }
   .np-actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .np-quiet,
   .np-done {
     font: var(--secondary);
     border-radius: var(--radius-control);
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-3);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
   }
   .np-quiet {
     background: transparent;
@@ -1495,7 +1515,7 @@
     color: var(--text);
   }
   .np-done:hover {
-    background: #ffffff;
+    background: var(--primary-hover); /* DESIGN-1 (DS-C): ui/Button's primary hover (was #ffffff, from before the token) */
   }
   .glyphs button:focus-visible,
   .np-quiet:focus-visible,

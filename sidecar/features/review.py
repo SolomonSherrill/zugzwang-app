@@ -17,7 +17,7 @@ import chess.pgn
 
 import zugzwang.config as C
 from zugzwang.core import (
-    card as card_mod, coach as coach_core, labelling, provenance, review_extras as RX, timeline as timeline_core,
+    card as card_mod, coach as coach_core, explain_brilliant, labelling, provenance, real_guard, review_extras as RX, timeline as timeline_core,
 )
 from zugzwang.core.analysis import analyze_game_plies, analyze_position_multipv
 from zugzwang.core.brilliant_backfill import only_move_sentence
@@ -28,6 +28,7 @@ from zugzwang.core.database import Database, IncompleteRun, MoveAnalysis
 from zugzwang.core.engine_locator import find_stockfish
 from zugzwang.core.engine_supervisor import bury, is_engine_death, SupervisedEngine
 from zugzwang.core.explain import RULE_VERSION, stored_ply_row
+from zugzwang.core.explain_ideas import parry_silenced
 from zugzwang.core.explain_text import UNKNOWN_SIDE
 from zugzwang.core.game_report import build_report, opening_exit, opening_sentence
 from zugzwang.core.openings import OpeningsBook
@@ -763,12 +764,22 @@ class ReviewMixin:
                        for r in self._db.list_complete_runs(rec.id)]
         if run is not None:
             analyses = self._db.load_move_analyses(run.id)
+            summary = json.loads(run.payload_json or "{}")
+            # ACC-FIX C2 (core/real_guard.py): the summary's own accuracies through the same check; a caught one goes to the
+            # page as accuracyFault ({side: why}), as a caught column does, which shows "–" and asks for the report
+            fault = dict(run.accuracy_fault or {})
+            for side in ("white", "black"):
+                s = summary.get(side) if isinstance(summary, dict) else None
+                if isinstance(s, dict) and s.get("accuracy") is not None and not real_guard.ok("accuracy", s["accuracy"]):
+                    fault.setdefault(side, "the summary's accuracy caught when read back: " + real_guard.describe(s["accuracy"]))
+                    s["accuracy"] = None
             out["analysis"] = {
                 "runId": run.id,
                 "depth": run.depth,
                 "whiteAccuracy": run.white_accuracy,
                 "blackAccuracy": run.black_accuracy,
-                "summary": json.loads(run.payload_json or "{}"),
+                "accuracyFault": fault or None,
+                "summary": summary,
                 "moves": [_ma_dict(ma) for ma in analyses],
             }
         else:
@@ -818,6 +829,7 @@ class ReviewMixin:
         card = build_card(rows, ply, _voice(rec), full,
                           depth=run.depth, final_lines=run.final_lines,
                           extra=only_move_sentence(match),
+                          brilliant=explain_brilliant.of(by_ply, ply, run.final_lines, _voice(rec)),
                           # EXPLAIN-2 C, EXPLAIN-3 C: the event record (read above only while EXPLAIN_IDEAS, POS_PLANS or
                           # EXPLAIN_SETUP is on; the card itself uses it only with EXPLAIN_IDEAS or EXPLAIN_SETUP)
                           record=record)
@@ -846,7 +858,9 @@ class ReviewMixin:
             # EFFECTS-3 B: what the move does ("develops your knight"), from the stored analysis, no engine; null on a book move,
             # with nothing to say, and in a phase the line is not shown in (core/move_effects/line.py)
             "effects_line": self._effects_line(by_ply, ply, run.final_lines, card,
-                                               _voice(rec)),
+                                               _voice(rec), silenced=bool(full.notes.get("silenced"))
+                                               or (card is None and card_mod.EXPLAIN_IDEAS
+                                                   and parry_silenced(rows, ply, record, run.final_lines))),
             # EXPLAIN-3 D (owner, 2026-12-01): the plan line of the engine's top line from the position AFTER this move (the
             # position the board shows with this move's card, ply + 1's stored best line), for Review's engine panel; only
             # while POS_PLANS is on, and only with a stored event record (EXPLAIN-2 E's silence reads it)
@@ -870,12 +884,13 @@ class ReviewMixin:
             return None
 
     @staticmethod
-    def _effects_line(by_ply: dict, ply: int, final_lines, card, player_color: str | None = None) -> str | None:
+    def _effects_line(by_ply: dict, ply: int, final_lines, card, player_color: str | None = None,
+                      silenced: bool = False) -> str | None:
         """EFFECTS-3 B: the move's line (`move_effects.line.game_line`), in the card's voice (D: the game's side, as the card
         gets it); a failure is logged and the answer goes without it."""
         try:
             from zugzwang.core.move_effects.line import game_line
-            return game_line(by_ply, ply, final_lines, card, player_color)
+            return game_line(by_ply, ply, final_lines, card, player_color, silenced=silenced)
         except Exception:  # never costs the card
             logger.exception("effects line failed at ply %s", ply)
             return None

@@ -24,10 +24,12 @@ export const SHOW_FRIENDS: boolean = true
 export const SHOW_LINE_CHECK: boolean = true
 
 /** COST-3 C (owner, 2026-12-07: "go", EXPLANATIONS.md "COST-3"): the move's cost, an opening or endgame mistake's sentence after
- *  Review's card and the good-and-bad line under a bad move (Review and Analysis), in a dev build only; a packaged (beta) build
- *  shows exactly what beta.30 shows. The sidecar's switch is config.COST_ENABLED. COST-4 E (EXPLANATIONS.md "COST-4 E"): the same
- *  sentence slot carries a good move's and a missed chance's sentence (the sidecar's sets), dev builds only. */
-export const SHOW_COST: boolean = !BETA
+ *  Review's card and the good-and-bad line under a bad move (Review and Analysis).
+ *  The sidecar's switch is config.COST_ENABLED. COST-4 E (EXPLANATIONS.md "COST-4 E"): the same
+ *  sentence slot carries a good move's and a missed chance's sentence (the sidecar's sets, off). COST-5 E: and a middlegame
+ *  mistake's (what the move allowed), with its marks. COST-6 E: the frontend asks in every build, and which sets answer is the sidecar's one switch
+ *  each (config.COST_SETS). SHIP-2 C (owner, 2026-12-27; EXPLANATIONS.md "SHIP-2", S5): all three sets answer in every build. False hides them all. */
+export const SHOW_COST: boolean = true
 /** WHY-NOW-2 E (EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" in Review's card (the sentence, their last move, the tactic's red
  *  squares and the yellow "what changed" square) on his good moves and missed chances. SHIP-1 Z4 (his read passed both sets,
  *  2026-12-10): in every build, beta builds too. One switch, so a build can hide it again in one place. The sidecar's switch is

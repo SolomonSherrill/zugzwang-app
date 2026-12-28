@@ -305,7 +305,8 @@
 
 {#if s && g}
   <div class="play">
-    <header>
+    <!-- DESIGN-1 C4 (DS-D): the header fades in slightly as it replaces the skeleton's (not the board, so nothing on it waits) -->
+    <header class="arrive">
       <div class="crumb">
         <button type="button" class="back" onclick={leave} disabled={s.status !== 'over'} title={s.status === 'over' ? 'Back to a new game' : 'Finish the game first'}>Play</button>
         <span class="sep" aria-hidden="true">/</span>
@@ -458,7 +459,7 @@
                 {s.turn === you ? 'You have' : `${opp} has`} {mmss(Math.max(0, ((s.first_deadline ?? 0) - (now - g.skew)) / 1000))} to make the first move, or the game is aborted.
               </p>
             {/if}
-            <div class="two">
+            <div class="two drains">
               <Button
                 pressed={confirm === 'draw'}
                 disabled={footer === 'waiting' || !s.can_offer_draw || s.draw_offer === you}
@@ -546,14 +547,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 20px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
   }
@@ -567,6 +568,7 @@
   }
   .back:disabled {
     cursor: default;
+    color: var(--disabled-control);   /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
   }
   /* UX-1 C (playgames#15): as Puzzles' breadcrumb */
   .back:hover:not(:disabled),
@@ -592,7 +594,7 @@
     flex: 1 1 520px;
     min-width: 0;
     box-sizing: border-box;
-    padding: 20px 28px 24px;
+    padding: var(--space-6) var(--space-8) var(--space-7);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -604,7 +606,7 @@
   .hbtns {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .focusbtn {
     position: relative;
@@ -616,7 +618,7 @@
     right: -2px;
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--yours);                    /* OPEN-6 E: unread chat, waiting for you */
     pointer-events: none;
   }
@@ -636,7 +638,7 @@
   }
   .opening {
     flex: none;
-    padding: 16px var(--space-6) 12px;
+    padding: var(--space-5) var(--space-6) var(--space-4);
     border-bottom: 1px solid var(--border);
   }
   .oname {
@@ -645,26 +647,26 @@
   .osub {
     color: var(--text-3);
     font: var(--secondary);
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .chat {
     flex: none;
     border-top: 1px solid var(--border);
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .chead {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .ctoggle {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     min-width: 0;
     flex: 1;
     background: transparent;
@@ -677,7 +679,7 @@
   }
   .chev {
     flex: none;
-    transition: transform 0.12s;
+    transition: transform var(--motion-fast) var(--ease);
   }
   .chev.open {
     transform: rotate(90deg);
@@ -687,8 +689,8 @@
     min-width: 16px;
     height: 16px;
     box-sizing: border-box;
-    padding: 0 4px;
-    border-radius: 8px;
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-round);
     background: var(--yours-soft);               /* OPEN-6 E: unread messages, a count waiting for you */
     color: var(--yours);
     font-size: 11px;
@@ -705,11 +707,11 @@
   .mute {
     background: transparent;
     border: 0;
-    padding: 2px;
+    padding: var(--space-1);
     color: var(--text-3);
     display: flex;
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
   }
   .mute.on {
     color: var(--text);
@@ -717,7 +719,7 @@
   .log {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-1);
     max-height: 84px;
     overflow-y: auto;
     overflow-wrap: anywhere;
@@ -729,7 +731,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text);
     font: var(--secondary);
   }
@@ -740,25 +742,25 @@
   }
   .foot {
     flex: none;
-    padding: 16px var(--space-6) 20px;
+    padding: var(--space-5) var(--space-6) var(--space-6);
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .two :global(.btn) {
-    padding: 7px 12px;
+    padding: var(--space-2) var(--space-4);
   }
   .alert {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 12px;
+    gap: var(--space-3);
+    padding: var(--space-4);
     background: var(--raised);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
@@ -785,7 +787,7 @@
   }
   .over {
     text-align: center;
-    padding: 4px 0 2px;
+    padding: var(--space-1) 0 var(--space-1);
   }
   .otitle {
     font-size: 15px;
@@ -793,7 +795,7 @@
   }
   .oreason {
     color: var(--text-2);
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .sr {
     position: absolute;

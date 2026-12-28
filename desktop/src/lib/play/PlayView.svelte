@@ -864,7 +864,7 @@
               <Button onclick={rematch}>Rematch</Button>
               <Button onclick={newGame}>New game</Button>
             {:else}
-              <div class="two">
+              <div class="two drains">
                 <Button pressed={confirmAction === 'draw'} onclick={() => requestAction('draw')}
                   >{confirmAction === 'draw' ? 'Confirm the draw offer' : 'Offer a draw'}</Button
                 >
@@ -1088,7 +1088,7 @@
   .hbtns {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   header {
     height: var(--header-height);
@@ -1097,8 +1097,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 20px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -1108,7 +1108,7 @@
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
   }
@@ -1131,7 +1131,7 @@
     flex: 1 1 520px;
     min-width: 0;
     box-sizing: border-box;
-    padding: 20px 28px 24px;
+    padding: var(--space-6) var(--space-8) var(--space-7);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -1174,20 +1174,20 @@
     padding: var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--space-7);
     overflow-y: auto;
   }
   .lbl {
     display: block;
     color: var(--text-3);
     font: var(--secondary);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .lblrow {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   .lblrow .lbl {
     margin: 0;
@@ -1201,8 +1201,8 @@
   }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
@@ -1211,11 +1211,11 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-3);
     background: transparent;
     border: 0;
-    border-radius: 4px;
-    padding: 6px 10px;
+    border-radius: var(--radius-board);
+    padding: var(--space-2) var(--space-3);
     color: var(--text-2);
     font: var(--body);
     cursor: pointer;
@@ -1230,7 +1230,7 @@
   .sw {
     width: 12px;
     height: 12px;
-    border-radius: 3px;
+    border-radius: 3px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
   }
   .sw.white {
     background: var(--text);
@@ -1252,12 +1252,12 @@
   }
   .slider::-webkit-slider-runnable-track {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: linear-gradient(to right, var(--text) var(--pct), var(--border) var(--pct));
   }
   .slider::-moz-range-track {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: linear-gradient(to right, var(--text) var(--pct), var(--border) var(--pct));
   }
   .slider::-webkit-slider-thumb {
@@ -1266,7 +1266,7 @@
     width: 16px;
     height: 16px;
     margin-top: -6px;
-    border-radius: 8px;
+    border-radius: var(--radius-round);
     background: var(--text);
     box-shadow: 0 0 0 3px var(--bg);
     border: 0;
@@ -1274,7 +1274,7 @@
   .slider::-moz-range-thumb {
     width: 16px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-round);
     background: var(--text);
     box-shadow: 0 0 0 3px var(--bg);
     border: 0;
@@ -1282,14 +1282,14 @@
   .ticks {
     display: flex;
     justify-content: space-between;
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font-size: 11px;
     color: var(--text-3);
   }
   .tcs {
     display: grid;
     grid-template-columns: 72px repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-2);
     align-items: center;
   }
   .speed {
@@ -1299,7 +1299,7 @@
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 6px 0;
+    padding: var(--space-2) 0;
     color: var(--text-2);
     text-align: center;
     font: var(--body);
@@ -1318,7 +1318,7 @@
   }
   .start {
     margin-top: auto;
-    padding: 16px var(--space-6) var(--space-6);
+    padding: var(--space-5) var(--space-6) var(--space-6);
     border-top: 1px solid var(--border);
   }
   .startbtn {
@@ -1326,27 +1326,27 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-3);
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
-    padding: 9px 12px;
+    padding: var(--space-3) var(--space-4);
     color: var(--primary-ink);
     font: var(--body-strong);
     cursor: pointer;
   }
   .startbtn:hover {
-    background: #ffffff;
+    background: var(--primary-hover); /* DESIGN-1 (DS-C): ui/Button's primary hover (was #ffffff, from before the token) */
   }
   .saved {
-    margin: 12px 0 0;
+    margin: var(--space-4) 0 0;
     text-align: center;
     color: var(--text-3);
     font: var(--secondary);
   }
   .opening {
     flex: none;
-    padding: 16px var(--space-6) 12px;
+    padding: var(--space-5) var(--space-6) var(--space-4);
     border-bottom: 1px solid var(--border);
   }
   .oname {
@@ -1355,23 +1355,23 @@
   .osub {
     color: var(--text-3);
     font: var(--secondary);
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .foot {
     flex: none;
-    padding: 16px var(--space-6) 20px;
+    padding: var(--space-5) var(--space-6) var(--space-6);
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .two :global(.btn) {
-    padding: 7px 12px;
+    padding: var(--space-2) var(--space-4);
   }
   .note {
     margin: 0;
@@ -1381,36 +1381,36 @@
   }
   /* COACH-3 D: the Spar end (C3Over) */
   .hint {
-    margin: 8px 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .lblrow.rate {
-    margin-top: 16px;
+    margin-top: var(--space-5);
   }
   .sparbox {
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 12px;
+    padding: var(--space-4);
   }
   .sum {
     margin: 0;
     font-weight: 600;
   }
   .blunders {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
   }
   .sparbox ul {
     list-style: none;
-    margin: 8px 0 0;
+    margin: var(--space-3) 0 0;
     padding: 0;
   }
   .sparbox li {
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr) auto;
-    gap: 12px;
+    gap: var(--space-4);
     align-items: baseline;
-    padding: 6px 0;
+    padding: var(--space-2) 0;
     border-top: 1px solid var(--divider);
     font: var(--secondary);
   }
@@ -1442,9 +1442,9 @@
     text-align: left;
   }
   .bar {
-    margin-top: 16px;
+    margin-top: var(--space-5);
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--border);
     overflow: hidden;
   }

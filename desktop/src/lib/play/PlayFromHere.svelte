@@ -88,26 +88,26 @@
     right: 0;
     z-index: 30;
     width: 260px;
-    padding: 12px;
+    padding: var(--space-4);
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .lbl {
     width: 64px;
     color: var(--text-2);
   }
   .row button {
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     border: 1px solid var(--border-control);
     background: transparent;
@@ -136,6 +136,6 @@
   }
   .acts {
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
   }
 </style>

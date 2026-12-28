@@ -1,5 +1,6 @@
 /** WEB-1 F (WEB.md Y13): the website's anonymous visit count and the site's CORS (src/updates.ts, src/app.ts). */
 import { env } from 'cloudflare:workers'
+import { roomInTheMinute } from './helpers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { handle, type Env } from '../src/app'
 import { SITE_ORIGIN } from '../src/updates'
@@ -48,12 +49,13 @@ describe('the visit count', () => {
     expect(await rows()).toEqual([])
   })
   it('refuses another method, a large body, and too many from one address', async () => {
+    await roomInTheMinute()
     expect((await send('/v1/count/web', { method: 'GET' })).status).toBe(405)
     expect((await send('/v1/count/web', { body: 'x'.repeat(201) })).status).toBe(413)
     let last = 0
     for (let i = 0; i < 21; i++) last = (await count('0.1.0-beta.38', 'day=2026-12-12', { ip: '192.0.2.77' })).status
     expect(last).toBe(429)
-  })
+  }, 20_000)
 })
 
 describe("the website's CORS", () => {

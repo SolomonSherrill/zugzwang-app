@@ -53,6 +53,7 @@ PART_BYTES = 24 * 1024 * 1024
 #: WEB-1 F (WEB.md Y12): and caching. The app's assets/ carry a hash in their names (immutable for a year); the service worker and
 #: the pages are revalidated every time (Pages' default, said here so a change of default cannot keep an old build); the rest keeps
 #: Pages' default (revalidated with its ETag). nosniff and the referrer policy on every file.
+#: WEB-1b C5: version.json (the deployed build, read by every open tab to update itself) is never stored.
 HEADERS = """/*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
@@ -66,6 +67,8 @@ HEADERS = """/*
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/version.json
+  Cache-Control: no-store
 """
 
 
@@ -231,9 +234,17 @@ def main(dl: Path) -> None:
         # beside (tauri.beta.conf.json), this commit, target "web"; the visit count and the rules' minimum version read it
         z.writestr("zugzwang/build_info.json", json.dumps(site_build_info()))
     # the worker and the developer page
-    for f in ["core.worker.js", "dev.html", "dev.js", "phone.html", "phone.js"]:
+    for f in ["core.worker.js", "libraryWait.mjs", "dev.html", "dev.js", "phone.html", "phone.js"]:
         if (WEB / f).exists():
             shutil.copy(WEB / f, PUBLIC / f)
+    # WEB-1b C5: the app starts the same worker as core-worker.js, a name the service worker of the builds before WEB-1b does not
+    # list: that one answers a listed file from its own cache whatever its ?b=, so a page of a new build would start the old core
+    # until the new service worker took over (the checker's round 2). core.worker.js stays for the measurement pages and old tabs.
+    shutil.copy(WEB / "core.worker.js", PUBLIC / "core-worker.js")
+    # REAL-FIX B1 (WEB.md RF1): the decimals test page at /realfix/ (tools/realfix/page): the site's SQLite, sqlApi.js, Pyodide and
+    # Python as the core worker uses them, on a test database of its own; it sends nothing anywhere
+    shutil.rmtree(PUBLIC / "realfix", ignore_errors=True)
+    shutil.copytree(ROOT / "tools" / "realfix" / "page", PUBLIC / "realfix")
     # WEB-1 B3 (WEB.md Y4): the app's book in use as 64 KiB chunks with its index (tools/web1/book_data.py)
     sys.path.insert(0, str(ROOT / "tools" / "web1"))
     import book_data

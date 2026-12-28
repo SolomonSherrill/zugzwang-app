@@ -11,6 +11,12 @@ from tools.cost2 import cards as CA
 from tools.cost2 import events as EV
 
 
+@pytest.fixture(autouse=True)
+def _before_cost6(monkeypatch):
+    from zugzwang.core.cost import cards
+    monkeypatch.setattr(cards, "NEAR", False)                # these rules as COST-2 to COST-4 had them; COST-6 F's: tests/test_cost6_cells.py
+
+
 def ucis(fen, sans):
     b = chess.Board(fen)
     out = []

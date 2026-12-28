@@ -195,6 +195,11 @@ describe.skipIf(!ready)(`error reports (REPORTS-1 C) [${harnessBrowserName}]`, (
     await expect.poll(async () => JSON.parse((await p.getByTestId('report-text').textContent()) ?? '{}').link).toBe('https://lichess.org/AbCd1234')
     await dlg.getByRole('button', { name: "Don't send" }).click()
     expect(await sent(p)).toEqual([])
+    // DESIGN-1 (DS-D): the presses in the dialog did not close the flag form behind it, so the focus goes back to its Send (which
+    // takes focus on its own click: WebKit does not focus a button on a click)
+    await dlg.waitFor({ state: 'detached' })
+    expect(await p.locator('.why .flag input').inputValue()).toBe('the label is wrong')
+    await expect.poll(() => p.getByTestId('flag-send').evaluate((e) => document.activeElement === e)).toBe(true)
     await p.close()
   }, 90_000)
 })

@@ -88,8 +88,9 @@ def main() -> int:
     cands = sorted(((r.run_id, p) for r in results for p in r.candidates))
     brf_s = sum(r.seconds_by_kind["brf"] for r in results)
     brh_s = sum(r.seconds_by_kind.get("brh", 0.0) for r in results)
+    dm_s = sum(r.seconds_by_kind.get("dm", 0.0) for r in results)
     m1_s = sum(r.seconds_by_kind["m1"] for r in results)
-    label_s = sum(wall_per_run) - brf_s - brh_s - m1_s
+    label_s = sum(wall_per_run) - brf_s - brh_s - dm_s - m1_s
     n_verify = sum(len(r.verify) for r in results)
     n_declined = sum(len(r.declined) for r in results)
     n_captures = sum(len(d) for r in results for d in r.declined.values())
@@ -104,10 +105,12 @@ def main() -> int:
     p(f"BR-F verifications: depth-22 searches {n_verify}, search time {brf_s:.1f} s")
     p(f"BR-H (ANALYSIS-2 E): candidates searched {n_declined}, capture searches at depth 22 {n_captures}, search time "
       f"{brh_s:.1f} s")
+    p(f"D and M (BRIL-6): other positions searched at depth 22 {sum(len(d) for r in results for d in r.deep.values())}, search time "
+      f"{dm_s:.1f} s")
     p(f"M1: brilliant plies proved {len(proofs)}, proven {sum(1 for *_, pr in proofs if pr['proven'])}, depth-14 "
       f"searches {sum(pr['searched'] for *_, pr in proofs)}, search time {m1_s:.1f} s")
     p(f"labelling passes (no engine): {label_s:.1f} s summed over runs")
-    p(f"single-engine cost (search time + labelling passes): {brf_s + brh_s + m1_s + label_s:.1f} s; wall here {wall:.1f} s")
+    p(f"single-engine cost (search time + labelling passes): {brf_s + brh_s + dm_s + m1_s + label_s:.1f} s; wall here {wall:.1f} s")
     p(f"labels changed by the backfill: {len(changed)}" + (" (dry run: not written)" if a.dry else ""))
     Path(a.out + ".out").write_text("\n".join(lines) + "\n")
     by = {r.run_id: r for r in results}

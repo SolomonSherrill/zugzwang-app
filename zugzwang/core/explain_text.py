@@ -39,6 +39,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 
+import re
+
 import chess
 
 from .classification import WPL_EXCELLENT, win_prob, wpl
@@ -296,12 +298,15 @@ def _claim_fork(f: Finding, cond: bool) -> str:
 
 
 def _claim_skewer(f: Finding, cond: bool) -> str:
-    # pieces[0] is the square the material is won on — the piece behind.
+    """Front and back by their distance from the piece that skewers, along the ray (EXPLAIN-FIX F5): `pieces[0]` is the one
+    that falls, which can be either. "Bf4 skewers the bishop on e5, and the pawn on c7 behind it — the bishop on e5 falls.\""""
     verb = "would skewer" if cond else "skewers"
-    rest = f.pieces[1:]
-    if not rest:
+    lead = lead_move(f)
+    if len(f.pieces) < 2 or lead is None:
         return f"{verb} the {name(f.pieces[0])}"
-    return f"{verb} the {joined(rest)}, and the {name(f.pieces[0])} behind it"
+    at = chess.parse_square(lead.uci[2:4])
+    line = sorted(f.pieces[1:] + f.pieces[:1], key=lambda p: chess.square_distance(at, chess.parse_square(p.square)))
+    return f"{verb} the {joined(line[:-1])}, and the {name(line[-1])} behind it"
 
 
 def _claim_discovered(f: Finding, cond: bool) -> str:
@@ -1740,11 +1745,16 @@ def silenced_by_fix_b9(row, player_color: str | None, cap: int = CAP, *, run: Ru
     """True where the ply would show a rule sentence but for FIX-B9's checks S1–S3. Only meaningful where the ply shows
     none: `compose` then keeps the slot empty, so nothing the fixes silenced is replaced by a description or the
     only-move line (FIX-B9: the fixes make the app say less; 10 descriptions appeared on the copy without this)."""
-    return bool(_stored_pairs(row, player_color, cap, run, fix_b9=False)[1])
+    return bool(_stored_pairs(row, player_color, cap, run, fix_b9=False, truth=False)[1])
+
+
+def silenced_by_truth(row, player_color: str | None, cap: int = CAP, *, run: RunPlies | None = None) -> bool:
+    """True where the ply would show a rule sentence but for EXPLAIN-FIX's checks (`claim_untrue`): the slot stays empty (F10)."""
+    return bool(_stored_pairs(row, player_color, cap, run, truth=False)[1]) and not _stored_pairs(row, player_color, cap, run)[1]
 
 
 def _stored_pairs(
-    row, player_color: str | None, cap: int, run: RunPlies | None = None, fix_b9: bool = True
+    row, player_color: str | None, cap: int, run: RunPlies | None = None, fix_b9: bool = True, truth: bool = True
 ) -> tuple[list[Finding], list[tuple[Finding, str]]]:
     # The mate rules read the deeper stored search after the move where there is one
     # (owner rulings AUDIT-4, -5, -13, 2026-11-11).
@@ -1796,7 +1806,183 @@ def _stored_pairs(
         # K3b (b), behind its switch (FIX-B10): an unframed loss on a good-or-better move in a decided position
         pairs = [(f, s) for f, s in pairs
                  if not (f.kind in LOSS_KINDS and unframed_decided_loss(row["classification"], p_before, s))]
+    if truth and run is not None and _truth_on():
+        # EXPLAIN-FIX F1-F10 (owner, 2026-12-26): what the stored line does not bear out is silent, and where that is the ply's
+        # first sentence no other takes its place (a mate is the exception: it is the larger truth about the same line).
+        kept = [(f, s) for f, s in pairs if claim_untrue(f, row, run, s) is None]
+        if pairs and (not kept or kept[0][0] is not pairs[0][0]):
+            kept = [(f, s) for f, s in kept if f.kind in _MATE_KINDS]
+        pairs = [(f, long_mate_framed(f, not_stopped(f, s, row, run, player_color), p_before)) for f, s in kept]
     return findings, pairs
+
+
+# ── EXPLAIN-FIX (owner, 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX", F1-F8): the claim read on the stored line ─────────────
+
+
+def _truth_on() -> bool:
+    from zugzwang.core import claim_truth
+    return claim_truth.CHECKS
+
+
+def _line_from(lines, first: str | None) -> list[str] | None:
+    """The stored line that starts with *first*, else the first line."""
+    for ln in lines or ():
+        if first is not None and ln.get("uci") and ln["uci"][0] == first:
+            return list(ln["uci"])
+    return _first_line(lines)
+
+
+def not_stopped(f: Finding, s: str, row, run: RunPlies, player_color: str | None = None) -> str:
+    """F15: "allows mate in 2" is "does not stop mate in 2" where the stored mating line works just as well had the mover passed."""
+    from zugzwang.core import claim_truth as T
+    if f.kind != "walks_into_mate" or " allows " not in s:
+        return s
+    line = _first_line(after_lines(run)) or []
+    if T.REWORD and f.mate_in:
+        how = T.mate_words(row["fen_before"], row["played_uci"], line, f.mate_in, row["best_uci"])
+        if how == "allows":
+            return s
+        if how == "does not stop":
+            return s.replace(" allows ", " does not stop ", 1)
+        m = re.match(r"(This|White|Black) allows (\S+?, )?mate in (\d+)", s)
+        return s if m is None else mates_now(row["fen_before"], int(m.group(3)), player_color) + s[m.end():]
+    n = 2 * (f.mate_in or 99) - 1
+    r = T.replay(row["fen_before"], [row["played_uci"], *line[:n]])
+    b = chess.Board(row["fen_before"])
+    if T.bare_king(b, b.turn) or (r.winner is not None and T.was_there(row["fen_before"], row["played_uci"], line, n)):
+        return s.replace(" allows mate in ", " does not stop mate in ", 1)
+    return s
+
+
+def mates_now(fen: str, moves: int, player_color: str | None) -> str:
+    """EXPLAIN-FIX-2 X7: "White now mates in 3" ("You can now mate in 3" where the mating side is the reader's)."""
+    side = "white" if fen.split(" ")[1] == "b" else "black"
+    return f"You can now mate in {moves}" if player_color == side else f"{side.capitalize()} now mates in {moves}"
+
+
+def long_mate_framed(f: Finding, s: str, p_before: float | None) -> str:
+    """F4: a long mate from a position already as good as lost says so, on every label."""
+    if is_long_mate_against(f) and p_before is not None and p_before <= _X.K3B_DECIDED[0] and not any(c in s for c in FRAMING_CLAUSES):
+        return (s[:-1] if s.endswith(".") else s) + QUAL_LOST + "."
+    return s
+
+
+def claim_untrue(f: Finding, row, run: RunPlies, sentence: str = "") -> str | None:
+    """Why the stored lines do not bear out *f*'s sentence (F2-F4, F8), or None. Reads ply N's line from the best move for a sentence
+    about the best move, the played move and ply N+1's line for one about the move played. A line that is not stored is not tested."""
+    from zugzwang.core import claim_truth as T
+    if f.kind == "walks_into_mate":
+        why = T.mate_was_there(row)
+        if why == T.BARE_KING and any(c in sentence for c in FRAMING_CLAUSES):
+            return None
+        line = _first_line(after_lines(run))
+        if why is None and line and f.mate_in and not T.REWORD:
+            why = T.mate_unproved(row["fen_before"], row["played_uci"], line, 2 * f.mate_in - 1)
+        return why
+    if f.kind == "missed_mate":
+        return None
+    fen = row["fen_before"]
+    board = chess.Board(fen)
+    me = board.turn
+    lead = lead_move(f)
+    played = row["played_uci"]
+    pv = _first_line(_lines_of(row)) or ((row["pv_uci"] or "").split() if "pv_uci" in set(row.keys()) else None)
+    if f.kind == "missed_material":
+        if lead is None or not f.pieces or not pv or pv[0] != lead.uci:
+            return None
+        m = chess.Move.from_uci(lead.uci)
+        sq = chess.parse_square(f.pieces[0].square)
+        if T.takes_same_unit(fen, played, sq):
+            return "the move played takes the same piece"
+        if (row["score_before_mate"] or 0) > 0:
+            return "the best move mates"
+        r, worth = T.replay(fen, pv), T.value(board.piece_type_at(sq) or chess.PAWN)
+        line = _first_line(after_lines(run))
+        rp = T.replay(fen, [played, *line]) if line else None
+        if not T.missed(r, rp, me, worth, [sq]):
+            return "the move played wins as much"
+        if T.soon_takes(rp, sq, me) or (T.REWORD and rp is not None and (c := rp.taken(sq, me)) is not None and c.i <= 4):
+            return "the move played takes the same piece"
+        return T.not_the_gain(r, me, 0, worth, T.base_before(run.rows, run.ply, board, m), r.bal(0, me))
+    if f.kind in MOTIF_KINDS:
+        if lead is None or not f.pieces:
+            return None
+        if f.subject == "played":
+            line = _first_line(after_lines(run))
+            ucis = [played, *line] if line is not None else None
+            mates = (row["score_after_mate"] or 0) > 0
+        else:
+            ucis = pv if pv and pv[0] == lead.uci else None
+            mates = (row["score_before_mate"] or 0) > 0
+        if ucis is None:
+            return None
+        unsaid = f.subject != "played" and (row["score_before_mate"] or 0) > _X.MATE_CUTOFF \
+            and row["classification"] in ERROR_CLASSES
+        if mates and not unsaid:
+            return "the line mates"
+        r = T.replay(fen, ucis)
+        if len(r.boards) < 2:
+            return None
+        after = r.boards[1]
+        sq = chess.parse_square(f.pieces[0].square)
+        cap = r.taken(sq, me, 1)
+        if cap is None:
+            return "the line never takes the piece"
+        if unsaid:
+            return None                     # his ruling Q5 (AUDIT): on an error whose mate is too long to say, the tactic is what helps
+        if f.subject != "played" and played != pv[0]:
+            line = _first_line(after_lines(run))
+            rp = T.replay(fen, [played, *line]) if line else None
+            if T.takes_same_unit(fen, played, sq) or T.soon_takes(rp, sq, me) or not T.missed(r, rp, me, 2.0, [sq]):
+                return "the move played wins as much"
+        return T.not_the_gain(r, me, cap.i, T.value(after.piece_type_at(sq) or cap.piece),
+                              T.base_before(run.rows, run.ply, board, r.moves[0]), r.bal(1, me), motif=T.REWORD)
+    reply_lines = after_lines(run)
+    if f.kind in CAPTURE_CLAIM_KINDS:
+        if CLAUSE_SACRIFICE in sentence or not f.pieces:
+            return None                                       # a sacrifice is not a claim that the piece is lost for nothing
+        ref = f.moves.get("refutation")
+        line = _line_from(reply_lines, ref.uci if ref else None)
+        if line is None:
+            return None
+        if (row["score_after_mate"] or 0) < 0 or (deep_of(run)[1] or 0) < 0:
+            return "the opponent mates"
+        r = T.replay(fen, [played, *line])
+        origin = {chess.square_name(chess.Move.from_uci(played).to_square): chess.Move.from_uci(played).from_square}
+        caps = [r.taken(origin.get(p.square, chess.parse_square(p.square)), not me, 1) for p in f.pieces]
+        if any(c is None for c in caps):
+            return "the line never takes the piece"
+        worth = sum(T.value(c.piece) for c in caps)
+        top = _first_line(reply_lines)
+        if T.REWORD and worth < 3 and top and top != line and any(T.replay(fen, [played, *top]).taken(c.unit, not me, 1) is None for c in caps):
+            return "the line never takes the piece"   # round 1 of the markers: a pawn the engine's own line leaves alone
+        if pv and pv[0] != played and not T.cost_it(T.replay(fen, pv), not me, worth) \
+                and (not T.REWORD or all(T.replay(fen, pv).taken(c.unit, not me) is not None for c in caps if c is not None)):
+            return "the best line loses as much"      # EXPLAIN-FIX-2 X8: only where it is the same piece
+        return T.not_the_gain(r, not me, max(c.i for c in caps), worth, T.base_against(run.rows, run.ply, board, r.moves[0]), r.bal(1, not me))
+    if f.kind in RESCUE_KINDS:
+        if lead is None or not f.pieces:
+            return None
+        sq = chess.parse_square(lead.uci[:2] if f.kind == "best_saves_piece" else f.pieces[0].square)
+        line = _first_line(reply_lines)
+        if line is None:
+            return None
+        if (row["score_after_mate"] or 0) < 0 or (deep_of(run)[1] or 0) < 0:
+            return "the opponent mates"
+        if (row["score_before_mate"] or 0) > 0:
+            return "the best move mates"
+        r = T.replay(fen, [played, *line])
+        cap = r.taken(sq, not me, 1)
+        if cap is None:
+            return "the line never takes the piece"
+        why = T.not_the_gain(r, not me, cap.i, T.value(cap.piece), T.base_against(run.rows, run.ply, board, r.moves[0]), r.bal(1, not me))
+        if why is None and pv and pv[0] == lead.uci:
+            rb = T.replay(fen, pv)
+            cb = rb.taken(sq, not me, 1)
+            if cb is not None and rb.keeps(not me, cb.i, rb.bal(0, not me), T.value(cb.piece)):
+                return "the best line loses it too"
+        return why
+    return None
 
 
 #: The clauses that frame a loss sentence (it says why the label can still be good); K3b (b) silences one without.
@@ -1900,6 +2086,42 @@ def _last_move_number(fen: str, ucis) -> int:
     return n
 
 
+def _left_hanging(claim, fen_before: str) -> str | None:
+    """"bishop on e4" where the line's first move takes for nothing the one piece the claim names, which stood there before the move; else None."""
+    import chess
+
+    from .explain import see
+    from .pv_reading import VALUE
+    b, before = chess.Board(claim.proof.start_fen), chess.Board(fen_before)
+    m = chess.Move.from_uci(claim.proof.line[0])
+    pc = b.piece_at(m.to_square)
+    if pc is None or not claim.took or claim.took[0] != pc.symbol().lower() or before.piece_at(m.to_square) != pc \
+            or not (claim.least or len(claim.took) == 1 and not claim.gave) or see(b, m) < VALUE[pc.piece_type] - 0.05:
+        return None
+    return f"{_PIECE_WORD[claim.took[0]]} on {chess.square_name(m.to_square)}"
+
+
+def owned_phrase(took, gave, his: str) -> str:
+    """"your queen and a pawn for a rook and a knight": whose the dearest piece is, and what comes back for it (SHIP-2 S10)."""
+    took = sorted(took, key="qrbnp".index)
+    if took.count(took[0]) > 1:
+        return material_phrase(took, gave)
+    rest = [piece_list([p] * took.count(p)) for p in dict.fromkeys(took[1:])]
+    words = [f"{his} {_PIECE_WORD[took[0]]}", *rest]
+    phrase = words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+    return f"{phrase} for {piece_list(gave)}" if gave else phrase
+
+
+_WORTH = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9}
+
+
+def price_said(took, gave) -> bool:
+    """Whether what comes back belongs in the sentence: a piece given, the dearest taken dearer than any given (a queen for a rook and a knight; not a bishop
+    and a knight for a rook, the second check's 24...Ne4, which reads as the whole gain), and less won in all than that piece."""
+    back, dear = sum(_WORTH[p] for p in gave), max(_WORTH[p] for p in took)
+    return back >= 3 and dear > max(_WORTH[p] for p in gave) and sum(_WORTH[p] for p in took) - back < dear
+
+
 def render_pv_claim(claim, *, fen_before: str, best_san: str,
                     player_color: str | None) -> ClaimText:
     """One `ProvenClaim` (findings.py) as one sentence. Material is named in pieces,
@@ -1913,10 +2135,13 @@ def render_pv_claim(claim, *, fen_before: str, best_san: str,
     p = claim.proof
     short = len(p.line) <= C.PV_PRINT_MAX_PLIES
     # Long lines: "by move 40" (was "by move 40, by force", owner 2026-11-08; S5 dropped "by force", 2026-11-27).
-    by = "" if short else f" by move {_last_move_number(p.start_fen, p.line)}"
+    # SHIP-2 S1: not beside the winner's first move, which says it better.
+    by = "" if short or (claim.subject == "played" and claim.kind != "line_mates") else f" by move {_last_move_number(p.start_fen, p.line)}"
     # EXPLAIN-1 (ruling 6): no shown sentence writes out three moves or more; the line is the card's (BOARD-2: a variation).
     printed = short and len(p.line) <= PRINT_MOVES_MAX
-    tail = f": {_numbered_line(p.start_fen, p.line)}." if printed else f"{by}."
+    # SHIP-2 S1 (owner, 2026-12-27): the words name the move that wins it, here the winner's first ("starting with 31.Nf6+")
+    start = f", starting with {_numbered_line(p.start_fen, p.line[:1])}" if claim.subject == "played" and claim.kind != "line_mates" else ""
+    tail = f": {_numbered_line(p.start_fen, p.line)}." if printed else f"{by}{start}."
     what = material_phrase(claim.took, claim.gave)
     # mates plainly (ruling 6): "allows mate in 7", "Qg3+ was mate in 4"; the length is the mating side's moves
     mate_n = (len(p.line) + 1) // 2 if claim.subject == "played" else (len(p.line) + 1) // 2
@@ -1926,12 +2151,31 @@ def render_pv_claim(claim, *, fen_before: str, best_san: str,
         user = player_color if player_color in ("white", "black") else None
         opp = ("you" if user == ("white" if opp_white else "black")
                else ("White" if opp_white else "Black"))
+        his = "your" if v.subject == "This" else "the"
+        if claim.there and claim.kind != "line_mates" and (left := _left_hanging(claim, fen_before)) is not None:
+            # SHIP-2 S10 (his 34...b2): a piece already hanging that the move left there is said as such
+            return ClaimText(f"{v.subject} leaves {his} {left} hanging: {_numbered_line(p.start_fen, p.line[:1])}.")
+        if claim.least:
+            # SHIP-2 S10: whose piece, not a count: "This lets White win your queen: 31.bxa3."; a piece given for it is said (the checker's 12...Bb7)
+            paid = price_said(claim.took, claim.gave)
+            what = owned_phrase(claim.took, claim.gave, his) if paid else f"{his} {_PIECE_WORD[claim.took[0]]}"
+        if claim.now and claim.kind == "line_mates":
+            return ClaimText(f"{'You can now mate' if opp == 'you' else opp + ' now mates'} in {mate_n}{tail if printed else '.'}")
+        if claim.now:
+            return ClaimText(f"{'You can now win' if opp == 'you' else opp + ' now wins'} {what}{tail}")
         if claim.kind == "line_mates":
             # a mate's length says it all: no "by move N" beside it (EXPLAIN-1)
-            return ClaimText(f"{v.subject} allows mate in {mate_n}{tail if printed else '.'}")
+            return ClaimText(f"{v.subject} {'does not stop' if claim.there else 'allows'} mate in {mate_n}{tail if printed else '.'}")
+        if claim.there:
+            return ClaimText(f"{v.subject} does not stop {opp} winning {what}{tail}")
+        if claim.least:
+            return ClaimText(f"{v.subject} lets {opp} win {what}{tail}")
         return ClaimText(f"{v.subject} allows {opp} to win {what}{tail}")
     if claim.kind == "line_mates":
         if len(p.line) == 1:
             return ClaimText(f"{best_san} was mate.")
         return ClaimText(f"{best_san} was mate in {mate_n}{tail if printed else '.'}")
+    if claim.least:
+        paid = price_said(claim.took, claim.gave)
+        what = owned_phrase(claim.took, claim.gave, "the") if paid else f"the {_PIECE_WORD[claim.took[0]]}"
     return ClaimText(f"{best_san} would have won {what}{tail}")

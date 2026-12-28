@@ -20,7 +20,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: var(--space-5);
     width: 100%;
     padding: 0;
     background: none;
@@ -31,8 +31,22 @@
     cursor: pointer;
   }
   .sw:disabled {
+    /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
     cursor: default;
-    opacity: 0.6;
+    color: var(--disabled-control);
+  }
+  .sw:disabled .track:not(.on) {
+    background: transparent;   /* off: an outlined track, so it reads apart from an enabled one (filled) and the knob still shows */
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .sw:disabled .track .knob {
+    background: var(--disabled-control);
+  }
+  .sw:disabled .track.on {
+    background: var(--disabled-control);   /* on: the track in the disabled colour, the knob as on (DESIGN-1 checker round 2) */
+  }
+  .sw:disabled .track.on .knob {
+    background: var(--bg);
   }
   /* UX-1 C (settings#11): the row is the button, so the pointer over it brightens the knob a step (text-3 to text-2) */
   .sw:hover:not(:disabled) .track:not(.on) .knob {
@@ -41,7 +55,7 @@
   .sw:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
   }
   .text {
     display: flex;
@@ -56,25 +70,26 @@
     flex: none;
     width: 28px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-round);
     background: var(--selected);
     position: relative;
   }
+  /* DESIGN-1b (his yes, switch-slide): the knob slides across (28 px track, 12 px knob, 2 px in from each end) */
   .knob {
     position: absolute;
     left: 2px;
     top: 2px;
     width: 12px;
     height: 12px;
-    border-radius: 6px;
+    border-radius: var(--radius-round);
     background: var(--text-3);
+    transition: transform var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);
   }
   .track.on {
     background: var(--text);
   }
   .track.on .knob {
-    left: auto;
-    right: 2px;
+    transform: translateX(12px);
     background: var(--bg);
   }
 </style>

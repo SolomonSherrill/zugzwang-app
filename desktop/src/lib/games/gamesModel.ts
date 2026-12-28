@@ -9,6 +9,7 @@ import type { GameSource, GamesItem, GamesMonth, GamesPageParams, GamesSort, Gam
 import { shortTimeControl } from '../home/homeModel'
 import { whenText } from '../settings/settingsModel'
 import { PLATFORM } from '../platform'
+import { accuracyText } from '../accuracy'
 
 export type ResultFilter = 'all' | 'win' | 'draw' | 'loss'
 export type ColorFilter = 'all' | 'white' | 'black'
@@ -222,7 +223,8 @@ export function opponentAccuracy(g: Pick<GamesItem, 'analyzed' | 'playerColor' |
   return g.playerColor === 'white' ? g.blackAccuracy : g.whiteAccuracy
 }
 
-export const accText = (v: number | null) => (v == null ? '—' : v.toFixed(1))
+// ACC-FIX C2: a value outside 0-100 shows a dash and asks for the report (accuracy.ts)
+export const accText = (v: number | null) => accuracyText(v, 'games list', undefined, '—')
 
 export type Tone = 'bright' | 'dim' | 'off'
 

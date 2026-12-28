@@ -2,6 +2,8 @@
   /** ⌘K (ruling 9): a popover listing moves and actions the screens on view offer. */
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { commandMenu, commandsFor, type Command } from './commands.svelte'
+  import { reducedMotion } from '../prefs.svelte'
+  import { focusTrap } from '../ui/focusTrap'
 
   let query = $state('')
   let active = $state(0)
@@ -29,9 +31,11 @@
       query = ''
       active = 0
       queueMicrotask(() => input?.focus())
-    } else if (back) {
-      // closed from outside (⌘K again): focus back where it was
-      restore()
+    } else {
+      // closed from outside (⌘K again): a chosen command no longer runs (menu-confirm), focus back where it was
+      clearTimeout(chosenTimer)
+      chosen = null
+      if (back) restore()
     }
   })
   $effect(() => {
@@ -45,6 +49,8 @@
     if (b?.isConnected) b.focus({ preventScroll: true })
   }
   function close() {
+    clearTimeout(chosenTimer)   // DESIGN-1b (menu-confirm): Esc or a click outside during the hold runs nothing
+    chosen = null
     commandMenu.open = false
     restore()
   }
@@ -52,7 +58,18 @@
   function reveal() {
     queueMicrotask(() => document.getElementById(`cmd-${list[active]?.id}`)?.scrollIntoView({ block: 'nearest' }))
   }
+  // DESIGN-1b (his yes, menu-confirm): the chosen row stays lit for --motion-fast (120 ms), then the menu goes and
+  // the command runs, in that order as before (focus goes back first, so the command's own focus wins)
+  let chosen = $state<string | null>(null)
+  let chosenTimer: ReturnType<typeof setTimeout> | undefined
   function run(c: Command) {
+    if (chosen !== null) return   // a second Enter or click during the hold: the command runs once
+    if (!reducedMotion()) {
+      chosen = c.id
+      const ms = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--motion-fast')) || 0
+      chosenTimer = setTimeout(() => { close(); c.run() }, ms)
+      return
+    }
     close()
     c.run()
   }
@@ -81,12 +98,15 @@
   <div class="scrim" onclick={close}>
     <!-- UX-1 C: the keys are the menu's, not only the field's (a click on a heading or the footer used to leave Esc dead), and a
          click on the menu's chrome keeps focus in the field -->
+    <!-- DESIGN-1 C4: modal, as the shortcuts sheet (UX-2 41): Tab stays inside the menu (focusTrap) -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
       class="menu"
       role="dialog"
+      aria-modal="true"
       aria-label="Command menu"
       tabindex="-1"
+      use:focusTrap
       onclick={(e) => e.stopPropagation()}
       onkeydown={key}
       onmousedown={(e) => {
@@ -119,6 +139,7 @@
               id="cmd-{c.id}"
               aria-selected={i === active}
               class:active={i === active}
+              class:chosen={chosen === c.id}
               onmouseenter={() => (active = i)}
               onclick={() => run(c)}
             >
@@ -181,7 +202,7 @@
     color: var(--text-3);
   }
   .list {
-    padding: 6px;
+    padding: var(--space-2);
     max-height: 420px;
     overflow-y: auto;
   }
@@ -207,6 +228,10 @@
   button.active {
     background: var(--selected);                 /* UX-2 (34): the highlighted row, as a selected one */
   }
+  /* DESIGN-1b (menu-confirm): the chosen row, a step brighter while it holds */
+  button.chosen {
+    background: var(--border-strong);
+  }
   /* UX-2 (34): on --selected the hint's usual border (--border-control, the same #2a2b30) would vanish */
   button.active kbd {
     border-color: var(--border-strong);
@@ -227,7 +252,7 @@
     color: var(--text-2);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-board);
-    padding: 1px 6px;
+    padding: 1px var(--space-2);
   }
   .empty {
     margin: 0;
@@ -236,8 +261,8 @@
   }
   .foot {
     display: flex;
-    gap: 16px;
-    padding: 8px 16px;
+    gap: var(--space-5);
+    padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--border);
     font: var(--secondary);
     color: var(--text-3);

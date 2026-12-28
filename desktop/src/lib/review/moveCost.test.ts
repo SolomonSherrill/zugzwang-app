@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { sidecar, type MoveCost } from '../api'
 import { MoveCosts } from './moveCost.svelte'
 
-// COST-3 C: the store of the moves' costs. A packaged build (show false) asks nothing; a dev build asks a key once, keeps the answer,
+// COST-3 C: the store of the moves' costs. The switch off (show false) asks nothing; on, it asks a key once, keeps the answer,
 // and takes a pending move's texts from the `move_cost` event (which may come before the reply)
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
 describe('MoveCosts', () => {
-  it('a packaged build asks nothing', async () => {
+  it('the switch off asks nothing', async () => {
     const s = new MoveCosts(false)
     const call = vi.fn(async () => ({ key: 'k', sentence: 'x' }) as MoveCost)
     s.ask('k', call)

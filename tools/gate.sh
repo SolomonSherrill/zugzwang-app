@@ -19,6 +19,17 @@
 #   play     .venv/bin/python sidecar/friends_play_e2e.py: games against friends, the same two identities
 #            and local servers, the rules' times shortened, and the test opponent sidecar/friends_bot.py
 #            (FRIENDS-2 E, F; under the 60 s the run's prompt set: 36 s measured 2026-11-22)
+#   render   the website's screens at 360 and 390 px, full page, in Chromium and WebKit (WEB-1c C6, WEB.md V10): the site built from
+#            this tree (npm run build:web, tools/web0/build_web.py with the downloads in <main>/.work/web1-dl), tools/web1c/render.mjs
+#            once per browser, one after the other, with the made-up libraries in review/scratch/web1c/libraries, judged by
+#            tools/web1c/render_verdict.mjs: it fails on sideways scroll, overlapping text, cut text, a target under 44 px, anything
+#            under the bottom bar, or a sweep error. Alone, after vitest. SKIP when the diff since the merge base touches none of the
+#            site's sources (desktop/ zugzwang/ sidecar/ tools/web*/ tools/realfix/ the libraries); --full, GATE_FULL=1 and --serial run it always.
+#            Its shots are deleted after the verdict (GATE_KEEP_SHOTS=1 keeps them); render.json and render.md stay in the logs.
+#   reads    every read page under tools/ (DESIGN-1b C): tools/read_pages/build.py builds each with made-up items into the logs' folder (in a
+#            copy of tools/ and zugzwang/, HOME there too), tools/read_pages/check.mjs opens it from its file in headless Chromium and WebKit,
+#            clicks a yes and a no, types a note, presses "Copy my answers", reloads and copies again; a page error fails it, and so does a
+#            generator that is not in the check. Alone, after vitest.
 # Full logs go to <main checkout>/.work/gates/<sha>/<check>.log; the summary goes to
 # <main checkout>/.work/gates/<sha>.txt and stdout: one line per check (PASS/FAIL, measured counts,
 # seconds) and, for a failure, the failing tests with at most 40 lines each. Exit 1 on any failure.
@@ -74,7 +85,7 @@ GATES="$MAIN/.work/gates"
 LOGS="$GATES/$SHA"
 SUMMARY="$GATES/$SHA.txt"
 PY="$MAIN/.venv/bin/python"
-ALL="python smoke vitest check cargo scan rpcmap server e2e play"
+ALL="python smoke vitest check cargo scan rpcmap server e2e play render reads"
 ONLY=${GATE_ONLY:-$ALL}
 mkdir -p "$LOGS"
 # GATE-LOCK (TIMELINE-1 A, 2026-11-29): one gate at a time across every checkout and worktree, so that
@@ -222,7 +233,7 @@ fi
 # under load (part C, review/reports/POLISH-1.md).
 ALL_PAR="python check cargo scan rpcmap server"
 ALL_SEQ="smoke e2e play"
-ALL_LAST="vitest"
+ALL_LAST="vitest reads render"
 case "$KIND" in
   light) ONLY="scan rpcmap${PY_READERS:+ python}${TS_READERS:+ vitest}" ;;
   subset) ONLY=$GATE_ONLY ;;
@@ -286,7 +297,7 @@ packages() { # packages DIR (desktop or server): DIR/node_modules matching DIR/p
   ln -s "$st/node_modules" "$nm" && say "  setup: $1/node_modules -> $st/node_modules"
 }
 if [ "$KIND" != "light" ] || [ -n "$TS_READERS" ]; then
-  if wanted vitest || wanted check; then packages desktop; fi
+  if wanted vitest || wanted check || wanted reads; then packages desktop; fi
   if [ -d "$ROOT/server" ] && { wanted server || wanted e2e || wanted play; }; then packages server; fi
 fi
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$MAIN/.work/cargo-target}
@@ -428,6 +439,61 @@ check_friends() { # check_friends NAME SCRIPT: e2e and play
     line FAIL "$1" "$OK checks passed, $BAD failed (exit $RC)" "$SECS"
     grep '^✗' "$L" | head -40 | sed 's/^/    /'
     [ "$BAD" = "0" ] && tail -40 "$L" | sed 's/^/    /'
+  fi
+}
+check_render() { # WEB-1c C6: the header's render
+  local mb ch t0 lib e
+  if [ "$FORCE_FULL" != "1" ] && [ "$KIND" != "serial" ]; then
+    mb=$(git merge-base HEAD "${GATE_MAIN_REF:-main}" 2>/dev/null)
+    if [ -n "$mb" ]; then
+      ch=$(git diff --name-only "$mb" HEAD | grep -E '^(desktop/|zugzwang/|sidecar/|tools/web|tools/realfix/|review/scratch/web1c/libraries/)' | head -1)
+      if [ -z "$ch" ]; then line SKIP render "no site source changed since ${mb:0:12}" 0; return 0; fi
+    fi
+  fi
+  t0=$(date +%s)
+  ( cd "$ROOT/desktop" && npm run build:web && cd "$ROOT" && "$PY" tools/web0/build_web.py --download-dir "$MAIN/.work/web1-dl" ) \
+    > "$LOGS/render-build.log" 2>&1
+  if [ $? -ne 0 ]; then
+    line FAIL render "the site did not build (render-build.log)" $(( $(date +%s) - t0 ))
+    tail -30 "$LOGS/render-build.log" | sed 's/^/    /'; return 0
+  fi
+  lib="$ROOT/review/scratch/web1c/libraries"
+  rm -rf "$LOGS/render-chromium" "$LOGS/render-webkit"
+  # one browser after the other: side by side, WebKit's first load once took longer than its 180 s (WEB-1c C6) and took as long as both
+  for e in chromium webkit; do
+    ( cd "$ROOT" && node tools/web1c/render.mjs --root desktop/web/public --out "$LOGS/render-$e" --engines "$e" --views 360,390 \
+        --no-review-run --max-seconds 1200 --lib "$lib/library.db" --lib0 "$lib/library-noreviews.db" ) > "$LOGS/render-$e.log" 2>&1
+  done
+  run render "$ROOT" node tools/web1c/render_verdict.mjs --views 360,390 "$LOGS/render-chromium/render.json" "$LOGS/render-webkit/render.json"
+  # REAL-FIX C4 (WEB.md RF6): the decimals test page (/realfix/, tools/realfix/page) on the same build, in both browsers; any failing
+  # row fails render. Its summary joins render's line.
+  local prc pl
+  ( cd "$ROOT" && node tools/realfix/phone_check.mjs --root desktop/web/public --out "$LOGS/realfix-phone" --n 500 ) \
+    > "$LOGS/realfix-phone.log" 2>&1
+  prc=$?
+  pl=$(grep '^realfix phone page:' "$LOGS/realfix-phone.log" | tail -1)
+  [ -n "$pl" ] || pl="realfix phone page: no summary (realfix-phone.log)"
+  sed -i '' "1s|$|; $pl|" "$LOGS/render.log" 2>/dev/null || sed -i "1s|$|; $pl|" "$LOGS/render.log"
+  [ $prc -eq 0 ] || RC=1
+  SECS=$(( $(date +%s) - t0 ))
+  [ "${GATE_KEEP_SHOTS:-}" = "1" ] || find "$LOGS/render-chromium" "$LOGS/render-webkit" -name '*.png' -delete 2>/dev/null
+  L=$LOGS/render.log
+  if [ $RC -eq 0 ]; then line PASS render "$(head -1 "$L")" "$SECS"; else
+    line FAIL render "$(head -1 "$L")" "$SECS"
+    grep -E '^(FAIL|ERROR) ' "$L" | head -40 | sed 's/^/    /'
+  fi
+}
+check_reads() { # DESIGN-1b C: the header's reads
+  [ -f "$ROOT/tools/read_pages/build.py" ] || return 0                  # a commit older than the check
+  # shellcheck disable=SC2016
+  run reads "$ROOT" sh -c '"$0" tools/read_pages/build.py "$1"; node tools/read_pages/check.mjs "$1"' "$PY" "$LOGS/reads"
+  L=$LOGS/reads.log
+  S=$(grep -E '^[0-9]+ read pages, ' "$L" | tail -1)
+  rm -rf "$LOGS/reads/repo" "$LOGS/reads/run"
+  if [ $RC -eq 0 ]; then line PASS reads "${S:-?}" "$SECS"; else
+    line FAIL reads "${S:-no summary}" "$SECS"
+    grep '^✗' "$L" | head -40 | sed 's/^/    /'
+    [ -n "$S" ] || tail -20 "$L" | sed 's/^/    /'
   fi
 }
 check_e2e() { check_friends e2e sidecar/friends_e2e.py; }

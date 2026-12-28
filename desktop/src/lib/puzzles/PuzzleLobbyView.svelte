@@ -375,7 +375,7 @@
         />
       {/if}
     {:else if summary}
-      <dl class="stats" style:grid-template-columns="minmax(0, 1.6fr) repeat({cells - 1}, minmax(0, 1fr))">
+      <dl class="stats arrive" style:grid-template-columns="minmax(0, 1.6fr) repeat({cells - 1}, minmax(0, 1fr))">
         <div class="cell rating">
           <div>
             <dt>Puzzle rating</dt>
@@ -416,7 +416,8 @@
       {@render cards(false)}
 
       {#if summary.sessions.length}
-        <section aria-labelledby="sess-h">
+        <!-- DESIGN-1 C4 (DS-D): the sessions fade in with the stats (app.css .arrive) as they replace the skeleton -->
+        <section class="arrive" aria-labelledby="sess-h">
           <div class="rh"><h2 id="sess-h">Recent sessions</h2></div>
           <div class="table">
             <div class="thead" aria-hidden="true">
@@ -490,8 +491,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 28px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -519,7 +520,7 @@
     overflow: hidden;
   }
   .cell {
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     min-width: 0;
   }
   .cell + .cell {
@@ -537,7 +538,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) 200px;
     align-items: end;
-    gap: 12px;
+    gap: var(--space-4);
   }
   dt {
     color: var(--text-3);
@@ -547,7 +548,7 @@
     margin: 0;
   }
   .metric {
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
     font-variant-numeric: tabular-nums;
@@ -557,7 +558,7 @@
     color: var(--text-2);
   }
   .sub {
-    margin-top: 2px;
+    margin-top: var(--space-1);
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -590,20 +591,19 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--border);
   }
   h2 {
     margin: 0;
-    font-size: 13px;
-    font-weight: 500;
+    font: var(--body-strong);                    /* DESIGN-1 C4: the token of the same 13 px / 500 (and the body's 19 px line it inherited) */
   }
   .cb {
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .cb p {
     margin: 0;
@@ -613,10 +613,10 @@
     display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .field.top {
-    align-items: start;
+    align-items: baseline;                       /* DESIGN-1b: the label on its first row of chips' line */
   }
   .field :global(.seg) {
     display: flex;
@@ -632,16 +632,14 @@
     color: var(--text-3);
     font: var(--secondary);
   }
-  .field.top .lbl {
-    padding-top: 4px;
-  }
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .more {
-    padding: 3px 10px;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     color: var(--text-2);
     background: transparent;
@@ -658,7 +656,7 @@
   }
   .cf {
     margin-top: auto;
-    padding: 0 16px 16px;
+    padding: 0 var(--space-5) var(--space-5);
     display: flex;
   }
   .cf :global(.btn) {
@@ -668,7 +666,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   .table {
     /* a block: Tailwind's `table` utility would make it display: table, shrink-to-fit (BETA-4 C) */
@@ -686,16 +684,16 @@
   .row {
     display: grid;
     grid-template-columns: 120px minmax(0, 1fr) 120px 96px;
-    gap: 16px;
+    gap: var(--space-5);
     align-items: center;
   }
   .thead {
-    padding: 8px 16px;
+    padding: var(--space-3) var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
   }
   .row {
-    padding: 9px 16px;
+    padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--divider);
     font-variant-numeric: tabular-nums;
   }
@@ -711,10 +709,10 @@
   .dbbox {
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .dbline {
     margin: 0;
@@ -728,14 +726,14 @@
     color: var(--loss);
   }
   .dbact {
-    margin-top: 6px;
+    margin-top: var(--space-2);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .bar {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--raised);
     overflow: hidden;
   }
@@ -743,11 +741,23 @@
     display: block;
     height: 100%;
     background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) var(--ease);
   }
   .foot {
-    margin: 8px 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--text-3);
     font: var(--secondary);
+  }
+  /* WEB-1c C2: on the website's phone layout the rating's spark and the recent sessions' columns fit a 320-430 px screen
+     (the desktop's columns need 416 px at least) */
+  :global(html.phone) .cell.rating {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 120px);
+  }
+  :global(html.phone) .thead,
+  :global(html.phone) .row {
+    grid-template-columns: 72px minmax(0, 1fr) 60px 52px;
+    gap: var(--space-3);
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
   }
 </style>

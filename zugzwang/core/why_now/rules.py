@@ -23,3 +23,11 @@ HITS_EQUAL = False
 #: SHIP-1 Z2 (his #6, "i mean the grey arrow is obvious"): their last move's grey arrow is left out where their move ended on the square
 #: his move takes on, or on a square the card already marks (`sentence.marks`); off, drawn on every card as WHY-NOW-2 E drew it.
 GREY_ONLY_NEW = True
+
+#: EXPLAIN-FIX F9 (2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX"): a mate's sentence names the change its line needs (`claim_truth.mate_change`:
+#: their piece put back), or is silent; off, the first change that touches a square of the line (`change.name`).
+MATE_NEEDS = True
+
+#: EXPLAIN-FIX F2, F3 and F8: a gain is said only where the whole stored line keeps it, wins nothing bigger, and the move played did not
+#: take the same piece (`run.untrue`); off, as SHIP-1 left it.
+LINE_KEEPS = True

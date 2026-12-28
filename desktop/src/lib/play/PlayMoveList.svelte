@@ -51,26 +51,26 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 8px 12px;
+    padding: var(--space-3) var(--space-4);
     scrollbar-width: thin;
-    scrollbar-color: var(--border-control, #2a2b30) transparent;
+    scrollbar-color: var(--border-control) transparent;
   }
   .mrow {
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-height: 34px;
     font-size: 15px;
     border-bottom: 1px solid var(--divider);
   }
   .num {
     color: var(--text-3);
-    padding-left: 8px;
+    padding-left: var(--space-3);
     font-variant-numeric: tabular-nums;
   }
   .cell {
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     background: transparent;
     border: 0;

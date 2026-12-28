@@ -145,12 +145,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
-    padding: 12px 16px;
-    margin-bottom: 22px;
+    padding: var(--space-4) var(--space-5);
+    margin-bottom: var(--space-6);
   }
   .grow {
     min-width: 0;
@@ -176,13 +176,13 @@
   .cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 28px;
+    gap: var(--space-8);
   }
   .head {
     display: flex;
     align-items: baseline;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
   }
   .h {
     font: var(--heading);
@@ -190,16 +190,16 @@
   .cards {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .card {
     display: flex;
-    gap: 14px;
+    gap: var(--space-4);
     align-items: center;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
-    padding: 12px 14px;
+    padding: var(--space-4) var(--space-4);
   }
   .body {
     flex: 1;
@@ -229,8 +229,8 @@
   .prog {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 8px 0 4px;
+    gap: var(--space-3);
+    margin: var(--space-3) 0 var(--space-1);
   }
   .pt,
   .state {
@@ -247,13 +247,14 @@
   }
   .acts {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2);
     align-items: center;
   }
   .more {
     position: relative;
   }
   .dots {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     width: 28px;
     height: 28px;
     border-radius: var(--radius-control);
@@ -275,6 +276,7 @@
     outline-offset: 1px;
   }
   .menu {
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): the menu fades in, as the role="menu" ones (app.css) */
     position: absolute;
     right: 0;
     top: 32px;
@@ -284,18 +286,19 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 4px;
+    padding: var(--space-1);
     display: flex;
     flex-direction: column;
   }
   .menu button {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     text-align: left;
     background: transparent;
     border: 0;
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--body);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     cursor: pointer;
   }
   .menu button:hover {
@@ -307,20 +310,20 @@
   .empty {
     border: 1px dashed var(--border-control);
     border-radius: var(--radius-panel);
-    padding: 18px 16px;
+    padding: var(--space-5) var(--space-5);
     color: var(--text-3);
   }
   .gaps {
-    margin-top: 18px;
+    margin-top: var(--space-5);
   }
   .gh {
-    padding-bottom: 6px;
+    padding-bottom: var(--space-2);
   }
   .gap {
     display: flex;
-    gap: 12px;
+    gap: var(--space-4);
     align-items: center;
-    padding: 8px 0;
+    padding: var(--space-3) 0;
     border-top: 1px solid var(--border);
   }
   .gm {
@@ -331,6 +334,6 @@
   }
   .gmore {
     border-top: 1px solid var(--border);
-    padding-top: 8px;
+    padding-top: var(--space-3);
   }
 </style>

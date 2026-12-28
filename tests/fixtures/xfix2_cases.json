@@ -1,0 +1,2248 @@
+[
+ {
+  "kind": "example",
+  "side": "white",
+  "label": "blunder",
+  "fen": "Nn3b1r/p5pp/5k2/2nQp3/4b3/8/PP3PPP/R1B2RK1 w - - 0 17",
+  "played": "d5d6",
+  "pv": [
+   "d5d8",
+   "f6f7",
+   "d8b8",
+   "h7h6",
+   "b8e5",
+   "f8e7",
+   "e5f4",
+   "f7g8",
+   "c1e3",
+   "e7g5",
+   "f4b8",
+   "g5d8"
+  ],
+  "after": [
+   "f8d6",
+   "f1d1",
+   "f6e6",
+   "b2b4",
+   "c5d3",
+   "f2f3",
+   "e4g6",
+   "h2h4",
+   "h7h6",
+   "h4h5",
+   "g6h7",
+   "c1a3",
+   "b8d7",
+   "b4b5",
+   "d6a3"
+  ],
+  "sb": [
+   753,
+   null
+  ],
+  "sa": [
+   -374,
+   null
+  ],
+  "prev": [
+   "Nn3b1r/p5pp/5k2/2nQp3/4P3/8/PPb2PPP/R1B2RK1 b - - 3 16",
+   "c2e4"
+  ],
+  "prev2": [
+   "Nn3b1r/pQ4pp/5k2/2n1p3/4P3/8/PPb2PPP/R1B2RK1 w - - 2 16",
+   "b7d5"
+  ],
+  "before": "This allows Black to win a queen: 17...Bxd6.",
+  "now": "Black now wins your queen: 17...Bxd6.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "example",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r1bq1rk1/ppp2ppp/2np4/2b4n/2B1PB2/2NP1N1P/PPPQ2P1/R3K2R b KQ - 2 9",
+  "played": "d8h4",
+  "pv": [
+   "h5f4",
+   "d2f4",
+   "c6d4",
+   "e1c1",
+   "c7c6",
+   "h1f1",
+   "d8e7",
+   "f4g5",
+   "e7g5",
+   "f3g5",
+   "d4e6",
+   "c4e6",
+   "c5e3",
+   "c1b1",
+   "c8e6",
+   "g5e6",
+   "f7e6",
+   "c3e2",
+   "d6d5",
+   "c2c3"
+  ],
+  "after": [
+   "f3h4",
+   "c8e6",
+   "f4h2",
+   "e6c4",
+   "d3c4",
+   "f7f5",
+   "d2d5",
+   "g8h8",
+   "e1c1",
+   "f5e4",
+   "d5h5"
+  ],
+  "sb": [
+   29,
+   null
+  ],
+  "sa": [
+   -573,
+   null
+  ],
+  "prev": [
+   "r1bq1rk1/ppp2ppp/2np4/2b4n/2B1PB2/2NP1N1P/PPP3P1/R2QK2R w KQ - 1 9",
+   "d1d2"
+  ],
+  "prev2": [
+   "r1bq1rk1/ppp2ppp/2np1n2/2b5/2B1PB2/2NP1N1P/PPP3P1/R2QK2R b KQ - 0 8",
+   "f6h5"
+  ],
+  "before": "This allows White to win a queen: 10.Nxh4.",
+  "now": "This lets White win your queen: 10.Nxh4.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "example",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r1bqkb1r/p1p2ppp/1p6/n2p4/3P2n1/P3PN1P/1P1B1PP1/RN1QKB1R b KQkq - 0 9",
+  "played": "d8h4",
+  "pv": [
+   "g4f6",
+   "d2a5",
+   "b6a5",
+   "f1b5",
+   "c8d7",
+   "b5d7",
+   "f6d7",
+   "d1a4",
+   "f8d6",
+   "e1g1",
+   "e8g8",
+   "a4a5",
+   "d7b6",
+   "b1c3",
+   "c7c6",
+   "a1c1",
+   "d8c8",
+   "b2b3",
+   "f8e8",
+   "c3e2"
+  ],
+  "after": [
+   "f3h4",
+   "g4f2",
+   "e1f2",
+   "f8d6",
+   "b1c3",
+   "e8g8",
+   "h4f3",
+   "c7c5",
+   "f1b5",
+   "a5c4",
+   "f2g1",
+   "c4d2",
+   "d1d2"
+  ],
+  "sb": [
+   -185,
+   null
+  ],
+  "sa": [
+   -776,
+   null
+  ],
+  "prev": [
+   "r1bqkb1r/p1p2ppp/1p6/n2p4/3P2n1/P3PN2/1P1B1PPP/RN1QKB1R w KQkq - 0 9",
+   "h2h3"
+  ],
+  "prev2": [
+   "r1bqkb1r/p1p2ppp/1p2p3/n2P4/3P2n1/P3PN2/1P1B1PPP/RN1QKB1R b KQkq - 0 8",
+   "e6d5"
+  ],
+  "before": "This allows White to win a queen: 10.Nxh4.",
+  "now": "White now wins a queen and a knight for the pawn, starting with 10.Nxh4.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "example",
+  "side": "black",
+  "label": "blunder",
+  "fen": "1r1q1r2/ppp1p1k1/2n2p1p/2Q3pB/3P4/2P3B1/P1b2PPP/R3R1K1 b - - 1 20",
+  "played": "c2f5",
+  "pv": [
+   "e7e5",
+   "d4e5",
+   "c6e5",
+   "g3e5",
+   "f6e5",
+   "e1e5",
+   "d8d6",
+   "c5e3",
+   "f8f6",
+   "h2h4",
+   "g5h4",
+   "a1c1",
+   "d6d3",
+   "e5e7",
+   "g7g8",
+   "e3e5",
+   "b8f8",
+   "h5f3",
+   "d3f5",
+   "e5c7"
+  ],
+  "after": [
+   "c5f5",
+   "e7e6",
+   "f5g6",
+   "g7h8",
+   "g6h6",
+   "h8g8",
+   "h5g4",
+   "f6f5"
+  ],
+  "sb": [
+   -159,
+   null
+  ],
+  "sa": [
+   -633,
+   null
+  ],
+  "prev": [
+   "1r1q1r2/ppp1p1k1/2n2p1p/2Q3pB/3P4/2P3B1/P1b2PPP/R4RK1 w - - 0 20",
+   "f1e1"
+  ],
+  "prev2": [
+   "1r1q1r2/ppp1p1k1/2n2p1p/2Q2bpB/3P4/2P3B1/P1P2PPP/R4RK1 b - - 11 19",
+   "f5c2"
+  ],
+  "before": "This allows White to win a bishop: 21.Qxf5.",
+  "now": "This lets White win your bishop: 21.Qxf5.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "example",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r2r2k1/ppq1pp1p/5np1/8/1P1b1Qb1/1B4P1/P2N1P1P/R1B2RK1 b - - 1 18",
+  "played": "d4a1",
+  "pv": [
+   "c7f4",
+   "g3f4",
+   "d4a1",
+   "c1a3",
+   "a1c3",
+   "d2c4",
+   "g4e6",
+   "c4a5",
+   "e6b3",
+   "a2b3",
+   "d8d2",
+   "f1c1"
+  ],
+  "after": [
+   "f4c7",
+   "a8c8",
+   "c7b7",
+   "g4h3",
+   "b7a6",
+   "h7h6",
+   "d2f3"
+  ],
+  "sb": [
+   610,
+   null
+  ],
+  "sa": [
+   -300,
+   null
+  ],
+  "prev": [
+   "r2r2k1/ppq1pp1p/5np1/8/1P1b2b1/1B2Q1P1/P2N1P1P/R1B2RK1 w - - 0 18",
+   "e3f4"
+  ],
+  "prev2": [
+   "r2r2k1/ppq1pp1p/5np1/4b3/1P1P2b1/1B2Q1P1/P2N1P1P/R1B2RK1 b - - 0 17",
+   "e5d4"
+  ],
+  "before": "You left the queen on c7 hanging — Qxc7 wins it.",
+  "now": "White takes your queen and you get only a rook back: 19.Qxc7.",
+  "source": "loss"
+ },
+ {
+  "kind": "loses",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r4b1r/pp5p/2p3k1/5pp1/5B2/3Q4/PqP2PPP/R4RK1 w - - 0 19",
+  "played": "d3d6",
+  "pv": [
+   "d3g3",
+   "f8e7",
+   "f4e5",
+   "b2a3",
+   "g3a3",
+   "e7a3",
+   "e5h8",
+   "a8h8",
+   "f1d1",
+   "h8e8",
+   "d1e1",
+   "e8c8",
+   "a1d1",
+   "g6f7"
+  ],
+  "after": [
+   "f8d6",
+   "f4d6",
+   "h8e8",
+   "f1e1",
+   "a8d8",
+   "d6c5",
+   "f5f4"
+  ],
+  "sb": [
+   269,
+   null
+  ],
+  "sa": [
+   -580,
+   null
+  ],
+  "prev": [
+   "r4b1r/pp5p/2p2pk1/6p1/5B2/3Q4/PqP2PPP/R4RK1 b - - 5 18",
+   "f6f5"
+  ],
+  "prev2": [
+   "r4b1r/pp1Q3p/2p2pk1/6p1/5B2/8/PqP2PPP/R4RK1 w - - 4 18",
+   "d7d3"
+  ],
+  "before": "This drops the queen on d6 — Bxd6 takes it.",
+  "now": "Black takes your queen and you get only a bishop back: 19...Bxd6.",
+  "source": "loss"
+ },
+ {
+  "kind": "loses",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r5k1/pp3p1p/2p3p1/3nq3/8/1P1B1Q1P/P4PP1/R5K1 w - - 0 23",
+  "played": "d3c4",
+  "pv": [
+   "a1c1",
+   "a8d8",
+   "d3c4",
+   "e5f4",
+   "f3d1",
+   "f4g5",
+   "c4f1",
+   "d5f4",
+   "d1f3",
+   "d8d2",
+   "g2g3",
+   "f4d5",
+   "c1d1"
+  ],
+  "after": [
+   "e5a1",
+   "g1h2",
+   "a1e5",
+   "g2g3",
+   "a8d8",
+   "c4d5",
+   "d8d5",
+   "f3d5",
+   "c6d5",
+   "h2g2",
+   "e5e4",
+   "f2f3"
+  ],
+  "sb": [
+   -177,
+   null
+  ],
+  "sa": [
+   -612,
+   null
+  ],
+  "prev": [
+   "r5k1/ppq2p1p/2p3p1/3nR3/8/1P1B1Q1P/P4PP1/R5K1 b - - 0 22",
+   "c7e5"
+  ],
+  "prev2": [
+   "r5k1/ppq2p1p/2p3p1/3nr3/8/1P1B1Q1P/P4PP1/R3R1K1 w - - 0 22",
+   "e1e5"
+  ],
+  "before": "White left the rook on a1 hanging — Qxa1+ wins it.",
+  "now": "You can now take the rook: 23...Qxa1+.",
+  "source": "loss"
+ },
+ {
+  "kind": "loses",
+  "side": "white",
+  "label": "blunder",
+  "fen": "6k1/7p/1P1p2p1/2n1p3/1P6/5P1P/6P1/6K1 b - - 0 30",
+  "played": "g8f8",
+  "pv": [
+   "c5b7",
+   "g1f2",
+   "g8f7",
+   "f2e3",
+   "f7e6",
+   "f3f4",
+   "d6d5",
+   "e3f3",
+   "e5f4",
+   "f3f4",
+   "h7h6",
+   "h3h4"
+  ],
+  "after": [
+   "b4c5",
+   "e5e4",
+   "f3e4",
+   "d6c5",
+   "b6b7",
+   "c5c4",
+   "b7b8q",
+   "f8g7",
+   "g1f2",
+   "c4c3",
+   "b8c7",
+   "g7h6",
+   "c7f4",
+   "h6g7"
+  ],
+  "sb": [
+   373,
+   null
+  ],
+  "sa": [
+   -639,
+   null
+  ],
+  "prev": [
+   "6k1/7p/1P1p2p1/2n1p3/8/5P1P/1P4P1/6K1 w - - 0 30",
+   "b2b4"
+  ],
+  "prev2": [
+   "6k1/7p/1P1p2p1/2Q1p3/4n3/5P1P/1P4P1/6K1 b - - 0 29",
+   "e4c5"
+  ],
+  "before": "Black allows you to win a knight: 31.bxc5.",
+  "now": "You can now take the knight: 31.bxc5.",
+  "source": "loss"
+ },
+ {
+  "kind": "leaves",
+  "side": "black",
+  "label": "inaccuracy",
+  "fen": "r2qr1k1/p4pbp/1p1N2p1/1PnPp3/P3P1n1/3Q1N2/5PPP/R1B2RK1 w - - 1 16",
+  "played": "d3e2",
+  "pv": [
+   "d6f7",
+   "c5d3",
+   "f7d8",
+   "a8d8",
+   "f3g5",
+   "d3c5",
+   "f2f3",
+   "g4f6",
+   "c1e3",
+   "g7f8",
+   "a4a5",
+   "c5b3",
+   "g5e6",
+   "b3a1",
+   "e6d8",
+   "a1c2",
+   "a5b6",
+   "c2e3",
+   "b6a7",
+   "e8d8"
+  ],
+  "after": [
+   "d8d6",
+   "c1a3",
+   "g7h6",
+   "a1a2",
+   "g4f6",
+   "a3c5",
+   "d6c5",
+   "a2c2",
+   "c5a3",
+   "c2c4",
+   "f6d7",
+   "e2c2"
+  ],
+  "sb": [
+   -194,
+   null
+  ],
+  "sa": [
+   -297,
+   null
+  ],
+  "prev": [
+   "r2qr1k1/p2n1pbp/1p1N2p1/1P1Pp3/P3P1n1/3Q1N2/5PPP/R1B2RK1 b - - 0 15",
+   "d7c5"
+  ],
+  "prev2": [
+   "r2qr1k1/p2n1pbp/1p1N2p1/3Pp3/PP2P1n1/3Q1N2/5PPP/R1B2RK1 w - - 1 15",
+   "b4b5"
+  ],
+  "before": "White left the knight on d6 hanging — Qxd6 wins it.",
+  "now": "White leaves the knight on d6 hanging: 16...Qxd6.",
+  "source": "loss"
+ },
+ {
+  "kind": "leaves",
+  "side": "black",
+  "label": "inaccuracy",
+  "fen": "r3k2r/p1qp1p1p/1p6/3Qp3/8/6P1/PPPR1b1P/2KR4 b kq - 0 17",
+  "played": "a8c8",
+  "pv": [
+   "f2e3",
+   "d5a8",
+   "c7d8",
+   "a8a7",
+   "e8g8",
+   "a7a6",
+   "e5e4",
+   "a6e2",
+   "d8g5",
+   "c1b1",
+   "e3d2",
+   "e2d2",
+   "e4e3",
+   "d2d5",
+   "g5e7",
+   "d1e1",
+   "e3e2"
+  ],
+  "after": [
+   "d2f2",
+   "d7d6",
+   "d5d2",
+   "e8g8",
+   "d2g5",
+   "g8h8",
+   "g5f6",
+   "h8g8",
+   "d1d6",
+   "c7c5",
+   "f6g5",
+   "g8h8"
+  ],
+  "sb": [
+   -24,
+   null
+  ],
+  "sa": [
+   -98,
+   null
+  ],
+  "prev": [
+   "r3k2r/p1qp1p1p/1p6/3pp3/8/3Q2P1/PPPR1b1P/2KR4 w kq - 0 17",
+   "d3d5"
+  ],
+  "prev2": [
+   "r3k2r/p1qp1p1p/1p2p3/3Np3/8/3Q2P1/PPPR1b1P/2KR4 b kq - 0 16",
+   "e6d5"
+  ],
+  "before": "You left the bishop on f2 hanging — Rxf2 wins it.",
+  "now": "This leaves your bishop on f2 hanging: 18.Rxf2.",
+  "source": "loss"
+ },
+ {
+  "kind": "leaves",
+  "side": "white",
+  "label": "inaccuracy",
+  "fen": "r1bqk2r/2pp1ppp/p2b4/1p6/4n3/1P3N2/1PPP1PPP/RNBQR1K1 b kq - 1 10",
+  "played": "e8f8",
+  "pv": [
+   "e8g8",
+   "e1e4",
+   "c8b7",
+   "e4e1",
+   "f8e8",
+   "e1e3",
+   "d8f6",
+   "d2d4",
+   "d6f4",
+   "e3e8",
+   "a8e8",
+   "b1d2",
+   "f6d6",
+   "c2c4",
+   "f4h2",
+   "f3h2",
+   "d6d4"
+  ],
+  "after": [
+   "e1e4",
+   "c8b7",
+   "e4e1",
+   "d8f6",
+   "d2d4",
+   "b7f3",
+   "d1f3",
+   "f6f3",
+   "g2f3",
+   "f7f5",
+   "b1c3",
+   "f8f7",
+   "c1d2",
+   "b5b4"
+  ],
+  "sb": [
+   -334,
+   null
+  ],
+  "sa": [
+   -456,
+   null
+  ],
+  "prev": [
+   "r1bqk2r/2pp1ppp/p2b4/1p6/4n3/1P3N2/1PPP1PPP/RNBQ1RK1 w kq - 0 10",
+   "f1e1"
+  ],
+  "prev2": [
+   "r1bqk2r/2pp1ppp/p2b1n2/1p6/4P3/1P3N2/1PPP1PPP/RNBQ1RK1 b kq - 2 9",
+   "f6e4"
+  ],
+  "before": null,
+  "now": "Black leaves the knight on e4 hanging: 11.Rxe4.",
+  "source": "loss"
+ },
+ {
+  "kind": "not saved",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r1b2r2/2p1n1pk/p2p3N/1p6/8/1BP5/PP1P2PP/RNB3K1 w - - 1 18",
+  "played": "h6g4",
+  "pv": [
+   "h6f7",
+   "h7g6",
+   "d2d4",
+   "f8f7",
+   "c1g5",
+   "d6d5",
+   "h2h4",
+   "a6a5",
+   "b1d2",
+   "a5a4",
+   "b3d1",
+   "g6h7",
+   "d2f3",
+   "e7c6",
+   "g5d2",
+   "f7f8",
+   "f3g5",
+   "h7h8"
+  ],
+  "after": [
+   "c8g4",
+   "d2d3",
+   "e7g6",
+   "b1d2",
+   "g6f4",
+   "h2h3",
+   "g4f5",
+   "d2f3",
+   "f4e2",
+   "g1h2",
+   "e2c1",
+   "a1c1",
+   "f5d3",
+   "f3g5",
+   "h7h6",
+   "g5e6"
+  ],
+  "sb": [
+   54,
+   null
+  ],
+  "sa": [
+   -261,
+   null
+  ],
+  "prev": [
+   "r1b2rk1/2p1n1p1/p2p3N/1p6/8/1BP5/PP1P2PP/RNB3K1 b - - 0 17",
+   "g8h7"
+  ],
+  "prev2": [
+   "r1b2rk1/2p1nNp1/p2p3p/1p6/8/1BP5/PP1P2PP/RNB3K1 w - - 0 17",
+   "f7h6"
+  ],
+  "before": null,
+  "now": "Your knight falls either way: 18...Bxg4.",
+  "source": "loss"
+ },
+ {
+  "kind": "not saved",
+  "side": "white",
+  "label": "mistake",
+  "fen": "7k/pp2pP1p/3p4/7r/2n1P3/2N5/PPP1B3/R3KNq1 b Q - 0 26",
+  "played": "g1g7",
+  "pv": [
+   "h8g7",
+   "e2h5",
+   "g1g5",
+   "h5f3",
+   "g5a5",
+   "e1e2",
+   "c4b2",
+   "c3d1",
+   "a5b5",
+   "e2f2",
+   "b5b4",
+   "d1e3",
+   "b2d3",
+   "f2g3",
+   "d3e5",
+   "a1d1",
+   "g7f8"
+  ],
+  "after": [
+   "e2h5",
+   "c4b2",
+   "c3d1",
+   "g7f6",
+   "d1b2",
+   "h8g7",
+   "f1e3",
+   "g7f8",
+   "e1e2",
+   "f6b2",
+   "a1h1",
+   "b2e5",
+   "e3f5"
+  ],
+  "sb": [
+   67,
+   null
+  ],
+  "sa": [
+   -114,
+   null
+  ],
+  "prev": [
+   "7k/pp2pp1p/3pP3/7r/2n1P3/2N5/PPP1B3/R3KNq1 w Q - 0 26",
+   "e6f7"
+  ],
+  "prev2": [
+   "7k/pp2pp1p/3pP3/6rQ/2n1P3/2N5/PPP1B3/R3KNq1 b Q - 0 25",
+   "g5h5"
+  ],
+  "before": null,
+  "now": "The rook falls either way: 27.Bxh5.",
+  "source": "loss"
+ },
+ {
+  "kind": "not saved",
+  "side": "white",
+  "label": "inaccuracy",
+  "fen": "rn2k3/pp2qpb1/2p2p2/4p3/7r/2PB2QP/PP3PP1/R3R1K1 b q - 1 16",
+  "played": "h4f4",
+  "pv": [
+   "h4h5",
+   "g3g7",
+   "b8d7",
+   "g7g4",
+   "h5g5",
+   "g4f3",
+   "d7c5",
+   "d3f5",
+   "e8f8",
+   "h3h4",
+   "g5g8",
+   "a1d1",
+   "g8h8",
+   "g2g3",
+   "a7a5",
+   "f3g4",
+   "h8g8",
+   "g4h5",
+   "e7c7",
+   "g1g2"
+  ],
+  "after": [
+   "g3g7",
+   "b8d7",
+   "g2g3",
+   "f4a4",
+   "d3f5",
+   "e8c8",
+   "a1d1",
+   "c8c7",
+   "a2a3",
+   "a4a5",
+   "d1d7",
+   "d8d7",
+   "f5d7",
+   "c7d7",
+   "g7g4",
+   "d7c7"
+  ],
+  "sb": [
+   -201,
+   null
+  ],
+  "sa": [
+   -270,
+   null
+  ],
+  "prev": [
+   "rn2k3/pp2qpb1/2p2p2/4p3/7r/2PB1Q1P/PP3PP1/R3R1K1 w q - 0 16",
+   "f3g3"
+  ],
+  "prev2": [
+   "rn2k2r/pp2qpb1/2p2p2/4p3/7B/2PB1Q1P/PP3PP1/R3R1K1 b kq - 0 15",
+   "h8h4"
+  ],
+  "before": "saves Black's rook",
+  "now": "Black does not save the bishop: 17.Qxg7.",
+  "source": "loss"
+ },
+ {
+  "kind": "mate",
+  "side": "black",
+  "label": "blunder",
+  "fen": "5Q2/8/8/3k1K2/8/8/8/8 b - - 4 81",
+  "played": "d5c4",
+  "pv": [
+   "d5d4",
+   "f8a3",
+   "d4c4",
+   "f5e5",
+   "c4b5",
+   "e5e6",
+   "b5c4",
+   "e6f6",
+   "c4b5",
+   "a3b3",
+   "b5c6",
+   "f6e5",
+   "c6d7",
+   "b3b4",
+   "d7c6",
+   "e5e6"
+  ],
+  "after": [
+   "f8a3",
+   "c4b5",
+   "a3b3",
+   "b5c6",
+   "b3b4",
+   "c6c7",
+   "f5e5",
+   "c7c6",
+   "e5e6",
+   "c6c7",
+   "e6d5",
+   "c7d8",
+   "b4b7",
+   "d8e8",
+   "d5e6",
+   "e8d8",
+   "b7d7"
+  ],
+  "sb": [
+   -639,
+   null
+  ],
+  "sa": [
+   null,
+   -9
+  ],
+  "prev": [
+   "5Q2/8/6K1/3k4/8/8/8/8 w - - 3 81",
+   "g6f5"
+  ],
+  "prev2": [
+   "5Q2/8/4k1K1/8/8/8/8/8 b - - 2 80",
+   "e6d5"
+  ],
+  "before": "This allows mate in 9.",
+  "now": "White now mates in 9: 82.Qa3, though the position was lost either way.",
+  "source": "loss"
+ },
+ {
+  "kind": "mate",
+  "side": "black",
+  "label": "blunder",
+  "fen": "8/8/3K4/k7/8/8/8/q7 w - - 0 67",
+  "played": "d6c7",
+  "pv": [
+   "d6d5",
+   "a5b5",
+   "d5e6",
+   "b5c5",
+   "e6f7",
+   "c5d6",
+   "f7g8",
+   "d6e6",
+   "g8f8",
+   "a1a8",
+   "f8g7"
+  ],
+  "after": [
+   "a1d4",
+   "c7c6",
+   "a5a6",
+   "c6c7",
+   "d4d5",
+   "c7c8",
+   "a6b6",
+   "c8b8",
+   "d5b7"
+  ],
+  "sb": [
+   -508,
+   null
+  ],
+  "sa": [
+   null,
+   -5
+  ],
+  "prev": [
+   "8/8/3K4/k7/8/8/p7/8 b - - 1 66",
+   "a2a1q"
+  ],
+  "prev2": [
+   "8/3K4/8/k7/8/8/p7/8 w - - 0 66",
+   "d7d6"
+  ],
+  "before": "White allows mate in 5.",
+  "now": "You can now mate in 5: 67...Qd4, though the position was lost either way.",
+  "source": "loss"
+ },
+ {
+  "kind": "mate",
+  "side": "black",
+  "label": "blunder",
+  "fen": "8/8/8/8/3r1n2/3k1K2/8/8 w - - 36 71",
+  "played": "f3f2",
+  "pv": [
+   "f3g4",
+   "d3e4",
+   "g4g5",
+   "f4h3",
+   "g5g6",
+   "e4f4",
+   "g6f6",
+   "h3g1",
+   "f6e7",
+   "f4g5",
+   "e7e6",
+   "g5h6",
+   "e6f5",
+   "d4d3"
+  ],
+  "after": [
+   "f4d5",
+   "f2f3",
+   "d3d2",
+   "f3f2",
+   "d4d3",
+   "f2f1",
+   "d3c3",
+   "f1f2",
+   "c3b3",
+   "f2f1",
+   "d5e7",
+   "f1f2",
+   "d2d1",
+   "f2g1",
+   "d1e1",
+   "g1g2",
+   "e1e2",
+   "g2g1",
+   "e2f3",
+   "g1h1"
+  ],
+  "sb": [
+   -417,
+   null
+  ],
+  "sa": [
+   null,
+   -13
+  ],
+  "prev": [
+   "8/8/8/8/3r1n2/2k2K2/8/8 b - - 35 70",
+   "c3d3"
+  ],
+  "prev2": [
+   "8/8/8/8/3r1n2/2k5/4K3/8 w - - 34 70",
+   "e2f3"
+  ],
+  "before": "White allows mate in 13.",
+  "now": "You can now mate in 13: 71...Nd5, though the position was lost either way.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "white",
+  "label": "inaccuracy",
+  "fen": "r1b1k2r/2p2Bbp/p1n2np1/1p2p1N1/4P3/2P5/PP3PPP/RNBq1RK1 b kq - 0 11",
+  "played": "e8f8",
+  "pv": [
+   "e8e7",
+   "f1d1",
+   "h7h6",
+   "f7d5",
+   "f6d5",
+   "e4d5",
+   "h8d8",
+   "b1a3",
+   "c6a5",
+   "g5e4",
+   "c8b7",
+   "e4c5",
+   "b7d5",
+   "c1e3",
+   "e7f7"
+  ],
+  "after": [
+   "f1d1",
+   "h7h6",
+   "f7d5",
+   "f6d5",
+   "e4d5",
+   "h6g5",
+   "d5c6",
+   "g5g4",
+   "a2a4",
+   "b5a4",
+   "b1d2",
+   "f8f7",
+   "a1a4",
+   "h8d8",
+   "d1e1",
+   "a8b8",
+   "f2f3",
+   "g7h6",
+   "d2c4",
+   "h6c1"
+  ],
+  "sb": [
+   -14,
+   null
+  ],
+  "sa": [
+   -99,
+   null
+  ],
+  "prev": [
+   "r1b1k2r/2p2pbp/p1n2np1/1p2p1N1/4P3/1BP5/PP3PPP/RNBq1RK1 w kq - 0 11",
+   "b3f7"
+  ],
+  "prev2": [
+   "r1bqk2r/2p2pbp/p1n2np1/1p2p1N1/4P3/1BP5/PP3PPP/RNBQ1RK1 b kq - 1 10",
+   "d8d1"
+  ],
+  "before": null,
+  "now": "You can take back the queen and then win the knight: 12.Rxd1.",
+  "source": "loss"
+ },
+ {
+  "kind": "now wins",
+  "side": "black",
+  "label": "inaccuracy",
+  "fen": "1r2r1k1/pp3pbp/2p3p1/2P5/8/Q3q1PP/PP6/R4RK1 w - - 0 24",
+  "played": "f1f2",
+  "pv": [
+   "a3e3",
+   "e8e3",
+   "g1g2",
+   "g7e5",
+   "a1d1",
+   "e3g3",
+   "g2f2",
+   "g3g5",
+   "f2e2",
+   "g5g2",
+   "f1f2",
+   "g2f2",
+   "e2f2",
+   "e5b2"
+  ],
+  "after": [
+   "e3a3",
+   "b2a3",
+   "g7a1",
+   "f2c2",
+   "b8d8",
+   "c2c4",
+   "a1d4",
+   "g1g2",
+   "g6g5",
+   "c4a4",
+   "e8e2",
+   "g2f1",
+   "e2f2",
+   "f1e1"
+  ],
+  "sb": [
+   -580,
+   null
+  ],
+  "sa": [
+   -817,
+   null
+  ],
+  "prev": [
+   "1r2r1k1/pp3pbp/2p3p1/2P5/4q3/Q3B1PP/PP6/R4RK1 b - - 0 23",
+   "e4e3"
+  ],
+  "prev2": [
+   "1r2r1k1/pp3pbp/2p3p1/2P5/4q3/Q3B1nP/PP3P2/R4RK1 w - - 2 23",
+   "f2g3"
+  ],
+  "before": "White allows you to win a rook.",
+  "now": "You can now win the rook, starting with 24...Qxa3.",
+  "source": "loss"
+ },
+ {
+  "kind": "now wins",
+  "side": "white",
+  "label": "blunder",
+  "fen": "1q1B2Q1/1k5p/1pr5/2p1R3/2P1PPP1/pP6/P3K3/8 w - - 5 44",
+  "played": "d8c7",
+  "pv": [
+   "g8d5",
+   "b8d6",
+   "d8g5",
+   "d6g6",
+   "e5e7",
+   "b7a6",
+   "b3b4",
+   "b6b5",
+   "f4f5",
+   "g6d6",
+   "d5d6",
+   "c6d6",
+   "b4c5"
+  ],
+  "after": [
+   "b8g8",
+   "e2f3",
+   "c6c7",
+   "f4f5",
+   "g8h8",
+   "e5e6",
+   "h8c3",
+   "f3g2",
+   "c3a1"
+  ],
+  "sb": [
+   664,
+   null
+  ],
+  "sa": [
+   -557,
+   null
+  ],
+  "prev": [
+   "3B2Q1/1kq4p/1pr5/2p1R3/2P1PPP1/pP6/P3K3/8 b - - 4 43",
+   "c7b8"
+  ],
+  "prev2": [
+   "6Q1/1kq1B2p/1pr5/2p1R3/2P1PPP1/pP6/P3K3/8 w - - 3 43",
+   "e7d8"
+  ],
+  "before": "This allows Black to win a queen: 44...Qxg8.",
+  "now": "Black now wins a queen and a bishop, starting with 44...Qxg8.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "now wins",
+  "side": "white",
+  "label": "blunder",
+  "fen": "rnbqkbnr/p1p1pppp/8/1B6/8/2N2N2/PPPP1PPP/R1BQK2R b KQkq - 0 5",
+  "played": "b8c6",
+  "pv": [
+   "c7c6",
+   "b5a4",
+   "e7e6",
+   "f3e5",
+   "d8c7",
+   "d2d4",
+   "g8f6",
+   "d1f3",
+   "f8d6",
+   "e5c4",
+   "e8g8",
+   "c4d6",
+   "c7d6",
+   "f3g3",
+   "d6b4",
+   "e1g1",
+   "c8b7",
+   "f1d1",
+   "b8d7"
+  ],
+  "after": [
+   "b5c6",
+   "c8d7",
+   "c6d7",
+   "d8d7",
+   "d2d4",
+   "g8f6",
+   "f3e5",
+   "d7f5",
+   "d1e2",
+   "e7e6",
+   "f2f4"
+  ],
+  "sb": [
+   -222,
+   null
+  ],
+  "sa": [
+   -645,
+   null
+  ],
+  "prev": [
+   "rnbqkbnr/p1p1pppp/8/1p6/8/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 0 5",
+   "f1b5"
+  ],
+  "prev2": [
+   "rnbqkbnr/ppp1pppp/8/8/8/2N2N2/PPPP1PPP/R1BQKB1R b KQkq - 3 4",
+   "b7b5"
+  ],
+  "before": "Black allows you to win a knight: 6.Bxc6+.",
+  "now": "You can now win a knight: 6.Bxc6+.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "at least",
+  "side": "black",
+  "label": "blunder",
+  "fen": "k1br3r/1pq1bQp1/p2pp3/6Bn/1R2P2P/PNN5/1PP5/2K3R1 b - - 8 25",
+  "played": "d8d7",
+  "pv": [
+   "e7g5",
+   "c1b1",
+   "c7f7",
+   "g1g5",
+   "f7f1",
+   "b1a2",
+   "a8b8",
+   "b3a5",
+   "f1f8",
+   "c3a4",
+   "b7b5",
+   "a5c6",
+   "b8c7"
+  ],
+  "after": [
+   "f7e6",
+   "e7g5",
+   "h4g5",
+   "h5f4",
+   "e6f5",
+   "d7f7",
+   "f5a5",
+   "c7a5",
+   "b3a5",
+   "f4h3",
+   "g1h1",
+   "f7f8",
+   "g5g6",
+   "h3f4",
+   "h1d1",
+   "f8f6",
+   "a5c4"
+  ],
+  "sb": [
+   424,
+   null
+  ],
+  "sa": [
+   -92,
+   null
+  ],
+  "prev": [
+   "k1br3r/1pq1b1p1/p2pp3/6Bn/1R2PQ1P/PNN5/1PP5/2K3R1 w - - 7 25",
+   "f4f7"
+  ],
+  "prev2": [
+   "k1br3r/1pq1b1p1/p2ppn2/6B1/1R2PQ1P/PNN5/1PP5/2K3R1 b - - 6 24",
+   "f6h5"
+  ],
+  "before": "Their 25. Qf7 took away a guard of the bishop on g5, so 25... Bxg5+ would have uncovered an attack on the queen.",
+  "now": "Bxg5+ would have won the bishop: 25...Bxg5+.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "at least",
+  "side": "white",
+  "label": "mistake",
+  "fen": "r2q1rk1/1b1p1p1p/p4bp1/1p6/2p1P3/P4Q2/BPP2PPP/RN2R1K1 w - - 0 15",
+  "played": "f3h3",
+  "pv": [
+   "b1d2",
+   "f8e8",
+   "c2c3",
+   "e8e6",
+   "e1e2",
+   "d7d5",
+   "e4d5",
+   "e6e2",
+   "f3e2",
+   "d8d5",
+   "d2f3",
+   "b7c6",
+   "a1d1",
+   "a8e8",
+   "e2d2",
+   "d5h5"
+  ],
+  "after": [
+   "f6b2",
+   "b1c3",
+   "b2a1",
+   "e1a1",
+   "f8e8",
+   "a1d1",
+   "b7e4",
+   "h3h6",
+   "e4c6",
+   "a2c4",
+   "b5c4",
+   "c3d5",
+   "c6d5"
+  ],
+  "sb": [
+   -155,
+   null
+  ],
+  "sa": [
+   -448,
+   null
+  ],
+  "prev": [
+   "r2q1rk1/1b1p1p1p/p4Bp1/1p2b3/2p1P3/P4Q2/BPP2PPP/RN2R1K1 b - - 0 14",
+   "e5f6"
+  ],
+  "prev2": [
+   "r2q1rk1/1b1p1p1p/p4np1/1p2b1B1/2p1P3/P4Q2/BPP2PPP/RN2R1K1 w - - 2 14",
+   "g5f6"
+  ],
+  "before": "This allows Black to win a pawn: 15...Bxb2.",
+  "now": "This does not stop Black winning your rook and a pawn for a bishop, starting with 15...Bxb2.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "at least",
+  "side": "black",
+  "label": "blunder",
+  "fen": "8/pp1q3k/5Qpp/5p2/1P6/P5P1/2R2PK1/4r3 b - - 6 33",
+  "played": "d7c6",
+  "pv": [
+   "d7d5",
+   "f2f3",
+   "d5d7",
+   "b4b5",
+   "e1e7",
+   "b5b6",
+   "a7b6",
+   "f6b6",
+   "g6g5",
+   "b6f6",
+   "g5g4",
+   "f3g4",
+   "d7d5",
+   "g2h2",
+   "e7f7",
+   "f6b2",
+   "f5g4"
+  ],
+  "after": [
+   "c2c6",
+   "b7c6",
+   "f6f7",
+   "h7h8",
+   "f7g6",
+   "e1e7",
+   "g6f6",
+   "e7g7",
+   "f6h6",
+   "h8g8",
+   "h6c6",
+   "g7e7",
+   "c6g6",
+   "g8f8",
+   "g6f5",
+   "f8g8"
+  ],
+  "sb": [
+   18,
+   null
+  ],
+  "sa": [
+   -679,
+   null
+  ],
+  "prev": [
+   "8/pp1q3k/6pp/5p2/1P6/P5P1/1QR2PK1/4r3 w - - 5 33",
+   "b2f6"
+  ],
+  "prev2": [
+   "7k/pp1q4/6pp/5p2/1P6/P5P1/1QR2PK1/4r3 b - - 4 32",
+   "h8h7"
+  ],
+  "before": "This allows White to win a queen for the rook: 34.Rxc6 bxc6.",
+  "now": "This lets White win your queen for a rook: 34.Rxc6 bxc6.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "now mates",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r1bqkb1r/pppp3p/2n3N1/4pp1Q/4P3/2N5/PPPP1PPP/R1B1K2R b KQkq - 0 8",
+  "played": "h7g6",
+  "pv": [
+   "d8g5",
+   "h5g5",
+   "h8g8",
+   "e4f5",
+   "c6b4",
+   "e1d1",
+   "h7g6",
+   "d2d3",
+   "d7d6",
+   "g5h4",
+   "b4c6",
+   "c3d5",
+   "c8f5",
+   "h4a4"
+  ],
+  "after": [
+   "h5g6",
+   "e8e7",
+   "c3d5"
+  ],
+  "sb": [
+   -628,
+   null
+  ],
+  "sa": [
+   null,
+   -2
+  ],
+  "prev": [
+   "r1bqkb1r/pppp3p/2n3p1/4pp1Q/4P2N/2N5/PPPP1PPP/R1B1K2R w KQkq - 0 8",
+   "h4g6"
+  ],
+  "prev2": [
+   "r1bqkb1r/pppp2pp/2n5/4pp1Q/4P2N/2N5/PPPP1PPP/R1B1K2R b KQkq - 1 7",
+   "g7g6"
+  ],
+  "before": "Black allows mate in 2.",
+  "now": "You can now mate in 2.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "now mates",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r1br4/p2qp2Q/4kpp1/4n3/3P4/7R/P4PPP/R5K1 w - - 4 25",
+  "played": "d4e5",
+  "pv": [
+   "h3h4",
+   "c8b7",
+   "a1e1",
+   "d7d5",
+   "h4e4",
+   "d5e4",
+   "e1e4",
+   "b7e4",
+   "h7h3",
+   "f6f5",
+   "h3b3",
+   "e4d5",
+   "b3e3",
+   "e6f7",
+   "d4e5",
+   "d8h8",
+   "h2h3",
+   "d5e6",
+   "g1h2"
+  ],
+  "after": [
+   "d7d1",
+   "a1d1",
+   "d8d1"
+  ],
+  "sb": [
+   -410,
+   null
+  ],
+  "sa": [
+   null,
+   -2
+  ],
+  "prev": [
+   "r1br4/p2qpk1Q/5pp1/4n3/3P4/7R/P4PPP/R5K1 b - - 3 24",
+   "f7e6"
+  ],
+  "prev2": [
+   "r1br3Q/p2qpk2/5pp1/4n3/3P4/7R/P4PPP/R5K1 w - - 2 24",
+   "h8h7"
+  ],
+  "before": "White allows mate in 2 — a back-rank mate: the king on g1 is shut in by its own pawns on f2, g2 and h2.",
+  "now": "You can now mate in 2 — a back-rank mate: the king on g1 is shut in by its own pawns on f2, g2 and h2.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "now mates",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r1b2k1r/2p4p/2pp2n1/p4N2/3P3N/1PP5/P3QPPP/R5K1 b - - 0 20",
+  "played": "g6h4",
+  "pv": [
+   "c8f5",
+   "h4f5",
+   "f8f7",
+   "e2f3",
+   "h8f8",
+   "f3c6",
+   "f7g8",
+   "c6d7",
+   "f8f5",
+   "d7f5",
+   "a8f8",
+   "f5e6",
+   "g8g7",
+   "g1h1",
+   "g7h8"
+  ],
+  "after": [
+   "e2e7",
+   "f8g8",
+   "e7g7"
+  ],
+  "sb": [
+   -668,
+   null
+  ],
+  "sa": [
+   null,
+   -2
+  ],
+  "prev": [
+   "r1b2k1r/2p4p/2pp2nN/p4p2/3P3N/1PP5/P3QPPP/R5K1 w - - 4 20",
+   "h6f5"
+  ],
+  "prev2": [
+   "r1b2k1r/2p1n2p/2pp3N/p4p2/3P3N/1PP5/P3QPPP/R5K1 b - - 3 19",
+   "e7g6"
+  ],
+  "before": "Black allows mate in 2.",
+  "now": "You can now mate in 2.",
+  "source": "engine_line"
+ },
+ {
+  "kind": "same piece",
+  "side": "white",
+  "label": "mistake",
+  "fen": "r2q1rk1/ppp1bppp/n7/n2PP3/2P5/P4N2/1B3PPP/R2Q1RK1 w - - 1 16",
+  "played": "f3g5",
+  "pv": [
+   "d1c2",
+   "a6c5",
+   "a3a4",
+   "f7f6",
+   "e5e6",
+   "c7c6",
+   "a1d1",
+   "c6d5",
+   "c4d5",
+   "a8c8",
+   "b2a3",
+   "e7d6",
+   "c2e2",
+   "f6f5",
+   "f3e5",
+   "d8h4",
+   "f2f4",
+   "h4e7",
+   "f1f3"
+  ],
+  "after": [
+   "e7g5",
+   "d1c2",
+   "a6c5",
+   "a1d1",
+   "g5h6",
+   "e5e6",
+   "f7e6",
+   "d5e6",
+   "d8g5",
+   "f1e1"
+  ],
+  "sb": [
+   -123,
+   null
+  ],
+  "sa": [
+   -357,
+   null
+  ],
+  "prev": [
+   "r2q1rk1/ppp1bppp/n1n5/3PP3/2P5/P4N2/1B3PPP/R2Q1RK1 b - - 0 15",
+   "c6a5"
+  ],
+  "prev2": [
+   "r2q1rk1/ppp1bppp/n1n5/4P3/2PP4/P4N2/1B3PPP/R2Q1RK1 w - - 1 15",
+   "d4d5"
+  ],
+  "before": "This drops the knight on g5 — Bxg5 takes it.",
+  "now": "This drops the knight on g5 — Bxg5 takes it.",
+  "source": "rules"
+ },
+ {
+  "kind": "same piece",
+  "side": "black",
+  "label": "inaccuracy",
+  "fen": "r1bq1rk1/pp2ppbp/2np1np1/2p5/2BPP3/2N1BN2/PPP2PPP/R2Q1RK1 b - - 0 8",
+  "played": "f6e4",
+  "pv": [
+   "f6g4",
+   "d4c5",
+   "g7c3",
+   "b2c3",
+   "g4e3",
+   "f2e3",
+   "d6c5",
+   "d1d8",
+   "c6d8",
+   "a2a4"
+  ],
+  "after": [
+   "c3e4",
+   "c5d4",
+   "f3d4",
+   "g7d4",
+   "e3d4",
+   "d6d5",
+   "d4c3",
+   "d5c4",
+   "d1f3",
+   "c8f5",
+   "g2g4",
+   "f5e4",
+   "f3e4",
+   "a7a6",
+   "e4c4"
+  ],
+  "sb": [
+   41,
+   null
+  ],
+  "sa": [
+   -15,
+   null
+  ],
+  "prev": [
+   "r1bq1rk1/pp2ppbp/2np1np1/2p5/2B1P3/2NPBN2/PPP2PPP/R2Q1RK1 w - - 4 8",
+   "d3d4"
+  ],
+  "prev2": [
+   "r1bqk2r/pp2ppbp/2np1np1/2p5/2B1P3/2NPBN2/PPP2PPP/R2Q1RK1 b kq - 3 7",
+   "e8g8"
+  ],
+  "before": "This drops the knight on e4 — Nxe4 takes it.",
+  "now": "This drops the knight on e4 — Nxe4 takes it.",
+  "source": "rules"
+ },
+ {
+  "kind": "same piece",
+  "side": "black",
+  "label": "mistake",
+  "fen": "5rk1/1bp2ppp/p4n2/1p6/1Q2P3/3N1P2/2q3PP/R2R3K b - - 1 20",
+  "played": "f6e4",
+  "pv": [
+   "b7c8",
+   "a1c1",
+   "c2a2",
+   "b4c3",
+   "c8e6",
+   "c3c7",
+   "e6c4",
+   "c1a1",
+   "a2e2",
+   "d3b4",
+   "h7h6",
+   "b4a6",
+   "f6h5"
+  ],
+  "after": [
+   "f3e4",
+   "c2c4",
+   "b4c4",
+   "b5c4",
+   "d3c5",
+   "b7a8",
+   "h1g1",
+   "h7h5",
+   "a1c1",
+   "f7f5",
+   "e4f5",
+   "f8f5",
+   "c1c4"
+  ],
+  "sb": [
+   -282,
+   null
+  ],
+  "sa": [
+   -449,
+   null
+  ],
+  "prev": [
+   "5rk1/1bp2ppp/p4n2/1p6/1Q2P3/3N1P2/2q3PP/R4R1K w - - 0 20",
+   "f1d1"
+  ],
+  "prev2": [
+   "5rk1/1bp2ppp/p4n2/1p6/1Q2P3/2qN1P2/2P3PP/R4R1K b - - 1 19",
+   "c3c2"
+  ],
+  "before": "This drops the knight on e4 — fxe4 takes it.",
+  "now": "This drops the knight on e4 — fxe4 takes it.",
+  "source": "rules"
+ },
+ {
+  "kind": "settled",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r1bq1rk1/ppp1bppp/1nn1p3/4P3/3P4/P2B1N2/1P3PPP/RNBQ1RK1 b - - 0 9",
+  "played": "c6d4",
+  "pv": [
+   "f7f5",
+   "e5f6",
+   "e7f6",
+   "c1e3",
+   "g8h8",
+   "f1e1",
+   "c8d7",
+   "b1d2",
+   "d7e8",
+   "d2e4",
+   "c6d4",
+   "e3d4",
+   "f6d4",
+   "e4g5",
+   "d4b2",
+   "g5h7"
+  ],
+  "after": [
+   "f3d4",
+   "d8d7",
+   "d3c2",
+   "f8d8",
+   "c1e3",
+   "c7c5",
+   "d4f3",
+   "d7d1",
+   "f1d1",
+   "c8d7",
+   "b1c3"
+  ],
+  "sb": [
+   -106,
+   null
+  ],
+  "sa": [
+   -374,
+   null
+  ],
+  "prev": [
+   "r1bq1rk1/ppp1bppp/1nn1p3/8/3PP3/P2B1N2/1P3PPP/RNBQ1RK1 w - - 1 9",
+   "e4e5"
+  ],
+  "prev2": [
+   "rnbq1rk1/ppp1bppp/1n2p3/8/3PP3/P2B1N2/1P3PPP/RNBQ1RK1 b - - 0 8",
+   "b8c6"
+  ],
+  "before": null,
+  "now": "10.Nxd4 wins a knight for the pawn.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "black",
+  "label": "blunder",
+  "fen": "rn3rk1/p1q2ppp/1p2pn2/1P1pPb2/Q7/2N1P3/PB2BPPP/2R2RK1 b - - 0 15",
+  "played": "f6d7",
+  "pv": [
+   "c7e5",
+   "e2f3",
+   "b8d7",
+   "c3d5",
+   "e5b2",
+   "d5e7",
+   "g8h8",
+   "f3a8",
+   "f8a8",
+   "a4a7",
+   "a8e8",
+   "e7f5",
+   "e6f5",
+   "a2a4",
+   "h7h5",
+   "c1d1"
+  ],
+  "after": [
+   "c3d5",
+   "c7d8",
+   "c1c8",
+   "d8g5",
+   "f2f4",
+   "g5h4",
+   "g2g3",
+   "f8c8",
+   "g3h4",
+   "e6d5",
+   "a4d4"
+  ],
+  "sb": [
+   12,
+   null
+  ],
+  "sa": [
+   -412,
+   null
+  ],
+  "prev": [
+   "rn3rk1/p1q2ppp/1p2pn2/1P1pbb2/Q2P4/2N1P3/PB2BPPP/2R2RK1 w - - 0 15",
+   "d4e5"
+  ],
+  "prev2": [
+   "rn3rk1/p1q2ppp/1p1bpn2/1P1pNb2/Q2P4/2N1P3/PB2BPPP/2R2RK1 b - - 4 14",
+   "d6e5"
+  ],
+  "before": null,
+  "now": "16.Nxd5 wins a pawn.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r2qk2r/1pp2ppp/p1np1n2/2b1p3/B2PP1b1/2P2N2/PP3PPP/RNBQR1K1 b kq - 0 8",
+  "played": "c5b6",
+  "pv": [
+   "e5d4",
+   "c3d4",
+   "c5b4",
+   "b1c3",
+   "e8g8",
+   "c1g5",
+   "h7h6",
+   "g5f6",
+   "d8f6",
+   "c3d5",
+   "f6d8",
+   "e1e3",
+   "b4a5",
+   "h2h3",
+   "g4d7",
+   "d5f4"
+  ],
+  "after": [
+   "d4d5",
+   "d8e7",
+   "d5c6",
+   "e8c8",
+   "c3c4",
+   "d6d5",
+   "c4d5",
+   "c8b8",
+   "h2h3",
+   "g4f3",
+   "d1f3"
+  ],
+  "sb": [
+   -99,
+   null
+  ],
+  "sa": [
+   -363,
+   null
+  ],
+  "prev": [
+   "r2qk2r/1pp2ppp/p1np1n2/2b1p3/B3P1b1/2P2N2/PP1P1PPP/RNBQR1K1 w kq - 1 8",
+   "d2d4"
+  ],
+  "prev2": [
+   "r1bqk2r/1pp2ppp/p1np1n2/2b1p3/B3P3/2P2N2/PP1P1PPP/RNBQR1K1 b kq - 0 7",
+   "c8g4"
+  ],
+  "before": null,
+  "now": "9.d5 hits the knight on c6, which falls next: 10.dxc6.",
+  "source": "loss"
+ },
+ {
+  "kind": "missed",
+  "side": "black",
+  "label": "miss",
+  "fen": "r4rk1/1pp2ppp/p1p5/4P3/3P4/2P1QN2/q1b2PPP/2R1R1K1 w - - 0 19",
+  "played": "e5e6",
+  "pv": [
+   "e1e2",
+   "a6a5",
+   "e2c2",
+   "a2b3",
+   "f3e1",
+   "a5a4",
+   "c1a1",
+   "f7f6",
+   "e5e6"
+  ],
+  "after": [
+   "c2g6",
+   "e6e7",
+   "f8e8",
+   "c3c4",
+   "a2a5",
+   "e3f4",
+   "f7f6",
+   "c4c5",
+   "a8c8",
+   "f3h4",
+   "a5a2",
+   "c1c3",
+   "g6h5"
+  ],
+  "sb": [
+   370,
+   null
+  ],
+  "sa": [
+   59,
+   null
+  ],
+  "prev": [
+   "r4rk1/1pp2ppp/p1p5/4Pb2/3P4/2P1QN2/q1P2PPP/2R1R1K1 b - - 1 18",
+   "f5c2"
+  ],
+  "prev2": [
+   "r4rk1/1pp2ppp/p1p5/4Pb2/3P4/2P1QN2/q1P2PPP/2R2RK1 w - - 0 18",
+   "f1e1"
+  ],
+  "before": "Re2 was the only move that kept the advantage; the next best, Nh4, was level.",
+  "now": "Re2 would have hit the bishop on c2 and won it next: 20.Rexc2.",
+  "source": "loss"
+ },
+ {
+  "kind": "missed",
+  "side": "black",
+  "label": "mistake",
+  "fen": "5rk1/pppn2pp/8/2b5/3nP3/2PP3P/PP4P1/R1BN3K b - - 0 18",
+  "played": "c5d6",
+  "pv": [
+   "f8f1",
+   "h1h2",
+   "f1d1",
+   "b2b4",
+   "d4c2",
+   "b4c5",
+   "c2a1",
+   "c1g5",
+   "d7c5"
+  ],
+  "after": [
+   "d1e3",
+   "d4e2",
+   "c1d2",
+   "e2g3",
+   "h1g1",
+   "d7c5",
+   "e4e5",
+   "d6e5",
+   "d3d4",
+   "c5e4",
+   "d4e5",
+   "e4d2",
+   "e5e6",
+   "d2e4",
+   "e6e7"
+  ],
+  "sb": [
+   619,
+   null
+  ],
+  "sa": [
+   364,
+   null
+  ],
+  "prev": [
+   "5rk1/pppn2pp/8/2b5/3nP3/2PP4/PP4PP/R1BN3K w - - 1 18",
+   "h2h3"
+  ],
+  "prev2": [
+   "r5k1/pppn2pp/8/2b5/3nP3/2PP4/PP4PP/R1BN3K b - - 0 17",
+   "a8f8"
+  ],
+  "before": null,
+  "now": "Rf1+ would have forked the king and knight and won the knight next: 19...Rxd1.",
+  "source": "loss"
+ },
+ {
+  "kind": "missed",
+  "side": "black",
+  "label": "blunder",
+  "fen": "r1b2r1k/ppppqppB/2n5/8/3N2Q1/P1n1B3/2P2PPP/1R2K2R b K - 4 12",
+  "played": "c3b1",
+  "pv": [
+   "h8h7",
+   "b1b3",
+   "e7e4",
+   "g4h5",
+   "h7g8",
+   "d4f5",
+   "d7d5",
+   "f5g7",
+   "e4c2"
+  ],
+  "after": [
+   "g4h5",
+   "e7e3",
+   "f2e3",
+   "f8e8",
+   "h7g6",
+   "h8g8",
+   "g6f7",
+   "g8f8",
+   "f7e8",
+   "f8e7",
+   "d4f5",
+   "e7f6",
+   "h5f7",
+   "f6e5",
+   "f7g7",
+   "e5f5",
+   "e8g6",
+   "f5e6",
+   "g7f7",
+   "e6e5"
+  ],
+  "sb": [
+   326,
+   null
+  ],
+  "sa": [
+   -739,
+   null
+  ],
+  "prev": [
+   "r1b2r1k/ppppqppB/2n5/8/3N2Q1/P1n5/2P2PPP/1RB1K2R w K - 3 12",
+   "c1e3"
+  ],
+  "prev2": [
+   "r1bq1r1k/pppp1ppB/2n5/8/3N2Q1/P1n5/2P2PPP/1RB1K2R b K - 2 11",
+   "d8e7"
+  ],
+  "before": null,
+  "now": "Kxh7 would have won the bishop.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "white",
+  "label": "blunder",
+  "fen": "r1bqkb1r/2pp1ppp/2n2n2/p3p3/Pp2P3/1B3N2/1PPP1PPP/RNBQR1K1 b kq - 1 8",
+  "played": "d7d5",
+  "pv": [
+   "f8e7",
+   "c2c3",
+   "e8g8",
+   "d2d4",
+   "d7d6",
+   "b1d2",
+   "b4c3",
+   "b2c3",
+   "e5d4",
+   "f3d4",
+   "c8d7",
+   "b3c2",
+   "f8e8",
+   "h2h3",
+   "e7f8",
+   "f2f4",
+   "a8b8",
+   "c1a3",
+   "c6d4"
+  ],
+  "after": [
+   "e4d5",
+   "f8e7",
+   "d5c6",
+   "e5e4",
+   "f3g5",
+   "c8g4",
+   "b3f7",
+   "e8f8",
+   "g5e6",
+   "f8f7",
+   "e6d8",
+   "a8d8",
+   "f2f3",
+   "e4f3",
+   "g2f3"
+  ],
+  "sb": [
+   -66,
+   null
+  ],
+  "sa": [
+   -321,
+   null
+  ],
+  "prev": [
+   "r1bqkb1r/2pp1ppp/2n2n2/p3p3/Pp2P3/1B3N2/1PPP1PPP/RNBQ1RK1 w kq - 0 8",
+   "f1e1"
+  ],
+  "prev2": [
+   "r1bqkb1r/2pp1ppp/2n2n2/pp2p3/P3P3/1B3N2/1PPP1PPP/RNBQ1RK1 b kq - 0 7",
+   "b5b4"
+  ],
+  "before": "Black allows you to win a pawn: 9.exd5.",
+  "now": "9.exd5 wins a pawn and hits the knight on c6, which falls next: 10.dxc6.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "white",
+  "label": "mistake",
+  "fen": "rn3rk1/p1ppqppp/1p2p2B/4P3/2PP4/2QB4/P1P2PRP/R3K3 b Q - 2 13",
+  "played": "f8e8",
+  "pv": [
+   "g7g6",
+   "h6g5",
+   "f7f6",
+   "e5f6",
+   "f8f6",
+   "d4d5",
+   "e6e5",
+   "d5d6",
+   "e7d6",
+   "d3e4",
+   "b8c6"
+  ],
+  "after": [
+   "g2g7",
+   "g8h8",
+   "g7h7",
+   "h8g8",
+   "e1c1",
+   "f7f5",
+   "e5f6",
+   "e7h7",
+   "d3h7",
+   "g8h7",
+   "c3h3",
+   "e8g8",
+   "h6e3",
+   "h7g6",
+   "d1g1",
+   "g6f6",
+   "h3h4",
+   "f6f7"
+  ],
+  "sb": [
+   -488,
+   null
+  ],
+  "sa": [
+   -912,
+   null
+  ],
+  "prev": [
+   "rn3rk1/p1ppqppp/1p2p3/4P3/2PP4/2QB4/P1P2PRP/R1B1K3 w Q - 1 13",
+   "c1h6"
+  ],
+  "prev2": [
+   "rn2k2r/p1ppqppp/1p2p3/4P3/2PP4/2QB4/P1P2PRP/R1B1K3 b Qkq - 0 12",
+   "e8g8"
+  ],
+  "before": "Black left the pawn on g7 hanging — Bxg7 wins it.",
+  "now": "14.Rxg7+ wins a pawn and hits the pawn on h7, which falls next: 15.Rxh7+.",
+  "source": "loss"
+ },
+ {
+  "kind": "settled",
+  "side": "white",
+  "label": "inaccuracy",
+  "fen": "r1bqkb1r/ppp2ppp/2n5/1B1pp3/4n3/3P1N2/PPP2PPP/RNBQR1K1 b kq - 0 6",
+  "played": "e4f6",
+  "pv": [
+   "e4f2",
+   "e1e5",
+   "c8e6",
+   "g1f2",
+   "f8d6",
+   "b5c6",
+   "b7c6",
+   "e5e2",
+   "d8f6",
+   "d1e1"
+  ],
+  "after": [
+   "f3e5",
+   "c8e6",
+   "e5c6",
+   "d8d7",
+   "c6d4",
+   "c7c6",
+   "b5a4",
+   "e8c8",
+   "d4e6",
+   "f7e6",
+   "c1f4",
+   "h7h5",
+   "b1d2",
+   "d8e8"
+  ],
+  "sb": [
+   -260,
+   null
+  ],
+  "sa": [
+   -348,
+   null
+  ],
+  "prev": [
+   "r1bqkb1r/ppp2ppp/2n5/1B1pp3/4n3/5N2/PPPP1PPP/RNBQR1K1 w kq - 0 6",
+   "d2d3"
+  ],
+  "prev2": [
+   "r1bqkb1r/pppp1ppp/2n5/1B2p3/4n3/5N2/PPPP1PPP/RNBQR1K1 b kq - 1 5",
+   "d7d5"
+  ],
+  "before": "saves Black's knight",
+  "now": "7.Nxe5 wins a pawn and hits the knight on c6, which falls next: 8.Nxc6.",
+  "source": "loss"
+ }
+]

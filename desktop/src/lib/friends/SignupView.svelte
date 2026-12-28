@@ -154,7 +154,7 @@
     gap: var(--space-5);                         /* UX-2 (66, friends#25): was 18px */
   }
   h2 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     font: var(--heading);
   }
   .lead {
@@ -165,13 +165,13 @@
     display: block;
     color: var(--text-3);
     font: var(--secondary);
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .field {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     background: var(--surface);
@@ -203,7 +203,7 @@
   .hint {
     color: var(--text-3);
     font: var(--secondary);
-    margin-top: 6px;
+    margin-top: var(--space-2);
   }
   .box {
     border: 1px solid var(--border);
@@ -252,7 +252,7 @@
   .boxes {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .cb {
     display: flex;
@@ -279,6 +279,9 @@
     text-decoration: underline;
     font: inherit;
     cursor: pointer;
+  }
+  .link:hover:not(:disabled) {
+    color: var(--text);                          /* DESIGN-1 C4: a text link's hover, as the app's other links (Home, Coach, Flag this) */
   }
   .link.small {
     align-self: flex-start;

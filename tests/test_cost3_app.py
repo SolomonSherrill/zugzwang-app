@@ -1,5 +1,5 @@
-"""COST-3 C (EXPLANATIONS.md "COST-3"; owner, 2026-12-07: "go", on in dev builds, off in packaged builds): the move's cost in the
-sidecar. The switch follows the build; a packaged build answers both methods "not available" (it shows what beta.30 shows); a dev build
+"""COST-3 C (EXPLANATIONS.md "COST-3"; owner, 2026-12-07: "go"): the move's cost in the
+sidecar. With no set on, both methods answer "not available" (which build shows which set: test_cost6_app.py); with COST-3's sets on, a dev build
 answers at once where no search is needed, else "pending" and then a `move_cost` event from the cost runner's own thread and engine
 (here a stub: no Stockfish). Constructed positions only (the test is published)."""
 from __future__ import annotations
@@ -22,19 +22,21 @@ _SPEC.loader.exec_module(sidecar)
 
 from features import common  # noqa: E402
 from features import cost as FC  # noqa: E402
+from zugzwang.core.cost import cards as CA  # noqa: E402
 from zugzwang.core.cost import events as EV  # noqa: E402
 from zugzwang.core.cost import tactics as TA  # noqa: E402
 from zugzwang.core.database import Database  # noqa: E402
 
 #: tests/test_cost3_core.py's position: 1. Qe3, his blunder, lets 1... Rae8 hit the queen; when it moves, the knight on c3 falls
 ROOT = "r4rk1/pp3ppp/8/8/1b1Q4/2N5/P4PPP/6K1 w - - 0 1"
-SENTENCE = "1. Qe3 lets Black hit your queen on the e-file (1... Rae8): when it moves, you lose the knight on c3 (2... Bxc3)."
+SENTENCE = "1. Qe3 lets Black hit your queen on the e-file (1... Rae8): when it moves, you lose your knight on c3 (2... Bxc3)."
 
 
 @pytest.fixture(autouse=True)
 def _switches(monkeypatch):
     monkeypatch.setattr(EV, "CAP", True)
     monkeypatch.setattr(TA, "TRIGGER", True)
+    monkeypatch.setattr(CA, "NEAR", False)                   # COST-3's own texts; COST-6 F's rules: tests/test_cost6_cells.py
 
 
 class FakeEngine:
@@ -101,11 +103,10 @@ def _until(cond, s=5.0):
 
 
 def test_the_switch_follows_the_build():
-    """Off exactly in a packaged (frozen) build; the tests run from a checkout, so on."""
-    assert C.COST_ENABLED is (not C.FROZEN)
+    """Every set is on in every build (SHIP-2 C; which build shows what: tests/test_cost6_app.py)."""
+    assert C.COST_M is C.COST_L is True
     assert C.COST_ENABLED is True
-    assert "COST_ENABLED = not FROZEN" in (_REPO / "zugzwang/config.py").read_text()
-    assert "export const SHOW_COST: boolean = !BETA" in (_REPO / "desktop/src/lib/build.ts").read_text()
+    assert "export const SHOW_COST: boolean = true" in (_REPO / "desktop/src/lib/build.ts").read_text()
 
 
 def test_the_methods_are_named_and_exist():
@@ -118,7 +119,7 @@ def test_the_methods_are_named_and_exist():
     ("move_cost", {"gameId": 1, "ply": 0, "key": "k"}),
     ("move_cost_line", {"key": "k", "startFen": ROOT, "moves": ["d4e3"], "index": 0, "label": "blunder"}),
 ])
-def test_a_packaged_build_answers_not_available(monkeypatch, replies, server, method, params):
+def test_the_switch_off_answers_not_available(monkeypatch, replies, server, method, params):
     srv, _gid, events, eng = server
     monkeypatch.setattr(C, "COST_ENABLED", False)
     srv._handle_request({"id": 7, "method": method, "params": params})
@@ -126,8 +127,8 @@ def test_a_packaged_build_answers_not_available(monkeypatch, replies, server, me
     assert events == [] and eng.searches == 0
 
 
-def test_a_packaged_build_leaves_explain_move_as_it_was(monkeypatch, server):
-    """What beta.30 shows: explain_move's answer is the same with the switch off or on (the cost is its own method)."""
+def test_the_switch_off_leaves_explain_move_as_it_was(monkeypatch, server):
+    """explain_move's answer is the same with the switch off or on (the cost is its own method)."""
     srv, gid, _events, _eng = server
     on = srv.rpc_explain_move(gid, 0)
     monkeypatch.setattr(C, "COST_ENABLED", False)
@@ -146,7 +147,7 @@ def test_a_dev_build_answers_pending_then_the_event(server):
     assert data["line"] is None             # decided: the cost alone would repeat the card's sentence under it
     assert eng.searches == 1                 # the punishment's end read only
     # known now: at once, no search
-    assert srv.rpc_move_cost(gid, 0, "r:2") == {"key": "r:2", **{k: data[k] for k in ("sentence", "line", "lineBody", "form")}}
+    assert srv.rpc_move_cost(gid, 0, "r:2") == {"key": "r:2", **{k: data[k] for k in ("sentence", "line", "lineBody", "form", "marks", "instead")}}
     assert eng.searches == 1
 
 
@@ -179,9 +180,9 @@ def test_analysis_line_from_the_label_workers_searches(server):
     assert got == {"key": "a:1", "pending": True}
     assert _until(lambda: events)
     data = events[0][1]
-    assert data["line"] == ("1. Qe3 lets them hit your queen on the e-file (1... Rae8): when it moves, you lose the knight on c3 "
+    assert data["line"] == ("1. Qe3 lets them hit your queen on the e-file (1... Rae8): when it moves, you lose your knight on c3 "
                             "(2... Bxc3).")
-    assert data["lineBody"] == ("lets them hit your queen on the e-file (1... Rae8): when it moves, you lose the knight on c3 "
+    assert data["lineBody"] == ("lets them hit your queen on the e-file (1... Rae8): when it moves, you lose your knight on c3 "
                                 "(2... Bxc3)")
     assert srv.rpc_move_cost_line("a:2", ROOT, ["d4e3"], 0, "best") == {"key": "a:2", "none": True}
 

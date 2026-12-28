@@ -464,9 +464,18 @@ FRIENDS_ENABLED = True
 LINE_CHECK_ENABLED = True
 #: COST-3 C (owner, 2026-12-07: "go" to COST-2's three passing sets in the app, "on in dev builds, off in packaged builds"; EXPLANATIONS.md
 #: "COST-3"): the move's cost (an opening or endgame mistake's sentence after its card, the good-and-bad line under a bad move) in a dev
-#: build only. The sidecar answers its methods (`sidecar/features/cost.py` COST_METHODS) with "not available" when this is False; the
-#: frontend's switch is SHOW_COST (`desktop/src/lib/build.ts`). A packaged build shows exactly what beta.30 shows.
-COST_ENABLED = not FROZEN
+#: build only. The sidecar answers its methods (`sidecar/features/cost.py` COST_METHODS) with "not available" when COST_ENABLED is
+#: False; the frontend's switch is SHOW_COST (`desktop/src/lib/build.ts`).
+#: COST-6 E (owner, 2026-12-26; EXPLANATIONS.md "COST-6", Z9): one switch per set, all read here and by `core/cost/item.py` alone. M5, a middlegame
+#: mistake (what the move allowed), is on in every build, packaged ones and the website too. SHIP-2 C (owner, 2026-12-27; EXPLANATIONS.md "SHIP-2"): so are
+#: M (an opening or endgame mistake) and L (the good-and-bad line, in the opening too).
+COST_M5 = COST_M = COST_L = True
+COST_SETS: frozenset = frozenset(s for s, on in (("M5", COST_M5), ("M", COST_M), ("L", COST_L)) if on)
+COST_ENABLED = bool(COST_SETS)
+#: CHAIN-1 (owner, 2026-12-27: "yes, let's do that", to a read first; EXPLANATIONS.md "CHAIN-1"): the tactic that takes two or three moves, named on a mistake that
+#: has no card and no text of the cost (`core/chain/app.py`, asked for by the cost's runner). SHIP-3 C (owner, 2026-12-27, his read of ten sentences; EXPLANATIONS.md
+#: "SHIP-3"): on in every build, packaged ones and the website too. The kinds that say nothing: `core/chain/item.py` OFF. False turns it all off everywhere.
+CHAIN = True
 # WHY-NOW-2 (EXPLANATIONS.md "WHY-NOW-2", Y2, Y7): the sets "why it works now" speaks on in Review's card: "G" his good moves, "C" his
 # missed chances (both passed D's markers). SHIP-1 Z4 (his WHY-NOW-2 read passed both sets, 2026-12-10; EXPLANATIONS.md "SHIP-1"): in
 # every build, packaged ones too (the frontend's switch is SHOW_WHY_NOW, `desktop/src/lib/build.ts`). Empty turns it off everywhere.
@@ -604,6 +613,17 @@ BRILLIANT_MATE_IS_THE_MOVE = True
 # Rule 2 (BRIL-4's R): the 0.90 ceiling reads the first stored line whose first move is not the played move, the
 # position without the move (labelling.ceiling_score); the 0.30 floor still reads the before-score. ON since SHIP-1 B.
 BRILLIANT_CEILING_WITHOUT_MOVE = True
+# BRIL-5's two, ON since classifier version 16 (BRIL-6, owner 2026-12-26: "go"; BRILLIANT.md "BRIL-6").
+# M (Q9, narrowed by R3): another piece is left hanging because the move threatens mate in one, and taking it fails
+# (labelling.mate_threat). Never when the mover was in check, when the move takes a knight, bishop, rook or queen, or when a mate it
+# threatens is obvious: (i) the queen takes on a square next to the king, (ii) a rook reaches the king's back rank, (iii) a pawn
+# promotes (labelling.obvious_mate). (i) to (iii) were chosen on the same 20 moves of his reads they are scored on (9 of the 11 they keep
+# brilliant, 2 borderline), so that figure flatters them; BRIL-6's fresh Lichess games are the check.
+BRILLIANT_MATE_THREAT = True
+# X (Q10, looser by R2): BR-F's shape "exchange" does not exclude a sacrifice whose own stored line mates, or that is given up for an attack
+# on the king, both read three plies in or both five (labelling.exchange_for_attack). 14 of the 15 he read are brilliant, 1 borderline.
+# His Nov 19 read excluded the exchange for "exchanges to escape"; those stay excluded.
+BRILLIANT_EXCHANGE_ATTACK = True
 
 # ── Move classification colours ───────────────────────────────────────────────
 

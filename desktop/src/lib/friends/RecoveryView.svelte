@@ -3,6 +3,7 @@
    *  file" goes through the save dialog and the sidecar writes the file (BETA-5 B: a download link does
    *  nothing in Tauri's macOS webview). Copy uses the clipboard API, else the selection's copy. */
   import Button from '../ui/Button.svelte'
+  import CopiedCheck from '../ui/CopiedCheck.svelte'
   import { pickSavePath } from '../pick'
   import { friendsApi } from './friendsApi'
   import { errorText } from './friendsState.svelte'
@@ -84,7 +85,7 @@
     <!-- UX-1 C (friends#27): a group, so its label is read; the row's live region says "Copied" when the label flips -->
     <div class="code" role="group" aria-label="Recovery code">{code}</div>
     <div class="row" aria-live="polite">
-      <Button onclick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+      <Button onclick={copy}>{#if copied}<CopiedCheck />Copied{:else}Copy{/if}</Button>
       <Button disabled={saving} onclick={saveFile}>{saving ? 'Saving…' : 'Save as a file'}</Button>
     </div>
     {#if note}<p class="note" class:err={note.error} role={note.error ? 'alert' : 'status'}>{note.text}</p>{/if}
@@ -108,7 +109,7 @@
     gap: var(--space-5);                         /* UX-2 (66, friends#25): was 18px */
   }
   h2 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     font: var(--heading);
   }
   .lead {
@@ -116,7 +117,7 @@
     color: var(--text-2);
   }
   .code {
-    padding: 16px;
+    padding: var(--space-5);
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);

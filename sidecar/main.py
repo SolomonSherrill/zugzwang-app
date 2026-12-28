@@ -412,7 +412,7 @@ class Server(F_app.AppMixin, F_books.BooksMixin, F_play.PlayMixin, F_games.Games
             common._reply_error(req_id, F_check.NOT_AVAILABLE)
             return
         if method in F_cost.COST_METHODS and not C.COST_ENABLED:
-            # COST-3 C (owner, 2026-12-07, "go"): the move's cost in dev builds only; a packaged build shows what beta.30 shows
+            # COST-3 C (owner, 2026-12-07, "go"): the move's cost; COST-6 E: off only where no set is on (config.COST_SETS, one switch each)
             common._reply_error(req_id, F_cost.NOT_AVAILABLE)
             return
         if method in F_whynow.WHY_NOW_METHODS and not C.WHY_NOW_SETS:

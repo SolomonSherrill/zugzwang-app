@@ -3,9 +3,12 @@
 Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; the methods are unchanged.
 """
 
+import json
+import logging
 from datetime import datetime, timezone
 
 import zugzwang.config as C
+from zugzwang.core import real_guard
 from zugzwang.core.db.model import PuzzleRecord
 
 
@@ -46,9 +49,36 @@ class PuzzlesMixin:
             self._conn.commit()
             return (C.PUZZLE_RATING_DEFAULT, C.PUZZLE_RD_DEFAULT,
                     C.PUZZLE_VOLATILITY_DEFAULT)
-        return float(row["rating"]), float(row["rd"]), float(row["volatility"])
+        vals = [row["rating"], row["rd"], row["volatility"]]
+        kinds = ("puzzle_rating", "puzzle_rd", "puzzle_volatility")
+        if all(real_guard.ok(k, v) for k, v in zip(kinds, vals)):
+            return float(vals[0]), float(vals[1]), float(vals[2])
+        # ACC-FIX C2: a stored value outside its range is never used or shown. Repaired, as the accuracies are: the rating from the
+        # attempt log (the newest rating_after in range), else the start; the deviation and volatility from the start
+        bad = [k for k, v in zip(kinds, vals) if not real_guard.ok(k, v)]
+        if not real_guard.ok("puzzle_rating", vals[0]):
+            last = self._conn.execute(
+                "SELECT rating_after FROM puzzle_attempts WHERE rating_after BETWEEN ? AND ? ORDER BY id DESC LIMIT 1",
+                real_guard.RANGES["puzzle_rating"]).fetchone()
+            vals[0] = float(last[0]) if last else C.PUZZLE_RATING_DEFAULT
+        if not real_guard.ok("puzzle_rd", vals[1]):
+            vals[1] = C.PUZZLE_RD_DEFAULT
+        if not real_guard.ok("puzzle_volatility", vals[2]):
+            vals[2] = C.PUZZLE_VOLATILITY_DEFAULT
+        logging.getLogger(__name__).warning("puzzle rating repaired: %s out of range", ", ".join(bad))
+        self.save_puzzle_rating(*vals)
+        # REAL-FIX C3: a lasting mark of this repair (the update that follows moves the row on, so the reset leaves no other trace):
+        # core/real_repair.py replays the rating from the attempts at the next start
+        self._conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('real_fix_read_repair', ?)",
+                           (json.dumps({"at": datetime.now(timezone.utc).isoformat(), "bad": bad}),))
+        self._conn.commit()
+        return float(vals[0]), float(vals[1]), float(vals[2])
 
     def save_puzzle_rating(self, rating: float, rd: float, volatility: float) -> None:
+        # ACC-FIX C2 (core/real_guard.py): a value outside its range is refused, never stored (the RPC reports it)
+        real_guard.check("puzzle_rating", rating, "the puzzle rating", allow_none=False)
+        real_guard.check("puzzle_rd", rd, "the puzzle rating's deviation", allow_none=False)
+        real_guard.check("puzzle_volatility", volatility, "the puzzle rating's volatility", allow_none=False)
         now = datetime.now(timezone.utc).isoformat()
         self._conn.execute(
             "INSERT OR REPLACE INTO puzzle_rating"
@@ -147,6 +177,9 @@ class PuzzlesMixin:
         rating_before: float | None,
         rating_after: float | None,
     ) -> int:
+        real_guard.check("solve_time_s", solve_time_s, "a puzzle attempt's time")      # ACC-FIX C2
+        real_guard.check("puzzle_rating", rating_before, "a puzzle attempt's rating before")
+        real_guard.check("puzzle_rating", rating_after, "a puzzle attempt's rating after")
         cur = self._conn.execute(
             """
             INSERT INTO puzzle_attempts

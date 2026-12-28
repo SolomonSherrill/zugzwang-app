@@ -35,6 +35,7 @@
     border: 0;
     color: var(--text-2);
     font: var(--secondary);
+    font-size: 13px;
     cursor: pointer;
   }
   button.on {

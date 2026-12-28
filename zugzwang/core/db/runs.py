@@ -8,10 +8,33 @@ import logging
 from datetime import datetime, timezone
 
 import zugzwang.config as C
+from zugzwang.core import real_guard
 from zugzwang.core.classification import CLASSIFIER_VERSION
 from zugzwang.core.db.model import AnalysisRun, IncompleteRun, MoveAnalysis, RunAudit, RunInfo, _exact_plies, pgn_ply_count, run_slot, standard_run_sql
 
 logger = logging.getLogger("zugzwang.core.database")  # the name these log lines have always carried
+
+
+def _run_of(row) -> AnalysisRun:
+    """A stored run as the app hands it on, through the read guard (ACC-FIX C2, core/real_guard.py): a stored accuracy outside
+    0-100 (or not a number) becomes None, and `accuracy_fault` says why; a fault the write guard recorded is carried too."""
+    run = AnalysisRun(**dict(row))
+    try:
+        summary = json.loads(run.payload_json or "{}")
+    except ValueError:
+        summary = {}
+    faults = {}
+    for side in ("white", "black"):
+        stored = getattr(run, side + "_accuracy")
+        why = real_guard.read_fault(stored, summary, side)
+        if why:
+            faults[side] = why
+            if stored is not None and not real_guard.ok("accuracy", stored):
+                setattr(run, side + "_accuracy", None)
+    if faults:
+        logger.warning("run %s: accuracy caught when read: %s", run.id, faults)
+        run.accuracy_fault = faults
+    return run
 
 
 class RunsMixin:
@@ -67,8 +90,8 @@ class RunsMixin:
                  second_best_uci, second_best_cp, second_best_mate,
                  classification, is_book, lines_json, after_search_cp, after_search_mate,
                  hard_only_move, verify_cp, verify_mate, verify_depth,
-                 avoids_mate_depth, avoids_mate_json, declined_json)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                 avoids_mate_depth, avoids_mate_json, declined_json, deep_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 run_id, ma.ply, ma.fen_before, ma.played_uci, ma.best_uci, ma.pv_uci,
@@ -83,6 +106,7 @@ class RunsMixin:
                 # BOARD-2 E1: M1's proof, computed inside the analysis (it was the backfill's alone, written by UPDATE)
                 getattr(ma, "avoids_mate_depth", None), getattr(ma, "avoids_mate_json", None),
                 getattr(ma, "declined_json", None),             # FIX-B11 C: BR-H's capture searches
+                getattr(ma, "deep_json", None),                 # BRIL-6: D's and M's depth-22 searches
             ),
         )
 
@@ -119,6 +143,10 @@ class RunsMixin:
             if not _exact_plies(stored, lo, hi, n):
                 raise IncompleteRun(
                     f"run {run_id} holds {stored} of its game's {n} plies; not completing it")
+            # ACC-FIX C2: an accuracy outside 0-100 (or not a number) is never stored; the summary says why
+            white_accuracy, black_accuracy, summary = real_guard.guard_accuracies(summary, white_accuracy, black_accuracy)
+            if summary.get("accuracyFault"):
+                logger.warning("run %s: accuracy refused when stored: %s", run_id, summary["accuracyFault"])
             self._conn.execute(
                 """UPDATE analysis_runs
                    SET payload_json=?, white_accuracy=?, black_accuracy=?, completed_at=?,
@@ -217,6 +245,7 @@ class RunsMixin:
         white_accuracy: float | None = None,
         black_accuracy: float | None = None,
     ) -> None:
+        white_accuracy, black_accuracy, summary = real_guard.guard_accuracies(summary, white_accuracy, black_accuracy)
         self._conn.execute(
             """UPDATE analysis_runs
                SET payload_json=?, white_accuracy=?, black_accuracy=?
@@ -243,12 +272,12 @@ class RunsMixin:
                 " WHERE id=? AND game_id=? AND completed_at IS NOT NULL",
                 (int(run_id), game_id)).fetchone()
             if row is not None:
-                return AnalysisRun(**dict(row))
+                return _run_of(row)
         row = self._conn.execute(
             f"SELECT {self._RUN_COLS} FROM analysis_runs"
             " WHERE game_id=? AND completed_at IS NOT NULL ORDER BY depth DESC, id DESC LIMIT 1",
             (game_id,)).fetchone()
-        return AnalysisRun(**dict(row)) if row else None
+        return _run_of(row) if row else None
 
     def load_standard_run(self, game_id: int) -> AnalysisRun | None:
         """The game's complete **standard** run (`standard_run_sql`): what every aggregate
@@ -257,7 +286,7 @@ class RunsMixin:
             f"SELECT {self._RUN_COLS} FROM analysis_runs r"
             f" WHERE r.game_id=? AND r.completed_at IS NOT NULL AND {standard_run_sql()}"
             " ORDER BY r.id DESC LIMIT 1", (game_id,)).fetchone()
-        return AnalysisRun(**dict(row)) if row else None
+        return _run_of(row) if row else None
 
     def list_complete_runs(self, game_id: int) -> list[RunInfo]:
         """Every complete run of the game, deepest first (Review's run switch)."""
@@ -268,14 +297,16 @@ class RunsMixin:
         return [RunInfo(r[0], r[1], r[2], r[3], bool(r[4])) for r in rows]
 
     def load_move_analyses(self, run_id: int) -> list[MoveAnalysis]:
+        # BRIL-6 R6: a read-only database from before v38 has no such column: no searches stored
+        deep = "deep_json" if any(c[1] == "deep_json" for c in self._conn.execute("PRAGMA table_info(move_analyses)")) else "NULL"
         rows = self._conn.execute(
-            """
+            f"""
             SELECT ply, fen_before, played_uci, best_uci, pv_uci,
                    score_before_cp, score_before_mate, score_after_cp, score_after_mate,
                    second_best_uci, second_best_cp, second_best_mate,
                    classification, is_book, lines_json, after_search_cp, after_search_mate,
                    hard_only_move, verify_cp, verify_mate, verify_depth,
-                   avoids_mate_depth, avoids_mate_json, declined_json
+                   avoids_mate_depth, avoids_mate_json, declined_json, {deep} AS deep_json
             FROM move_analyses WHERE run_id=? ORDER BY ply
             """,
             (run_id,),
@@ -310,6 +341,7 @@ class RunsMixin:
                 avoids_mate_depth=r["avoids_mate_depth"],
                 avoids_mate_json=r["avoids_mate_json"],
                 declined_json=r["declined_json"],
+                deep_json=r["deep_json"],
             )
             for r in rows
         ]

@@ -24,6 +24,6 @@
     font: var(--secondary);
   }
   .sent {
-    color: var(--text-muted);
+    color: var(--text-3);
   }
 </style>

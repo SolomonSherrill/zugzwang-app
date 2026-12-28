@@ -8,6 +8,8 @@
   import { prefs, setPref } from '../prefs.svelte'
   import type { Animation, Coordinates, GameEnd, MoveInput, Promotion } from '../prefsModel'
   import { PLATFORM } from '../platform'
+  import { phone } from '../web/phone.svelte'
+  import { touch } from '../web/touch.svelte'
   // WEB-1 E (the checker's round 9): the website has no Play, so not the settings only Play reads
   const web = PLATFORM === 'web'
 
@@ -31,7 +33,7 @@
   <div class="line">
     <span class="cap">Moving pieces</span>
     <SegmentedControl label="Moving pieces" value={prefs.moveInput} onchange={(v: MoveInput) => setPref('moveInput', v)}
-      options={[{ value: 'drag', label: 'Drag' }, { value: 'click', label: 'Click' }, { value: 'both', label: 'Both' }]} />
+      options={[{ value: 'drag', label: 'Drag' }, { value: 'click', label: phone.on ? 'Tap' : 'Click' }, { value: 'both', label: 'Both' }]} />
   </div>
   <div class="line">
     <span class="cap">Coordinates</span>
@@ -61,7 +63,9 @@
   <div class="sw">
     <Switch
       label="Draw arrows and highlight squares"
-      sub="Right-drag for an arrow, right-click for a square (or hold A and drag or click with the main button); Ctrl (⌘ on a Mac) swaps their colours, Alt draws blue, Shift green. Drawing one again removes it; a click or a move clears them."
+      sub={touch.on || phone.on
+        ? 'Needs a mouse: right-drag for an arrow, right-click for a square. A move clears them.'
+        : 'Right-drag for an arrow, right-click for a square (or hold A and drag or click with the main button); Ctrl (⌘ on a Mac) swaps their colours, Alt draws blue, Shift green. Drawing one again removes it; a click or a move clears them.'}
       checked={prefs.drawing}
       onchange={(v) => setPref('drawing', v)}
     />

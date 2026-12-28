@@ -84,6 +84,8 @@
   .dialog {
     width: min(640px, calc(100vw - 48px));
     max-height: calc(100vh - 64px);
+    /* WEB-1c C2: the visible height on a phone (its toolbars excluded); the same as 100vh in the app's window */
+    max-height: calc(100dvh - 64px);
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -91,7 +93,7 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 20px 24px;
+    padding: var(--space-6) var(--space-7);
     box-shadow: var(--shadow-popover);
     outline: none;
   }
@@ -133,7 +135,7 @@
     cursor: pointer;
   }
   .link input {
-    margin: 3px 0 0;
+    margin: 3px 0 0; /* token-exempt: centres the box on its first line of text */
   }
   .link .label {
     display: block;
@@ -141,7 +143,7 @@
   }
   .link .sub {
     display: block;
-    color: var(--text-muted);
+    color: var(--text-3);
     font: var(--secondary);
   }
   .foot {
@@ -157,7 +159,7 @@
     font: var(--secondary);
   }
   .err {
-    color: var(--danger);
+    color: var(--loss);
   }
   .buttons {
     display: flex;

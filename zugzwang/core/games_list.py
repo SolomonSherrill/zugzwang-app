@@ -35,6 +35,12 @@ from .database import rated_from_pgn, standard_run_sql
 from .home_summary import bucket, headers, parse_time
 from .bulk import fetch_rows
 from .insights import _outcome
+from .real_guard import ok as _real_ok
+
+
+def _acc(v):
+    """ACC-FIX C2: a stored accuracy outside 0-100 (or not a number) is never handed on (core/real_guard.py)."""
+    return v if v is None or _real_ok("accuracy", v) else None
 
 SPEEDS = ("bullet", "blitz", "rapid", "classical", "daily")
 SORTS = ("recent", "oldest", "accuracy_low", "accuracy_high", "opening")
@@ -157,7 +163,7 @@ class Row:
     def user_accuracy(self) -> float | None:
         if self.run_id is None or self.side is None:
             return None
-        return self.white_accuracy if self.side == "white" else self.black_accuracy
+        return _acc(self.white_accuracy if self.side == "white" else self.black_accuracy)
 
 
 def load_rows(conn) -> list[Row]:
@@ -357,8 +363,9 @@ def game_item(r: Row, change: dict | None = None) -> dict:
         # FRIENDS-2 (R1-R3): stored apart from the real ratings; "≈" when estimated
         "startRatings": start_ratings(r.start_white_rating, r.start_white_est,
                                       r.start_black_rating, r.start_black_est),
-        "whiteAccuracy": r.white_accuracy if r.run_id is not None else None,
-        "blackAccuracy": r.black_accuracy if r.run_id is not None else None,
+        # ACC-FIX C2: a stored accuracy outside 0-100 is never handed on (core/real_guard.py)
+        "whiteAccuracy": _acc(r.white_accuracy) if r.run_id is not None else None,
+        "blackAccuracy": _acc(r.black_accuracy) if r.run_id is not None else None,
         "analyzed": r.run_id is not None,
         "outcome": r.outcome,
         "ratingChange": change,

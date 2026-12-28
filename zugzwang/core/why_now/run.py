@@ -10,9 +10,11 @@ import time
 
 import chess
 
+from zugzwang.core import claim_truth as CT
 from zugzwang.core.cost import events1 as EV1
 
 from . import change as CH
+from . import rules
 from . import sentence as SE
 from . import tactic as TC
 from . import verdict as V
@@ -54,6 +56,45 @@ def mate_length(it: dict, t: dict, fresh: int | None) -> tuple[int | None, str |
     return (fresh if fresh is not None and fresh > 0 else None), None
 
 
+def untrue(it: dict, r: dict) -> str | None:
+    """EXPLAIN-FIX F2, F3 and F8 (EXPLANATIONS.md "EXPLAIN-FIX"): why the stored line does not bear out what the sentence says he wins."""
+    w = r.get("won")
+    if w is None:
+        return None                                      # a mate: `sentence.say` names what it needs
+    line = CT.replay(it["fen"], it["line"])
+    x = line.boards[0].turn
+    if line.winner is not None or it.get("stored_mate"):
+        return "the line mates"
+    if it.get("kind") == "C" and it.get("played"):
+        cap = next((c for c in line.captures if c.i == w["j"]), None)
+        if cap is not None and (CT.takes_same_unit(it["fen"], it["played"], cap.unit)
+                                or (it.get("after") and CT.soon_takes(CT.replay(it["fen"], [it["played"], *it["after"]]), cap.unit, x))):
+            return "the move played takes the same piece"
+    base = line.bal(0, x)
+    t = r["tactic"]
+    named = [w["type"]]
+    if r["named"] == "fork":
+        named += [int(p) for _s, p in t["targets"] if int(p) != chess.KING]
+    elif r["named"] == "skewer":
+        named += [p for p in (t["front"], t["back"]) if p != chess.KING]
+    if r["named"] == "takes and hits":
+        named += [line.boards[1].piece_type_at(s) or chess.PAWN for s in (r["marks"]["red"] and [chess.parse_square(r["marks"]["red"][0])] or [])]
+    kept = line.keeps(x, w["j"], base, CT.value(w["type"])) if r["named"] == "hanging" else line.kept(x, w["j"], base) >= SE.PLAIN_MIN - CT.EPS
+    if not kept:
+        return "the line gives it back"
+    if r["named"] == "hanging" and line.end(x, base) < CT.enough(CT.value(w["type"])) - CT.EPS:
+        return "the line gives it back by its end"       # round 1 of the markers: "would have won it" where a piece comes back later
+    if it.get("kind") == "C" and it.get("played") and it.get("after"):
+        if not CT.misses(line, CT.replay(it["fen"], [it["played"], *it["after"]]), x, float(w["net"])):
+            return "the move played wins as much"
+    most = max(CT.value(p) for p in named)
+    if r["named"] in ("takes and hits", "plain"):
+        most = max(most, float(w["net"]))
+    if CT.bigger(line, x, line.end(x, base) - most, most):
+        return "the line wins more"
+    return None
+
+
 def judge(it: dict, search: V.Search) -> dict:
     t0 = time.time()
     out = dict(it)
@@ -82,6 +123,10 @@ def judge(it: dict, search: V.Search) -> dict:
             mate_n, why = mate_length(it, t, out["now"]["m"]["mate"])
             r = {"silent": why} if why else SE.say(b0, u, p_now, m, t, line, it.get("gain"), past=it.get("kind") == "C", mate_n=mate_n,
                        pb=V.null_board(it["prev_fen"]))
+            if "silent" not in r and rules.LINE_KEEPS:
+                bad = untrue(it, r)
+                if bad is not None:
+                    r = {"silent": bad}
             if "silent" in r:
                 out["silent"] = r["silent"]
             else:

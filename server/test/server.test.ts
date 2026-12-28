@@ -339,10 +339,19 @@ describe("the owner's removal of a handle (ruling A4)", () => {
 
 describe('limits and logs (ruling V4)', () => {
   it('rate-limits each account', async () => {
+    // 120 a minute (wrangler.toml), counted in windows fixed to the clock's minutes: a burst touches two windows at most, so among
+    // 2 x 120 + 1 requests one is refused wherever the minute turns (DESIGN-1b D1). Not before about 120: an account made right after
+    // another's removal takes its id (SQLite reuses the highest), and with it the few requests that account sent this minute
+    const LIMIT = 120
     const a = await signup('busy_one')
-    let limited = 0
-    for (let i = 0; i < 130; i++) if ((await a.send('POST', '/v1/heartbeat')).status === 429) limited++
-    expect(limited).toBeGreaterThan(0)
+    let sent = 0
+    let status = 200
+    while (status === 200 && sent < 2 * LIMIT + 1) {
+      status = (await a.send('POST', '/v1/heartbeat')).status
+      sent++
+    }
+    expect(status).toBe(429)
+    expect(sent).toBeGreaterThan(LIMIT - 10)
     const other = await signup('calm_one')
     expect((await other.send('POST', '/v1/heartbeat')).status).toBe(200)
   })

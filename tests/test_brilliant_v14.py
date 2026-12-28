@@ -16,13 +16,13 @@ from zugzwang.core.classification import CLASSIFIER_VERSION
 
 
 def test_version_14_turns_br_h_on():
-    assert CLASSIFIER_VERSION == 15 and C.BRILLIANT_DECLINED is True        # 14 turned BR-H on; 15 (SHIP-1 B) keeps it on
+    assert CLASSIFIER_VERSION == 16 and C.BRILLIANT_DECLINED is True        # 14 turned BR-H on; 15 (SHIP-1 B) and 16 (BRIL-6) keep it on
 
 
 CAPS = ["x1", "x2"]
 
 
-def _declined_stand_in(ma, after=None, *, rating=None, verify=None, declined=None):
+def _declined_stand_in(ma, after=None, *, rating=None, verify=None, declined=None, deep=None):
     """BR-H's stand-in: ply 0 a candidate whose two captures must both be searched and lose; then BR-F's verification."""
     if ma.ply != 0 or declined is None or verify is None:
         return None

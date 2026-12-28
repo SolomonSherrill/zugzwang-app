@@ -6,6 +6,7 @@ Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; th
 import logging
 
 import zugzwang.config as C
+from zugzwang.core import real_guard
 from zugzwang.core.db.model import AttributionPending, GameRecord, RunSummary, _rated_int, speed_from_pgn, standard_run_sql
 
 logger = logging.getLogger("zugzwang.core.database")  # the name these log lines have always carried
@@ -383,6 +384,9 @@ class GamesMixin:
             d = dict(r)
             run_id = d.pop("run_id")
             wa, ba = d.pop("white_accuracy"), d.pop("black_accuracy")
+            # ACC-FIX C2: a stored accuracy outside 0-100 is never handed on (core/real_guard.py)
+            wa = wa if wa is None or real_guard.ok("accuracy", wa) else None
+            ba = ba if ba is None or real_guard.ok("accuracy", ba) else None
             out.append((
                 GameRecord(**d),
                 None if run_id is None else RunSummary(run_id, wa, ba),

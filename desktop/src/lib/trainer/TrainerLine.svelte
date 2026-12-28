@@ -15,6 +15,7 @@
   import type { Key } from 'chessground/types'
   import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
+  import { reducedMotion } from '../prefs.svelte'
   import { correctMoveSound, playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
@@ -1059,7 +1060,7 @@
             {check}
             {orientation}
             marks={looked ? [] : arrows}
-            animationMs={ANIM}
+            animationMs={reducedMotion() ? 0 : ANIM}
             onmove={(o, d, p) => void onUserMove(o, d, p)}
           />
         </div>
@@ -1335,16 +1336,17 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px 0 28px;
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
   }
   .back {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     background: none;
     border: 0;
     padding: 0;
@@ -1374,7 +1376,7 @@
     min-width: 0;
     display: flex;
     justify-content: center;
-    padding: 28px;
+    padding: var(--space-8);
   }
   .colw {
     display: flex;
@@ -1384,7 +1386,7 @@
   .below {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     height: 40px;
   }
   .below {
@@ -1396,7 +1398,7 @@
   .you {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .av {
     width: 20px;
@@ -1412,12 +1414,12 @@
   .prog {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .track {
     width: 120px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--border);
     overflow: hidden;
   }
@@ -1440,16 +1442,16 @@
     overflow-y: auto;
   }
   .pad {
-    padding: 20px;
+    padding: var(--space-6);
   }
   .sec {
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   .sh {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .strong {
     font-weight: 500;
@@ -1463,7 +1465,7 @@
   }
   .small {
     font: var(--secondary);
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .lines {
     list-style: none;
@@ -1471,12 +1473,13 @@
     padding: 0;
   }
   .lines button {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     width: 100%;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(46px, auto);
-    gap: 10px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     border: 1px solid transparent;
     border-radius: var(--radius-control);
     background: transparent;
@@ -1504,8 +1507,8 @@
   .trainop {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-top: 14px;
+    gap: var(--space-4);
+    margin-top: var(--space-4);
     min-width: 0;
   }
   .trainop :global(button) {
@@ -1514,7 +1517,7 @@
   /* OPEN-6 D1 (T3Opening): the panel's parts; only the list scrolls */
   .ohead {
     flex: none;
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   .oname {
@@ -1532,8 +1535,8 @@
   .hrow {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 12px 0 8px;
+    gap: var(--space-2);
+    margin: var(--space-4) 0 var(--space-3);
     min-width: 0;
   }
   .hrow .headline {
@@ -1542,12 +1545,16 @@
   }
   /* UX-1 C: a button, so the keyboard reaches what it says (it was a span with a title only) */
   .info {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     display: inline-flex;
     padding: 0;
     border: 0;
     background: transparent;
     color: var(--text-3);
     cursor: help;
+  }
+  .info:hover {
+    color: var(--text);                          /* DESIGN-1 C4: as ExploreTab's .i */
   }
   .bar {
     display: flex;
@@ -1557,39 +1564,39 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px 12px 8px;
+    padding: var(--space-4) var(--space-4) var(--space-3);
     border-bottom: 1px solid var(--border);
   }
   .lsec .sh {
-    padding: 0 8px;
+    padding: 0 var(--space-3);
     flex: none;
   }
   .shl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .lsec .lines {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
     margin: 0;
-    padding-right: 4px;
+    padding-right: var(--space-1);
     scrollbar-width: thin;
-    scrollbar-color: var(--border-control, #2a2b30) transparent;
+    scrollbar-color: var(--border-control) transparent;
   }
   .lsec .strongdl,
   .lsec .chg,
   .lsec .chk {
     flex: none;
-    padding: 0 8px;
+    padding: 0 var(--space-3);
   }
   .lopts {
     flex: none;
-    padding: 12px 20px 0;
+    padding: var(--space-4) var(--space-6) 0;
   }
   .olh {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
   }
   .lopts .opts {
     grid-template-columns: 68px minmax(0, 1fr);   /* T3Opening: the controls start 80 px in */
@@ -1597,15 +1604,16 @@
   }
   .tlwrap {
     flex: none;
-    padding: 12px 20px 16px;
+    padding: var(--space-4) var(--space-6) var(--space-5);
   }
   .tline {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     width: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 0;
-    padding: 8px 12px;
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-control);
     background: transparent;
@@ -1622,6 +1630,7 @@
   }
   .tline:disabled {
     color: var(--disabled-control);
+    border-color: var(--border);                 /* DESIGN-1 C4: the shared disabled look's quiet border (ui/Button) */
     cursor: default;
   }
   .tln {
@@ -1631,7 +1640,7 @@
     text-overflow: ellipsis;
   }
   .tlwrap .chkline {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
   }
   .thd {
     min-width: 0;
@@ -1651,37 +1660,25 @@
     border: 1px solid var(--border-strong);
     box-sizing: border-box;
   }
-  .ophead {
-    padding-bottom: 12px;
-  }
   .chkline {
     margin-right: auto;
     align-self: center;
   }
   .chkline.after {
-    padding: 8px 16px 0;
+    padding: var(--space-3) var(--space-5) 0;
   }
   .desc.in {
-    margin: 6px 0 0;
+    margin: var(--space-2) 0 0;
   }
   /* OPEN-6 D3: opened in full, the description scrolls past six lines, so the options and both buttons stay in view */
   .desc.in :global(.desc-box[data-state='expanded']) {
     max-height: 9em;
     overflow-y: auto;
   }
-  .sec.sel {
-    padding-bottom: 10px;
-  }
   .otop {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-  }
-  .headline {
-    font: var(--heading);
-    font-size: 20px;
-    font-weight: 600;
-    margin: 8px 0 8px;
+    gap: var(--space-4);
   }
   .next .nm,
   .un .nm {
@@ -1690,7 +1687,7 @@
   }
   .tbar {
     display: flex;
-    margin: 8px 0 6px;
+    margin: var(--space-3) 0 var(--space-2);
   }
   .foot.fit :global(button) {
     flex: none;
@@ -1698,46 +1695,29 @@
   .foot.fit :global(button:last-child) {
     margin-left: auto;
   }
-  .foot.right {
-    justify-content: flex-end;
-  }
-  .foot.right :global(button) {
-    flex: none;
-  }
   .rlead {
-    margin: 4px 0 2px;
+    margin: var(--space-1) 0 var(--space-1);
     font-weight: 500;
   }
   .rsec .pc {
     color: var(--text);
   }
   .rsec .mis {
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font-weight: 500;
   }
   .asec .alist li {
     grid-template-columns: max-content 48px minmax(0, 1fr);
     border-top: 1px solid var(--divider);
-    padding: 6px 0;
+    padding: var(--space-2) 0;
   }
   .asec .alist li:first-child {
     border-top: 0;
   }
   .use.big {
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-3);
     font: var(--body);
-    font-size: 13px;
     justify-self: end;
-  }
-  .ell {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .one {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .next {
     min-width: 0;
@@ -1748,8 +1728,8 @@
   .un {
     display: flex;
     justify-content: space-between;
-    gap: 10px;
-    padding: 7px 0;
+    gap: var(--space-3);
+    padding: var(--space-2) 0;
     border-top: 1px solid var(--divider);
     font: var(--body);
   }
@@ -1759,17 +1739,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .covrow {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin-top: 8px;
-  }
   .cnt {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 4px;
+    gap: var(--space-4);
+    margin-top: var(--space-1);
   }
   .lnn {
     overflow: hidden;
@@ -1785,13 +1759,14 @@
   .shr {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .filt {
+    transition: color var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 1px 7px;
+    padding: 1px var(--space-2);
     color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
@@ -1805,37 +1780,22 @@
     background: var(--surface);
   }
   .chk {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
   }
   .strongdl {
-    margin-top: 8px;
+    margin-top: var(--space-3);
     line-height: 1.6;
   }
   .err {
     color: var(--loss);
-    margin-left: 6px;
-  }
-  .ya {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 4px 8px;
-    padding: 3px 0;
-    font: var(--secondary);
-  }
-  .yam {
-    min-width: 92px;
-  }
-  .yao {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    margin-left: var(--space-2);
   }
   .use {
+    transition: color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     background: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    padding: 1px 7px;
+    padding: 1px var(--space-2);
     color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
@@ -1847,15 +1807,15 @@
   }
   .alist {
     list-style: none;
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     padding: 0;
   }
   .alist li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 48px auto;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 2px 0;
+    padding: var(--space-1) 0;
     font: var(--secondary);
   }
   .lt,
@@ -1883,7 +1843,7 @@
     font-size: 11px;
   }
   .sched {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
     color: var(--text-2);
   }
   .queue ol {
@@ -1894,8 +1854,8 @@
   .queue li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 84px;
-    gap: 10px;
-    padding: 2px 0;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -1918,7 +1878,7 @@
   .opts {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    gap: 6px 12px;
+    gap: var(--space-2) var(--space-4);
     align-items: center;
     border-bottom: 0;
   }
@@ -1932,7 +1892,7 @@
   }
   .foot {
     flex: none;
-    padding: 14px 20px;
+    padding: var(--space-4) var(--space-6);
     border-top: 1px solid var(--border);
     display: flex;
   }
@@ -1940,23 +1900,23 @@
     flex: 1;
   }
   .foot.two {
-    gap: 8px;
+    gap: var(--space-3);
   }
   .sumrow {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .heading {
     font: var(--heading);
-    margin: 6px 0 8px;
+    margin: var(--space-2) 0 var(--space-3);
   }
   .fb {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 4px;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-1);
     color: var(--text-2);
   }
   .fb.wrong {
@@ -1982,10 +1942,10 @@
     font: var(--secondary);
   }
   .score dd {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     font-weight: 500;
   }
   .res p {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
   }
 </style>

@@ -193,9 +193,10 @@
     {:else if !setup}
       <p class="none">Your Spar games could not be read.</p>
     {:else if setup.games.length === 0}
-      <p class="none">{NO_SPAR_GAMES}</p>
+      <p class="none arrive">{NO_SPAR_GAMES}</p>
     {:else}
-      <ul aria-label="Spar games">
+      <!-- DESIGN-1 C4 (DS-D): the list (or the empty line) fades in as it replaces the placeholder -->
+      <ul class="arrive" aria-label="Spar games">
         {#each setup.games as g (g.gameId)}
           {@const r = sparGameRow(g)}
           <li>
@@ -216,7 +217,7 @@
   .spar {
     display: grid;
     grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    gap: 24px;
+    gap: var(--space-7);
     align-items: start;
   }
   .panel {
@@ -228,8 +229,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
     min-height: 44px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--border);
@@ -248,10 +249,10 @@
     white-space: nowrap;
   }
   .body {
-    padding: 14px 16px 4px;
+    padding: var(--space-4) var(--space-5) var(--space-1);
   }
   .intro {
-    margin: 0 0 16px;
+    margin: 0 0 var(--space-5);
     color: var(--text-2);
     font: var(--secondary);
     max-width: 640px;
@@ -259,13 +260,13 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .row {
     display: grid;
     grid-template-columns: 96px minmax(0, 1fr);
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     min-height: 30px;
     min-width: 0;
   }
@@ -273,7 +274,7 @@
     align-items: start;
   }
   .row.top .lbl {
-    padding-top: 4px;
+    padding-top: var(--space-1);
   }
   .lbl {
     color: var(--text-3);
@@ -282,8 +283,8 @@
   .aims {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     max-width: 100%;
@@ -298,7 +299,7 @@
   .row :global(.seg button) {
     flex: 1 1 0;
     min-width: 0;
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-3);
     text-align: center;
   }
   .row :global(.seg button[aria-checked='true']),
@@ -311,14 +312,15 @@
     background: transparent;
     color: var(--text-3);
     border: 0;
-    border-radius: 4px;
-    padding: 3px 9px;
+    border-radius: var(--radius-board);
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     cursor: pointer;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .aims button:hover {
     color: var(--text);
@@ -334,7 +336,7 @@
   .str {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
     align-items: stretch;
     min-width: 0;
   }
@@ -344,7 +346,7 @@
     font: var(--secondary);
   }
   .err {
-    margin: 10px 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--loss);                          /* UX-2 (29): an error, red as the area's others (was text-2) */
     font: var(--secondary);
   }
@@ -352,8 +354,8 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
-    padding: 14px 16px 16px;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-5) var(--space-5);
     min-width: 0;
   }
   .startbtn {
@@ -361,17 +363,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
+    gap: var(--space-3);
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
-    padding: 7px 14px;
+    padding: var(--space-2) var(--space-4);
     color: var(--primary-ink);
     font: var(--body-strong);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): as ui/Button */
   }
   .startbtn:hover {
-    background: #ffffff;
+    background: var(--primary-hover); /* DESIGN-1 (DS-C): ui/Button's primary hover (was #ffffff, from before the token) */
+    border-color: var(--primary-hover);
   }
   .quiet {
     color: var(--text-3);
@@ -389,7 +393,7 @@
   }
   .none {
     margin: 0;
-    padding: 14px 16px 16px;
+    padding: var(--space-4) var(--space-5) var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -406,18 +410,19 @@
     height: 40px;
     display: grid;
     grid-template-columns: 56px 64px minmax(0, 1fr) auto;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     background: none;
     border: 0;
     color: var(--text);
     font: var(--body);
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
-  .grow:hover {
-    background: var(--raised);
+  .grow:hover:not(:disabled) {
+    background: var(--raised);                   /* DESIGN-1 C4: a disabled row (no onopen) does not light */
   }
   .grow:disabled {
     cursor: default;

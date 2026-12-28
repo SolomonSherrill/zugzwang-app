@@ -6,9 +6,11 @@
     plain?: boolean
   }
   let { keys, plain = false }: Props = $props()
+  import { touch } from '../web/touch.svelte'
 </script>
 
-<kbd class:plain>{keys}</kbd>
+<!-- WEB-1c C4: no key hints on a touch screen (the website only; touch.on is false in the app) -->
+{#if !touch.on}<kbd class:plain>{keys}</kbd>{/if}
 
 <style>
   kbd {
@@ -17,7 +19,7 @@
     color: var(--text-3);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-board);
-    padding: 0 5px;
+    padding: 0 var(--space-1);
   }
   kbd.plain {
     border: 0;

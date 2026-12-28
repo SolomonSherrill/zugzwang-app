@@ -133,6 +133,8 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
             self._tasks: list[dict] = []
             self._turn = 0
             self._engine_held = False                       # a why-now judgement is using the engine: reviews wait
+            self._relabelling = False                       # BRIL-6 E1: the kept reviews' relabel is under way
+            self._relabel_again = False                     # asked for again meanwhile (a library imported): another pass at its end
             self._sync = web_runners.WebSync(self)
             self._sync.on_finished = self._after_sync
 
@@ -143,6 +145,7 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
             db_path.parent.mkdir(parents=True, exist_ok=True)
             self._db_path = db_path
             self._db = Database(db_path)
+            self._repair_accuracies("start")
             self._openings = OpeningsBook()
             self._trainer_openings = self._openings
             # WEB-1 C: the coach's overview and Practice items, built in steps (as main.py's _boot wires the desktop's)
@@ -157,6 +160,27 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
             common._emit("ready", {"ok": True, "error": None, "protocol": common.PROTOCOL_VERSION,
                                    "stockfish": engine_name(state["kind"]) if state["run"] else None, "web": True,
                                    "engine": state["kind"] if state["run"] else None, "layout": state["layout"]})
+            self._start_relabel()
+
+        def _start_relabel(self) -> None:
+            """BRIL-6 E1: reviews of an older classifier version, kept in this browser or just imported, relabelled in steps in the
+            background (`web_runners.relabel_reviews`). A failure here never stops the site."""
+            try:
+                from zugzwang.core import relabel
+                if self._relabelling:
+                    self._relabel_again = True
+                    return
+                if self._db is None or not (
+                        relabel.stale_run_ids(self._db._conn) or web_runners.stale_facts(self._db._conn)):
+                    return
+                self._relabelling = True
+                self.add_task("relabel", web_runners.relabel_reviews(self))
+            except Exception:
+                logging.getLogger(__name__).exception("relabel not started")
+
+        def _after_library_import(self, out: dict) -> None:
+            self._start_relabel()                           # an imported library's reviews may be older
+            super()._after_library_import(out)
 
         def attach_engine(self, run, engines_=None, kind_: str = "full", layout_: str = "worker",
                           sha256: str | None = None) -> dict:
@@ -324,6 +348,11 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
             self._coach_refill_running = True
             self.add_task("coach-refill", web_runners.coach_refill(self))
 
+        def _cost_runner(self):
+            if self._cost is None:
+                self._cost = web_runners.WebCost(self)
+            return self._cost
+
         def _why_now_runner(self):
             if self._why_now is None:
                 self._why_now = web_runners.WebWhyNow(self)
@@ -470,6 +499,20 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
             self._library_merge(req_id, path)
             drop()
 
+        def _repair_accuracies(self, when: str) -> None:
+            """ACC-FIX C3 (core/accuracy_repair.py): stored reviews whose accuracy is not a value in 0-100, worked out again from
+            their stored moves; nothing is written when there is nothing to repair. A failure here never stops the site.
+            REAL-FIX C3 (core/real_repair.py): with them, every other REAL: the puzzle rating replayed from the attempts where a bad
+            read left its mark (never a clean library), the others recomputed or NULL when out of range."""
+            from zugzwang.core import real_repair
+            try:
+                out = real_repair.repair(self._db, rating=True)
+                acc = out.get("accuracies") or {}
+                if acc.get("repaired") or acc.get("failed") or (out.get("rating") or {}).get("replayed"):
+                    logging.getLogger(__name__).warning("REAL repair at %s: %s", when, out)
+            except Exception:
+                logging.getLogger(__name__).exception("REAL repair at %s failed", when)
+
         def library_flush(self) -> str:
             """Called by the worker before it copies the library out (Download my library): what this connection wrote is
             committed, so the file is whole; returns the file's name in the browser's storage."""
@@ -481,6 +524,7 @@ def build(engine_run=None, engines=None, kind: str = "lite", layout: str = "one"
         def library_close(self) -> None:
             """Called by the worker before it deletes everything on this browser: no task or review runs on, and the
             database is closed (its files are let go)."""
+            self._relabel_again = False                     # a relabel dropped here must not start its next pass
             self._tasks.clear()
             self._drop_jobs()
             if self._db is not None:

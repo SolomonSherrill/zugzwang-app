@@ -13,6 +13,8 @@ class OpponentsMixin:
                            speed: str | None, score: float | None, moments: list, reason: str | None) -> None:
         """COACH-3: the opponent's record of one finished game (opponent_games)."""
         import json as _json
+        from zugzwang.core import real_guard
+        real_guard.check("score", score, "a game's score")      # ACC-FIX C2
         self._conn.execute(
             "INSERT OR REPLACE INTO opponent_games (game_id, opponent, engine, model, label, target, shown, option, aim,"
             " speed, score, moments, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

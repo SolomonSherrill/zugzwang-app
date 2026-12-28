@@ -4,6 +4,7 @@
  * statistic, it only chooses how to show one.
  */
 import type { InsightsMonth, InsightsV2, QualityClassV2 } from '../api'
+import { accuracyText } from '../accuracy'
 
 export type Timeframe = '7d' | '30d' | '1y' | 'all'
 export const TIMEFRAMES: { value: Timeframe; label: string }[] = [
@@ -60,7 +61,7 @@ export function sparkPoints(pts: [number, number][], n = 12, w = 84, h = 26): st
 
 /** A stat's monthly figure as its readout shows it: "76.4", "52.1%", "1.29", "120". */
 export function statValueText(key: MonthKey, v: number): string {
-  if (key === 'accuracy') return v.toFixed(1)
+  if (key === 'accuracy') return accuracyText(v, 'insights month')      // ACC-FIX C2 (accuracy.ts)
   if (key === 'winRate') return `${v.toFixed(1)}%`
   if (key === 'blundersPerGame') return v.toFixed(2)
   return fmtInt(v)

@@ -30,6 +30,8 @@ from .classification import WPL_GREAT_GAP, win_prob, wpl
 from dataclasses import replace
 
 from .compose import _engine_output, explain_ply_full, run_plies
+from .explain_brilliant import of as brilliant_why
+from .explain_loss import loss_of
 from .explain import stored_ply_row
 from .explain_text import (
     CAPTURE_CLAIM_KINDS, ERROR_CLASSES, UNKNOWN_SIDE, _numbered_line, _only_move_first,
@@ -754,6 +756,7 @@ def build_report(
                            "hard_only_move": getattr(m, "hard_only_move", None)}
                    for m in moves}
     finals = list(final_lines or ())
+    row_at = {m.ply: m for m in moves}
     # One run for every ply, so whether a ply's callout shows an engine-line claim is
     # computed once (`compose.run_plies` caches it).
     run0 = run_plies(rows_by_ply, moves[0].ply if moves else 0, finals)
@@ -775,11 +778,35 @@ def build_report(
             rendered[i] = pairs_at(i)
         return rendered[i]
 
+    def loss_said(i: int):
+        """EXPLAIN-FIX-2 X11: the plain loss the callout says for move *i* where it says nothing else (`explain_loss.loss_of`), or None."""
+        ply = moves[i].ply
+        if run0.engine_claim is not None and run0.engine_claim(ply):
+            if isinstance(_engine_output(rows_by_ply, ply, finals), ProvenClaim):
+                return None
+        elif rendered_at(i):
+            return None
+        return loss_of(rows_by_ply, ply, you or UNKNOWN_SIDE, finals)
+
+    def lost_at(i: int):
+        """The loss said for move *i* (`loss_said`) where it is a piece dropped, with none given back for it, or None.
+        SHIP-3 B: a knight, bishop, rook or queen only, as GR2-2 and R5 say "a piece": since SHIP-2 the callout also names a lost pawn
+        ("7...bxa2 wins a pawn."), which decided no game here and has no clause ("a clause whose field is absent is left out")."""
+        got = loss_said(i)
+        return got if got is not None and got.piece in _PIECES and not got.priced else None
+
     def claims_a_piece(i: int) -> bool:
         """Any claim in the callout for move *i* that the opponent wins a knight, bishop,
         rook or queen because of it, traded or not ("a rook and a pawn for the knight",
-        "The bishop on f4 is still hanging")."""
+        "The bishop on f4 is still hanging"). SHIP-3 B: a settled loss too, the piece that falls next
+        among them ("16...Qxg2 wins a pawn and forks the rook and knight, and the rook falls next")."""
         ply = moves[i].ply
+        if lost_at(i) is not None:
+            return True
+        said = loss_said(i)
+        if said is not None and said.form == "settled" and (
+                said.piece in _PIECES or (said.also and said.also[0][1] in _PIECES)):
+            return True
         if run0.engine_claim is not None and run0.engine_claim(ply):
             out = _engine_output(rows_by_ply, ply, finals)
             return (isinstance(out, ProvenClaim) and out.subject == "played"
@@ -794,6 +821,8 @@ def build_report(
         engine-line claim's pieces taken less given, or the largest piece a capture-claim
         rule sentence names."""
         ply = moves[i].ply
+        if (lost := lost_at(i)) is not None:
+            return _VALUE[lost.piece]
         if run0.engine_claim is not None and run0.engine_claim(ply):
             out = _engine_output(rows_by_ply, ply, finals)
             if isinstance(out, ProvenClaim):
@@ -813,6 +842,8 @@ def build_report(
         such a piece. Read off what the callout shows, so the report never names a move
         for a loss the callout does not state. Empty: no such claim."""
         ply = moves[i].ply
+        if (lost := lost_at(i)) is not None:
+            return {lost.reply} if lost.reply else set()
         if run0.engine_claim is not None and run0.engine_claim(ply):
             out = _engine_output(rows_by_ply, ply, finals)
             if (isinstance(out, ProvenClaim) and out.subject == "played"
@@ -844,6 +875,10 @@ def build_report(
             full = explain_ply_full(rows_by_ply, p.ply, you or UNKNOWN_SIDE,
                                     final_lines=finals)
             sentences = [text for _src, text in full.shown_claims]
+            # SHIP-2 F: a brilliant's reason, as the callout shows it
+            shines = brilliant_why(row_at, p.ply, finals, you or UNKNOWN_SIDE)
+            if shines is not None and (shines.kind == "M" or not sentences):
+                sentences = [shines.text]
             descriptions = [str(text) for _k, text in full.descriptions]
             reply = None
             if you is not None and mover != you and i + 1 < n and plies[i + 1].ply == p.ply + 1:
@@ -1246,6 +1281,8 @@ def build_report(
         such piece a capture-claim rule sentence names for that capture. None where the
         claim names none or more than one: the clause is then left out."""
         ply, nxt = moves[i].ply, plies[i + 1].played
+        if (lost := lost_at(i)) is not None:
+            return _LETTER_WORDS[lost.piece]
         if run0.engine_claim is not None and run0.engine_claim(ply):
             out = _engine_output(rows_by_ply, ply, finals)
             took = [t.upper() for t in getattr(out, "took", ()) if t.upper() in _PIECES]

@@ -26,7 +26,11 @@ from typing import NamedTuple, Sequence
 # label written today. Bump it with any change that can alter a label, and say in the
 # commit which rows it affects. NULL in the column means "written before the write path
 # stamped one" — every run from I3 until 2026-11-07 (W9, W22).
-CLASSIFIER_VERSION = 15  # 15: SHIP-1 B, BRIL-4B's two brilliant rules on (owner's read 2026-12-10: rule 1 18 of 18, rule 2 7 of 8;
+CLASSIFIER_VERSION = 16  # 16: BRIL-6 (owner, 2026-12-26: "go"; BRILLIANT.md "BRIL-6"), three rules on: D (`CONFIRMED_BETTER` below; his read
+                         # 20 of 20), X (config.BRILLIANT_EXCHANGE_ATTACK, the exchange given up for an attack, read three or five plies in;
+                         # 14 of 15) and M (config.BRILLIANT_MATE_THREAT, without check, captures of a piece or obvious mates). A ply whose
+                         # depth-22 searches are not stored (`verify_*`, `deep_json`) keeps version 15's label until the brilliant
+                         # catch-up searches it. 15: SHIP-1 B, BRIL-4B's two brilliant rules on (owner's read 2026-12-10: rule 1 18 of 18, rule 2 7 of 8;
                          # BRILLIANT.md "SHIP-1"): BRILLIANT_MATE_IS_THE_MOVE, a move whose own stored line is a forced mate no
                          # other stored line gives skips the mate gate and the ceiling; BRILLIANT_CEILING_WITHOUT_MOVE, the 0.90
                          # ceiling reads the best stored line other than the move; a ply whose new candidate lacks its depth-22
@@ -55,6 +59,13 @@ CLASSIFIER_VERSION = 15  # 15: SHIP-1 B, BRIL-4B's two brilliant rules on (owner
                          # live run carried 5). 5: K1, J1 only for a material event, never a missed mate (2026-11-14;
                          # every live run carried 4). 4: brilliant B4b (G1, H2), F1's measure in
                          # labelling (H3), and J1 (a delayed capture is not a miss), 2026-11-13
+
+
+# D (BRIL-5; ON since version 16, BRIL-6, owner 2026-12-26: his read, 20 of 20; BRILLIANT.md "BRIL-5" Q8): a move the depth-22 search
+# confirms better than the engine's stored best move is never labelled below "best", and meets the brilliant, great and best rules at its
+# confirmed value (`labelling.confirmed_label`). Depth 14, reading the hash of the game's earlier searches, can miss what the played move
+# does (Reti's 9. Qd8+, mate in 3, was "excellent"). The searches are stored per ply (`verify_*`, `deep_json`).
+CONFIRMED_BETTER = True
 
 
 # ── Constants (overridable via config) ───────────────────────────────────────

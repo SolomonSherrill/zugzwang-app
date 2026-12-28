@@ -220,6 +220,8 @@ describe.skipIf(!ready)(`UX-2 B review [${harnessBrowserName}]`, () => {
     await page.locator('[data-testid="review-pane-switch"]').getByRole('radio', { name: 'Explorer' }).click()
     const x = page.locator('[data-testid="review-explorer"]')
     await x.locator('.wdb .d').first().waitFor()
+    // DESIGN-1: hovers and arrivals now move on the motion tokens: read the colours once they have settled (finite animations only)
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))))
     const d = await x.locator('.wdb .d').first().evaluate((e) => ({ color: getComputedStyle(e).color, bg: getComputedStyle(e).backgroundColor, size: getComputedStyle(e).fontSize }))
     expect(d).toEqual({ color: 'rgb(255, 255, 255)', bg: 'rgb(113, 113, 122)', size: '11px' })
     expect(await contrast(page, '[data-testid="review-explorer"] .wdb .d', d.bg)).toBeGreaterThanOrEqual(4.5)

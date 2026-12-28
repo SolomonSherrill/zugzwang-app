@@ -152,7 +152,7 @@
       </ul>
     {:else if friends.length}
       <div class="grid colhead" aria-hidden="true"><span>Friend</span><span>Ratings</span><span>Won, drawn, lost</span><span>Last game</span><span></span></div>
-      <ul>
+      <ul class="arrive">
         {#each friends as f (f.handle)}
           {@const p = presence(f, now)}
           <li class="fli">
@@ -245,8 +245,8 @@
     flex: none;
     box-sizing: content-box;
     width: 104px;
-    margin-left: 20px;
-    padding-right: 16px;
+    margin-left: var(--space-6);
+    padding-right: var(--space-5);
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -259,10 +259,10 @@
     z-index: 30;
   }
   .page {
-    padding: 20px 28px 28px;
+    padding: var(--space-6) var(--space-8) var(--space-8);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
     max-width: 1180px;
     width: 100%;
     box-sizing: border-box;
@@ -270,14 +270,14 @@
   .add {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .search {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     width: 320px;
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     box-sizing: border-box;
     border: 1px solid var(--border-control);                         /* UX-1 C (friends#24): an input's border */
     border-radius: var(--radius-control);
@@ -315,7 +315,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
   }
   .phead.bordered {
     border-bottom: 1px solid var(--border);
@@ -346,9 +346,9 @@
     box-sizing: content-box;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     height: 48px;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     border-top: 1px solid var(--divider);
   }
   .req.first {
@@ -370,9 +370,9 @@
   .grid {
     display: grid;
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) 120px 84px 104px;
-    gap: 20px;
+    gap: var(--space-6);
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
   }
   .colhead {
     box-sizing: content-box;
@@ -439,10 +439,10 @@
     font: var(--secondary);
   }
   .empty {
-    padding: 0 16px 16px;
+    padding: 0 var(--space-5) var(--space-5);
   }
   .link:disabled {
-    color: var(--text-3);
+    color: var(--disabled-control);   /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
     cursor: default;
   }
   /* UX-2 (60): a row's own error, in the place of its time (a request) or after its Unblock */
@@ -491,10 +491,13 @@
   .link {
     background: none;
     border: 0;
-    padding: 0 4px;
+    padding: 0 var(--space-1);
     color: var(--yours);                         /* OPEN-6 E: a text link */
     text-decoration: underline;
     font: inherit;
     cursor: pointer;
+  }
+  .link:hover:not(:disabled) {
+    color: var(--text);                          /* DESIGN-1 C4: a text link's hover, as the app's other links (Home, Coach, Flag this) */
   }
 </style>

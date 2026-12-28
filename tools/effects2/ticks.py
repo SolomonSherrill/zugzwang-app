@@ -216,6 +216,10 @@ cards.forEach(c=>{
    if(on){b.setAttribute('aria-pressed','true');c.querySelector('.tick[data-k="'+b.dataset.k+'"]').checked=true;c.querySelector('.nonebox').checked=false;}tally();}));
  c.querySelector('.nonebox').addEventListener('change',e=>{if(e.target.checked){c.querySelectorAll('.tick').forEach(t=>t.checked=false);
    c.querySelectorAll('.star').forEach(x=>x.setAttribute('aria-pressed','false'));}tally();});});
+const K='zz-effects2-ticks-v1';let st=[];try{st=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+st.forEach(x=>{const c=cards.find(y=>y.dataset.id===x.id);if(!c)return;c.querySelectorAll('.tick').forEach(t=>t.checked=x.inc.includes(+t.dataset.k));
+ c.querySelectorAll('.star').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.k===x.star)));c.querySelector('.nonebox').checked=x.none;});
+const keep=()=>{try{localStorage.setItem(K,JSON.stringify(cards.map(state)))}catch(e){}};document.addEventListener('click',keep);document.addEventListener('change',keep);
 document.getElementById('copy').addEventListener('click',async()=>{const s=cards.map(state);
 const lines=s.map(x=>x.id+'\t'+(x.none?'none':(x.inc.length?'include '+x.inc.join(','):'-'))+'\t'+(x.star?'main '+x.star:'main -'));
 const txt='EFFECTS-2 ticks v1 ({N} moves; in the key, T teaching, H held back)\n'+lines.join('\n')+'\nkey\n'+KEY;

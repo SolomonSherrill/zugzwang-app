@@ -1,5 +1,5 @@
 /**
- * COST-3 C (dev builds only, build.SHOW_COST): the moves' costs asked of the sidecar (`move_cost`, `move_cost_line`) and kept by key.
+ * COST-3 C, COST-6 E (build.SHOW_COST; which sets answer: the sidecar's config.COST_SETS): the moves' costs asked of the sidecar (`move_cost`, `move_cost_line`) and kept by key.
  * An answer is at once (the texts, or "none") or "pending", and then the texts arrive as a `move_cost` event, as move labels do: the
  * card shows what it shows today until they come. A key is asked once.
  */

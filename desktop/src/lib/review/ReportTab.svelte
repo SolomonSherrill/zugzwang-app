@@ -18,6 +18,7 @@
     evalAfter, afterValue, formatEval, lineEval, moveLabel, patternKey, patternsByPly, phaseBands, swingWords, type PhaseBand, type Side,
   } from './reviewModel'
   import { isQualityClass } from '../ui/moveQuality'
+  import { DASH, accuracyText, reportRunFaults } from '../accuracy'
   import FlagThis from '../FlagThis.svelte'
   import LevelLines from './LevelLines.svelte'
   import { levelOfferDone, levelOfferLine, markLevelOffer } from './levelOffer'
@@ -100,6 +101,7 @@
   const cols: Side[] = $derived(you ? [you, you === 'white' ? 'black' : 'white'] : ['white', 'black'])
   const colName = (s: Side) => (s === you ? 'You' : names[s])
   const acc = (s: Side) => (s === 'white' ? game.analysis?.whiteAccuracy : game.analysis?.blackAccuracy) ?? null
+  $effect(() => reportRunFaults(game.analysis))      // ACC-FIX C2 (accuracy.ts)
   const phaseAcc = (s: Side, ph: 'opening' | 'middlegame' | 'endgame') => extras?.accuracyByPhase?.[s][ph] ?? null
   const reached = $derived(new Set(bands.map((b) => b.phase.toLowerCase())))
 
@@ -169,7 +171,7 @@
         <dt>Accuracy</dt>
         {#each cols as s, i (s)}
           <dd class="big" class:opp={i === 1}>
-            {#if acc(s) !== null}<button type="button" class="link" title="Move counts" onclick={oncounts}>{acc(s)!.toFixed(1)}</button>{:else}–{/if}
+            {#if accuracyText(acc(s), 'review report', game.analysis?.summary?.[s]?.accuracy) !== DASH}<button type="button" class="link" title="Move counts" onclick={oncounts}>{accuracyText(acc(s), 'review report')}</button>{:else}–{/if}
           </dd>
         {/each}
       </div>
@@ -180,7 +182,7 @@
               <dt>{label}</dt>
               {#each cols as s, i (s)}
                 {@const v = phaseAcc(s, ph as 'opening')}
-                <dd class:opp={i === 1}>{v === null ? '–' : Math.round(v)}</dd>
+                <dd class:opp={i === 1}>{v === null || accuracyText(v, 'review phases') === DASH ? '–' : Math.round(v)}</dd>
               {/each}
             </div>
           {/if}
@@ -344,17 +346,17 @@
   .report {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-5);
   }
   /* LEVEL-1 C: the Maia model's download, offered once */
   .offer {
-    padding: 12px 14px;
+    padding: var(--space-4) var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--surface);
   }
   .offer p {
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-3);
     color: var(--text-2);
   }
   .offerjob {
@@ -368,14 +370,14 @@
     line-height: 1.4;
   }
   .sub {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-2);
   }
   .meta {
-    margin-top: 3px;
+    margin-top: var(--space-1);
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: var(--space-1) var(--space-4);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -386,7 +388,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .hint {
     color: var(--text-3);
@@ -398,7 +400,7 @@
     grid-template-columns: minmax(0, 1fr) 60px 60px;
   }
   .cols {
-    padding-bottom: 4px;
+    padding-bottom: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -419,11 +421,11 @@
     color: var(--text-2);
   }
   .row {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     align-items: baseline;
   }
   .row.top {
-    padding: 6px 0;
+    padding: var(--space-2) 0;
     border-top: 1px solid var(--border);
   }
   .row.top dt {
@@ -431,7 +433,7 @@
   }
   .row.phase dt {
     color: var(--text-2);
-    padding-left: 12px;
+    padding-left: var(--space-4);
   }
   /* UX-2 (22): the accuracy figure on the scale (was 17 px / 500): the heading's 15 px / 600 */
   .big {
@@ -454,7 +456,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   h2 {
     margin: 0;
@@ -482,14 +484,14 @@
   li.open {
     scroll-margin-bottom: 16px;
     background: var(--surface);
-    margin: 0 -10px;
-    padding: 0 10px;
+    margin: 0 calc(-1 * var(--space-3));
+    padding: 0 var(--space-3);
   }
   .kmrow {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 4px;
+    column-gap: var(--space-1);
   }
   .km {
     flex: 1;
@@ -498,9 +500,9 @@
     display: grid;
     /* UX-2 (19): the label's track grows past 100 px for a long label ("104... exd1=Q+", about 117 px) */
     grid-template-columns: 12px 16px minmax(100px, max-content) minmax(0, 1fr) auto 36px;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 9px 0;
+    padding: var(--space-3) 0;
     background: none;
     border: 0;
     text-align: left;
@@ -515,7 +517,7 @@
   .av {
     width: 16px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-round);
     background: var(--selected);
     color: var(--text-2);
     font-size: 9px;
@@ -531,12 +533,13 @@
   .mv {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     font-weight: 500;
     white-space: nowrap;
   }
   .sw {
     color: var(--text-2);
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the row's hover on the fast speed */
   }
   li.open .sw,
   .km:hover .sw {
@@ -545,7 +548,7 @@
   .kind {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -558,23 +561,23 @@
     padding: 0 0 12px 44px;
   }
   .say {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     color: var(--chart-line);
   }
   .cmp {
-    margin: 4px 0 2px;
+    margin: var(--space-1) 0 var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
   .reply {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
   }
   .evals {
     display: flex;
-    gap: 10px;
-    margin-bottom: 10px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
     font: var(--secondary);
     color: var(--text-3);
     min-width: 0;
@@ -589,14 +592,14 @@
     text-overflow: ellipsis;
   }
   .verdict {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
   }
   .acts {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .context p {
-    margin: 0 0 4px;
+    margin: 0 0 var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -607,13 +610,13 @@
     padding: 0;
   }
   .patterns li {
-    padding: 10px 0;
+    padding: var(--space-3) 0;
     border-top: 1px solid var(--border);
   }
   .pt {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
   }
   .pname {
@@ -642,27 +645,28 @@
     font: var(--secondary);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .pmove:hover {
     color: var(--text);
   }
   .patterns .say {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
   }
   .hist {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .pnote {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .theme {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 6px;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-2);
   }
 </style>

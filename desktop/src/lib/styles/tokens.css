@@ -18,7 +18,7 @@
   --text-2: #a1a1aa; /* Secondary text: descriptions, opponent figures, idle buttons. 7.6:1 on bg. */
   --text-3: #85858f; /* Muted labels, captions, move numbers. 5.2:1 on bg, 4.9:1 on surface; not on selected. */
   --disabled: #4a4b52; /* Zero counts, separators like '/'. Not for text anyone must read (2.2:1). */
-  --disabled-control: #6b6c73; /* A disabled control's label (WEB-1 E: was disabled, 1.9:1 on raised): 3.6:1 on bg, 3.2:1 on raised, still well under text-3. */
+  --disabled-control: #84848b; /* A disabled control's label. DESIGN-1 (DS-C, WCAG AA): 5.09:1 on bg, 4.53:1 on raised, 4.83:1 on surface (was #6b6c73, 3.2:1 on raised; WEB-1 E's #4a4b52 before that, 1.9:1). As light as text-3, so a disabled control is told apart by its quiet border, no fill and no hover, not by a fainter label. */
   --focus: #8b8ff8; /* Keyboard focus ring, 2px with 1px offset. The one non-semantic hue. */
   --yours: #8b8ff8; /* What is yours (OPEN-6, owner 2026-12-01): progress fills (learned), work in progress (a running job's bar or ring: FIX-1 F7), counts waiting for you, the active sidebar item, the selected tab and row, links. Never the board, move lists, quality labels, evals, charts or the primary button. */
   --yours-mid: rgba(139,143,248,0.45); /* The lighter part of a progress fill: what is being learned. */
@@ -91,6 +91,13 @@
   --radius-control: 6px; /* Buttons, chips, inputs, rows, segmented controls. */
   --radius-panel: 8px; /* Panels, tables, the command menu, popovers. */
   --radius-round: 9999px; /* Move-quality icons, status dots, avatars. */
+  /* motion */
+  --motion-fast: 120ms; /* A control's state changing: colour, hover, press, a progress bar's width (DESIGN-1). */
+  --motion-standard: 180ms; /* Something arriving: menus, dialogs, toasts and notices, a card's height, newly loaded content fading in (DESIGN-1). */
+  --motion-slow: 420ms; /* A value the eye follows on the board: the eval bar's height, the game-end king's tip (DESIGN-1). */
+  --motion-loop: 1200ms; /* One cycle of something waiting: a loading pulse or shimmer, a spinner turn, an indeterminate bar (DESIGN-1). */
+  --ease: cubic-bezier(0.2, 0, 0, 1); /* The one easing for every transition and arrival: a quick start, a soft stop (DESIGN-1). Loops use it too; only the spinner keeps linear (an even turn). */
+  --delay-tooltip: 400ms; /* How long the pointer rests on a control before its tooltip shows (DESIGN-1, his list: tooltips wait, so none flickers across a row of icons). Keyboard focus shows it at once. */
   /* shadow */
   --shadow-popover: 0 16px 40px rgba(0,0,0,0.5); /* Popovers, the command menu, the shortcuts sheet and the notices only. Nothing else casts a shadow. */
   /* layout */

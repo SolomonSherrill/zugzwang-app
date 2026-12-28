@@ -71,12 +71,12 @@
     display: block;
     color: var(--text-3);
     font: var(--secondary);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .seg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
@@ -84,8 +84,8 @@
     flex: 1;
     background: transparent;
     border: 0;
-    border-radius: 4px;
-    padding: 6px 10px;
+    border-radius: var(--radius-board);
+    padding: var(--space-2) var(--space-3);
     color: var(--text-2);
     font: var(--body);
     cursor: pointer;
@@ -101,7 +101,7 @@
   .tcs {
     display: grid;
     grid-template-columns: 72px repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: var(--space-2);
     align-items: center;
   }
   .speed {
@@ -111,7 +111,7 @@
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 6px 0;
+    padding: var(--space-2) 0;
     color: var(--text-2);
     text-align: center;
     font: var(--body);

@@ -214,7 +214,8 @@ def capture(b: chess.Board, y: chess.Move, a: chess.Board, prev_capture_on: str 
         return [("N4", f"takes back the {name}", {"kind": "takes back"})]
     gain = VAL[took] - max(0, see(a, y.to_square, not c))
     if gain >= VAL[took]:
-        return [("N4", f"wins their {name}" if took == chess.QUEEN else f"wins a {name}", {"kind": "wins", "gain": gain})]
+        return [("N4", f"wins their {name}" if took == chess.QUEEN else f"wins a {name}",
+                 {"kind": "wins", "gain": gain, "piece": name})]
     if gain == 0 and VAL[mover] == VAL[took]:
         ph = f"trades {name}s" if mover == took else f"trades your {NAME[mover]} for their {name}"
         return [("N4", ph, {"kind": "trades", "gain": gain})]

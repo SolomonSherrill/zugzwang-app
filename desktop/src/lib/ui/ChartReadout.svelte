@@ -195,7 +195,7 @@
   .readout-box[role='slider']:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a focus ring hugging inline text keeps 2 px */
   }
   .guide {
     position: absolute;
@@ -209,7 +209,7 @@
     position: absolute;
     width: 7px;
     height: 7px;
-    margin: -3.5px 0 0 -3.5px;
+    margin: -3.5px 0 0 -3.5px; /* token-exempt: half the dot, so it is centred on its point */
     border-radius: var(--radius-round);
     background: var(--text);
     box-shadow: 0 0 0 2px var(--bg);
@@ -221,7 +221,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-1);
-    padding: 3px var(--space-3);
+    padding: var(--space-1) var(--space-3);
     background: var(--raised);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);

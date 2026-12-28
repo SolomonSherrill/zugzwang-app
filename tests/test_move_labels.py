@@ -70,7 +70,7 @@ def test_no_label_for_a_move_still_being_searched():
 
 def test_a_brilliant_appears_after_its_check(monkeypatch):
     """A candidate asks for its depth-22 search, shows its ladder label as checking, and turns brilliant once it holds."""
-    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None):
+    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None, deep=None):
         if ma.played_uci != "g1f3":
             return False
         r = verify(ma)
@@ -109,7 +109,7 @@ def test_the_runner_labels_as_positions_arrive_and_after_the_check(monkeypatch):
         return _fake_lines(MOVES, j)
     monkeypatch.setattr(ML, "search_position", fake_search)
 
-    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None):
+    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None, deep=None):
         r = verify(ma) if ma.played_uci == "g1f3" else None
         return r is not None
     monkeypatch.setattr(labelling, "brilliant", fake_brilliant)
@@ -156,7 +156,7 @@ def test_analysis_checks_run_at_once_on_the_label_engine(monkeypatch):
         return _fake_lines(MOVES, j)
     monkeypatch.setattr(ML, "search_position", fake_search)
 
-    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None):
+    def fake_brilliant(ma, after=None, *, rating=None, verify=None, declined=None, deep=None):
         r = verify(ma) if ma.played_uci == "g1f3" else None
         return r is not None
     monkeypatch.setattr(labelling, "brilliant", fake_brilliant)
@@ -304,7 +304,7 @@ E3 = ["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"]
 def _e3_runner(monkeypatch, screen):
     fens = ML.positions(chess.STARTING_FEN, E3)
     monkeypatch.setattr(ML, "search_position", lambda _e, fen, depth=ML.DEPTH: _fake_lines(E3, fens.index(fen)))
-    monkeypatch.setattr(labelling, "brilliant", lambda ma, after=None, *, rating=None, verify=None, declined=None: False)
+    monkeypatch.setattr(labelling, "brilliant", lambda ma, after=None, *, rating=None, verify=None, declined=None, deep=None: False)
     events: list[dict] = []
     runner = LR.LabelRunner(lambda: object(), lambda name, d: events.append(d), lambda: None, lambda s, fn: None)
     runner.request(LR.Job(key="e3", screen=screen, start_fen=chess.STARTING_FEN, moves=E3, from_index=0,

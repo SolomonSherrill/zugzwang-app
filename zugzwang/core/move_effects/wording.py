@@ -177,6 +177,33 @@ def new_zone_attackers(b: chess.Board, y: chess.Move, a: chess.Board, p0: chess.
     return sorted(s for s in K.FUNCS["king_attackers"](a, not c)[1] if origin(y, a, s) not in before)
 
 
+def king_words(a: chess.Board, squares: list[int]) -> str | None:
+    """EXPLAIN-FIX (round 2 of the markers): what the pieces on *squares* aim at, exactly: "their king" for a rook, bishop or queen on a line
+    with it (whatever stands between), "a square beside their king" where one only attacks a square next to it (a knight on e4, the king on
+    g1), None where one does neither."""
+    k = a.king(a.turn)
+    if k is None:
+        return None
+    beside = False
+    for s in squares:
+        pt = a.piece_type_at(s)
+        same = chess.square_file(s) == chess.square_file(k) or chess.square_rank(s) == chess.square_rank(k)
+        diag = abs(chess.square_file(s) - chess.square_file(k)) == abs(chess.square_rank(s) - chess.square_rank(k))
+        if (same and pt in (chess.ROOK, chess.QUEEN)) or (diag and pt in (chess.BISHOP, chess.QUEEN)):
+            continue
+        if not a.attacks_mask(s) & chess.BB_KING_ATTACKS[k]:
+            return None
+        beside = True
+    return "a square beside their king" if beside and len(squares) == 1 else "squares beside their king" if beside else "their king"
+
+
+def exact_aim(phrase: str, y: chess.Move, a: chess.Board, new: list[int]) -> str | None:
+    """`attack_phrase`'s or `joined_phrase`'s words with the king said as `king_words` finds it; None: nothing exact to say."""
+    said = [s for s in new if not lost(a, s, not a.turn)]
+    words = king_words(a, said)
+    return None if words is None else phrase.replace("their king", words)
+
+
 def attack_phrase(y: chess.Move, a: chess.Board, new: list[int]) -> tuple[str | None, str | None]:
     """B3: the attack on their king said by who joined it: ("aims your X at their king", "moved"), ("opens your X's line to their
     king", "uncovered"), or ("aims your X and Y at their king", "several")."""

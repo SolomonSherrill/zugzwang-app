@@ -17,9 +17,8 @@ describe('build flags', () => {
   it('Check my line is on, beta or not', () => {
     expect(SHOW_LINE_CHECK).toBe(true)
   })
-  // COST-3 C (owner, 2026-12-07): the move's cost in a dev build only; a packaged (beta) build shows what beta.30 shows
-  it('the move\'s cost is on exactly when the build is not the packaged one', () => {
-    expect(SHOW_COST).toBe(!BETA)
+  // COST-6 E, SHIP-2 C: asked in every build; which sets answer is the sidecar's (config.COST_SETS, tests/test_cost6_app.py): all three, everywhere
+  it('the move\'s cost is asked in every build', () => {
     expect(SHOW_COST).toBe(true)
   })
   // LEVEL-1 D3: the label counter in Analysis's move list in a dev build only

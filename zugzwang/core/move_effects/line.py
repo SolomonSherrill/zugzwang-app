@@ -21,7 +21,8 @@ SHOWN_PHASES = frozenset({"opening", "middlegame", "endgame"})
 
 
 def move_effects_rows(fen: str, uci: str, after: list[str], phase: str | None, prev_capture_on: str | None = None,
-                      card_says: bool = False, switches=EF.APP) -> list[dict]:
+                      card_says: bool = False, switches=EF.APP, owed: float | None = None, best: bool = False,
+                      mates: bool = False) -> list[dict]:
     """The move's effects (EFFECTS-2's, with B's wording and the app's switches), each with the hand order's size (size2)."""
     b = chess.Board(fen)
     y = chess.Move.from_uci(uci)
@@ -36,17 +37,18 @@ def move_effects_rows(fen: str, uci: str, after: list[str], phase: str | None, p
     mover_white = b.turn == chess.WHITE
     old = [e for e in X.filter_effects(cands["P0"], facts, lambda: (b, y, p0, a), after, card_says, mover_white, X.C_ALL)
            if e["lasting"]]
-    it = {"fen": fen, "uci": uci, "stored_after": after, "phase": phase}
+    it = {"fen": fen, "uci": uci, "stored_after": after, "phase": phase, "owed": owed, "best": best, "mates": mates}
     effs = EF.move_effects(it, old, facts, prev_capture_on, switches)
     moved = b.piece_type_at(y.from_square)
     return [{**e, "size2": EF.size_of(e, cands, mover_white, moved)} for e in effs]
 
 
 def move_line(fen: str, uci: str, after: list[str], phase: str | None, prev_capture_on: str | None = None,
-              card_says: bool = False, switches=EF.APP) -> str | None:
+              card_says: bool = False, switches=EF.APP, owed: float | None = None, best: bool = False,
+              mates: bool = False) -> str | None:
     """The line as Review shows it after the move's name ("develops your knight"), or None when the move has no effect to say.
     The phase gate is the caller's (`shown_in`)."""
-    rows = move_effects_rows(fen, uci, after, phase, prev_capture_on, card_says, switches)
+    rows = move_effects_rows(fen, uci, after, phase, prev_capture_on, card_says, switches, owed, best, mates)
     if not rows:
         return None
     inc, _ = EF.hand(rows)
@@ -108,11 +110,23 @@ def prev_capture_on(by_ply: dict, ply: int) -> str | None:
     return chess.square_name(pm.to_square) if pb.is_capture(pm) else None
 
 
-def game_line(by_ply: dict, ply: int, final_lines: list | None, card: dict | None, player_color: str | None = None) -> str | None:
+def owed(by_ply: dict, ply: int) -> float:
+    """EXPLAIN-FIX (round 1 of the markers): how many pawns' worth the captures just before *ply* cost its mover (0 when none did):
+    `claim_truth.base_before` less the balance now. A capture that only wins that back wins nothing."""
+    from zugzwang.core import claim_truth as T
+    m = by_ply[ply]
+    b = chess.Board(m.fen_before)
+    rows = {p: {"fen_before": r.fen_before, "played_uci": r.played_uci} for p, r in by_ply.items() if ply - 12 < p < ply}
+    return T.base_before(rows, ply, b, chess.Move.from_uci(m.played_uci)) - T.balance(b, b.turn)
+
+
+def game_line(by_ply: dict, ply: int, final_lines: list | None, card: dict | None, player_color: str | None = None,
+              silenced: bool = False) -> str | None:
     """The line of the played move at *ply* in a stored run (by_ply: ply -> MoveAnalysis), as Review and Analysis show it:
     None on a book move, a move labelled mistake, miss or blunder (FIX-2 B), a move with no stored line after it, and in a phase the line is not shown in (Lichess's divider over
     the run's boards). *card*: the ply's card (`card.build_card`'s), for F8. *player_color*: the game's side, for the voice
-    (`voiced`)."""
+    (`voiced`). *silenced*: EXPLAIN-FIX silenced the card's sentence (`compose`'s notes): the line is what it was beside it ("saves your
+    queen" is held back where the card said the queen falls, and stays so)."""
     from zugzwang.core.review_extras import phase_of_plies
     m = by_ply.get(ply)
     if m is None or m.is_book or not m.played_uci or not shown_for(m.classification):
@@ -124,6 +138,8 @@ def game_line(by_ply: dict, ply: int, final_lines: list | None, card: dict | Non
     phase = phase_of_plies([by_ply[p].fen_before for p in plies])[plies.index(ply)]
     if not shown_in(phase):
         return None
-    card_says = bool(card) and card.get("sentence") is not None
-    return voiced(move_line(m.fen_before, m.played_uci, after, phase, prev_capture_on(by_ply, ply), card_says), m.fen_before,
+    card_says = silenced or (bool(card) and card.get("sentence") is not None)
+    return voiced(move_line(m.fen_before, m.played_uci, after, phase, prev_capture_on(by_ply, ply), card_says,
+                            owed=owed(by_ply, ply), best=m.played_uci == m.best_uci,
+                            mates=(m.score_after_mate or 0) > 0), m.fen_before,
                   player_color)

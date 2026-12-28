@@ -7,6 +7,7 @@ import { dirname, resolve } from 'node:path'
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
+import { hoverOnlyWhereHover } from './scripts/hoverMedia'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const fixtures = process.env.ZUGZWANG_UI_FIXTURES ?? resolve(here, '..', 'review', 'ui_fixtures')
@@ -60,6 +61,8 @@ export default defineConfig({
   root: resolve(here, 'harness'),
   publicDir: fixtures,
   plugins: [svelte(), tailwindcss(), compileBeforeTests()],
+  // DESIGN-1 (DS-D): hover only where the pointer hovers, as the app's build (scripts/hoverMedia.ts)
+  css: { postcss: { plugins: [hoverOnlyWhereHover()] } },
   define: {
     __SIDECAR_SCRIPT__: JSON.stringify(''),
     // ZUGZWANG_HARNESS_BETA=1: a beta build's screens ("Flag this", the version line; BETA-4 B)

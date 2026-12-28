@@ -27,6 +27,11 @@ from datetime import datetime, timedelta, timezone
 from zugzwang.config import FIGURE_MIN_GAMES
 
 from .insights import _outcome, _wdl_record
+from .real_guard import ok as _real_ok
+
+
+def _acc(v):
+    return v if v is None or _real_ok("accuracy", v) else None
 
 WINDOW_DAYS = 30
 RECENT = 5
@@ -96,9 +101,10 @@ def puzzle_row(attempts: Sequence[tuple], current: float | None, now: datetime) 
     pts = []
     for at, before, after in attempts:
         t = parse_time(at)
-        if t is not None and after is not None:
+        # ACC-FIX C2: a stored rating outside its range is never shown (core/real_guard.py)
+        if t is not None and after is not None and _real_ok("puzzle_rating", after):
             pts.append((t, before, after))
-    if not pts or current is None:
+    if not pts or current is None or not _real_ok("puzzle_rating", current):
         return None
     pts.sort()
     start = now - timedelta(days=WINDOW_DAYS)
@@ -128,6 +134,8 @@ def summarize(rows: Sequence[tuple], now: datetime, reviewed_only: bool = False)
     accs: list[float] = []
     rated = []
     analysed = 0
+    # ACC-FIX C2: a stored accuracy outside 0-100 (or not a number) counts for nothing and is never shown (core/real_guard.py)
+    rows = [(*r[:10], _acc(r[10]), _acc(r[11]), r[12]) for r in rows]
     for (_id, played_at, color, result, _term, source, speed, pgn, _eco, _name,
          wa, ba, done) in rows:
         if done:

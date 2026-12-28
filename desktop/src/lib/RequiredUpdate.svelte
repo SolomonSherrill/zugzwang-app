@@ -103,16 +103,16 @@
     height: 6px;
     overflow: hidden;
     background: var(--track);
-    border-radius: 3px;
+    border-radius: var(--radius-round);
   }
   .fill {
     height: 100%;
     background: var(--primary);
-    transition: width 0.2s;
+    transition: width var(--motion-fast) var(--ease);
   }
   .fill.indeterminate {
     width: 30%;
-    animation: slide 1.4s ease-in-out infinite;
+    animation: slide var(--motion-loop) var(--ease) infinite;
   }
   @keyframes slide {
     from {

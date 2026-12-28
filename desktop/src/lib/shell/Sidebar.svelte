@@ -17,6 +17,27 @@
    * Puzzles).
    */
   import { PLATFORM } from '../platform'
+  import { reducedMotion } from '../prefs.svelte'
+  /** DESIGN-1b (his yes, count-pulse): a count that goes up pulses once (the shared d1-pop, app.css) */
+  // The last count each badge showed, kept outside the badge: a count gone to 0 removes the badge, so the next one (0 to N) is a
+  // new element and its rise is told on creation (checker round 2). The counts arrive as the app loads, from 0 like a real rise, so
+  // nothing pulses in the Sidebar's first LOADING_MS (checker round 3)
+  const seen: Record<string, number> = {}
+  const LOADING_MS = 4000
+  const born = performance.now()
+  function pulseOnRise(node: HTMLElement, a: { key: string; n: number }) {
+    const pulse = (next: number) => {
+      const last = seen[a.key]
+      if (last !== undefined && next > last && performance.now() - born > LOADING_MS && !reducedMotion()) {
+        node.classList.remove('d1-pop')
+        void node.offsetWidth
+        node.classList.add('d1-pop')
+      }
+      seen[a.key] = next
+    }
+    pulse(a.n)
+    return { update: (next: { key: string; n: number }) => pulse(next.n) }
+  }
   import { getApp, initGetApp } from '../web/getApp.svelte'
   import { hereOpponent } from '../spar/sparModel'
   import { onMount } from 'svelte'
@@ -43,12 +64,18 @@
     currentGameId?: number | null
     onnav: (r: NavRoute) => void
     onopengame?: (id: number) => void
-    onsearch: () => void
+    /** null: no command menu (WEB-1c C4: the website on a touch screen), so no search button */
+    onsearch: (() => void) | null
     /** COACH-2 D (ruling CB1): the activity line's click: open what a background job is about */
     onopenjob?: (t: JobTarget) => void
   }
   let { active, showOpenings, showFriends = false, friendsCount = 0, coachCount = 0, recent = null, currentGameId = null, onnav, onopengame, onsearch, onopenjob }: Props =
     $props()
+  // DESIGN-1b (count-pulse): a count of 0 (no badge) is remembered as 0, so its next rise pulses
+  $effect(() => {
+    if (!coachCount) seen.coach = 0
+    if (!friendsCount) seen.friends = 0
+  })
 
   const ICONS: Record<NavRoute, string> = {
     home: '<path d="M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z"/>',
@@ -80,7 +107,6 @@
   function opponent(g: GameSummary): string {
     const name = g.playerColor === 'black' ? g.white : g.black
     return hereOpponent(g.source, name) ?? name ?? 'Unknown'
-    return name ?? 'Unknown'
   }
   function when(iso: string): string {
     const d = new Date(iso)
@@ -115,6 +141,7 @@
     <img class="logo" src={logoMark} alt="" width="20" height="20" aria-hidden="true" />
     <span class="name">Zugzwang</span>
   </div>
+  {#if onsearch}
   <button type="button" class="search" onclick={onsearch} aria-label={rail ? 'Search or jump to' : undefined} aria-keyshortcuts="Meta+K">
     <svg width={rail ? 16 : 14} height={rail ? 16 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"
       ><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg
@@ -128,6 +155,7 @@
       <kbd>⌘K</kbd>
     {/if}
   </button>
+  {/if}
   {#each items as it (it.route)}
     <button
       type="button"
@@ -138,7 +166,7 @@
         ? it.route === 'play' && playState.inGame
           ? 'Play, game in progress'
           : it.route === 'coach' && coachCount
-            ? `Coach, ${coachCount} to practise`
+            ? `${it.label}, ${coachCount} to practise`  /* WEB-1c C4: the website's rail says Practice, as it shows */
             : it.label
         : undefined}
       onclick={() => onnav(it.route)}
@@ -147,6 +175,7 @@
         >{@html ICONS[it.route]}</svg
       >{#if rail}<span class="rl" aria-hidden="true">{it.label}</span>{:else}{it.label}{/if}{#if it.route === 'play' && playState.inGame}<span class="live" role="img" aria-label="Game in progress"></span>{/if}{#if it.route === 'coach' && coachCount}<span
           class="count"
+          use:pulseOnRise={{ key: 'coach', n: coachCount }}
           data-testid="coach-due"
           aria-label="{coachCount} positions to practise">{coachCount}</span
         >{/if}
@@ -188,6 +217,7 @@
         >{@html ICONS.friends}</svg
       >{#if rail}<span class="rl" aria-hidden="true">Friends</span>{:else}Friends{/if}{#if friendsCount}<span
           class="count"
+          use:pulseOnRise={{ key: 'friends', n: friendsCount }}
           aria-label="{friendsCount} friend requests">{friendsCount}</span
         >{/if}
     </button>
@@ -217,14 +247,14 @@
     padding: var(--space-4) var(--space-3);      /* UX-2 (42): the spacing scale (was 12px 10px) */
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
     overflow-y: auto;
   }
   .mark {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 8px 12px;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-3) var(--space-4);
   }
   /* the PNG is the whole tile (light, rounded corners, transparent outside them) */
   .logo {
@@ -239,8 +269,8 @@
   .search {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     margin-bottom: var(--space-3);               /* UX-2 (42): was 10px */
     background: var(--surface);
     border: 1px solid var(--border);
@@ -260,13 +290,13 @@
     color: var(--text-3);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-board);
-    padding: 0 5px;
+    padding: 0 var(--space-1);
   }
   .item {
     display: flex;
     align-items: center;
     gap: var(--space-3);                         /* UX-2 (42): icon to label (was 10px) */
-    padding: 6px 8px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-control);
     color: var(--text-2);
     background: transparent;
@@ -312,8 +342,8 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 4px;
-    margin: 0 4px;
+    border-radius: var(--radius-round);
+    margin: 0 var(--space-1);
     flex: none;
   }
   .dot.win {
@@ -344,7 +374,7 @@
     border-radius: var(--radius-round);
     background: var(--win);
     margin-left: auto;
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .getapp {
     text-decoration: none;
@@ -358,9 +388,9 @@
     margin-left: auto;
     min-width: 18px;
     height: 18px;
-    padding: 0 5px;
+    padding: 0 var(--space-1);
     box-sizing: border-box;
-    border-radius: 9px;
+    border-radius: var(--radius-round);
     background: var(--yours-soft);               /* OPEN-6 E (P1): a count waiting for you */
     color: var(--yours);
     font: var(--kbd);                            /* UX-2 (42): the scale's 11 px (was --secondary at 11px) */
@@ -375,22 +405,22 @@
     right: 0;
     min-width: 16px;
     height: 16px;
-    padding: 0 4px;                              /* UX-2 (42): the type is the count's --kbd (was 10px) */
+    padding: 0 var(--space-1);                              /* UX-2 (42): the type is the count's --kbd (was 10px) */
   }
 
   /* ── the icon rail, below 1440 wide (fifth rulings, 2) ── */
   .sidebar.rail {
     width: var(--rail-width);
-    padding: 12px 2px;
+    padding: var(--space-4) var(--space-1);
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     /* the tooltips reach past the rail's edge; the rail's eight buttons fit 720 px with room */
     overflow: visible;
     position: relative;
     z-index: 30;
   }
   .rail .mark {
-    padding: 4px 0 12px;
+    padding: var(--space-1) 0 var(--space-4);
   }
   .rail .name {
     display: none;
@@ -401,7 +431,7 @@
     width: 50px;
     height: 44px;
     padding: 0;
-    gap: 2px;
+    gap: var(--space-1);
     flex-direction: column;
     justify-content: center;
     flex: none;
@@ -434,7 +464,7 @@
     transform: translateY(-50%);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     padding: var(--space-1) var(--space-3);      /* UX-2 (42): was 5px 9px */
     white-space: nowrap;
     font: var(--secondary);
@@ -446,8 +476,7 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 80ms ease-out;
-    z-index: 40;
+    z-index: 40;                                 /* DESIGN-1 C4: its transition is the rule below alone (a first one here was overridden) */
   }
   .rail .item:hover .tip,
   .rail .item:focus-visible .tip,
@@ -455,5 +484,18 @@
   .rail .search:focus-visible .tip {
     opacity: 1;
     visibility: visible;
+  }
+  /* DESIGN-1 (DS-D): a tooltip waits (--delay-tooltip) for the pointer to rest, so sweeping across the rail flashes none; keyboard
+     focus shows it at once; it leaves at once */
+  .tip {
+    transition: opacity var(--motion-fast) var(--ease), visibility 0s var(--motion-fast);
+  }
+  .rail .item:hover .tip,
+  .rail .search:hover .tip {
+    transition: opacity var(--motion-fast) var(--ease) var(--delay-tooltip), visibility 0s var(--delay-tooltip);
+  }
+  .rail .item:focus-visible .tip,
+  .rail .search:focus-visible .tip {
+    transition: opacity var(--motion-fast) var(--ease), visibility 0s;
   }
 </style>

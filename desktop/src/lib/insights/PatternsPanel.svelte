@@ -58,17 +58,17 @@
 
 <style>
   .pat {
-    padding: 14px 16px;
+    padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--border);
   }
   .pt {
     font: var(--body-strong);
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);
   }
   .bars {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr) 48px;
-    gap: 6px 12px;
+    gap: var(--space-2) var(--space-4);
     align-items: center;
   }
   .bl {
@@ -82,14 +82,14 @@
   }
   .track {
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--border);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
   }
   .fill.you {
     background: var(--chart-you);
@@ -109,7 +109,7 @@
     text-align: left;
   }
   .link {
-    margin-top: 12px;
+    margin-top: var(--space-4);
   }
   .link,
   .more {
@@ -124,6 +124,10 @@
   li button:hover:not(:disabled) {
     color: var(--text);
   }
+  li button:disabled {
+    color: var(--disabled-control);   /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
+    cursor: default;
+  }
   .link:focus-visible,
   .more:focus-visible,
   li button:focus-visible {
@@ -131,28 +135,32 @@
     outline-offset: 1px;
   }
   .behind {
-    margin-top: 10px;
+    margin-top: var(--space-3);
   }
   .say {
-    margin: 0 0 8px;
+    margin: 0 0 var(--space-3);
     color: var(--text);
   }
   ul {
     list-style: none;
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     padding: 0;
     max-height: 240px;
     overflow-y: auto;
   }
   li button {
-    padding: 3px 0;
+    padding: var(--space-1) 0;
     color: var(--text-2);
   }
   .none,
   .cov {
     margin: 0;
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
+  }
+  /* DESIGN-1b (his yes, bars-tween): a filter change moves each bar from its old length to its new one */
+  .fill {
+    transition: width var(--motion-standard) var(--ease);
   }
 </style>

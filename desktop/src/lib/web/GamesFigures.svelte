@@ -75,8 +75,8 @@
 <style>
   .figs {
     display: flex;
-    gap: 12px;
-    margin-bottom: 22px;
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
     flex-wrap: wrap;
   }
   .stat {
@@ -84,10 +84,10 @@
     min-width: 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 12px 14px;
+    padding: var(--space-4) var(--space-4);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .stat.wide {
     flex: 1.5 1 240px;
@@ -101,9 +101,9 @@
   .wdl {
     display: flex;
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     overflow: hidden;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .wdl .w {
     background: var(--win);
@@ -137,7 +137,7 @@
     margin: 0;
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 12px;
+    gap: var(--space-1) var(--space-4);
     font-size: 13px;
   }
   dt {
@@ -153,12 +153,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: var(--space-2);
   }
   li {
     display: grid;
     grid-template-columns: 12px minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
   }
   .nm {
@@ -172,13 +172,13 @@
   .sq {
     width: 10px;
     height: 10px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
     border: 1px solid var(--border-strong);
   }
   .sq.white {
-    background: #e4e4e7;
+    background: var(--side-white);
   }
   .sq.black {
-    background: #18181b;
+    background: var(--side-black);
   }
 </style>

@@ -62,7 +62,13 @@
   }
   .notice-stack > :global(*) {
     pointer-events: auto;
+    animation: d1-rise var(--motion-standard) var(--ease);   /* DESIGN-1 (DS-D): toasts and notices slide in */
     max-width: 100%;
     box-sizing: border-box;
+  }
+  /* WEB-1c C2 (the render check): on the website's phone layout the notices sit above the tabs (and the phone Review's bottom bar,
+     the same height), not over them */
+  :global(html.phone) .notice-stack {
+    bottom: calc(var(--phone-tabs, 56px) + var(--space-3) + env(safe-area-inset-bottom));
   }
 </style>

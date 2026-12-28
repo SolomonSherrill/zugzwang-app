@@ -1,10 +1,10 @@
-"""COST-3 C (EXPLANATIONS.md "COST-3"): what a move's line costs, in Review's card and under the move in Review and Analysis, in dev
-builds only (config.COST_ENABLED; the frontend's switch is build.SHOW_COST). The texts are `zugzwang/core/cost/item.py`'s: COST-3's sets
-and COST-4's (a good move, a missed chance; EXPLANATIONS.md "COST-4 E").
+"""COST-3 C (EXPLANATIONS.md "COST-3"): what a move's line costs, in Review's card and under the move in Review and Analysis, and COST-5's
+sentence, in every build since SHIP-2 C (config.COST_SETS; the frontend's switch is build.SHOW_COST). The texts are `zugzwang/core/cost/item.py`'s: COST-3's sets
+and COST-4's (a good move, a missed chance; EXPLANATIONS.md "COST-4 E"), and COST-5's (a middlegame mistake: what it allowed).
 
 No card waits on the engine. `move_cost` and `move_cost_line` answer at once: the texts where no search is needed (or they are known),
-"none" where the move is in no set the app shows, else "pending"; a pending move's reads (the depth-18 end read, COST-1's P6, and the
-depth-22 stable read, CHECK-2's, where a forecast needs one) run on a thread and an engine of their own ("Cost engine"), the newest
+"none" where the move is in no set the app shows, else "pending"; a pending move's reads (the depth-18 end read, COST-1's P6; depth-14 searches for COST-5's test and for
+whether COST-3's cost was there before the move, COST-6 F; the depth-22 stable read, CHECK-2's, only with `cards.NEAR` off) run on a thread and an engine of their own ("Cost engine"), the newest
 move first, and the texts arrive as a `move_cost` event carrying the key the frontend asked with. Until then the card shows what it
 shows today. The reads are kept by position; the texts by move, for the sidecar's life.
 """
@@ -22,13 +22,15 @@ logger = logging.getLogger("__main__")
 
 DEFERRED: frozenset = frozenset()
 
-#: the methods: each answers "not available" where the switch is off (a packaged build; sidecar/main.py's dispatch)
+#: the methods: each answers "not available" where every set's switch is off (config.COST_SETS empty; sidecar/main.py's dispatch)
 COST_METHODS: frozenset = frozenset({"move_cost", "move_cost_line"})
 NOT_AVAILABLE = "The move's cost is not available in this build of Zugzwang."
 #: the engine is closed after this many seconds without a job (reopened on the next)
 IDLE_S = 300.0
 #: texts and reads kept (by move; by position)
 KEEP = 4000
+#: COST-5's test: the depth and the cap its tools measured it at
+TEST_DEPTH, TEST_SECONDS = 14, 20.0
 
 
 class CostRunner:
@@ -47,6 +49,8 @@ class CostRunner:
         self.texts: OrderedDict[tuple, dict] = OrderedDict()
         self._end: OrderedDict[str, tuple] = OrderedDict()
         self._stable: OrderedDict[str, tuple] = OrderedDict()
+        self._tests: OrderedDict[tuple, dict] = OrderedDict()
+        self._many: OrderedDict[tuple, list] = OrderedDict()
         #: (seconds from submit to the event, seconds searching) per job done, for the timing (tools/cost3/timing.py)
         self.timings: list[tuple[float, float]] = []
 
@@ -128,8 +132,60 @@ class CostRunner:
         from zugzwang.core import line_check as LC
         return self._read(self._stable, board, LC.STABLE_DEPTH, LC.STABLE_HASH_MB, LC.STABLE_SEARCH_SECONDS)
 
-    def _run(self) -> None:
+    def test_search(self, board, move=None) -> dict:
+        """COST-5's test (`allowed.judge`) and COST-6 F's (`item.there`): the best move, or *move* alone, at depth 14, as its tools searched (tools/cost5/engine.py)."""
+        import chess.engine
+        k = (board.fen(), move.uci() if move else "")
+        with self._lock:
+            if k in self._tests:
+                return self._tests[k]
+        info = self._engine_now().analyse(board, chess.engine.Limit(depth=TEST_DEPTH, time=TEST_SECONDS), game=object(),
+                                          root_moves=[move] if move else None)
+        s = info["score"].relative
+        out = {"cp": s.score(), "mate": s.mate(), "pv": [m.uci() for m in info.get("pv", [])]}
+        with self._lock:
+            self._tests[k] = out
+            while len(self._tests) > KEEP:
+                self._tests.popitem(last=False)
+        return out
+
+    def many_search(self, board, n: int) -> list[dict]:
+        """CHAIN-1's proof (config.CHAIN): the *n* best moves, as its tools searched (tools/chain1/common.py)."""
+        import chess.engine
+        from zugzwang.core.chain import prove as PR
+        k = (board.fen(), n)
+        with self._lock:
+            if k in self._many:
+                return self._many[k]
+        out = []
+        for info in self._engine_now().analyse(board, chess.engine.Limit(depth=PR.DEPTH, time=PR.SECONDS), game=object(), multipv=n):
+            s = info["score"].relative
+            out.append({"cp": s.score(), "mate": s.mate(), "pv": [m.uci() for m in info.get("pv", [])]})
+        with self._lock:
+            self._many[k] = out
+            while len(self._many) > KEEP:
+                self._many.popitem(last=False)
+        return out
+
+    def answer(self, job: dict) -> dict:
+        """The job's texts, its searches made (kept by position, so a call made again repeats none of them); a job's "chain" (CHAIN-1) is asked where the cost says nothing."""
+        out = self._cost_texts(job) if job.get("item") is not None or "make" in job else {"none": True}
+        if job.get("chain") is None or out.get("sentence") or out.get("line"):
+            return out
+        from zugzwang.core.chain import app as CH
+        return CH.texts(job["chain"], self.many_search, self.test_search) or out
+
+    def _cost_texts(self, job: dict) -> dict:
         from zugzwang.core.cost import item as IT
+        if job.get("item") is None:
+            # Analysis with a position its label worker has not searched (a saved board's labels come back without
+            # their searches): searched here at the label worker's depth, then the item made
+            job["item"] = job["make"](self._depth14)
+            if job["item"] is None:
+                return {"none": True}
+        return present(job, IT.say(IT.fill(job["item"], self.end_search, self.stable_search, self.test_search)))
+
+    def _run(self) -> None:
         # a job: {"key", "cache", "item"} or, for Analysis without its searches, {"key", "cache", "item": None, "make": fn(search)}
         while True:
             with self._cond:
@@ -143,16 +199,7 @@ class CostRunner:
                 _key, job = self._jobs.popitem(last=True)
             t1 = time.monotonic()
             try:
-                if job.get("item") is None:
-                    # Analysis with a position its label worker has not searched (a saved board's labels come back without
-                    # their searches): searched here at the label worker's depth, then the item made
-                    job["item"] = job["make"](self._depth14)
-                    if job["item"] is None:
-                        self.keep(job["cache"], {"none": True})
-                        self._emit("move_cost", {"key": job["key"], "none": True})
-                        continue
-                it = IT.fill(job["item"], self.end_search, self.stable_search)
-                texts = present(job, IT.say(it))
+                texts = self.answer(job)
                 self.keep(job["cache"], texts)
                 self._emit("move_cost", {"key": job["key"], **texts})
             except Exception as exc:
@@ -166,11 +213,18 @@ class CostRunner:
 
 
 def present(job: dict, texts: dict) -> dict:
-    """The texts as the frontend takes them: Review's sentence and line; Analysis's line without the move's name (`lineBody`)."""
+    """The texts as the frontend takes them: Review's sentence and line; Analysis's line without the move's name (`lineBody`),
+    which is COST-5's sentence where it speaks (Analysis has no card); "marks" (SHIP-2 D) with any text that names a move, and "instead"."""
     from zugzwang.core.cost import item as IT
     it = job["item"]
-    return {"sentence": texts["sentence"], "line": texts["line"], "lineBody": IT.body(texts["line"], it["fen"], it["uci"]),
-            "form": texts["form"]}
+    m5 = texts.get("m5")
+    out = {"sentence": texts["sentence"], "line": texts["line"],
+           "lineBody": IT.body(texts["sentence"] if m5 else texts["line"], it["fen"], it["uci"]), "form": texts["form"]}
+    if texts["marks"] is not None:
+        out["marks"] = texts["marks"]
+    if texts["marks"] is not None or texts["instead"]:
+        out["instead"] = texts["instead"]
+    return out
 
 
 class CostMixin:
@@ -183,23 +237,24 @@ class CostMixin:
             self._cost = CostRunner()
         return self._cost
 
-    def _cost_answer(self, key: str, cache: tuple, item: dict | None) -> dict:
+    def _cost_answer(self, key: str, cache: tuple, item: dict | None, chain: dict | None = None) -> dict:
         from zugzwang.core.cost import item as IT
-        if item is None:
+        if item is None and chain is None:
             self._cost_runner().keep(cache, {"none": True})
             return {"key": key, "none": True}
         runner = self._cost_runner()
-        job = {"key": key, "cache": cache, "item": item}
-        if not IT.pending(item):
+        job = {"key": key, "cache": cache, "item": item, "chain": chain}
+        if item is not None and not IT.pending(item):
             texts = present(job, IT.say(item))
-            runner.keep(cache, texts)
-            return {"key": key, **texts}
+            if chain is None or texts["sentence"] or texts["line"]:
+                runner.keep(cache, texts)
+                return {"key": key, **texts}
         runner.submit(job)
         return {"key": key, "pending": True}
 
     def rpc_move_cost(self, gameId: int, ply: int, key: str, runId: int | None = None) -> dict:
         """Review: the cost of the stored move at *ply* (his moves only): the sentence after the card (an opening or endgame mistake; COST-4:
-        a good move, a missed chance)
+        a good move, a missed chance; COST-5: a middlegame mistake)
         and the good-and-bad line under the move (a bad move). At once where no search is needed or the texts are known; else
         {"pending": true} and a `move_cost` event for *key* when the reads are done."""
         from zugzwang.core.cost import item as IT
@@ -220,8 +275,9 @@ class CostMixin:
                 getattr(by_ply.get(int(ply)), "classification", None) not in IT.MISTAKES:
             return {"key": key, "none": True}
         card = self.rpc_explain_move(int(gameId), int(ply), run.id).get("card") or {}
-        item = IT.read_item(by_ply, int(ply), run.final_lines, side, card.get("sentence"))
-        return self._cost_answer(key, cache, item)
+        item = IT.read_item(by_ply, int(ply), run.final_lines, side, card.get("sentence"), card.get("source"))
+        from zugzwang.core.chain import app as CH
+        return self._cost_answer(key, cache, item, CH.read(by_ply, int(ply), run.final_lines, side, card.get("sentence")))
 
     def rpc_move_cost_line(self, key: str, startFen: str, moves: list, index: int, label: str) -> dict:
         """Analysis: the good-and-bad line of move *index* of the line from *startFen* (a bad label, final), from the label worker's
@@ -236,18 +292,19 @@ class CostMixin:
         fens = ML.positions(startFen, moves)
         if not 0 <= i < len(moves):
             return {"key": key, "none": True}
-        cache = ("analysis", fens[i], moves[i], str(label))
+        # the phase is read from the whole path, and M5 speaks in the middlegame only: the same move by another path is another answer
+        phase = phase_of_plies(fens[:i + 1])[i]
+        cache = ("analysis", fens[i], moves[i], str(label), phase)
         known = self._cost_runner().known(cache)
         if known is not None:
             return {"key": key, **known}
-        if str(label) not in IT.BAD:
+        if not IT.line_asked(str(label), phase):
             return {"key": key, "none": True}
         before, after = self._labels.searched(fens[i]), self._labels.searched(fens[i + 1])
         prev = None
         if i > 0:
             pb, pm = chess.Board(fens[i - 1]), chess.Move.from_uci(moves[i - 1])
             prev = chess.square_name(pm.to_square) if pb.is_capture(pm) else None
-        phase = phase_of_plies(fens[:i + 1])[i]
         if before is None or after is None:
             # checker C: a saved board's labels come back final without their searches; the runner searches what is missing
             def make(search, fb=fens[i], fa=fens[i + 1], b0=before, a0=after):

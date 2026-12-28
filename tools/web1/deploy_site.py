@@ -33,9 +33,13 @@ MAX_BYTES = 25 * 1024 * 1024
 
 
 def stage(public: Path = PUBLIC, out: Path = STAGE) -> dict:
+    # WEB-1c C5: the old stage goes first, so a refused stage leaves nothing a next `wrangler pages deploy` line could ship
+    shutil.rmtree(out, ignore_errors=True)
     if not (public / "index.html").is_file() or not (public / "_headers").is_file():
         raise SystemExit("the site is not built: npm run build:web in desktop/, then tools/web0/build_web.py")
-    shutil.rmtree(out, ignore_errors=True)
+    # WEB-1c C5 (WEB.md V9): without a 404.html Pages answers every missing file with index.html (200), cached a year under /assets/
+    if not (public / "404.html").is_file():
+        raise SystemExit("the site has no 404.html (desktop/web/pages/404.html): run tools/web0/build_web.py again")
     files, biggest = 0, ("", 0)
     total = 0
     for p in sorted(public.rglob("*")):

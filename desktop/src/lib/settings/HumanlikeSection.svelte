@@ -52,7 +52,8 @@
 {:else if !st.available}
   <p class="none" data-testid="maia-unavailable">{st.reason} Spar and Humanlike play Stockfish on this computer.</p>
 {:else}
-  <ul class="models" aria-label="Humanlike models" data-section="maia">
+  <!-- DESIGN-1 C4 (DS-D): the list fades in slightly as it replaces its placeholder rows -->
+  <ul class="models arrive" aria-label="Humanlike models" data-section="maia">
     {#each [pair.standard, pair.larger] as m, i (i)}
       {#if m}
         <li class:active={st.plays === m.id} data-model={m.id}>

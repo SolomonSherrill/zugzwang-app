@@ -144,6 +144,27 @@ describe.skipIf(!ready)(`Flag this, per placement (FLAG-RESTORE) [${harnessBrows
     await page.close()
   }, 60_000)
 
+  it('DESIGN-1 (DS-D): the open form closes on Esc and on a press outside it, not on one inside; the note is kept', async () => {
+    const page = await openReview('beta', 'Moves')
+    const flag = page.locator('.why button[aria-label="Flag this"]')
+    const input = page.locator('.why .flag input')
+    await flag.click()
+    await input.fill('kept note')
+    await page.locator('.why .flag .cancel').hover()
+    await input.click() // a press inside: still open
+    expect(await input.isVisible()).toBe(true)
+    await page.locator('.why .say').first().click() // a press outside: closed, focus not pulled back to ⚑
+    await input.waitFor({ state: 'detached' })
+    expect(await flag.evaluate((e) => document.activeElement === e)).toBe(false)
+    await flag.click()
+    expect(await input.inputValue()).toBe('kept note') // only Save clears the note
+    await input.press('Escape') // Esc: closed, focus back on ⚑
+    await input.waitFor({ state: 'detached' })
+    await expect.poll(() => flag.evaluate((e) => document.activeElement === e)).toBe(true)
+    expect((await flags(page)).filter((f) => f.note === 'kept note')).toHaveLength(0) // nothing saved
+    await page.close()
+  }, 60_000)
+
   it('Report tab: a ⚑ on each key moment, flagging that moment', async () => {
     const page = await openReview('beta', 'Report')
     const rows = page.locator('.moments li')

@@ -61,6 +61,9 @@ export interface SidecarProcess {
 }
 export interface SidecarTransport {
   spawn(onLine: (chunk: string) => void, onClose: () => void): Promise<SidecarProcess>
+  /** WEB-1b C4 (website only): asked before the one restart; false means no restart (status 'down'). Without it the restart is as
+   *  it always was (the desktop has no transport; the harness's fake has no hook). */
+  respawn?(): Promise<boolean>
 }
 
 export class Sidecar {
@@ -204,10 +207,16 @@ export class Sidecar {
     }
     this.respawned = true
     this.setStatus('restarting')
-    this.spawn().catch((e) => {
+    const fail = (e: unknown) => {
       console.error('[sidecar] respawn failed:', e)
       this.setStatus('down')
-    })
+    }
+    const transport = this.transport
+    if (!transport?.respawn) {
+      this.spawn().catch(fail)
+      return
+    }
+    transport.respawn().then((go) => (go ? this.spawn() : this.setStatus('down'))).catch(fail)
   }
 
   private onLine(chunk: string): void {

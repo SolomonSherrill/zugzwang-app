@@ -49,8 +49,8 @@
 <style>
   .seg {
     display: inline-flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
@@ -65,8 +65,8 @@
     background: transparent;
     color: var(--text-3);
     border: 0;
-    border-radius: 4px;
-    padding: 2px 9px;
+    border-radius: var(--radius-board);
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     cursor: pointer;
   }
@@ -84,5 +84,9 @@
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+  /* WEB-1c C2: on the website's phone layout an option is a touch target 44 px wide too (html.phone: the website's phone only) */
+  :global(html.phone) button {
+    min-width: 44px;
   }
 </style>

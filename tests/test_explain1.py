@@ -22,8 +22,8 @@ AFTER_QXE4 = {"fen_before": "rnb1kbnr/pppp1ppp/8/8/3Pq3/5Np1/PPP4P/RNBQKB1R w KQ
 HANGS = types.SimpleNamespace(kind="hangs_piece")
 
 
-def test_rule_version_is_25():
-    assert X.RULE_VERSION == 25
+def test_rule_version_is_29():
+    assert X.RULE_VERSION == 29
 
 
 def test_the_discovered_check_fork_is_named_and_its_check_recorded():

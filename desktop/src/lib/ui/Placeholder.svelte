@@ -33,7 +33,7 @@
     border-radius: var(--radius-board);
     background: linear-gradient(90deg, var(--raised) 0%, var(--skeleton-shine) 50%, var(--raised) 100%);
     background-size: 200% 100%;
-    animation: shimmer 1.2s ease-in-out infinite;
+    animation: shimmer var(--motion-loop) var(--ease) infinite;
   }
   @keyframes shimmer {
     0% {

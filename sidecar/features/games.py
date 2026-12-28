@@ -17,7 +17,7 @@ from pathlib import Path
 import chess.pgn
 
 import zugzwang.config as C
-from zugzwang.core import games_list as GL, home_summary as HS, labelling, provenance
+from zugzwang.core import accuracy_repair, games_list as GL, home_summary as HS, labelling, provenance
 from zugzwang.core.analysis import analyze_game_from_evals, analyze_game_plies, eval_coverage
 from zugzwang.core.bulk import fetch_rows
 from zugzwang.core.database import (
@@ -585,7 +585,16 @@ class GamesMixin:
         """The Games screen's page (UI-BUILD-3 E; core/games_list.py): the games under the
         screen's filters, `offset`/`limit` at a time, the count they keep, and each month's
         record over all of them. Both players' accuracies from the standard run."""
-        return GL.games_page(self._db._conn, GL.GamesQuery.from_params(params))
+        out = GL.games_page(self._db._conn, GL.GamesQuery.from_params(params))
+        # ACC-FIX C2: the runs whose stored accuracy the list shows as a dash, for the page's report (core/accuracy_repair.py)
+        out["accuracyFaults"] = accuracy_repair.stored_faults(self._db)
+        return out
+
+    def rpc_game_rating_change(self, game_id: int) -> dict | None:
+        """WEB-1c C1 (WEB.md V5): one game's rating change as WEB-1 E rules it (core/games_list.rating_changes, over every game:
+        the previous rated game may be any of them), for the phone Review's summary: {"white", "black"} (ints or None), or None
+        for none (an unrated game, a first game in its class, a source that gives none)."""
+        return GL.rating_changes(GL.load_rows(self._db._conn)).get(game_id)
 
     def rpc_games_overview(self) -> dict:
         """WEB-1 E: the website's Games figures that need no engine (core/games_list.games_overview), each with the games it
@@ -627,6 +636,7 @@ class GamesMixin:
             attempts, cur = [], None
         p = HS.puzzle_row(attempts, cur[0] if cur else None, when)
         out["puzzles"] = p
+        out["accuracyFaults"] = accuracy_repair.stored_faults(self._db)      # ACC-FIX C2, as rpc_games_page
         return out
 
     def rpc_import_pgn(self, pgn: str = "", usernames: list | None = None,

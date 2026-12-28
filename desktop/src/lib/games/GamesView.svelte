@@ -9,6 +9,7 @@
    * does it, Import PGN and Analyse a position as popovers. J / K move, Enter opens, / searches.
    */
   import { onDestroy, onMount, tick } from 'svelte'
+  import { reportStoredFaults } from '../accuracy'
   import {
     api,
     sidecar,
@@ -67,6 +68,8 @@
   import ReviewSeveral from '../web/ReviewSeveral.svelte'
   import GamesFigures from '../web/GamesFigures.svelte'
   import { phone } from '../web/phone.svelte'
+  import { touch } from '../web/touch.svelte'
+  import PhoneGameRow from './PhoneGameRow.svelte'
   import { several, resumeSeveral } from '../web/several.svelte'
   import { clearFilters, gamesView } from './gamesState.svelte'
   import ImportPopover from './ImportPopover.svelte'
@@ -112,6 +115,7 @@
       if (my !== token) return
       error = null
       page = r
+      reportStoredFaults(r.accuracyFaults, 'games list')      // ACC-FIX C2
       games = mode === 'more' ? appendPage(games, r.games) : r.games
       gamesView.loaded = games.length
       if (mode === 'reset') gamesView.selected = -1
@@ -412,7 +416,8 @@
       void closeSort()
       return
     }
-    if (commandMenu.open || popover || sortOpen) return
+    // DESIGN-1 C4: the Share popover and Review several block J / K / Enter / / too (they moved the selection behind them)
+    if (commandMenu.open || popover || sortOpen || sharing || severalOpen) return
     if (e.metaKey || e.ctrlKey || e.altKey) return
     if (alreadyHandled(e)) return
     if (e.key === '/') {
@@ -721,7 +726,7 @@
       {:else if page.total === 0}
         <EmptyState sentence="No games match these filters." sub={error} action={{ label: 'Clear filters', run: clearFilters }} />
       {:else}
-        <div class="table" class:dim={reloading} class:web={PLATFORM === 'web'} data-section="table">
+        <div class="table arrive" class:dim={reloading} class:web={PLATFORM === 'web'} data-section="table">
           <div class="zg head" aria-hidden="true">
             <span>Result</span><span>Players</span><span class="r">Accuracy</span><span>Opening</span><span class="r">Moves</span>
             <span class="tc">Time</span><span class="src">Source</span><span class="r">Date</span><span></span>
@@ -729,7 +734,7 @@
           <ul>
             {#each entries as entry (entry.kind === 'month' ? `m${entry.month.month}` : `g${entry.game.id}`)}
               {#if entry.kind === 'month'}
-                <li class="month">
+                <li class="month arrive">
                   <span class="mname">{monthLabel(entry.month.month)}</span>
                   <span class="mrec">{recordText(entry.month)}</span>
                 </li>
@@ -741,18 +746,12 @@
                 {@const lines = playerLines(g)}
                 {@const note = analysisNote(g, rowRun, rowQueue, rowErrors[g.id], jobs.now.analysis)}
                 {#if phone.on}
-                  <!-- WEB-1 E: a phone's row (the board WB4Phone): the opponent, the opening, moves · time · date, and Review -->
-                  <li class="prow" data-index={i} data-game-id={g.id}>
-                    <span class="dot {res.tone ?? 'none'}" role="img" aria-label={res.word}></span>
-                    <button type="button" class="pmain" onclick={() => open(i)}>
-                      <span class="pl1">{opp.name}{#if opp.detail}{' '}<span class="muted">({opp.detail})</span>{/if}{#each lines.filter((l) => l.you && l.change) as l (l.color)}{' '}<span class="chg {l.changeTone}">{l.change}</span>{/each}</span>
-                      <span class="pl2">{g.openingName ?? 'Unknown opening'}</span>
-                      <span class="pl2">{movesOf(g.moveCount)} moves · {timeText(g.timeControl)} · {dateText(g.playedAt)}{#if g.analyzed && lines.find((l) => l.you)?.accuracy}{' · '}{lines.find((l) => l.you)?.accuracy}{/if}</span>
-                    </button>
-                    <button type="button" class="pbtn" data-testid="review-now" onclick={() => reviewNow(i)}>{g.analyzed ? 'Open' : 'Review now'}</button>
-                  </li>
+                  <!-- WEB-1 E: a phone's row (the board WB4Phone); WEB-1c C2: its own component, Home's recent games draw it too -->
+                  <PhoneGameRow game={g} index={i} onopen={() => open(i)} action={{ label: g.analyzed ? 'Open' : 'Review now', run: () => reviewNow(i) }}
+                    note={note && !(note.canAnalyse && !rowErrors[g.id]) ? { text: note.text, error: rowErrors[g.id] ?? null } : null} />
                 {:else}
-                <li class="zg row" class:sel={gamesView.selected === i} data-index={i} data-game-id={g.id}>
+                <!-- DESIGN-1 C4 (DS-D): rows that "Show N more" or a reload bring fade in slightly (app.css .arrive) -->
+                <li class="zg row arrive" class:sel={gamesView.selected === i} data-index={i} data-game-id={g.id}>
                   <button
                     type="button"
                     class="open"
@@ -821,11 +820,14 @@
         {#if error}<p class="loaderr" role="alert">The list could not be refreshed: {error}</p>{/if}
       {/if}
 
+      <!-- WEB-1c C4: no key-hint row on a touch screen (its keys are drawn by Kbd, which draws none there) -->
+      {#if !touch.on}
       <div class="hints">
         <span><Kbd keys="J" /> <Kbd keys="K" /> move through games</span>
         <span><Kbd keys="↵" /> open the review</span>
         <span><Kbd keys="/" /> search</span>
       </div>
+      {/if}
     </main>
   </div>
 
@@ -883,8 +885,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 28px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -894,18 +896,18 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .synced {
     color: var(--text-3);
     font: var(--secondary);
-    margin-right: 8px;
+    margin-right: var(--space-3);
   }
   .div {
     width: 1px;
     height: 18px;
     background: var(--border);
-    margin: 0 8px;
+    margin: 0 var(--space-3);
   }
   button {
     font: inherit;
@@ -920,11 +922,11 @@
   .zq {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     background: transparent;
     border: 0;
     border-radius: var(--radius-control);
-    padding: 5px 8px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text-2);
   }
   .zq:hover:not(:disabled),
@@ -941,7 +943,7 @@
   }
   .boxed {
     border: 1px solid var(--border);
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-3);
   }
   .caret.flip {
     transform: rotate(180deg);
@@ -949,11 +951,11 @@
   .sync {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text);
   }
   .sync:hover:not(:disabled) {
@@ -970,10 +972,10 @@
     overflow: auto;
   }
   main {
-    padding: 20px 28px 28px;
+    padding: var(--space-6) var(--space-8) var(--space-8);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
     max-width: 1180px;
     box-sizing: border-box;
   }
@@ -981,15 +983,15 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .search {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     width: 250px;
     box-sizing: border-box;
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
     background: var(--surface);
@@ -1015,16 +1017,16 @@
   }
   .zseg {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
   }
   .zseg button {
     background: transparent;
     border: 0;
-    border-radius: 4px;
-    padding: 2px 9px;
+    border-radius: var(--radius-board);
+    padding: var(--space-1) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -1051,7 +1053,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 4px;
+    padding: var(--space-1);
     display: flex;
     flex-direction: column;
   }
@@ -1059,8 +1061,8 @@
     text-align: left;
     background: transparent;
     border: 0;
-    border-radius: 4px;
-    padding: 6px 8px;
+    border-radius: var(--radius-board);
+    padding: var(--space-2) var(--space-3);
     color: var(--text-2);
   }
   .menu button:hover,
@@ -1082,15 +1084,15 @@
   .more {
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .mf {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     flex-wrap: wrap;
   }
   .mfl {
@@ -1105,7 +1107,7 @@
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--secondary);
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-3);
     user-select: text;
   }
   .text {
@@ -1120,7 +1122,7 @@
   .countline {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -1151,7 +1153,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     overflow: hidden;
-    transition: opacity 120ms;
+    transition: opacity var(--motion-fast) var(--ease);
   }
   .table.dim {
     opacity: 0.6;
@@ -1164,9 +1166,9 @@
   .zg {
     display: grid;
     grid-template-columns: 84px minmax(0, 1.15fr) 52px minmax(0, 1.6fr) 44px 64px 96px 64px var(--row-action, 24px);
-    gap: 24px;
+    gap: var(--space-7);
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
   }
   /* fifth rulings 2: a window under 1440 px wide drops Time and Source (the window's width, as the
      sidebar's icon rail switches at the same width) */
@@ -1193,7 +1195,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    padding: 14px 16px 6px;
+    padding: var(--space-4) var(--space-5) var(--space-2);
     border-top: 1px solid var(--border);
     background: var(--bg);
   }
@@ -1206,8 +1208,8 @@
   }
   .row {
     position: relative;
-    padding-top: 8px;
-    padding-bottom: 8px;
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-3);
     border-top: 1px solid var(--divider);
   }
   .row:hover {
@@ -1215,6 +1217,11 @@
   }
   .row.ph-row:hover {
     background: none;
+  }
+  /* DESIGN-1 C4 (DS-D): the row's press. Its button (.open) is a clear overlay, so app.css's shared press filter on it shows
+     nothing: the row takes the same filter while its button is pressed */
+  .row:has(> .open:active) {
+    filter: brightness(0.82);
   }
   .row.sel {
     background: var(--raised);
@@ -1238,12 +1245,12 @@
   .res {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-1);
     min-width: 0;
   }
   .stack.r {
@@ -1252,7 +1259,7 @@
   .pl {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .pname.bright {
     font-weight: 500;
@@ -1274,7 +1281,7 @@
   .note {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     color: var(--text-3);
     font: var(--secondary);
     min-width: 0;
@@ -1288,7 +1295,7 @@
   .dot {
     width: 7px;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     flex: none;
   }
   .dot.win {
@@ -1308,17 +1315,18 @@
   .sq {
     width: 9px;
     height: 9px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
     box-sizing: border-box;
     flex: none;
   }
+  /* the side squares' own colours (DESIGN-1b, his yes on t-side-squares; SHIP-3 E: here too, as his read's picture showed it) */
   .sq.white {
-    background: var(--text);
-    border: 1px solid var(--text);
+    background: var(--side-white);
+    border: 1px solid var(--border-strong);
   }
   .sq.black {
-    background: var(--bg);
-    border: 1px solid var(--draw);
+    background: var(--side-black);
+    border: 1px solid var(--border-strong);
   }
   .el {
     overflow: hidden;
@@ -1337,19 +1345,19 @@
   /* WEB-1 E: a phone's games (the board WB4Phone): Sync alone in the header (Review several stays on computers, Import PGN
      on Settings' Your library), the filters one line that scrolls sideways, no column header, rows the screen's width */
   .games.phone header {
-    padding: 0 12px 0 16px;
+    padding: 0 var(--space-4) 0 var(--space-5);
   }
   .games.phone header .actions > :not(.sync) {
     display: none;
   }
   .games.phone main {
-    padding: 12px 0 16px;
-    gap: 8px;
+    padding: var(--space-4) 0 var(--space-5);
+    gap: var(--space-3);
   }
   .games.phone .bar {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding: 0 16px 4px;
+    padding: 0 var(--space-5) var(--space-1);
   }
   .games.phone .bar > :global(*) {
     flex: none;
@@ -1357,11 +1365,36 @@
   .games.phone .bar .grow {
     display: none;
   }
+  /* WEB-1c C2: touch targets 44 px tall on a phone, and the search's text 16 px (iOS zooms the page on a smaller one) */
+  .games.phone header .sync {
+    min-height: 44px;
+  }
+  .games.phone .search {
+    min-height: 44px;
+  }
+  .games.phone .search input {
+    font-size: 16px;
+  }
+  /* the sort menu would be cut by the bar, which scrolls sideways on a phone: it opens fixed, full width, above the tabs */
+  .games.phone .menu {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: calc(var(--phone-tabs, 56px) + 8px);
+    z-index: 1045;
+  }
+  .games.phone .zseg button {
+    min-width: 44px;
+  }
+  .games.phone .bar :global(button) {
+    min-height: 44px;
+  }
   .games.phone .head {
     display: none;
   }
   .games.phone .countline {
-    padding: 0 16px;
+    padding: 0 var(--space-5);
   }
   .games.phone .table {
     border: 0;
@@ -1370,60 +1403,12 @@
   .games.phone :global([data-testid='games-figures']) {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    margin: 0 16px 6px;
+    gap: var(--space-3);
+    margin: 0 var(--space-5) var(--space-2);
   }
   .games.phone :global([data-testid='games-figures'] .stat) {
-    padding: 8px 12px;
-    gap: 6px;
-  }
-  /* WEB-1 E: a phone's row */
-  .prow {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 16px;
-    border-top: 1px solid var(--divider);
-  }
-  .prow .dot {
-    flex: none;
-  }
-  .pmain {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    color: var(--text);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .pl1,
-  .pl2 {
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .pl2 {
-    color: var(--text-3);
-    font-size: 12px;
-  }
-  .pbtn {
-    flex: none;
-    background: transparent;
-    border: 1px solid var(--border-control);
-    color: var(--text);
-    border-radius: var(--radius-control);
-    padding: 6px 12px;
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
   }
   /* WEB-1 E: a rating change, green up, red down, a draw's and a zero grey */
   .chg {
@@ -1445,7 +1430,7 @@
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text);
     font: var(--secondary);
     white-space: nowrap;
@@ -1467,12 +1452,12 @@
      a touch screen never saw it) */
   .an {
     display: inline-block;
-    margin-left: 6px;
+    margin-left: var(--space-2);
     pointer-events: auto;
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 0 8px;
+    padding: 0 var(--space-3);
     color: var(--text);
     font: var(--secondary);
   }
@@ -1521,7 +1506,7 @@
   .morerow {
     display: flex;
     justify-content: center;
-    padding: 12px;
+    padding: var(--space-4);
     border-top: 1px solid var(--border);
   }
   .loaderr {
@@ -1533,7 +1518,7 @@
     color: var(--text-3);
     font: var(--secondary);
     display: flex;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .anchor {
     position: absolute;
@@ -1554,8 +1539,8 @@
     .row,
     .zseg button {
       transition:
-        background-color 0.12s,
-        color 0.12s;
+        background-color var(--motion-fast) var(--ease),
+        color var(--motion-fast) var(--ease);
     }
   }
 </style>

@@ -22,11 +22,12 @@ import json
 import math
 import re
 from dataclasses import replace
-from typing import Callable, Sequence
+from typing import Callable, Iterator, Sequence
 
 import chess
 
 from .. import config as C
+from . import classification as K
 from . import pv_reading as P
 from .classification import (MISS_DECIDED_MATE_MAX, MISS_MIN_MATERIAL, WPL_EXCELLENT, WPL_GREAT_GAP,
                              PlyScore, WP_CP_CLAMP, _can_be_great, book_holds, classify,
@@ -606,7 +607,7 @@ def game_ratings(source: str | None, pgn: str | None) -> tuple[int | None, int |
 
 def stored_verify(ma: MoveAnalysis) -> tuple[int | None, int | None] | None:
     """BRIL-2 B: BR-F's verification result as stored on the row (`verify_*`, written by the
-    analysis loop for a candidate while `BRILLIANT_EVAL_SOUND` was on); None when no search was
+    analysis loop or the brilliant catch-up when a rule asked for it: BR-F, BR-H, M or D); None when no search was
     run. Every relabel reads this and never searches, so a label stays a function of stored data."""
     if getattr(ma, "verify_depth", None) is None:
         return None
@@ -776,13 +777,19 @@ def eval_sound_candidate(ma: MoveAnalysis, line: Sequence[str],
     holds it within WPL_EXCELLENT of the before-score: option (e)), check (1)
     `down_along_line`, check (3) no `failure_shape`, and (BRIL-2's rebuild) the material was not
     already lost (`already_lost`: trapped or forked). The candidates are what the verification
-    search (check (2), `eval_holds`) is run on."""
+    search (check (2), `eval_holds`) is run on. X (BRIL-6; switch `BRILLIANT_EXCHANGE_ATTACK`): the shape
+    "exchange" passes checks (1) and (3) together when `exchange_for_attack` accepts it."""
     if not _scored(*after) or not _scored(ma.score_before_cp, ma.score_before_mate):
         return False
     board = chess.Board(ma.fen_before)
     move = chess.Move.from_uci(ma.played_uci)
-    return down_along_line(ma.fen_before, line) and failure_shape(board, move) is None and \
-        already_lost(board, move) is None                            # BRIL-2: the rebuild
+    shape = failure_shape(board, move)
+    if shape == "exchange" and C.BRILLIANT_EXCHANGE_ATTACK:
+        if exchange_for_attack(ma, line) is None:
+            return False
+    elif shape is not None or not down_along_line(ma.fen_before, line):
+        return False
+    return already_lost(board, move) is None                         # BRIL-2: the rebuild
 
 
 def eval_holds(ma: MoveAnalysis, deep_after: tuple[int | None, int | None] | None) -> bool:
@@ -900,14 +907,330 @@ def ceiling_score(ma: MoveAnalysis) -> tuple[int | None, int | None]:
     return ma.score_before_cp, ma.score_before_mate
 
 
+# ── BRIL-5 and BRIL-6 (owner, 2026-12-26; BRILLIANT.md "BRIL-6"): D, M and X, each behind its switch ────────
+
+#: The depth-`BRILLIANT_VERIFY_DEPTH` score of a position (its FEN), from the side to move's view; None when it was not searched. A
+#: rule that needs a search nobody ran does not fire.
+Deep = Callable[[str], "tuple[int | None, int | None] | None"]
+
+
+def stored_search(ma: MoveAnalysis, fen: str) -> tuple[int | None, int | None] | None:
+    """The stored depth-22 score of *fen* on ply *ma*'s row (`deep_json`: {FEN: [cp, mate, depth]}, from the side to move there), written
+    by the analysis loop and the brilliant catch-up for the positions D and M asked for; None when it was not searched."""
+    js = getattr(ma, "deep_json", None)
+    got = json.loads(js).get(fen) if js else None
+    return None if got is None else (got[0], got[1])
+
+
+def deep_for(ma: MoveAnalysis, verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None],
+             search: Callable[[MoveAnalysis, str], tuple[int | None, int | None] | None]) -> Deep:
+    """The depth-22 answers D and M read for ply *ma*: a finished position's result, for which nothing is searched (mated: mate 0; drawn:
+    0); BR-F's verification (*verify*) for the position after the move, so that one position is searched and stored once
+    (`verify_*`); *search* for any other."""
+    own: list[str] = []
+
+    def deep(fen: str) -> tuple[int | None, int | None] | None:
+        board = chess.Board(fen)
+        if board.is_checkmate():
+            return None, 0
+        if board.is_game_over():
+            return 0, None
+        if not own:
+            own.append(_fen_after(ma.fen_before, ma.played_uci))
+        if fen == own[0]:
+            got = verify(ma)
+            return None if got is None else _neg(*got)
+        return search(ma, fen)
+
+    return deep
+
+
+def _fen_after(fen: str, *ucis: str) -> str:
+    board = chess.Board(fen)
+    for u in ucis:
+        board.push(chess.Move.from_uci(u))
+    return board.fen()
+
+
+def _deep_after(ma: MoveAnalysis, uci: str, deep: Deep) -> tuple[int | None, int | None] | None:
+    """The deep score, from the mover's side, of the position after *uci* is played instead of or as ply *ma*'s move."""
+    got = deep(_fen_after(ma.fen_before, uci))
+    return None if got is None or not _scored(*got) else _neg(*got)
+
+
+def goes_after_king(fen: str, line: Sequence[str], plies: int | None = None) -> bool:
+    """X (b)'s test (Q10): in the first *plies* (`BRILLIANT_LINE_DOWN_PLIES`, BR-F's check (1)) of *line* (the played move
+    first), every move of the mover's after the reply, and there is at least one, goes after the opponent's king: it gives check,
+    or attacks from its new square a square of the king's zone (`features.king_zone`), or opens a line (another bishop, rook or
+    queen of the mover's attacks a zone square it did not attack before that move)."""
+    from .move_effects.features import king_zone
+    board = chess.Board(fen)
+    side = board.turn
+    seen = 0
+    for k, u in enumerate(line[:C.BRILLIANT_LINE_DOWN_PLIES if plies is None else plies]):
+        move = chess.Move.from_uci(u)
+        if move not in board.legal_moves:
+            break
+        before = board.copy(stack=False)
+        board.push(move)
+        if k < 2 or before.turn != side:
+            continue
+        seen += 1
+        zone = king_zone(board, not side)
+        if board.is_check() or board.attacks_mask(move.to_square) & zone:
+            continue
+        sliders = (board.pieces_mask(chess.BISHOP, side) | board.pieces_mask(chess.ROOK, side)
+                   | board.pieces_mask(chess.QUEEN, side)) & ~chess.BB_SQUARES[move.to_square]
+        if not any(board.attacks_mask(s) & ~before.attacks_mask(s) & zone for s in chess.scan_forward(sliders)):
+            return False
+    return seen > 0
+
+
+def exchange_attack(ma: MoveAnalysis, line: Sequence[str]) -> str | None:
+    """X (Q10; switch `BRILLIANT_EXCHANGE_ATTACK`): why the exchange given up is an attack and not an escape: "mate" (a: the played
+    move's own stored line is a forced mate for the mover), "king" (b: `goes_after_king`), or None."""
+    own, _others = _own_and_others(ma)
+    if own is not None and _mates_for_mover(own):
+        return "mate"
+    return "king" if goes_after_king(ma.fen_before, line) else None
+
+
+def exchange_for_attack(ma: MoveAnalysis, line: Sequence[str]) -> str | None:
+    """X as BRIL-6 turned it on (R2): the exchange is really given up (`down_along_line`) and given up for an attack (`exchange_attack`),
+    both read five plies in, or, for (b) the king, both read three plies in (the move, the reply, the mover's next move): "mate",
+    "king" or None. Three: in his 19. Rxh5 Black gives the queen back to stop the mate, so nothing is missing five plies in."""
+    if down_along_line(ma.fen_before, line) and (why := exchange_attack(ma, line)) is not None:
+        return why
+    return "king" if down_along_line(ma.fen_before, line, 3) and goes_after_king(ma.fen_before, line, 3) else None
+
+
+def _mates_in_one(board: chess.Board) -> Iterator[chess.Move]:
+    for move in list(board.legal_moves):
+        board.push(move)
+        mate = board.is_checkmate()
+        board.pop()
+        if mate:
+            yield move
+
+
+def _mate_in_one(board: chess.Board) -> bool:
+    return next(_mates_in_one(board), None) is not None
+
+
+def threatened_mates(board: chess.Board, move: chess.Move) -> tuple[chess.Board, list[chess.Move]]:
+    """The position after *move* with the opponent's turn passed, and the mover's mates in one there (none when *move* gives check)."""
+    after = board.copy(stack=False)
+    after.push(move)
+    if after.is_check():
+        return after, []
+    after.push(chess.Move.null())
+    return after, list(_mates_in_one(after))
+
+
+def obvious_mate(board: chess.Board, mate: chess.Move) -> str | None:
+    """BRIL-6 R3 (c): why *mate* (a mate in one in *board*) is one anybody sees: "queen" (the queen captures on a square next to the
+    king), "backrank" (a rook goes to an empty square of the back rank the king stands on and checks along it), "promotion" (a pawn
+    promotes); None otherwise."""
+    if mate.promotion:
+        return "promotion"
+    king = board.king(not board.turn)
+    piece = board.piece_type_at(mate.from_square)
+    if piece == chess.QUEEN and board.is_capture(mate) and chess.square_distance(king, mate.to_square) == 1:
+        return "queen"
+    rank = chess.square_rank(king)
+    if piece == chess.ROOK and rank == (0 if board.turn == chess.BLACK else 7) and chess.square_rank(mate.to_square) == rank \
+            and not board.is_capture(mate):
+        after = board.copy(stack=False)
+        after.push(mate)
+        if after.attacks_mask(mate.to_square) & chess.BB_SQUARES[king]:
+            return "backrank"
+    return None
+
+
+def quiet_threat(board: chess.Board, move: chess.Move) -> bool:
+    """BRIL-6 R3 (a) and (b): the mover was not in check, and *move* takes no knight, bishop, rook or queen (a pawn may be taken)."""
+    return not board.is_check() and board.piece_type_at(move.to_square) not in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+
+
+def piece_already_lost(board: chess.Board, sq: int) -> bool:
+    """M's reading of `already_lost` (Q9, condition 3) for the mover's piece on *sq*, before the move: with the mover's turn passed
+    it is forked, or lost where it stands (T1 included) with no move of its own to lasting safety. In check, where no turn can be
+    passed: a checking piece also wins it."""
+    null = board.copy(stack=False)
+    if board.is_check():
+        null.turn = not null.turn
+        return any(null.attacks(c) & chess.BB_SQUARES[sq] and see(null, chess.Move(c, sq)) >= 1.0 for c in board.checkers())
+    null.push(chess.Move.null())
+    threats = _threatened(null, sq)
+    if any(_forker_threat(null, m.from_square) >= 1.0 for m in threats):
+        return True
+    lost_staying = bool(threats) or (C.BRILLIANT_T1 and _trapped_next(null, sq))
+    return lost_staying and not any(_lasting_safety(board, m) for m in board.legal_moves if m.from_square == sq)
+
+
+def threatens_mate(board: chess.Board, move: chess.Move) -> bool:
+    """M's condition 4 (Q9): with the opponent's turn passed after *move* the mover mates in one, and before it the mover had no mate
+    in one. A move that gives check leaves no turn to pass: False."""
+    after = board.copy(stack=False)
+    after.push(move)
+    if after.is_check() or _mate_in_one(board):
+        return False
+    after.push(chess.Move.null())
+    return _mate_in_one(after)
+
+
+def left_hanging(board: chess.Board, move: chess.Move) -> list[chess.Move]:
+    """M's conditions 2 and 3 (Q9): the opponent's best capture by SEE of each of the mover's other pieces (N, B, R, Q) that a
+    capture wins at a knight's worth or more after *move*; not one whose attacker *move* takes, and not one already lost before it
+    (`piece_already_lost`)."""
+    after = board.copy(stack=False)
+    after.push(move)
+    taken = chess.square(chess.square_file(move.to_square), chess.square_rank(move.from_square)) \
+        if board.is_en_passant(move) else move.to_square        # an en passant capture takes the pawn beside it
+    out = []
+    for sq in sorted(after.piece_map()):
+        piece = after.piece_at(sq)
+        if piece.color != board.turn or piece.piece_type in (chess.PAWN, chess.KING) or sq == move.to_square:
+            continue
+        takes = [m for m in after.legal_moves if m.to_square == sq]
+        if not takes:
+            continue
+        best = max(takes, key=lambda m: see(after, m))
+        if see(after, best) < _VALUE[chess.KNIGHT]:
+            continue
+        if board.is_capture(move) and board.attackers_mask(not board.turn, sq) & chess.BB_SQUARES[taken]:
+            continue
+        if not piece_already_lost(board, sq):
+            out.append(best)
+    return out
+
+
+def taking_fails(ma: MoveAnalysis, capture: chess.Move, deep: Deep) -> bool:
+    """M's condition 5 (Q9): after *capture* the mover mates in one, or the depth-22 search keeps the mover within WPL_EXCELLENT of
+    the stored before-score. A capture that mates the mover does not fail."""
+    fen = _fen_after(ma.fen_before, ma.played_uci, capture.uci())
+    board = chess.Board(fen)
+    return not board.is_checkmate() and (_mate_in_one(board) or eval_holds(ma, deep(fen)))
+
+
+def mate_threat(ma: MoveAnalysis, board: chess.Board, move: chess.Move, deep: Deep,
+                verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None) -> bool:
+    """M (Q9; switch `BRILLIANT_MATE_THREAT`), once the gates before B3 passed and B3 did not fire: the move leaves a piece
+    hanging (`left_hanging`) to threaten mate (`threatens_mate`), taking it fails (`taking_fails`), and the move itself holds at
+    depth 22 (`eval_holds`). BRIL-6 R3: never out of check or by taking a piece (`quiet_threat`), nor when one of the mates it
+    threatens is obvious (`obvious_mate`)."""
+    if not quiet_threat(board, move) or not threatens_mate(board, move):
+        return False
+    passed, mates = threatened_mates(board, move)
+    if any(obvious_mate(passed, m) for m in mates):
+        return False
+    hanging = left_hanging(board, move)
+    if not hanging:
+        return False
+    held = verify(ma) if verify is not None else None
+    if held is None:
+        held = _deep_after(ma, ma.played_uci, deep)
+    if not eval_holds(ma, held):
+        return False
+    for m in hanging:
+        if taking_fails(ma, m, deep):
+            return True
+        fen = _fen_after(ma.fen_before, ma.played_uci, m.uci())
+        if not chess.Board(fen).is_checkmate() and deep(fen) is None:
+            return False                # no answer yet: the next piece's capture is not asked before this one's is known (R7)
+    return False
+
+
+def beats_best(ma: MoveAnalysis, after: tuple[int | None, int | None]) -> str | None:
+    """D's candidates (Q8): the played move is not the engine's best (nor tied with it) and the depth-14 after-score beats the
+    before-score: "mate" (the mover mates after the move, with no mate before it) or "gap" (at least WPL_EXCELLENT better). None
+    otherwise, and for the only legal move or a mate delivered (both "best" already)."""
+    if not ma.best_uci or ma.played_uci == ma.best_uci or ties_best(ma):
+        return None
+    if not _scored(*after) or not _scored(ma.score_before_cp, ma.score_before_mate) or after[1] == 0:
+        return None
+    mates, mated = (m is not None and m > 0 for m in (after[1], ma.score_before_mate))
+    gain = win_prob(*after) - win_prob(ma.score_before_cp, ma.score_before_mate)
+    kind = "mate" if mates and not mated else "gap" if gain >= WPL_EXCELLENT else None
+    if kind is None or chess.Board(ma.fen_before).legal_moves.count() < 2:
+        return None
+    return kind
+
+
+def confirmed_better(played: tuple[int | None, int | None], best: tuple[int | None, int | None]) -> bool:
+    """D's proof (Q6), on the depth-22 scores after the played move and after the stored best move, from the mover's side: the played
+    move is at least WPL_EXCELLENT better, or it mates and the best move does not."""
+    mates, best_mates = (m is not None and m >= 0 for m in (played[1], best[1]))
+    return (mates and not best_mates) or win_prob(*played) - win_prob(*best) >= WPL_EXCELLENT
+
+
+def at_confirmed_value(plies: Sequence[MoveAnalysis], i: int, final_lines: Sequence[dict] | None,
+                       played: tuple[int | None, int | None], best: tuple[int | None, int | None]) -> MoveAnalysis:
+    """Ply *i* as if the engine had seen its move (Q8): the played move is the best, at its confirmed value before and after, its line
+    the stored line of the position it made; the other stored lines follow, the stored best at its depth-22 score, best first."""
+    ma = plies[i]
+    own = [ma.played_uci, *refutation(plies, i, final_lines)]
+    stored = [ln for ln in ma.lines or () if ln.get("uci")] or [{"uci": (ma.pv_uci or ma.best_uci).split()}]
+    others = [{**ln, "cp": best[0], "mate": best[1]} if ln["uci"][0] == ma.best_uci else ln
+              for ln in stored if ln["uci"][0] != ma.played_uci]
+    others.sort(key=lambda ln: -score_key(ln.get("cp"), ln.get("mate")))
+    second = others[0] if others else None
+    return replace(
+        ma, best_uci=ma.played_uci, pv_uci=" ".join(own), score_before_cp=played[0], score_before_mate=played[1],
+        score_after_cp=played[0], score_after_mate=played[1],
+        second_best_uci=second["uci"][0] if second else None, second_best_cp=second.get("cp") if second else None,
+        second_best_mate=second.get("mate") if second else None,
+        lines=[{"cp": played[0], "mate": played[1], "uci": own}, *others])
+
+
+def confirmed_label(plies: Sequence[MoveAnalysis], i: int, final_lines: Sequence[dict] | None,
+                    after: tuple[int | None, int | None], deep: Deep, *, is_book: bool, rating: int | None,
+                    declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None) -> str | None:
+    """D (switch `classification.CONFIRMED_BETTER`; Q8): the label of a move the depth-22 searches confirm better than the engine's
+    best (`beats_best`, `confirmed_better`): today's brilliant, book, great and best rules at its confirmed value
+    (`at_confirmed_value`). None when it is no candidate, not confirmed, or not searched: today's label stands. The stored scores and
+    the stored best move are untouched. BR-H's capture searches come from *declined*, as at any ply (`declined_json`), or from *deep*."""
+    ma = plies[i]
+    if beats_best(ma, after) is None:
+        return None
+    played, best = _deep_after(ma, ma.played_uci, deep), _deep_after(ma, ma.best_uci, deep)
+    if played is None or best is None or not confirmed_better(played, best):
+        return None
+    seen = at_confirmed_value(plies, i, final_lines, played, best)
+
+    def captured(m: MoveAnalysis, captures: list[str]) -> dict | None:
+        if declined is not None:
+            return declined(m, captures)
+        got = {u: deep(_fen_after(m.fen_before, m.played_uci, u)) for u in captures}
+        return {u: list(s) for u, s in got.items() if s is not None}
+
+    return classify(
+        played_uci=seen.played_uci, best_uci=seen.best_uci,
+        score_before_cp=played[0], score_before_mate=played[1], score_after_cp=played[0], score_after_mate=played[1],
+        second_best_uci=seen.second_best_uci, second_best_cp=seen.second_best_cp, second_best_mate=seen.second_best_mate,
+        is_book=is_book, great_eligible=great_eligible(plies, i),
+        brilliant=brilliant(seen, played, rating=rating, verify=lambda _m: played, declined=captured, deep=deep))
+
+
+def offer_fails(ma: MoveAnalysis, board: chess.Board, move: chess.Move, line: Sequence[str]) -> bool:
+    """B4 and B4b: taking the piece *move* offers on its landing square fails, on the board or by the move's own stored *line*."""
+    pos = board.copy(stack=False)
+    pos.push(move)
+    takes = [m for m in pos.legal_moves if m.to_square == move.to_square]
+    return not takes or _holds_after_reply(pos, max(takes, key=lambda m: see(pos, m)), 1.0) is None or \
+        taking_it_fails_in_line(replace(ma, pv_uci=" ".join(line)))
+
+
 def brilliant_path(ma: MoveAnalysis,
                    after: tuple[int | None, int | None] | None = None, *,
                    rating: int | None = None,
                    verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
                    declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
+                   deep: Deep | None = None,
                    ) -> str | None:
     """Which way ply *ma* is brilliant, or None: "landing" (B3 + B4 / B4b, the rule since W),
-    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`), "declined" (BR-H, switch `BRILLIANT_DECLINED`; FIX-B11); BR-E's
+    "eval" (BR-F, switch `BRILLIANT_EVAL_SOUND`; BRIL-5 X widens it), "threat" (BRIL-5 M, switch
+    `BRILLIANT_MATE_THREAT`; it needs *deep*), "declined" (BR-H, switch `BRILLIANT_DECLINED`; FIX-B11); BR-E's
     "other" was removed in CLEAN-1 F (dropped in BRIL-2; restore from f7e87011). *declined* is BR-H's capture searches, called only on a candidate
     (`declined_candidate`) with the row and the captures (UCI), returning `taking_loses`'s *results*.
     `brilliant` is its truth value; the gates are `brilliant`'s docstring. *rating* is the
@@ -939,12 +1262,7 @@ def brilliant_path(ma: MoveAnalysis,
         return None
     if net_on_landing(board, move) < 0 and offers_a_piece(board, move) and \
             not immune_behind_a_pin(board, move):                    # B3, X1a
-        pos = board.copy(stack=False)
-        pos.push(move)
-        takes = [m for m in pos.legal_moves if m.to_square == move.to_square]
-        if not takes or _holds_after_reply(pos, max(takes, key=lambda m: see(pos, m)),
-                                           1.0) is None or \
-                taking_it_fails_in_line(replace(ma, pv_uci=" ".join(line))):   # B4, B4b
+        if offer_fails(ma, board, move, line):                       # B4, B4b
             return "landing"
         if C.BRILLIANT_EVAL_SOUND and verify is not None and \
                 eval_sound_candidate(ma, line, (a_cp, a_mate)) and eval_holds(ma, verify(ma)):
@@ -954,6 +1272,8 @@ def brilliant_path(ma: MoveAnalysis,
             caps = [m.uci() for m in offered_captures(board, move)]
             if taking_loses((a_cp, a_mate), declined(ma, caps), caps) and eval_holds(ma, verify(ma)):
                 return "declined"
+    elif C.BRILLIANT_MATE_THREAT and deep is not None and mate_threat(ma, board, move, deep, verify):
+        return "threat"                                              # BRIL-5 M
     return None
 
 
@@ -962,6 +1282,7 @@ def brilliant(ma: MoveAnalysis,
               rating: int | None = None,
               verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
               declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
+              deep: Deep | None = None,
               ) -> bool:
     """BRILLIANT.md's rule as ruled in W (owner, 2026-11-19: "brilliant is more about
     sacrificing"; classifier version 6), from the stored row and its FEN only (no engine):
@@ -1001,7 +1322,7 @@ def brilliant(ma: MoveAnalysis,
 
     Checking sacrifices are included (ruling 9: "keep checking sacrifices, even if it's a
     book move it's still brilliant"); B4's minimax answers checks."""
-    return brilliant_path(ma, after, rating=rating, verify=verify, declined=declined) is not None
+    return brilliant_path(ma, after, rating=rating, verify=verify, declined=declined, deep=deep) is not None
 
 
 def forfeited_mate_in_one(board: chess.Board, played: chess.Move) -> bool:
@@ -1039,6 +1360,8 @@ def label_ply(
     ratings: tuple[int | None, int | None] | None = None,
     verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
     declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
+    deep: Deep | None = None,
+    search: Callable[[MoveAnalysis, str], tuple[int | None, int | None] | None] | None = None,
 ) -> MoveAnalysis:
     """Ply *i* with its version-3 after-score and label.
 
@@ -1053,14 +1376,35 @@ def label_ply(
     transposes back into a book position. The caller keeps it (`label_game` and the
     analysis loop, in ply order); the stored `is_book` stays the probe.
 
-    *ratings* (White's, Black's; `game_ratings`) and *verify* reach `brilliant` only: BR-A/C
-    and BR-F, each behind its switch, read them. *verify* None reads the row's stored result
-    (`stored_verify`): only the analysis loop passes a search (BRIL-2 B)."""
+    *ratings* (White's, Black's; `game_ratings`) reach BR-A/C's bounds; *verify* (the search of the position after the
+    move) and *declined* (BR-H's capture searches) reach brilliant's rules and D. None reads the row's stored result (`stored_verify`,
+    `stored_declined`): the analysis loop, the brilliant catch-up and the dragged moves' labels pass their own. *search* (BRIL-6) answers D's and M's
+    depth-22 questions about any other position (`deep_for`); None reads the row's (`stored_search`). *deep*, if given, replaces both."""
     if verify is None:
         verify = stored_verify
     if declined is None:
         declined = lambda m, _caps: stored_declined(m)      # noqa: E731 — FIX-B11 C: a relabel reads, never searches
     ma = plies[i]
+    #: BRIL-6 R7: brilliant's searches that have no answer yet. D waits for them, so that the catch-up and a dragged move, which run the
+    #: searches between two labellings, ask exactly what the analysis loop asks, where each is answered at once
+    waiting: list[bool] = []
+
+    def noted(ask):
+        def call(m, *what):
+            got = ask(m, *what)
+            if got is None or (ask is declined and any(c not in got for c in what[0])):      # a capture whose search failed waits too
+                waiting.append(True)
+            return got
+        return call
+
+    given = deep is not None
+    if not given:
+        search = search if search is not None else stored_search
+        deep = deep_for(ma, verify, search)
+        b_verify, b_declined = noted(verify), noted(declined)
+        b_deep = deep_for(ma, b_verify, noted(search))
+    else:
+        b_verify, b_declined, b_deep = verify, declined, deep
     book = ma.is_book and book_open
     s_cp, s_mate = search_after(ma)
     a_cp, a_mate, _src = after_score(plies, i, final_lines)
@@ -1070,6 +1414,7 @@ def label_ply(
     forfeited = forfeited_mate_in_one(board, move)
     event = missed_win(ma, refutation(plies, i, final_lines), a_cp, a_mate)
     ties = ties_best(ma)
+    rating = None if ratings is None else ratings[0 if board.turn else 1]
     label = classify(
         played_uci=ma.played_uci,
         best_uci=ma.best_uci,
@@ -1083,9 +1428,7 @@ def label_ply(
         is_book=book,
         only_legal_move=board.legal_moves.count() == 1,
         forfeited_mate_in_one=forfeited,
-        brilliant=brilliant(ma, (a_cp, a_mate),
-                            rating=None if ratings is None else ratings[0 if board.turn else 1],
-                            verify=verify, declined=declined),
+        brilliant=brilliant(ma, (a_cp, a_mate), rating=rating, verify=b_verify, declined=b_declined, deep=b_deep),
         missed_win=event is not None,
         critical_missed=critical_missed(plies, i, final_lines, a_cp, a_mate),
         great_eligible=great_eligible(plies, i),
@@ -1105,6 +1448,9 @@ def label_ply(
             forfeited_mate_in_one=False, brilliant=False, missed_win=False,
             critical_missed=False, great_eligible=great_eligible(plies, i), ties_best=ties,
         )
+    if K.CONFIRMED_BETTER and label != "brilliant" and not waiting:                             # D (BRIL-5, on in BRIL-6)
+        label = confirmed_label(plies, i, final_lines, (a_cp, a_mate), deep, is_book=book, rating=rating,
+                                declined=None if given else declined) or label
     return replace(ma, score_after_cp=a_cp, score_after_mate=a_mate,
                    after_search_cp=s_cp, after_search_mate=s_mate, classification=label,
                    hard_only_move=hard)
@@ -1131,16 +1477,28 @@ def label_game(
     ratings: tuple[int | None, int | None] | None = None,
     verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
     declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
+    deep: Deep | None = None,
+    search: Callable[[MoveAnalysis, str], tuple[int | None, int | None] | None] | None = None,
 ) -> list[MoveAnalysis]:
     """Every ply of a run, labelled. *plies* ordered by ply, 0..n−1. The book prefix
     (`label_ply`'s *book_open*) is kept here, in ply order, as the analysis loop keeps it."""
-    out: list[MoveAnalysis] = []
+    return list(label_steps(plies, final_lines, ratings=ratings, verify=verify, declined=declined, deep=deep, search=search))
+
+
+def label_steps(plies: Sequence[MoveAnalysis], final_lines: Sequence[dict] | None, *,
+                ratings: tuple[int | None, int | None] | None = None,
+                verify: Callable[[MoveAnalysis], tuple[int | None, int | None] | None] | None = None,
+                declined: Callable[[MoveAnalysis, list[str]], dict | None] | None = None,
+                deep: Deep | None = None,
+                search: Callable[[MoveAnalysis, str], tuple[int | None, int | None] | None] | None = None,
+                ) -> Iterator[MoveAnalysis]:
+    """`label_game`, one ply at a time (BRIL-6 E: the website's relabel answers a click between two plies)."""
     book_open = True
     for i in range(len(plies)):
-        ma = label_ply(plies, i, final_lines, book_open=book_open, ratings=ratings, verify=verify, declined=declined)
+        ma = label_ply(plies, i, final_lines, book_open=book_open, ratings=ratings, verify=verify, declined=declined,
+                       deep=deep, search=search)
         book_open = book_open and in_book(ma)
-        out.append(ma)
-    return out
+        yield ma
 
 
 def summary(plies: Sequence[MoveAnalysis]) -> dict:

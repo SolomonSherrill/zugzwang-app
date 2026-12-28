@@ -61,7 +61,7 @@ def _work(item):
 
     checks: dict = {}
     t_check = 0.0
-    for _round in range(2):
+    for _round in range(8):
         needs = ML.Needs()
         out = ML.label_line(start, moves, ply, before, book_probe=_BOOK.is_book_move,
                             book_open=ML.book_open_after(relab, ply), ratings=ratings, checks=checks,
@@ -70,8 +70,13 @@ def _work(item):
             break
         t1 = time.perf_counter()
         for k in needs.items:
+            if k[:3] in checks:                     # asked twice in one round: searched once
+                continue
             if k[0] == "verify":
                 r = ML.verification_search(_ENGINE, k[1], k[2])
+                checks[k] = r if r is not None else ML.FAILED
+            elif k[0] == "deep":                    # BRIL-6: a position D or M asks about
+                r = ML.position_search(_ENGINE, k[1])
                 checks[k] = r if r is not None else ML.FAILED
             else:
                 r = ML.declined_search(_ENGINE, k[1], k[2], k[3])
@@ -88,6 +93,8 @@ def _work(item):
             stored_checks[("verify", m.fen_before, m.played_uci)] = (m.verify_cp, m.verify_mate)
         if getattr(m, "declined_json", None):
             stored_checks[("declined", m.fen_before, m.played_uci)] = __import__("json").loads(m.declined_json)
+        for fen, got in __import__("json").loads(getattr(m, "deep_json", None) or "{}").items():
+            stored_checks[("deep", fen, "")] = (got[0], got[1])
 
         def before_stored(j, fen):
             if j < len(plies):

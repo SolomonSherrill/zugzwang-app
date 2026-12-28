@@ -8,6 +8,8 @@
   import { PLATFORM } from '../platform'
   import { WEB_DEPTH_LINE } from '../settings/settingsModel'
   import { phone } from '../web/phone.svelte'
+  import { touch } from '../web/touch.svelte'
+  import PhoneReview from './phone/PhoneReview.svelte'
   import { FALLBACK_LINE } from '../web/webEngineModel'
   import { tryFullAgain } from '../web/webEngine.svelte'
   import { tick, onDestroy, onMount } from 'svelte'
@@ -37,6 +39,7 @@
   import Board from '../Board.svelte'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
+  import CopiedCheck from '../ui/CopiedCheck.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import PlayerStrip from '../ui/PlayerStrip.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
@@ -54,6 +57,7 @@
   import { linkedUsernames } from '../games/mineModel'
   import { accounts } from '../settings.svelte'
   import { moveCosts } from './moveCost.svelte'
+  import { cardWithCost, lineOnlyMarks, reviewCostKey } from './costModel'
   import {
     api,
     sidecar,
@@ -69,7 +73,7 @@
   import { QUALITY, isQualityClass } from '../ui/moveQuality'
   import { alreadyHandled } from '../ui/keyTargets'
   import { tabIndex, tabKeys } from '../ui/tabKeys'
-  import { BETA, SHOW_LINE_CHECK, SHOW_WHY_NOW } from '../build'
+  import { SHOW_COST, BETA, SHOW_LINE_CHECK, SHOW_WHY_NOW } from '../build'
   import { cardWithWhyNow, whyNowKey } from './whyNowModel'
   import { tintCovered } from './moveTint'
   import { whyNows } from './whyNow.svelte'
@@ -219,7 +223,7 @@
   let cur = $state(0)
   let orientation = $state<'white' | 'black'>('white')
   let tab = $state<'report' | 'moves'>('report')
-  // WEB-1 E: a phone's review is one screen (the board, the moment, a move strip through the game, the graph): the Moves panel
+  // WEB-1 E, WEB-1c C1: a phone's review reads the Moves panel's state (the card drawn under the board)
   $effect(() => {
     if (phone.on) tab = 'moves'
   })
@@ -397,7 +401,12 @@
   // WHY-NOW-2 E (SHOW_WHY_NOW, on since SHIP-1 Z4): where "why it works now" speaks (MoveCard asks; the same answer here), its sentence and marks are
   // the card's, on a move with no card today too
   const ownWhyNow = $derived(SHOW_WHY_NOW && game && ex && ex.ply === cur - 1 ? whyNows.get(whyNowKey(game.id, runId, cur - 1)) : null)
-  const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? cardWithWhyNow(ex.card ?? null, ownWhyNow, SHOW_WHY_NOW) : null)
+  // COST-5 E, SHIP-2 D: the cost's texts bring marks (MoveCard asks; the same answer here)
+  const ownCost = $derived.by(() => {
+    const c = SHOW_COST && game && ex && ex.ply === cur - 1 ? moveCosts.get(reviewCostKey(game.id, runId, cur - 1)) : null
+    return c && (c.marks || (phone.on && c.sentence)) ? c : null
+  })
+  const ownCard = $derived(game && ex && ex.ply === cur - 1 && !onVar && !trying ? cardWithWhyNow(cardWithCost(ex.card ?? null, ownCost, SHOW_COST), ownWhyNow, SHOW_WHY_NOW) : null)
   const card = $derived(lineActive ? cardLine!.card : ownCard)
   /** the ply whose card is open (the card's own move, also while its line is shown) */
   const cardPly = $derived(lineActive ? cardLine!.ply : cur - 1)
@@ -430,6 +439,7 @@
   let whySq = $state<string[]>([])
   const shownMarks = $derived([
     ...(!cardDrawn || !card ? [] : lineActive ? (lineK > 0 ? cardMarks(marksAt(card.marks, cardLine!.root, lineK)) : []) : cardMarks(marksAt(card.marks, 'after', 0))),
+    ...(!card && !lineActive && !onVar && !trying && tab === 'moves' ? cardMarks(lineOnlyMarks(ownCard, ownCost, SHOW_COST)) : []),
     ...(cardDrawn && card && !lineActive && whySq.length ? whyMarks(whySq) : []),
   ])
   // ── ANALYSIS-2 D1: the best-move arrow (key A; off by default in Review), for the side to move in the position shown ──
@@ -496,12 +506,14 @@
     const later = analysed.moments.shown.map((m) => m.ply).filter((p) => p > cur - 1).sort((a, b) => a - b)
     return later.length ? later[0] : null
   })
-  // WEB-1 E: a phone's review steps from moment to moment (the board WB5PhoneReview: ‹ Moment n of m ›)
-  const momentPlies = $derived(analysed ? analysed.moments.shown.map((m) => m.ply).sort((a, b) => a - b) : [])
-  const momentAt = $derived(momentPlies.indexOf(cur - 1))
-  const prevMoment = $derived.by(() => {
-    const earlier = momentPlies.filter((p) => p < cur - 1)
-    return earlier.length ? earlier[earlier.length - 1] : null
+  // the moments in order (WEB-1c C1: the phone Review's Next moment names the one it goes to)
+  // (WB6: "his next great, brilliant, miss, mistake or blunder": his own when he played the game, both sides' otherwise)
+  const momentPlies = $derived.by(() => {
+    if (!analysed) return []
+    const kinds = new Set(['brilliant', 'great', 'miss', 'mistake', 'blunder'])
+    const all = analysed.moments.shown.filter((m) => kinds.has(m.classification ?? ''))
+    const mine = all.filter((m) => m.yours === true)
+    return (mine.length || you ? mine : all).map((m) => m.ply).sort((a, b) => a - b)
   })
   const cardTry = $derived.by(() => {
     if (!analysed) return null
@@ -697,16 +709,10 @@
   })
   // WEB-1 E: no bar on a phone: the board takes the width and the graph under the moves shows the evaluation (WB5)
   const hasBar = $derived(!!analysed && prefs.evalBar && !phone.on)
-  // WEB-1 E: a phone's strip keeps the current move in view (the board WB5: the strip scrolled to it)
+  // WEB-1c C1: observed whenever the column is drawn (a phone turned into a tablet's width draws it after the start)
   $effect(() => {
-    if (!phone.on) return
-    void cur
-    requestAnimationFrame(() => {
-      const el = document.querySelector<HTMLElement>(".review.phone aside [role='grid'] [aria-selected='true']")
-      el?.scrollIntoView({ block: 'nearest', inline: 'end' })
-    })
-  })
-  onMount(() => {
+    const el = section
+    if (!el) return
     const ro = new ResizeObserver(() => {
       if (!section) return
       const r = section.getBoundingClientRect()
@@ -714,13 +720,6 @@
       // board keeps its size when the analysis arrives. (It counted, but this callback ran before
       // the game loaded in Chromium and after it in WebKit, so the two drew 720 and 704 px boards
       // at 1440 x 940; UI-BUILD-4 E. Chromium's 720 is the mockup's.)
-      // WEB-1 E: on a phone the board takes the screen's width (8 px each side), the panel goes under it
-      if (phone.on) {
-        // the width, and the height left for the card, the strip and the graph under it (500 px of a 844 px phone: measured
-        // at 390 x 844, review-phone's parts in review/scratch/web1/e/e_screens.json)
-        boardPx = Math.max(240, Math.min(Math.floor((r.width - 16) / 8) * 8, Math.floor((window.innerHeight - 500) / 8) * 8))
-        return
-      }
       const w = r.width - 64
       // and the legend's line under the navigator (EXPLAIN-1: it names the card's marks), so it never clips at 940
       const h = r.height - 44 - 72 - 53 - 28
@@ -964,6 +963,9 @@
   let overEl = $state<HTMLElement | null>(null)
   /** UX-2 (20): a click outside the ··· menu closes it (its own button toggles it) */
   function outsideMenu(e: PointerEvent) {
+    // DESIGN-1 (DS-D): a click outside Analyse again's depth menu closes it, as Esc does (its own button toggles it)
+    const td = e.target as Element | null
+    if (depthMenu && !td?.closest?.('[role="dialog"][aria-label="Analyse again"]') && !td?.closest?.('button[aria-haspopup="dialog"][aria-expanded="true"]')) closeDepth()
     if (!overflow || !overEl) return
     const t = e.target as Element | null
     if (overEl.contains(t) || t?.closest?.('button[aria-label="More actions"]')) return
@@ -1191,11 +1193,101 @@
   const bgRun = $derived(analysisFor(jobs.now, gameId))
   /** "Back to the game" names where it returns: the move the variation leaves from. */
   const branchLabel = $derived(game && cur > 0 ? moveLabel(cur - 1, game.plies[cur - 1].san, startsWhite) : 'the start')
+  /** The board's props, one object for both layouts (WEB-1c C1: the phone Review draws the same board) */
+  const boardProps = $derived({
+    fen: guessing && beforeFen ? beforeFen : boardFen,
+    lastMove: guessing ? beforeLast : lastMove,
+    turnColor: (guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : turnColor) as 'white' | 'black',
+    movableColor: (guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : trying ? (tryFen ? null : turnColor) : turnColor) as 'white' | 'black' | null,
+    dests: guessing ? guessDests : trying ? tryDests : exploreDests,
+    check: guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check,
+    orientation,
+    badge: guessing ? null : badge,
+    lastMoveTint: prefs.labelColour && badge && !guessing && !tintGone ? badge.cls : null,
+    gameOver: game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null,
+    marks: checkMarks.length ? checkMarks : shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow],
+    onmove: guessing ? onGuess : onBoardMove,
+  })
+
+  // ── WEB-1c C1 (WEB.md V5; boards WB6-WB9): the phone Review reads this state through one view (no copy of the logic) ──
+  const firstVarUci = $derived(vpath.length ? (tree.nodes.get(vpath[0])?.uci ?? null) : null)
+  const reviewRun = $derived(run?.state === 'running' ? { done: run.done, total: run.total } : bgRun ? { done: bgRun.done, total: bgRun.total } : null)
+  const phoneView = {
+    get gameId() { return gameId },
+    get initialPly() { return ply },
+    get game() { return game },
+    get report() { return report },
+    get analysed() { return analysed },
+    get loadError() { return loadError },
+    get n() { return n },
+    get cur() { return cur },
+    get names() { return names },
+    get you() { return you },
+    get ppl() { return ppl },
+    get orientation() { return orientation },
+    get top() { return top },
+    get bottom() { return bottom },
+    get clocks() { return clocks },
+    get toMove() { return toMove },
+    get caps() { return caps },
+    get byPly() { return byPly },
+    get startsWhite() { return startsWhite },
+    get barValue() { return barValue },
+    get board() { return boardProps },
+    get engine() { return engine },
+    get onVar() { return onVar },
+    get varNode() { return varNode },
+    get firstVarUci() { return firstVarUci },
+    get firstVarSan() { return vpath.length ? (tree.nodes.get(vpath[0])?.san ?? null) : null },
+    get varAt() { return vat },
+    get curMove() { return curMove },
+    get card() { return card },
+    get cardDrawn() { return cardDrawn },
+    get ex() { return ex },
+    get cardPly() { return cardPly },
+    get lineActive() { return lineActive },
+    get guessing() { return guessing },
+    get cardTry() { return cardTry },
+    get momentPlies() { return momentPlies },
+    get trying() { return trying },
+    get verdict() { return verdict },
+    get reviewRun() { return reviewRun },
+    get runError() { return run?.state === 'error' ? (run.message ?? '') : null },
+    get runId() { return runId },
+    get meta() { return meta },
+    get canReview() { return canReview },
+    get hasVariations() { return tree.nodes.size > 0 },
+    get flagOpen() { return flagOpen },
+    set flagOpen(v: boolean) { flagOpen = v },
+    fenAt: (p: number) => (game ? fenAt(p) : null),
+    jump,
+    go,
+    flip,
+    leaveVariation,
+    clearVariations,
+    playUcis: (ucis: string[]) => void playUcis(ucis),
+    showLine: () => void showLine(),
+    startTry,
+    stopTry,
+    retryTry,
+    showBest,
+    review: () => void analyse(14),
+    tryFull: () => { tryFullAgain(); void analyse(14) },
+    copyFen: copyFenFromMenu,
+    get menuCopy() { return menuCopy },
+    onGuess,
+    setWhy: (sq: string[] | null) => (whySq = sq ?? []),
+    back: () => onback(),
+    bindBoard: (b: Board | undefined) => (boardEl = b),
+  }
 </script>
 
 <svelte:window onkeydown={onKey} onpointerdown={outsideMenu} />
 
-<div class="review" class:phone={phone.on} style:--phone-board={phone.on ? `${boardPx}px` : undefined}>
+{#if phone.on}
+<PhoneReview v={phoneView} />
+{:else}
+<div class="review">
   <header bind:this={headerEl}>
     <div class="crumb">
       <button type="button" class="back" onclick={onback}>Games</button>
@@ -1254,7 +1346,7 @@
         {#if game}
           <!-- UX-2 (20): the menu stays open and the item says what happened -->
           <button type="button" role="menuitem" data-testid="menu-copy-fen" onclick={copyFenFromMenu}
-            >{menuCopy === 'copied' ? 'Copied' : menuCopy === 'failed' ? "Couldn't copy" : 'Copy the position as FEN'}</button>
+            >{#if menuCopy === 'copied'}<CopiedCheck />Copied{:else}{menuCopy === 'failed' ? "Couldn't copy" : 'Copy the position as FEN'}{/if}</button>
         {/if}
         {#if onplayfrom && game && game.source === 'local' && game.playerColor}
           <!-- C7: a rematch against Stockfish, colours swapped, the same level and time control -->
@@ -1263,7 +1355,7 @@
         {#if tree.nodes.size}
           <button type="button" role="menuitem" onclick={() => { overflow = false; clearVariations() }}>Clear variations</button>
         {/if}
-        <button type="button" role="menuitem" onclick={() => { overflow = false; commandMenu.open = true }}>Command menu <Kbd keys="⌘K" /></button>
+        {#if !touch.on}<button type="button" role="menuitem" onclick={() => { overflow = false; commandMenu.open = true }}>Command menu <Kbd keys="⌘K" /></button>{/if}
       </div>
     {/if}
   </header>
@@ -1287,21 +1379,7 @@
               <EvalBar value={barValue} {orientation} />
             {/if}
             <div class="board" style:width="{boardPx}px">
-              <Board
-                bind:this={boardEl}
-                fen={guessing && beforeFen ? beforeFen : boardFen}
-                lastMove={guessing ? beforeLast : lastMove}
-                turnColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : turnColor}
-                movableColor={guessing && beforeFen ? (beforeFen.split(' ')[1] === 'b' ? 'black' : 'white') : trying ? (tryFen ? null : turnColor) : turnColor}
-                dests={guessing ? guessDests : trying ? tryDests : exploreDests}
-                check={guessing ? !!(game && cur > 1 && game.plies[cur - 2].check) : check}
-                {orientation}
-                badge={guessing ? null : badge}
-                lastMoveTint={prefs.labelColour && badge && !guessing && !tintGone ? badge.cls : null}
-                gameOver={game && !onVar && !trying && cur === n && asResult(game.result) ? { result: asResult(game.result)!, termination: game.termination } : null}
-                marks={checkMarks.length ? checkMarks : shownMarks.length ? shownMarks : [...(shapes && shapes.position === cur && !trying && !onVar ? shapes.list : []), ...(trying ? [] : threat.marks(boardFen)), ...bestArrow]}
-                onmove={guessing ? onGuess : onBoardMove}
-              />
+              <Board bind:this={boardEl} {...boardProps} />
             </div>
           </div>
           <div class="strip" class:barpad={hasBar}>
@@ -1314,14 +1392,7 @@
               captured={caps ? stripOf(caps, bottom) : null}
             />
           </div>
-          {#if phone.on && momentPlies.length && !onVar && !guessing}
-            <div class="mnav" data-testid="moment-nav">
-              <button type="button" aria-label="Previous moment" disabled={prevMoment === null} onclick={() => jump(prevMoment! + 1)}>‹</button>
-              <span>{momentAt >= 0 ? `Moment ${momentAt + 1} of ${momentPlies.length}` : `${momentPlies.length} moment${momentPlies.length === 1 ? '' : 's'} · move ${cur} of ${n}`}</span>
-              <button type="button" aria-label="Next moment" disabled={nextMoment === null} onclick={() => jump(nextMoment! + 1)}>›</button>
-            </div>
-          {/if}
-          <div class="nav" class:barpad={hasBar} class:phonehide={phone.on && momentPlies.length && !onVar && !guessing}>
+          <div class="nav" class:barpad={hasBar}>
             <div class="btns">
               <button type="button" aria-label={onVar ? 'Back to the game' : 'Start'} onclick={() => go('start')}>|‹</button>
               <button type="button" aria-label="Previous move" onclick={() => go('back')}>‹</button>
@@ -1544,6 +1615,7 @@
     </aside>
   </div>
 </div>
+{/if}
 
 <style>
   /* FIX-1 D: under the Share popover, so a click outside closes it (as a Games row's) */
@@ -1571,14 +1643,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 20px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
@@ -1590,6 +1662,7 @@
     color: var(--text-3);
     font: var(--body);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hovers on the fast speed */
   }
   .back:hover {
     color: var(--text);
@@ -1607,7 +1680,7 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
     margin-right: auto;
   }
   .mineerr {
@@ -1618,7 +1691,7 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   /* UX-2 (20): ⌘K's and ⌘⇧C's copy, said beside the actions */
   .copynote {
@@ -1632,7 +1705,7 @@
     margin-left: auto;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
     min-width: 0;
     max-width: 280px;
     flex: 0 1 auto;
@@ -1647,7 +1720,7 @@
   .bgbar {
     display: block;
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--radius-round);
     background: var(--raised);
     overflow: hidden;
   }
@@ -1655,7 +1728,7 @@
     display: block;
     height: 100%;
     background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) var(--ease);
   }
   .over {
     position: absolute;
@@ -1666,7 +1739,7 @@
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 6px;
+    padding: var(--space-2);
     z-index: 20;
   }
   .over button {
@@ -1674,7 +1747,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 7px 8px;
+    padding: var(--space-2) var(--space-3);
     background: none;
     border: 0;
     border-radius: var(--radius-control);
@@ -1682,6 +1755,7 @@
     font: var(--body);
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);
   }
   .over button:hover {
     background: var(--raised);
@@ -1695,7 +1769,7 @@
     flex: 1 1 520px;
     min-width: 0;
     box-sizing: border-box;
-    padding: 20px 28px 24px;
+    padding: var(--space-6) var(--space-8) var(--space-7);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -1709,25 +1783,25 @@
   }
   .row {
     display: flex;
-    gap: 10px;
+    gap: 10px; /* token-exempt: with the eval bar's 26 px it makes the 36 px beside the board (.barpad, BAR_W) */
   }
   .before {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .before b {
     color: var(--text);
     font-weight: 600;
   }
   .before .of {
-    margin-left: 6px;
+    margin-left: var(--space-2);
   }
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
-    margin-top: 10px;
+    gap: var(--space-2) var(--space-5);
+    margin-top: var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -1737,13 +1811,13 @@
   .lg {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   /* F11's legend: a 16 px line (a check's dashed, as its arrow), a 10 px square in the attacked squares' red */
   .sw.line {
     width: 16px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
   }
   .sw.line.dashed {
     border-radius: 0;
@@ -1751,15 +1825,15 @@
   .sw.square {
     width: 10px;
     height: 10px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
   }
   .nav {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    margin-top: 10px;
-    padding-top: 12px;
+    gap: var(--space-4);
+    margin-top: var(--space-3);
+    padding-top: var(--space-4);
     border-top: 1px solid var(--border);
   }
   .nav.barpad {
@@ -1768,7 +1842,7 @@
   }
   .btns {
     display: flex;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .btns button {
     width: 32px;
@@ -1779,10 +1853,16 @@
     color: var(--text-2);
     cursor: pointer;
     font: var(--body);
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
-  .btns button:hover {
+  .btns button:hover:not(:disabled) {
     color: var(--text);
     background: var(--surface);
+  }
+  .btns button:disabled {
+    color: var(--disabled-control);   /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
+    border-color: var(--border);
+    cursor: default;
   }
   .btns button:focus-visible {
     outline: 2px solid var(--focus);
@@ -1791,19 +1871,20 @@
   .where {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
     color: var(--text-3);
   }
   .leave {
     margin-left: auto;
     height: 30px;
-    padding: 0 10px;
+    padding: 0 var(--space-3);
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--body);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);
   }
   .leave:hover {
     background: var(--surface);
@@ -1818,7 +1899,7 @@
   .cm {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     color: var(--text);
     font-weight: 500;
   }
@@ -1846,9 +1927,10 @@
     width: 5px;
     height: 32px;
     margin-top: -16px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--border-control);
     opacity: 0.7;
+    transition: opacity var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);
   }
   .split:hover .grip,
   .split:focus-visible .grip {
@@ -1871,19 +1953,19 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 8px 20px;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-6);
     border-bottom: 1px solid var(--border);
     font: var(--secondary);
   }
   .runs .rl {
     color: var(--text-3);
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .runs button {
     min-width: 32px;
     height: 24px;
-    padding: 0 8px;
+    padding: 0 var(--space-3);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     background: transparent;
@@ -1891,6 +1973,7 @@
     font: var(--secondary);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
   }
   .runs button:hover {
     background: var(--raised);
@@ -1911,8 +1994,8 @@
   .tabs {
     flex: none;
     display: flex;
-    gap: 18px;
-    padding: 0 20px;
+    gap: var(--space-5);
+    padding: 0 var(--space-6);
     border-bottom: 1px solid var(--border);
     height: var(--tab-height);
     align-items: stretch;
@@ -1925,6 +2008,7 @@
     color: var(--text-3);
     font: var(--body);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
   }
   .tabs button:hover {
     color: var(--text-2);                         /* UX-1 C: a hover, one step up from text-3 */
@@ -1951,7 +2035,7 @@
     display: grid;
     grid-template-columns: repeat(8, 1fr);
     aspect-ratio: 1;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     overflow: hidden;
   }
   .board-ph span {
@@ -1963,14 +2047,14 @@
   .bar-ph {
     flex: none;
     width: 26px;
-    border-radius: 3px;
+    border-radius: var(--radius-board);
     background: var(--skeleton);
   }
   .pad {
-    padding: 16px 20px 18px;
+    padding: var(--space-5) var(--space-6) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-5);
   }
   .runerr {
     flex: none;
@@ -1978,17 +2062,17 @@
   .unan {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .unan h1 {
     margin: 0;
     font: var(--heading);
   }
   .unan .meta {
-    margin-top: 3px;
+    margin-top: var(--space-1);
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: var(--space-1) var(--space-4);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -1996,113 +2080,5 @@
     margin: 0;
     color: var(--text-3);
     font: var(--secondary);
-  }
-  /* WEB-1 E: the phone's review, one screen down: header, board, the moment's card, the moves as a strip, the graph */
-  .review.phone header .actions > :global(*:not([aria-label='More actions'])),
-  .review.phone .minebox,
-  .review.phone .tabs,
-  .review.phone [role='separator'] {
-    display: none;
-  }
-  .review.phone header {
-    padding: 0 8px 0 12px;
-  }
-  .review.phone .body {
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .review.phone .board-col {
-    flex: none;
-    padding: 4px 8px 0;
-    overflow: visible;
-  }
-  /* the panel under the board takes the board's width, so the card, the strip and the graph share its edges (WB5) */
-  .review.phone aside {
-    flex: none;
-    min-width: 0;
-    width: var(--phone-board, 100%);
-    align-self: center;
-  }
-  .review.phone aside :global(.scroll) {
-    overflow: visible;
-  }
-  .review.phone aside :global([role='grid']) {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 4px;
-    padding-bottom: 6px;
-  }
-  /* the board WB5PhoneReview has the moment, the strip and the graph only: the engine's lines, the explorer, the list's
-     Eval/Time switch and the move counts stay on computers */
-  .review.phone aside :global(.lines),
-  .review.phone aside :global(.xpl),
-  .review.phone aside :global(.lmode),
-  .review.phone aside :global(.counts),
-  .review.phone aside :global(.pane) {
-    display: none;
-  }
-  /* the strip shows the moves alone (no evaluation after each, no time bars), and the board's column is tighter */
-  .review.phone aside :global([role='grid'] .cev),
-  .review.phone aside :global([role='grid'] .tbar),
-  .review.phone .legend {
-    display: none;
-  }
-  .review.phone .nav {
-    margin-top: 4px;
-    padding-top: 4px;
-    border-top: 0;
-  }
-  .review.phone .nav.phonehide {
-    display: none;
-  }
-  .mnav {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 6px;
-    color: var(--text-2);
-    font: var(--secondary);
-  }
-  .mnav button {
-    width: 38px;
-    height: 34px;
-    background: transparent;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-control);
-    color: var(--text);
-    font-size: 16px;
-    cursor: pointer;
-  }
-  .mnav button:disabled {
-    color: var(--disabled-control);
-    cursor: default;
-  }
-  .review.phone aside :global(.moves) {
-    display: flex;
-    flex-direction: column;
-  }
-  .review.phone aside :global(.moves > .graph) {
-    order: 3;
-    padding: 2px 0 4px;
-    border-bottom: 0;
-  }
-  .review.phone aside :global(.moves > .scroll) {
-    order: 2;
-    flex: none;
-    padding: 0 0 2px;
-  }
-  .review.phone aside :global([data-testid='move-card']) {
-    margin: 4px 0;
-    padding: 8px 12px;
-  }
-  .review.phone aside :global(.moves .result) {
-    display: none;
-  }
-  .review.phone aside :global([role='grid'] .mrow) {
-    display: inline-flex;
-    flex: none;
-    width: auto;
   }
 </style>

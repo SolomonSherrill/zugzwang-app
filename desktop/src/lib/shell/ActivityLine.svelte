@@ -56,9 +56,9 @@
   .activity {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    margin-top: 8px;
-    padding-top: 8px;
+    gap: var(--space-1);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
     border-top: 1px solid var(--border);
     min-width: 0;
   }
@@ -66,7 +66,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);                         /* UX-2 (42): was 5px */
-    padding: 6px 8px;
+    padding: var(--space-2) var(--space-3);
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
@@ -94,7 +94,7 @@
   .title {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     color: var(--text);
   }
@@ -104,10 +104,10 @@
     width: 10px;
     height: 10px;
     box-sizing: border-box;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     border: 2px solid var(--yours);              /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
     border-right-color: transparent;
-    animation: spin 0.9s linear infinite;
+    animation: spin var(--motion-loop) linear infinite; /* token-exempt: a spinner turns at one speed (an easing would stall it each turn) */
   }
   @keyframes spin {
     to {
@@ -129,7 +129,7 @@
   .bar {
     display: block;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--raised);                   /* UX-2 (42): every progress track on --raised (was #232429, on no token) */
     overflow: hidden;
   }
@@ -137,14 +137,14 @@
     display: block;
     height: 100%;
     background: var(--yours);                    /* FIX-1 F7: as the ring */
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) var(--ease);
   }
 
   /* the icon rail (below 1440 wide): an icon per job, its words as the tooltip */
   .activity.rail {
     align-items: center;
     width: 100%;
-    padding-top: 6px;
+    padding-top: var(--space-2);
   }
   .rail .job {
     position: relative;
@@ -171,12 +171,22 @@
     pointer-events: none;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 80ms ease-out;
-    z-index: 40;
+    z-index: 40;                                 /* DESIGN-1 C4: its transition is the rule below alone (a first one here was overridden) */
   }
   .rail .job:hover .tip,
   .rail .job:focus-visible .tip {
     opacity: 1;
     visibility: visible;
+  }
+  /* DESIGN-1 (DS-D): a tooltip waits (--delay-tooltip) for the pointer to rest, so sweeping across the rail flashes none; keyboard
+     focus shows it at once; it leaves at once */
+  .tip {
+    transition: opacity var(--motion-fast) var(--ease), visibility 0s var(--motion-fast);
+  }
+  .rail .job:hover .tip {
+    transition: opacity var(--motion-fast) var(--ease) var(--delay-tooltip), visibility 0s var(--delay-tooltip);
+  }
+  .rail .job:focus-visible .tip {
+    transition: opacity var(--motion-fast) var(--ease), visibility 0s;
   }
 </style>

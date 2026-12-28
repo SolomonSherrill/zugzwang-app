@@ -50,20 +50,20 @@
     display: inline-block;
     width: 7px;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     background: var(--loss);
-    margin-right: 8px;
+    margin-right: var(--space-3);
     vertical-align: 1px;
   }
   .sub {
-    margin: 4px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .bar {
-    margin-top: 12px;
+    margin-top: var(--space-4);
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--raised);
     overflow: hidden;
   }
@@ -71,12 +71,12 @@
     display: block;
     height: 100%;
     background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) var(--ease);
   }
   .act {
-    margin-top: 14px;
+    margin-top: var(--space-4);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-3);
   }
 </style>

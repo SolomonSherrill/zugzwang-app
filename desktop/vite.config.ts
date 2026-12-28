@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import tailwindcss from '@tailwindcss/vite'
+import { hoverOnlyWhereHover } from './scripts/hoverMedia'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -17,6 +18,8 @@ const sidecarScript =
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [svelte(), tailwindcss()],
+  // DESIGN-1 (DS-D): hover only where the pointer hovers (scripts/hoverMedia.ts)
+  css: { postcss: { plugins: [hoverOnlyWhereHover()] } },
   define: {
     __SIDECAR_SCRIPT__: JSON.stringify(sidecarScript),
     /** The one build setting (BETA item 4): `vite build --mode beta`, which

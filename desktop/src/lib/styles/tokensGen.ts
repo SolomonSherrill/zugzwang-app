@@ -30,6 +30,8 @@ export interface TokensJson {
   }
   spacing: { tokens: TokenEntry[] }
   radius: { tokens: TokenEntry[] }
+  /** DESIGN-1 (DS-A): durations and the one easing */
+  motion?: { tokens: TokenEntry[] }
   shadow: { tokens: TokenEntry[] }
   layout: { tokens: TokenEntry[] }
 }
@@ -61,6 +63,7 @@ export function renderTokensCss(t: TokensJson): string {
   }
   lines.push(...block('spacing', t.spacing.tokens))
   lines.push(...block('radius', t.radius.tokens))
+  if (t.motion) lines.push(...block('motion', t.motion.tokens))
   lines.push(...block('shadow', t.shadow.tokens))
   lines.push(...block('layout', t.layout.tokens))
   lines.push('}', '')

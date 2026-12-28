@@ -1,6 +1,8 @@
 """The Insights screen's aggregates.
 
 Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; the methods are unchanged.
+
+ACC-FIX C2 (core/real_guard.py): a stored accuracy outside 0-100 counts as none here (`CASE WHEN ... BETWEEN 0 AND 100`).
 """
 
 import zugzwang.config as C
@@ -111,7 +113,7 @@ class InsightsMixin:
                    g.opening_name AS name,
                    COUNT(*) AS games,
                    AVG(CASE WHEN g.player_color='white'
-                            THEN r.white_accuracy ELSE r.black_accuracy END) AS acc,
+                            THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END) ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END) AS acc,
                    SUM(CASE WHEN {self._WIN_SQL} THEN 1 ELSE 0 END) AS win,
                    SUM(CASE WHEN {self._DRAW_SQL} THEN 1 ELSE 0 END) AS draw,
                    SUM(CASE WHEN {self._LOSS_SQL} THEN 1 ELSE 0 END) AS loss
@@ -121,7 +123,7 @@ class InsightsMixin:
             WHERE {where}
               AND g.opening_name IS NOT NULL
               AND (CASE WHEN g.player_color='white'
-                        THEN r.white_accuracy ELSE r.black_accuracy END) IS NOT NULL
+                        THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END) ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END) IS NOT NULL
             GROUP BY g.opening_name
             """,
             params,
@@ -140,7 +142,7 @@ class InsightsMixin:
             SELECT g.id AS game_id,
                    g.played_at AS played_at,
                    CASE WHEN g.player_color='white'
-                        THEN r.white_accuracy ELSE r.black_accuracy END AS acc,
+                        THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END) ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END AS acc,
                    g.opening_name AS opening_name,
                    g.result AS result,
                    g.player_color AS color
@@ -149,7 +151,7 @@ class InsightsMixin:
                  AND {standard_run_sql()}
             WHERE {where}
               AND (CASE WHEN g.player_color='white'
-                        THEN r.white_accuracy ELSE r.black_accuracy END) IS NOT NULL
+                        THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END) ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END) IS NOT NULL
             ORDER BY g.played_at ASC, g.id ASC
             """,
             params,
@@ -238,7 +240,7 @@ class InsightsMixin:
                    g.result AS result,
                    g.termination AS termination,
                    CASE WHEN g.player_color='white'
-                        THEN r.white_accuracy ELSE r.black_accuracy END AS acc
+                        THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END) ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END AS acc
             FROM games g
             LEFT JOIN analysis_runs r ON r.game_id = g.id AND r.completed_at IS NOT NULL
                  AND {standard_run_sql()}
@@ -282,8 +284,8 @@ class InsightsMixin:
         rows = self._conn.execute(
             f"""SELECT g.id, g.played_at, g.player_color, g.result, g.termination,
                        g.opening_eco, g.opening_name,
-                       CASE WHEN g.player_color='white' THEN r.white_accuracy
-                            ELSE r.black_accuracy END,
+                       CASE WHEN g.player_color='white' THEN (CASE WHEN r.white_accuracy BETWEEN 0 AND 100 THEN r.white_accuracy END)
+                            ELSE (CASE WHEN r.black_accuracy BETWEEN 0 AND 100 THEN r.black_accuracy END) END,
                        r.id IS NOT NULL
                 FROM games g
                 LEFT JOIN analysis_runs r ON r.game_id = g.id AND r.completed_at IS NOT NULL

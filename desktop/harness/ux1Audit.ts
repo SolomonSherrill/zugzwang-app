@@ -11,7 +11,7 @@
  *      ZUGZWANG_HARNESS_BETA=1 builds the packaged (beta) build's screens. Writes <out dir>/<state>.png and <out dir>/audit.json.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir, loadavg } from 'node:os'
 import { resolve, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -56,6 +56,8 @@ export interface State {
   kill?: boolean
   /** a Playwright selector whose box is recorded (UX-1 D: the box drawn on his read page) */
   mark?: string
+  /** DESIGN-1 D: a script run in the page before the app (an idea's switch in localStorage) */
+  init?: string
 }
 
 const GAME = Number(process.env.UX1_GAME ?? 3761)
@@ -218,8 +220,12 @@ async function open(st: State, w: number, h: number): Promise<Opened> {
   const dir = mkdtempSync(join(tmpdir(), 'ux1-audit-'))
   const copy = join(dir, 'copy.db')
   if (st.db !== 'empty') copyFileSync(join(dbDir, (st.db ?? 'anon') + '.db'), copy)
+  // DESIGN-1b D2: the puzzle set lives beside the library (tools/design1/harness_data.py imports one)
+  if (st.db !== 'empty' && existsSync(join(dbDir, (st.db ?? 'anon') + '-puzzles.db'))) copyFileSync(join(dbDir, (st.db ?? 'anon') + '-puzzles.db'), join(dir, 'copy-puzzles.db'))
   let child = null as ChildProcess | null
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 })
+  // DESIGN-1 D: UX1_VIDEO=<dir> records each state as <dir>/<state>@<size>.webm (the ideas' recordings for his read)
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, ...(VIDEO ? { recordVideo: { dir: VIDEO, size: { width: w, height: h } } } : {}) })
+  if (st.init) await ctx.addInitScript(st.init)
   const page = await ctx.newPage()
   const cons: string[] = []
   page.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !(m.text().startsWith('Failed to load resource') && /\/sounds\//.test(m.location().url))) cons.push(m.type() + ': ' + m.text().slice(0, 300)) })
@@ -264,6 +270,7 @@ async function settle(page: Page, max = Number(process.env.UX1_SETTLE_MAX ?? 300
 }
 
 const results: Record<string, unknown>[] = []
+const VIDEO = process.env.UX1_VIDEO ?? ''
 for (const [w, h] of SIZES) for (const st of states) {
   const key = st.name + '@' + w + 'x' + h + (beta ? '-beta' : '')
   const load = loadavg().map((x) => x.toFixed(2)).join(' ')
@@ -292,7 +299,7 @@ for (const [w, h] of SIZES) for (const st of states) {
     const markBox = st.mark ? await o.page.locator(st.mark).first().boundingBox({ timeout: 3000 }).catch(() => null) : null
     const dom = await o.page.evaluate(domChecks, st.scope ?? null)
     const slow = await o.page.evaluate(() => { const l = (window as unknown as { __realLog?: { reqs: { method: string; sent: number; answered: number | null }[]; ready: number | null; spawn: number | null } }).__realLog; if (!l) return null; return { ready: l.ready && l.spawn ? Math.round(l.ready - l.spawn) : null, pending: l.reqs.filter((r) => r.answered === null).map((r) => r.method), slow: l.reqs.filter((r) => r.answered !== null && r.answered - r.sent > 1000).map((r) => r.method + ' ' + Math.round(r.answered! - r.sent) + 'ms'), stillSkeleton: [...document.querySelectorAll('[data-testid="skeleton"], span.ph')].filter((e) => (e as HTMLElement).getBoundingClientRect().width > 0).length } })
-    const kb = st.shootAt ? null : await keyboardPass(o.page, st.scope ?? null)
+    const kb = st.shootAt || process.env.UX1_NO_KB ? null : await keyboardPass(o.page, st.scope ?? null)
     results.push({ key, state: st.name, size: [w, h], beta, browser: harnessBrowserName, load, coldMs, slow, active, markBox, settledTimeout: settled === null && !st.shootAt, actErr, dom, kb, console: o.console })
     console.log(key, 'cold', coldMs, 'load', load, actErr ? 'ACT ' + actErr : '', 'console', o.console.length)
   } catch (e) {
@@ -300,7 +307,9 @@ for (const [w, h] of SIZES) for (const st of states) {
     console.log(key, 'ERROR', String(e).slice(0, 200))
   } finally {
     o?.child()?.kill()
+    const video = VIDEO ? o?.page.video() : null
     await o?.page.context().close().catch(() => {})
+    if (video) { await video.saveAs(join(VIDEO, key + '.webm')).catch(() => {}); await video.delete().catch(() => {}) }
   }
   writeFileSync(join(outDir, 'audit.json'), JSON.stringify(results, null, 1))
 }

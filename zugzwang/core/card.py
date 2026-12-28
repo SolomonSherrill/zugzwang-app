@@ -53,6 +53,8 @@ EXPLAIN_IDEAS = True
 # c_marks_round1.tsv). "Set up by" is not in the record (timeline.ENABLED_ACTORS), so good_setup cannot fire; the forced
 # move's credit stays out (timeline.FORCED_PASS).
 EXPLAIN_SETUP = True
+#: EXPLAIN-FIX-2: how many half-moves of the stored line a plain loss's card plays (a mate's whole line is cut here too)
+LOSS_LINE = 12
 TACTIC_KINDS = frozenset({"fork", "skewer", "discovered_attack", "trapped_piece", "pin"})
 
 
@@ -264,12 +266,17 @@ def _claim_marks(proven, sentence: str) -> list[dict]:
 
 
 def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, full, *, depth: int | None,
-               final_lines=None, extra: str | None = None, record=None) -> dict | None:
+               final_lines=None, extra: str | None = None, record=None, brilliant=None) -> dict | None:
     """The card for one ply, or None where the ply shows no claim. `full` is `compose.explain_ply_full`'s result;
     `extra` the brilliant's "The only move that avoids mate." (BRIL-3 M1), the card's sentence where nothing else is.
     `record` the run's event record (core/timeline.py), read only with EXPLAIN_IDEAS on."""
+    if brilliant is not None:                                        # SHIP-2 F: why the move is brilliant; X only where nothing else speaks
+        card = None if brilliant.kind == "M" else build_card(rows, ply, player_color, full, depth=depth, final_lines=final_lines, extra=extra, record=record)
+        return card or _brilliant_card(rows[ply], brilliant, depth)
     if full.shown_claims:
         source, sentence = full.shown_claims[0]
+    elif full.notes.get("silenced"):
+        return None          # EXPLAIN-FIX F10: the sentence was not true on its line, and nothing else takes its place
     elif extra:
         source, sentence = "avoids_mate", extra
     elif EXPLAIN_SETUP and rows[ply].get("classification") in ERROR_LABELS:
@@ -315,6 +322,23 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
             if chess.Board(start).san(chess.Move.from_uci(u0)) in sentence and u0 != played:
                 best_uci = u0
         best_gain = pr.material
+    elif source == "loss" and full.notes.get("loss") is not None:
+        # EXPLAIN-FIX-2 X1: the reply that takes the piece and the piece it takes, on the move's own board; the line after the move
+        lost = full.notes["loss"]
+        after = chess.Board(fen)
+        after.push_uci(played)
+        root, start = (BEFORE, fen) if lost.form == "missed" else (AFTER, after.fen())
+        if lost.form == "missed" and lost.line:
+            marks.append(_arrow(lost.line[0], "green", "loss.best", BEFORE, 0))
+        if lost.reply and after.san(chess.Move.from_uci(lost.reply)) in sentence:
+            marks.append(_arrow(lost.reply, "red", "loss.reply", AFTER, 0))
+        if lost.square and lost.piece and PIECE_NAMES[lost.piece] in sentence:
+            marks.append(_square(lost.square, "loss.piece", AFTER, 0, lost.piece, not after.turn))
+        for sq, letter in lost.also:                  # SHIP-2 S2: what the winning move hits and takes next, on the board after it
+            pos, at = (BEFORE, 1) if lost.form == "missed" else (AFTER, 0)
+            if sq != lost.square:
+                marks.append(_square(sq, "loss.also", pos, at, letter, not after.turn if lost.form != "missed" else after.turn))
+        line = list(lost.line[:LOSS_LINE]) if len(lost.line) >= 2 else None
     if root == BEFORE and line and line[0] == played:
         # the better move was the move played (a good move's card): its line continues after the move, and the marks of
         # the move itself are the move's own board's (BOARD-2: no mark of the played move)
@@ -342,6 +366,26 @@ def build_card(rows: Mapping[int, Mapping], ply: int, player_color: str | None, 
                         proven=full.proven if source == "engine_line" else None, notes=full.notes, grey=grey,
                         nxt=rows.get(ply + 1))
     return out
+
+
+def _brilliant_card(row: Mapping, w, depth: int | None) -> dict:
+    """SHIP-2 F: a brilliant by M or X (`explain_brilliant.Why`): the piece left hanging (or given up) and the mating move, on the move's own board."""
+    fen, played = row["fen_before"], row["played_uci"]
+    after = chess.Board(fen)
+    after.push_uci(played)
+    marks = [_square(w.square, "brilliant.hanging", AFTER, 0, w.piece, not after.turn)]
+    marks.append(_arrow(w.mate, "green", "brilliant.mate", AFTER, 0) if w.mate else _arrow(w.capture, "red", "brilliant.capture", AFTER, 0))
+    marks = _keep_true(marks, fen, played, AFTER, None)
+    line = list(w.line)
+    card_line = {"root": AFTER, "startFen": after.fen(), "ucis": line, "sans": _sans(after.fen(), line), "depth": depth, "label": "Show the line"} if line else None
+    name = PIECE_NAMES[w.piece]
+    items = [("board", {"text": f"The {name} on {w.square}, which {after.san(chess.Move.from_uci(w.capture))} can take", "squares": [w.square]}),
+             ("game", {"text": f"Played: {chess.Board(fen).san(chess.Move.from_uci(played))}"}),
+             ("inference", {"text": "Rule: a brilliant move leaves a piece to be taken, and taking it fails"})]
+    if card_line:
+        items.insert(1, ("engine", _line_item(card_line, depth)))
+    return {"source": "brilliant", "sentence": w.text, "grey": None, "marks": marks, "line": card_line, "fen": fen,
+            "why": {"certainty": CERTAINTY["engine"], "groups": _groups(items)}}
 
 
 def _allowed_card(rows: Mapping[int, Mapping], ply: int, *, depth: int | None, record) -> dict | None:
@@ -686,6 +730,16 @@ def why_of(source: str, row: Mapping, sentence: str, card_line: dict | None, mar
                                             "position was not already decided"}))
         if mech:
             items.append(("inference", {"text": f"The tactic named from the line itself: {str(mech).replace('_', ' ')}"}))
+    elif source == "loss":
+        for m in marks:
+            if m["kind"] == "square":
+                items.append(("board", {"text": f"The {PIECE_NAMES[m['piece']]} on {m['sq']}, which the reply takes", "squares": [m["sq"]]}))
+        lost = (notes or {}).get("loss")
+        items.append(("engine", _line_item(card_line, depth) if card_line else
+                      {"text": f"The engine's move: {_sans(fen if lost.form == 'missed' else _after_fen(row), lost.line[:1])[0]}" if lost is not None and lost.line else "The stored search after the move"}))
+        items.append(("inference", {"text": "Rule: the reply mates by force" if lost is not None and lost.form == "mate" else
+                                            "Rule: what the engine's line has won once its captures are over" if lost is not None and lost.form in ("settled", "missed") else
+                                            "Rule: the reply takes the piece at once, and the engine's line never wins enough back"}))
     elif source in ("only_move", "avoids_mate"):
         certainty = "lines"
         lines = row.get("lines") or []

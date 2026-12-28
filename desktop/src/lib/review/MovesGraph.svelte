@@ -13,8 +13,10 @@
     /** the readout's label for a position (ruling 12 of 2026-11-20, fourth) */
     readout?: (position: number) => Readout | null
     onjump: (position: number) => void
+    /** ACC-FIX C5: the graph's height in px (64; the phone Review gives it the room under the verdict line, at least 44) */
+    height?: number
   }
-  let { series, dots, current, label, readout = () => null, onjump }: Props = $props()
+  let { series, dots, current, label, readout = () => null, onjump, height = 64 }: Props = $props()
   const n = $derived(Math.max(2, series.length))
   const x = (i: number) => (i / (n - 1)) * 380
   const y = (wp: number) => 4 + (1 - wp) * 56
@@ -49,6 +51,7 @@
 <ChartReadout points={readoutPoints} vw={380} vh={64} label={readout} {current}>
 <div
   class="graph"
+  style:height="{height}px"
   bind:this={box}
   tabindex="0"
   role="slider"
@@ -59,7 +62,7 @@
   onclick={click}
   onkeydown={key}
 >
-  <svg viewBox="0 0 380 64" preserveAspectRatio="none" width="100%" height="64" aria-hidden="true">
+  <svg viewBox="0 0 380 64" preserveAspectRatio="none" width="100%" {height} aria-hidden="true">
     <line x1="0" y1="32" x2="380" y2="32" stroke="var(--border-control)" stroke-dasharray="2 4" vector-effect="non-scaling-stroke" />
     {#if area}<polygon points={area} fill="var(--text)" opacity="0.06" />{/if}
     <polyline points={pts.join(' ')} fill="none" stroke="var(--chart-line)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
@@ -71,7 +74,6 @@
       <span
         class="dot"
         class:cur={d.position === current}
-        title={d.title}
         style="left: {(d.position / (n - 1)) * 100}%; top: {(y(wp) / 64) * 100}%; background: var({QUALITY[d.cls].fill})"
       ></span>
     {/if}
@@ -97,14 +99,14 @@
     width: 8px;
     height: 8px;
     margin: -4px 0 0 -4px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     box-shadow: 0 0 0 2px var(--bg);
     pointer-events: none;
   }
   .dot.cur {
     width: 10px;
     height: 10px;
-    margin: -5px 0 0 -5px;
+    margin: -5px 0 0 -5px; /* token-exempt: half the dot, so it is centred on its point */
     box-shadow:
       0 0 0 2px var(--bg),
       0 0 0 3.5px var(--text);

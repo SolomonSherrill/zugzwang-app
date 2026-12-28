@@ -7,7 +7,10 @@ const seq = (...fs: ((p: Page) => Promise<void>)[]) => async (p: Page) => { for 
 const key = (k: string) => async (p: Page) => { await p.keyboard.press(k) }
 const OFFLINE = { HTTPS_PROXY: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', http_proxy: 'http://127.0.0.1:9', ZUGZWANG_FRIENDS_URL: 'http://127.0.0.1:9' }
 const DIALOG = '[role="dialog"], dialog[open], [aria-modal="true"]'
+const GAME = Number(process.env.UX1_GAME ?? 3761)
 const LONG_GAME = Number(process.env.UX1_LONG_GAME ?? 3756)
+// Openings' tabs are inert while the book is indexed on the first open (DESIGN-1b D2: a 6 s click gave up on it)
+const EXPLORE = async (p: Page) => { await p.getByTestId('tab-explore').click({ timeout: 60000 }); await p.getByTestId('explore-card').first().waitFor({ timeout: 60000 }) }
 
 const states: State[] = [
   // first run and empty
@@ -22,12 +25,12 @@ const states: State[] = [
   { name: 'loading-games', url: 'real.html?screen=games', delay: 4000, shootAt: 1500 },
   { name: 'loading-insights', url: 'real.html?screen=insights', delay: 4000, shootAt: 1500 },
   { name: 'loading-coach', url: 'real.html?screen=coach', delay: 4000, shootAt: 1500 },
-  { name: 'loading-review', url: 'real.html?screen=review&game=3761', delay: 4000, shootAt: 1500 },
+  { name: 'loading-review', url: 'real.html?screen=review&game=' + GAME, delay: 4000, shootAt: 1500 },
   { name: 'loading-openings', url: 'real.html?screen=trainer', delay: 4000, shootAt: 1500 },
   // offline and error
   { name: 'offline-friends', url: 'real.html?screen=friends', env: OFFLINE },
   { name: 'offline-settings', url: 'real.html?screen=settings', env: OFFLINE },
-  { name: 'offline-openings-explore', url: 'real.html?screen=trainer', env: OFFLINE, act: click('Explore') },
+  { name: 'offline-openings-explore', url: 'real.html?screen=trainer', env: OFFLINE, act: EXPLORE },
   { name: 'sidecar-died-home', url: 'real.html?screen=home', kill: true },
   // long names
   { name: 'long-home', url: 'real.html?screen=home', db: 'long' },
@@ -39,12 +42,13 @@ const states: State[] = [
   { name: 'shortcuts', url: 'real.html?screen=home', act: key('Shift+Slash'), scope: DIALOG },
   { name: 'import-pgn', url: 'real.html?screen=games', act: click('Import PGN'), scope: DIALOG },
   { name: 'analyse-position', url: 'real.html?screen=games', act: click(/Analyse a position/), scope: DIALOG },
-  { name: 'review-moves-tab', url: 'real.html?screen=review&game=3761', act: click('Moves') },
-  { name: 'openings-explore', url: 'real.html?screen=trainer', act: click('Explore') },
+  { name: 'review-moves-tab', url: 'real.html?screen=review&game=' + GAME, act: click('Moves') },
+  { name: 'openings-explore', url: 'real.html?screen=trainer', act: EXPLORE },
   { name: 'coach-practice', url: 'real.html?screen=coach', act: click('Practice') },
   { name: 'coach-spar', url: 'real.html?screen=coach', act: click('Spar') },
   { name: 'play-in-progress', url: 'real.html?screen=play', act: seq(click(/Start the game/)) },
-  { name: 'puzzles-rated', url: 'real.html?screen=puzzles', act: click(/^Rated|Start rated|Rated/) },
-  { name: 'settings-about', url: 'real.html?screen=settings', act: click('About') },
+  { name: 'puzzles-rated', url: 'real.html?screen=puzzles', act: click('Start rated') },
+  // Settings is one page on the desktop: About is its last section, not a tab (DESIGN-1b D2)
+  { name: 'settings-about', url: 'real.html?screen=settings', act: async (p) => { await p.locator('#s-about').scrollIntoViewIfNeeded({ timeout: 6000 }); await p.locator('#s-about').evaluate((e) => e.scrollIntoView({ block: 'start' })) } },
 ]
 export default states

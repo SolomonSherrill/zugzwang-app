@@ -84,8 +84,8 @@
     /* UX-2: room for the credit's focus ring (2 px at a 1 px offset) inside the clip, at the right and bottom where the credit
        sits; the negative margins keep the text's width and the box's place as they were (the 3 px under the second line
        fall in the third line's half-leading, where no glyph reaches) */
-    padding: 0 3px 3px 0;
-    margin: 0 -3px -3px 0;
+    padding: 0 var(--space-1) var(--space-1) 0;
+    margin: 0 calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0;
   }
   .clamp::before {
     content: '';
@@ -95,23 +95,24 @@
   .tail {
     float: right;
     clear: both;
-    margin-left: 2px;
+    margin-left: var(--space-1);
     display: inline-flex;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--space-1);
   }
   .ell {
     color: var(--text-2);
   }
   .sep {
     color: var(--text-3);
-    margin: 0 5px;
+    margin: 0 var(--space-1);
   }
   .tail .sep {
     margin: 0;
   }
   .credit,
   .more {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     color: var(--yours);                         /* OPEN-6 E (P2): text links */
     font: var(--secondary);
     text-decoration: underline;
@@ -138,6 +139,6 @@
   .credit:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a focus ring hugging inline text keeps 2 px */
   }
 </style>

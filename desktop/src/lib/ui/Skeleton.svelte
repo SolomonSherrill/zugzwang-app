@@ -52,7 +52,7 @@
     padding: var(--space-7);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .line,
   .bars span {
@@ -60,11 +60,11 @@
     border-radius: var(--radius-control);
     background: linear-gradient(90deg, var(--raised) 0%, var(--skeleton-shine) 50%, var(--raised) 100%);
     background-size: 200% 100%;
-    animation: shimmer 1.2s ease-in-out infinite;
+    animation: shimmer var(--motion-loop) var(--ease) infinite;
   }
   .line {
     height: 12px;
-    margin: 8px 0;
+    margin: var(--space-3) 0;
   }
   .line.big {
     height: 16px;
@@ -75,7 +75,7 @@
   }
   .game {
     display: flex;
-    gap: 18px;
+    gap: var(--space-5);
   }
   .board {
     display: grid;
@@ -101,7 +101,7 @@
   .bars {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: var(--space-3);
     height: 150px;
   }
   .bars span {

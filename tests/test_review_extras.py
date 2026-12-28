@@ -76,7 +76,7 @@ def test_error_kinds_are_tactical_only_where_gate_p_proves_a_line(monkeypatch):
     rows = {i: {"classification": c, "fen_before": ("x w x" if i % 2 == 0 else "x b x")}
             for i, c in enumerate(["good", "mistake", "blunder", "miss", "inaccuracy"])}
     monkeypatch.setattr(RX, "ProvenClaim", Proven)
-    monkeypatch.setattr(RX, "_engine_output", lambda r, ply, fl: Proven() if ply == 2 else None)
+    monkeypatch.setattr(RX, "_engine_output", lambda r, ply, fl, **_k: Proven() if ply == 2 else None)
     errors = RX.error_kinds(rows, None)
     assert [(e["ply"], e["side"], e["classification"], e["kind"]) for e in errors] == [
         (1, "black", "mistake", None),

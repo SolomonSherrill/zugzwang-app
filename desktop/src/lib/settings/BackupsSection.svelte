@@ -89,7 +89,14 @@
   }
   // WEB-1 D: another library (the website's download, another computer's) merged into this one, backed up first
   async function importLibrary() {
-    const path = await pickLibrary()
+    // DESIGN-1 C4: a picker that fails says so (it was an unhandled rejection), in Settings' words for the engine's picker
+    let path: string | null
+    try {
+      path = await pickLibrary()
+    } catch (e) {
+      note = `The file picker did not open: ${e instanceof Error ? e.message : String(e)}`
+      return
+    }
     if (!path) return
     busy = 'import'
     note = null
@@ -126,13 +133,14 @@
     <p class="note err">Your backups could not be read: {error}</p>
     <div><Button size="sm" onclick={load}>Try again</Button></div>
   {:else if status}
-    <div class="line">
+    <!-- DESIGN-1 C4 (DS-D): the rows fade in slightly as they replace their placeholders -->
+    <div class="line arrive">
       <span class="cap">Last backup</span>
       <span class="val" data-testid="backup-last">{status.last ? describe(status.last) : 'None yet'}</span>
       <Button size="sm" disabled={busy !== null} onclick={backUpNow}>{busy === 'backup' ? 'Backing up…' : 'Back up now'}</Button>
     </div>
     {#if status.backups.length}
-      <div class="line" bind:this={restoreRow}>
+      <div class="line arrive" bind:this={restoreRow}>
         <span class="cap">Restore</span>
         <span class="pick">
           <select aria-label="Backup to restore" bind:value={chosen} disabled={busy !== null} onchange={() => (confirming = false)}>
@@ -196,7 +204,7 @@
     color: var(--text-2);
   }
   .val {
-    padding-left: 9px; /* the list's text inset, so the two dates stack */
+    padding-left: var(--space-3); /* the list's text inset, so the two dates stack */
   }
   .val {
     color: var(--text);
@@ -215,7 +223,7 @@
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 2px 28px 2px 8px;
+    padding: var(--space-1) var(--space-8) var(--space-1) var(--space-3);
     line-height: 17px;
     color: var(--text);
     cursor: pointer;
@@ -226,13 +234,22 @@
     top: 50%;
     width: 10px;
     height: 6px;
-    margin-top: -3px;
+    margin-top: -3px; /* token-exempt: half the chevron, so it is centred */
     color: var(--text-2);
     pointer-events: none;
   }
   select:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+  /* DESIGN-1 C4: app.css's select hover (the scoped border above has its weight and came after it, so it was lost), and the
+     shared disabled look while a backup, restore or import runs */
+  select:hover:not(:disabled) {
+    border-color: var(--text-3);
+  }
+  select:disabled {
+    color: var(--disabled-control);
+    cursor: default;
   }
   .confirm {
     padding: var(--space-4);

@@ -8,7 +8,7 @@
   import { revealItemInDir } from '@tauri-apps/plugin-opener'
   import { BETA } from './build'
   import { api } from './api'
-  import { openFlag } from './reports/reports.svelte'
+  import { openFlag, reports } from './reports/reports.svelte'
   import { SEND_TO_DEVELOPER } from './reports/reportsModel'
 
   interface Props {
@@ -48,7 +48,9 @@
   }
 
   /** REPORTS-1 (R7): the same flag in the report dialog, sent only when the user presses Send there; Save flag is unchanged */
-  async function sendToDeveloper() {
+  async function sendToDeveloper(e: MouseEvent) {
+    // WebKit does not focus a button on a click: focus it here, so the report dialog has it to give focus back to when it closes
+    ;(e.currentTarget as HTMLElement).focus()
     error = ''
     try {
       await openFlag({ kind, shown, note, gameId, ply, label })
@@ -60,13 +62,32 @@
   function focus(node: HTMLInputElement) {
     node.focus()
   }
+  // DESIGN-1 (DS-D): Esc closes the form from any of its controls, and focus goes back to the flag
+  let wrap = $state<HTMLElement | null>(null)
+  function close() {
+    open = false
+    setTimeout(() => wrap?.querySelector<HTMLElement>('.btn-flag')?.focus(), 0)
+  }
+  // DESIGN-1 (DS-D, "Esc and a click outside close"): a press outside the open form closes it too. The note is kept for the next
+  // open (only Save clears it), and focus stays where the press went. Not while the report dialog is open (Send to the developer
+  // opens it over the form): its presses are its own, and it gives focus back to the form's Send when it closes.
+  $effect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (reports.dialog) return
+      if (!wrap?.contains(e.target as Node)) open = false
+    }
+    window.addEventListener('pointerdown', onDown, true)
+    return () => window.removeEventListener('pointerdown', onDown, true)
+  })
 </script>
 
 {#if BETA}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <span class="flag" onclick={stop}>
+  <span class="flag" onclick={stop} bind:this={wrap}>
     {#if open}
-      <span class="form">
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <span class="form" onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close() } }}>
         <input
           use:focus
           type="text"
@@ -76,12 +97,12 @@
           onkeydown={(e) => {
             e.stopPropagation()
             if (e.key === 'Enter') save()
-            if (e.key === 'Escape') open = false
+            if (e.key === 'Escape') close()
           }}
         />
         <button class="go" disabled={saving} onclick={save}>{saving ? '…' : 'Save flag'}</button>
-        <button class="send" data-testid="flag-send" onclick={sendToDeveloper}>{SEND_TO_DEVELOPER}</button>
-        <button class="cancel" onclick={() => (open = false)}>Cancel</button>
+        <button class="send" data-testid="flag-send" onclick={(e) => sendToDeveloper(e)}>{SEND_TO_DEVELOPER}</button>
+        <button class="cancel" onclick={close}>Cancel</button>
       </span>
     {:else if savedPath}
       <span class="saved">
@@ -106,15 +127,15 @@
   .flag {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    margin-left: 6px;
+    gap: var(--space-2);
+    margin-left: var(--space-2);
     vertical-align: middle;
     font: var(--secondary);
   }
   .btn-flag {
     border: none;
     background: none;
-    padding: 0 3px;
+    padding: 0 var(--space-1);
     color: var(--text-3);                        /* UX-2 (35): no 0.55 opacity (2.36:1); --text-3 alone */
     cursor: pointer;
     font-size: 12px;
@@ -125,12 +146,12 @@
   }
   .form {
     display: inline-flex;
-    gap: 6px;
+    gap: var(--space-2);
     align-items: center;
   }
   .form input {
     width: 220px;
-    padding: 3px 7px;
+    padding: var(--space-1) var(--space-2);
     font-size: 12px;
     user-select: text;
   }
@@ -148,14 +169,14 @@
     padding: 0;
     font: var(--secondary);
     cursor: pointer;
-    color: var(--accent);
+    color: var(--primary);
   }
   .go,
   .send {
     color: var(--text-2);                        /* UX-2 (44): a dimmer idle colour, so its hover to --text shows */
   }
   .cancel {
-    color: var(--text-muted);
+    color: var(--text-3);
   }
   /* UX-1 C: hover and disabled as the quiet Button */
   .go:hover:not(:disabled),
@@ -173,9 +194,9 @@
     color: var(--yours);                         /* OPEN-6 E: a text link */
   }
   .saved {
-    color: var(--text-muted);
+    color: var(--text-3);
   }
   .err {
-    color: var(--danger);
+    color: var(--loss);
   }
 </style>

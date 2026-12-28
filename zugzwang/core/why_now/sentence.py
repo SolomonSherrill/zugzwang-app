@@ -10,6 +10,7 @@ from collections import Counter
 
 import chess
 
+from zugzwang.core import claim_truth as CT
 from zugzwang.core.cost import events as CE
 from zugzwang.core.cost import events1 as EV1
 
@@ -239,7 +240,14 @@ def say(b0: chess.Board, u: chess.Move, p_now: chess.Board, m: chess.Move, t: di
             return {"silent": "not named"}
         if mate_n is None:
             return {"silent": "no mate in the fresh search"}
-        return _done(b0, u, p_now, m, fits[0], mate_clause(t, past, mate_n), t, None, line)
+        c = fits[0]
+        if rules.MATE_NEEDS:
+            # EXPLAIN-FIX F9: the change the mating line needs, not the first that touches a square near it
+            j = TC.mate_index(line, t)
+            c = CT.mate_change(b0, u, CT.replay(p_now.fen(), [mv.uci() for mv in line.moves]), j) if j is not None else None
+            if c is None:
+                return {"silent": "the mate does not need the change"}
+        return _done(b0, u, p_now, m, c, mate_clause(t, past, mate_n), t, None, line)
     if t["i"] != 0:
         return {"silent": "tactic after the move" if CH.name(b0, u, line, t) else "not named"}
     if not rules.FIXES:

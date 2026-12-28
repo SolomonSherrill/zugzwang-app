@@ -125,7 +125,7 @@
       {#if confirming}
         <span class="pair" bind:this={pair} use:escCloses={keep}>
           <Button variant="danger" disabled={deleting} onclick={del}>{deleting ? 'Deleting…' : 'Delete it'}</Button>
-          <Button variant="quiet" onclick={keep}>Keep it</Button>
+          <Button variant="quiet" disabled={deleting} onclick={keep}>Keep it</Button>
         </span>
       {:else}
         <Button variant="danger" onclick={ask}>Delete account</Button>
@@ -212,6 +212,7 @@
     display: flex;
     gap: var(--space-2);
     flex: none;
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): the confirmation fades in, as the other sections' (role="alertdialog") */
   }
   .err {
     margin: 0;

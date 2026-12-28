@@ -78,4 +78,5 @@ def read_item(by_ply: dict, ply: int, final_lines: list | None, side: str | None
             "prev_fen": prev.fen_before, "prev_uci": prev.played_uci, "prev_label": prev.classification,
             "line": [mv.uci() for mv in line.moves], "tactic": TC.to_json(t), "gain": g,
             "sc": None if sc is None else (sc if abs(sc) != float("inf") else (1e9 if sc > 0 else -1e9)),
+            "after": after_line(by_ply, ply, final_lines) if kind == "C" else None,
             "stored_mate": RUN.stored_mate(kind, mate, after.is_checkmate())}

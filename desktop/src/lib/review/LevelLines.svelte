@@ -26,12 +26,12 @@
 
 <style>
   .level {
-    margin: 10px 0 0;
-    padding: 10px 0 2px;
+    margin: 10px 0 0; /* token-exempt: the sentence card stays as SHIP-2 left it */
+    padding: 10px 0 2px; /* token-exempt: the sentence card stays as SHIP-2 left it */
     border-top: 1px solid var(--border);
   }
   .level.compact {
-    margin-top: 8px;
+    margin-top: var(--space-3);
     padding: 0;
     border-top: 0;
   }
@@ -41,17 +41,17 @@
   .lv {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     font-weight: 500;
     color: var(--text);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   .bar {
     flex: none;
     width: 120px;
     height: 6px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--border) 50%, var(--border-strong));  /* the boards' track, #2a2b30 */
+    border-radius: var(--radius-round);
+    background: var(--border-control);           /* the boards' track, #2a2b30 (DESIGN-1 C4: the token the comment names; the mix drew #2b2c31) */
     overflow: hidden;
   }
   .fill {
@@ -64,7 +64,7 @@
   }
   .grey {
     color: var(--text-2);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   .level > p:last-child {
     margin-bottom: 0;

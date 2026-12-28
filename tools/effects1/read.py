@@ -161,6 +161,9 @@ document.getElementById('tally').textContent=done+' of {N} marked · ok '+ok;}
 cards.forEach(c=>{c.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
 c.querySelectorAll('[data-g='+b.dataset.g+']').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');tally();}));
 c.querySelector('input').addEventListener('input',tally);});
+const K='zz-effects1-read-v1';let st=[];try{st=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+st.forEach(x=>{const c=cards.find(y=>y.dataset.n===x.n);if(!c)return;for(const g of ['v','w'])if(x[g])c.querySelector('[data-g='+g+'][data-v='+x[g]+']').setAttribute('aria-pressed','true');c.querySelector('input').value=x.note||''});
+const keep=()=>{try{localStorage.setItem(K,JSON.stringify(cards.map(state)))}catch(e){}};document.addEventListener('click',keep);document.addEventListener('input',keep);
 document.getElementById('copy').addEventListener('click',async()=>{const s=cards.map(state);
 const txt='EFFECTS-1 read\\n'+s.map(x=>'F'+x.n+'\\t'+(x.v||'-')+'\\t'+(x.w||'-')+'\\t'+x.note).join('\\n');
 const ta=document.getElementById('out');ta.value=txt;ta.style.display='block';

@@ -64,6 +64,8 @@ class PracticeMixin:
                              correct: bool, time_ms: int | None, hint: bool, revealed: bool, loss: float | None,
                              session: str | None) -> int:
         """Append one attempt (the log is append-only)."""
+        from zugzwang.core import real_guard
+        real_guard.check("practice_loss", loss, "a Practice answer's loss")      # ACC-FIX C2: refused, never stored
         cur = self._conn.execute(
             "INSERT INTO practice_attempts (item_id, kind, source, at, answer_uci, correct, time_ms, hint, revealed,"
             " loss, session) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

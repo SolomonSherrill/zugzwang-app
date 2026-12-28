@@ -7,6 +7,7 @@ import { callWorker } from '../sidecar.web'
 import { PREFS_KEY } from '../prefs.svelte'
 import { readPrefs } from '../prefsModel'
 import { WEB_SENT_KEY } from './webCount'
+import { webBusy } from './webBusyState.svelte'
 
 /** What "Delete everything" keeps (WEB-1 F): the visit count's switch when it is off (the only setting kept) and the periods the
  *  count last sent; [key, value] pairs to write back */
@@ -39,11 +40,16 @@ export async function downloadLibrary(): Promise<number> {
 
 /** A library file the user chose, merged into this one. */
 export async function importLibraryFile(f: Blob): Promise<LibraryImport> {
-  const bytes = await f.arrayBuffer()
-  const { path } = await callWorker<{ path: string }>('libraryPut', { bytes }, [bytes])
-  const out = await api.libraryImport(path)
-  if (out.games > 0) void keepLibrary()
-  return out
+  webBusy.importing = true                 // WEB-1b C2, C5: work a hand-over or a reload would cut short
+  try {
+    const bytes = await f.arrayBuffer()
+    const { path } = await callWorker<{ path: string }>('libraryPut', { bytes }, [bytes])
+    const out = await api.libraryImport(path)
+    if (out.games > 0) void keepLibrary()
+    return out
+  } finally {
+    webBusy.importing = false
+  }
 }
 
 /** Everything this site keeps on this browser, removed; the caller reloads the page (a new, empty library). */

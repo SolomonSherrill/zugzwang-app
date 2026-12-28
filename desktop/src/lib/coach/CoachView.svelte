@@ -75,7 +75,7 @@
         {:else if !ps}
           <p class="quiet pq">Reading your practice…</p>
         {:else}
-          <div class="pbody">
+          <div class="pbody arrive">
             <div class="pdue"><b class:due={ps.due > 0}>{ps.due.toLocaleString('en-GB')}</b><span>{dueLine(ps)}</span></div>
             <dl>
               <div><dt>Find the move</dt><dd>{ps.find}</dd></div>
@@ -141,7 +141,7 @@
         </section>
       </div>
     {:else}
-      <section class="panel" aria-labelledby="coach-focus">
+      <section class="panel arrive" aria-labelledby="coach-focus">
         <div class="ph">
           <h2 id="coach-focus">Focus</h2>
           <span title="What costs you most: the win chances lost on the moments you missed, {windowText(ready.windowDays)}"
@@ -189,7 +189,7 @@
       {@render practicePanel()}
 
       {#if ready.focus.length}
-        <section class="panel" aria-labelledby="coach-behind">
+        <section class="panel arrive" aria-labelledby="coach-behind">
           <div class="ph">
             <h2 id="coach-behind">Behind your focus</h2>
             <span class="what" title={shownTitle ?? undefined}>{shownTitle ?? 'The moments the counts above are made of'}</span>
@@ -236,7 +236,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px 0 28px;
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
     flex: none;
   }
@@ -255,12 +255,12 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--space-7);
   }
   .sk {
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--space-7);
   }
   .card .h3 {
     margin: 0;
@@ -268,7 +268,7 @@
   }
   /* a button's place in the skeleton: its box, empty (Button's height) */
   .skbtn {
-    height: 31px;
+    height: 29px;
     box-sizing: border-box;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -290,8 +290,8 @@
   .ph {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
     min-height: 44px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--border);
@@ -318,13 +318,13 @@
     background: none;
     border: 0;
     padding: 0;
-    color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
   }
   .link,
   .more {
     color: var(--yours);                         /* OPEN-6 E: text links ("Show all", "Show N more") */
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover's colour on the fast speed */
   }
   .link:hover,
   .more:hover {
@@ -332,10 +332,10 @@
   }
   .more {
     display: block;
-    padding: 10px 16px 14px;
+    padding: var(--space-3) var(--space-5) var(--space-4);
   }
   .learning {
-    padding: 20px 16px 22px;
+    padding: var(--space-6) var(--space-5) var(--space-6);
   }
   .learning .s {
     margin: 0;
@@ -343,18 +343,18 @@
   }
   .learning .sub,
   .quiet {
-    margin: 6px 0 0;
+    margin: var(--space-2) 0 0;
     color: var(--text-2);
     font: var(--secondary);
     max-width: 640px;
   }
   .quiet {
     margin: 0;
-    padding: 0 16px 14px;
+    padding: 0 var(--space-5) var(--space-4);
     color: var(--text-3);
   }
   .learning .n {
-    margin: 14px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -362,20 +362,23 @@
     color: var(--text);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
-    margin-right: 6px;
+    margin-right: var(--space-2);
   }
   .cards {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .card {
-    padding: 14px 16px 16px;
+    padding: var(--space-4) var(--space-5) var(--space-5);
     min-width: 0;
     display: flex;
     flex-direction: column;
   }
   .card + .card {
     border-left: 1px solid var(--border);
+  }
+  .card {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4: Show positions' selection on the fast speed */
   }
   .card.sel {
     background: var(--raised);
@@ -388,7 +391,7 @@
     white-space: nowrap;
   }
   .big {
-    margin: 10px 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -396,30 +399,30 @@
     color: var(--text);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .card .sub,
   .trend {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .trend {
     color: var(--text-2);
-    margin-top: 8px;
+    margin-top: var(--space-3);
   }
   .acts {
-    margin-top: 14px;
+    margin-top: var(--space-4);
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .thead,
   .row {
     display: grid;
     grid-template-columns: 84px minmax(0, 1.3fr) 110px minmax(0, 1.6fr) 72px;
-    gap: 12px;
+    gap: var(--space-4);
     align-items: center;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
   }
   .thead {
     height: 32px;
@@ -444,9 +447,10 @@
     font: var(--body);
     text-align: left;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
-  .row:hover {
-    background: var(--raised);
+  .row:hover:not(:disabled) {
+    background: var(--raised);                   /* DESIGN-1 C4: a disabled row (no onopen) does not light */
   }
   .row:disabled {
     cursor: default;
@@ -468,15 +472,15 @@
     color: var(--text);
   }
   .pbody {
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .pdue {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-3);
     color: var(--text-2);
   }
   .pdue b {
@@ -495,8 +499,8 @@
   dl div {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    padding: 7px 0;
+    gap: var(--space-4);
+    padding: var(--space-2) 0;
     border-bottom: 1px solid var(--divider);
   }
   dl div:last-child {
@@ -518,8 +522,8 @@
   .pact {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 16px 16px;
+    gap: var(--space-4);
+    padding: 0 var(--space-5) var(--space-5);
     min-width: 0;
   }
   /* the few-items line says how many and what adds more: it wraps rather than cut (the checker's round 1, 2) */
@@ -535,7 +539,7 @@
     white-space: nowrap;
   }
   .pq {
-    padding: 14px 16px;
+    padding: var(--space-4) var(--space-5);
   }
   @media (max-width: 1247.98px) {
     .cards {

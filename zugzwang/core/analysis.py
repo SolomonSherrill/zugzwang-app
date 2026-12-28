@@ -191,11 +191,10 @@ def analyze_game_plies(
     """Walk every ply of the PGN, analyse with Stockfish, yield event tuples.
 
     *ratings* (White's, Black's; `labelling.game_ratings` from the game's source and PGN, None for
-    a game without platform ratings) reach the classifier for BR-A/C's bounds (BRIL-2 B). BR-F's
-    verification search runs here and only here: `brilliant_path` calls `_verify` on a candidate
-    only, and only while `BRILLIANT_EVAL_SOUND` is on; its result is stored on the row
-    (`verify_*`) for every later relabel, which never searches. BR-H's capture searches (FIX-B11) likewise: `_declined`,
-    on a candidate only, only while `BRILLIANT_DECLINED` is on, stored as `declined_json`."""
+    a game without platform ratings) reach the classifier for BR-A/C's bounds (BRIL-2 B). The depth-22
+    searches run here, each only when a rule asks for it on a candidate, and are stored on the row for every later relabel, which
+    never searches: the position after the move (`_verify`, `verify_*`: BR-F, BR-H, M and D), BR-H's captures (`_declined`,
+    `declined_json`; FIX-B11) and M's and D's other positions (`_search`, `deep_json`; BRIL-6)."""
     game = chess.pgn.read_game(io.StringIO(pgn_str))
     if game is None:
         yield ("error", "Could not parse PGN.")
@@ -222,7 +221,7 @@ def analyze_game_plies(
     # rule, as `labelling.label_game` keeps it, so a relabel from the stored rows agrees.
     book_open = [True]
 
-    verified: dict[int, tuple[int | None, int | None]] = {}
+    verified: dict[int, tuple[int | None, int | None] | None] = {}
 
     def _verify(ma: MoveAnalysis) -> tuple[int | None, int | None] | None:
         # BR-F check (2) (BRIL-1, as measured): the position after the move at depth
@@ -230,6 +229,9 @@ def analyze_game_plies(
         # the result does not depend on this game's hash; the next search of the game starts
         # from a cleared hash too, still a function of the game alone). A failed search proves
         # nothing and is not stored: a relabel then reads "not searched", the same answer.
+        # BRIL-6: M and D read the same position, so it is searched once a ply (a failure included).
+        if ma.ply in verified:
+            return verified[ma.ply]
         pos = chess.Board(ma.fen_before)
         pos.push(chess.Move.from_uci(ma.played_uci))
         try:
@@ -237,6 +239,7 @@ def analyze_game_plies(
                                   multipv=1, game=object())
         except Exception as exc:
             logger.warning("BR-F verification search failed at ply %d: %s", ma.ply, exc)
+            verified[ma.ply] = None
             return None
         verified[ma.ply] = _extract_score_negated(info[0] if info else None)
         return verified[ma.ply]
@@ -247,7 +250,9 @@ def analyze_game_plies(
         # BR-H (FIX-B11; BRILLIANT.md "FIX-B11 — BR-H"), asked by `brilliant_path` only on a candidate and only with
         # BRILLIANT_DECLINED on: each capture of the offered piece searched at BRILLIANT_VERIFY_DEPTH, one search in a
         # new game each (as BR-F's), the score from the mover's side (the mover to move after the capture) and the
-        # line. A failed search is left out, so that capture proves nothing.
+        # line. A failed search is left out, so that capture proves nothing. BRIL-6: D asks them too, so they run once a ply.
+        if ma.ply in declined:
+            return declined[ma.ply]
         out: dict[str, list] = {}
         pos = chess.Board(ma.fen_before)
         pos.push(chess.Move.from_uci(ma.played_uci))
@@ -266,15 +271,35 @@ def analyze_game_plies(
         declined[ma.ply] = out
         return out
 
+    deeper: dict[int, dict[str, list | None]] = {}
+
+    def _search(ma: MoveAnalysis, fen: str) -> tuple[int | None, int | None] | None:
+        # BRIL-6 R6: a position D or M asks about (`labelling.deep_for`), as BR-F's: one search in a new game, from the side to
+        # move there, kept on the ply that asked. A failed search is not stored: the catch-up asks it again.
+        mine = deeper.setdefault(ma.ply, {})
+        if fen not in mine:
+            b = chess.Board(fen)
+            try:
+                info = engine.analyse(b, chess.engine.Limit(depth=C.BRILLIANT_VERIFY_DEPTH), multipv=1, game=object())
+                mine[fen] = [*_extract_score(info[0] if info else None, b.turn), C.BRILLIANT_VERIFY_DEPTH]
+            except Exception as exc:
+                logger.warning("a depth-22 search failed at ply %d: %s", ma.ply, exc)
+                mine[fen] = None
+        got = mine[fen]
+        return None if got is None else (got[0], got[1])
+
     def _labelled(i: int, final: list[dict] | None) -> MoveAnalysis:
         ma = label_ply(plies, i, final, book_open=book_open[0], ratings=ratings, verify=_verify,
-                       declined=_declined)
-        if ma.ply in verified:
+                       declined=_declined, search=_search)
+        if verified.get(ma.ply) is not None:
             v_cp, v_mate = verified[ma.ply]
             ma = replace(ma, verify_cp=v_cp, verify_mate=v_mate,
                          verify_depth=C.BRILLIANT_VERIFY_DEPTH)
         if ma.ply in declined:
             ma = replace(ma, declined_json=json.dumps(declined[ma.ply]))
+        asked = {fen: got for fen, got in deeper.get(ma.ply, {}).items() if got is not None}
+        if asked:
+            ma = replace(ma, deep_json=json.dumps(asked))
         book_open[0] = book_open[0] and in_book(ma)
         labelled.append(ma)
         return ma

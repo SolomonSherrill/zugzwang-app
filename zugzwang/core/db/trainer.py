@@ -5,6 +5,7 @@ Part of Database (zugzwang/core/database.py), split out by area in CLEAN-1 D; th
 
 import json
 from datetime import date, datetime, timezone
+from zugzwang.core import real_guard
 from zugzwang.core.db.model import _schedule_of, trainer_mastered
 
 
@@ -83,6 +84,7 @@ class TrainerMixin:
         accuracy: float | None,
     ) -> None:
         """Record an end-of-book completion and refresh distinct_lines cache."""
+        real_guard.check("trainer_accuracy", accuracy, "a trainer completion's accuracy")      # ACC-FIX C2
         now = datetime.now(timezone.utc).isoformat()
         self._conn.execute(
             """
@@ -190,6 +192,7 @@ class TrainerMixin:
         now = datetime.now(timezone.utc).isoformat()
         result = OS.result_of(mode, errors, hints)
         accuracy = None if mode == "learn" else OS.run_accuracy(moves, errors, hints)
+        real_guard.check("trainer_accuracy", accuracy, "a trainer run's accuracy")      # ACC-FIX C2
         with self._conn:
             self._write_schedule((eco, name, color), after, now=now, source=mode, last_run_at=now)
             cur = self._conn.execute(
@@ -204,7 +207,7 @@ class TrainerMixin:
                  after.due_on.isoformat(), after.interval_days, OS.SCHEDULE_VERSION),
             )
         row = self._conn.execute("SELECT * FROM opening_trainer_runs WHERE id=?", (cur.lastrowid,)).fetchone()
-        return after, dict(row)
+        return after, _guarded_run(row)
 
     def trainer_runs(self, eco: str | None = None, name: str | None = None, color: str | None = None) -> list[dict]:
         """The run log, oldest first; filtered to one line and colour when given."""
@@ -214,7 +217,7 @@ class TrainerMixin:
             rows = self._conn.execute(
                 "SELECT * FROM opening_trainer_runs WHERE eco=? AND name=? AND color=? ORDER BY id",
                 (eco, name, color)).fetchall()
-        return [dict(r) for r in rows]
+        return [_guarded_run(r) for r in rows]
 
     # ── TRAINER-2: the extended lines' records (v30) ──────────────────────────
 
@@ -309,3 +312,12 @@ class TrainerMixin:
 
     def trainer_line_events(self) -> list[dict]:
         return [dict(r) for r in self._conn.execute("SELECT * FROM trainer_line_events ORDER BY id").fetchall()]
+
+
+def _guarded_run(row) -> dict:
+    """REAL-FIX C2: a run's row as a dict, its accuracy None when it is not a value in range (the table is append-only, so a bad
+    stored one stays; it is never handed on: core/real_repair.py counts it)."""
+    d = dict(row)
+    if d.get("accuracy") is not None and not real_guard.ok("trainer_accuracy", d["accuracy"]):
+        d["accuracy"] = None
+    return d

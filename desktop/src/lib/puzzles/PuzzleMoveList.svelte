@@ -81,13 +81,13 @@
   .moves {
     flex: none;
     border-bottom: 1px solid var(--border);
-    padding: 12px 20px 8px 12px;
+    padding: var(--space-4) var(--space-6) var(--space-3) var(--space-4);
   }
   .mh {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 0 6px 8px;
+    padding: 0 0 var(--space-2) var(--space-3);
   }
   .cap {
     color: var(--text-3);
@@ -95,9 +95,10 @@
   }
   .nav {
     display: flex;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .nav button {
+    transition: color var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     width: 28px;
     height: 26px;
     background: transparent;
@@ -114,6 +115,7 @@
   }
   .nav button:disabled {
     color: var(--disabled-control);
+    border-color: var(--border);                 /* DESIGN-1 C4: the shared disabled look's quiet border (ui/Button) */
     cursor: default;
   }
   .list {
@@ -126,22 +128,23 @@
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-height: 34px;
     font-size: 15px;
     border-bottom: 1px solid var(--divider);
   }
   .num {
     color: var(--text-3);
-    padding-left: 8px;
+    padding-left: var(--space-3);
     font-variant-numeric: tabular-nums;
   }
   .cell {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-2);
     min-width: 0;
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     background: transparent;
     border: 0;
@@ -184,5 +187,14 @@
   button:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+  /* WEB-1c C2: on the website's phone layout the step buttons are 44 px touch targets and a move's text sits centred in its 44 px cell */
+  :global(html.phone) .nav button {
+    width: 44px;
+    height: 44px;
+  }
+  :global(html.phone) .cell {
+    display: inline-flex;
+    align-items: center;
   }
 </style>

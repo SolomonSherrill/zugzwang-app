@@ -15,6 +15,7 @@
   import SegmentedControl from '../ui/SegmentedControl.svelte'
   import MoveQualityIcon from '../ui/MoveQualityIcon.svelte'
   import { QUALITY } from '../ui/moveQuality'
+  import { accuracyText } from '../accuracy'
   import PatternsPanel from './PatternsPanel.svelte'
   import ChartReadout from '../ui/ChartReadout.svelte'
   import { dayText, monthText } from '../ui/readoutModel'
@@ -102,7 +103,7 @@
     const acc = changeOver(series(data.monthly, 'accuracy'))
     const bl = changeOver(series(data.monthly, 'blundersPerGame'), 2)
     return [
-      { label: 'Accuracy', key: 'accuracy', value: s.accuracy === null ? '–' : s.accuracy.toFixed(1), sub: acc?.text ?? null,
+      { label: 'Accuracy', key: 'accuracy', value: accuracyText(s.accuracy, 'insights'), sub: acc?.text ?? null,
         tone: acc ? (acc.delta > 0 ? 'win' : acc.delta < 0 ? 'loss' : null) : null },
       { label: 'Win rate', key: 'winRate', value: s.winRate === null ? '–' : s.winRate.toFixed(1), unit: s.winRate === null ? '' : '%',
         sub: includeLocal ? 'Including games played here' : 'Not counting games played here', tone: null },
@@ -306,7 +307,7 @@
         action={pendingStarted ? null : { label: 'Analyse now', run: analyseNow, primary: true }}
       />
     {:else}
-      <div class="body" class:stale={loading}>
+      <div class="body arrive" class:stale={loading}>
         <dl class="strip" data-section="strip">
           {#each stats as s (s.label)}
             {@const ser = series(data.monthly, s.key)}
@@ -352,7 +353,7 @@
                     const p = points[accIdx[j]]
                     return {
                       title: byDay ? dayText(p.date) : monthText(p.date),
-                      value: p.accuracy!.toFixed(1),
+                      value: accuracyText(p.accuracy, 'insights trend'),
                       note: `${fmtInt(p.games)} ${p.games === 1 ? 'game' : 'games'}`,
                     }
                   }}
@@ -386,7 +387,7 @@
                     {@const lp = points[chart.last]}
                     <g transform="translate({Math.min(chart.x(chart.last) - 22, CH.w - CH.right - 40)},{chart.y(lp.accuracy!) - 27})">
                       <rect width="40" height="18" rx="4" fill="var(--raised)" stroke="var(--border-control)" />
-                      <text x="20" y="13" text-anchor="middle" class="tip">{lp.accuracy!.toFixed(1)}</text>
+                      <text x="20" y="13" text-anchor="middle" class="tip">{accuracyText(lp.accuracy, 'insights trend')}</text>
                     </g>
                   {/if}
                 </svg>
@@ -449,7 +450,7 @@
                       {#if phaseMode === 'accuracy'}
                         {@const a = p.accuracy[who as 'you']}
                         <span class="track" aria-hidden="true"><span class="fill {cls}" style:width="{a ?? 0}%"></span></span>
-                        <span class="pv" class:dim={who !== 'you'}>{a === null ? '–' : a.toFixed(1)}</span>
+                        <span class="pv" class:dim={who !== 'you'}>{accuracyText(a, 'insights phases')}</span>
                       {:else}
                         {@const sh = p.quality[who as 'you']}
                         <span class="split thin" class:dimmed={who !== 'you'} aria-hidden="true">
@@ -487,7 +488,7 @@
                     <span class="t">{Math.round(o.won ?? 0)} / {Math.round(o.drawn ?? 0)} / {Math.round(o.lost ?? 0)}</span>
                   </span>
                   <span class="r strong">{fmtPct(o.score)}</span>
-                  <span class="r dim">{o.accuracy === null ? '–' : o.accuracy.toFixed(1)}</span>
+                  <span class="r dim">{accuracyText(o.accuracy, 'insights openings')}</span>
                 </div>
               {/each}
               {#if openings.length > OPENINGS_SHOWN}
@@ -535,14 +536,14 @@
                     <span
                       class="cell"
                       class:best
-                      title="{d} {h}: {c && c.accuracy !== null ? c.accuracy.toFixed(1) + ', ' + fmtInt(c.games) + ' games' : c && c.games ? fmtInt(c.games) + ' games, too few' : 'no games'}"
-                      style:background={c && c.accuracy !== null ? `rgba(237,237,239,${heatOpacity(c.accuracy, heatRange[0], heatRange[1]).toFixed(2)})` : 'var(--surface)'}
+                      title="{d} {h}: {c && c.accuracy !== null ? accuracyText(c.accuracy, 'insights heat') + ', ' + fmtInt(c.games) + ' games' : c && c.games ? fmtInt(c.games) + ' games, too few' : 'no games'}"
+                      style:background={c && c.accuracy !== null ? `color-mix(in srgb, var(--text) ${(100 * heatOpacity(c.accuracy, heatRange[0], heatRange[1])).toFixed(0)}%, transparent)` : 'var(--surface)'}
                     ></span>
                   {/each}
                 </div>
               {/each}
               {#if data.heat.best}
-                <p class="best">Best: <span class="strong">{data.heat.best.dayName} {data.heat.best.hours}</span>, {data.heat.best.accuracy.toFixed(1)}</p>
+                <p class="best">Best: <span class="strong">{data.heat.best.dayName} {data.heat.best.hours}</span>, {accuracyText(data.heat.best.accuracy, 'insights heat')}</p>
               {:else}
                 <p class="best">No block has {data.heat.minGames} analysed games yet.</p>
               {/if}
@@ -587,7 +588,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px 0 28px;
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
     flex: none;
   }
@@ -603,8 +604,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 10px 28px;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   .vr {
@@ -619,13 +620,13 @@
   }
   .chips {
     display: flex;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .chip {
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     color: var(--text-2);
     cursor: pointer;
@@ -644,7 +645,7 @@
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     font: var(--secondary);
     color: var(--text-2);
     cursor: pointer;
@@ -659,7 +660,7 @@
     position: relative;
     width: 24px;
     height: 14px;
-    border-radius: 7px;
+    border-radius: var(--radius-round);
     background: var(--border-control);
   }
   .sw span {
@@ -668,9 +669,9 @@
     top: 2px;
     width: 10px;
     height: 10px;
-    border-radius: 5px;
+    border-radius: var(--radius-round);
     background: var(--text-3);
-    transition: left 0.12s;
+    transition: left var(--motion-fast) var(--ease);
   }
   .toggle input:checked + .sw {
     background: var(--text-2);
@@ -679,13 +680,20 @@
     left: 12px;
     background: var(--bg);
   }
+  /* DESIGN-1 C4: the hover of the other switches (games/MineSwitch): the label to text, an off knob a step lighter */
+  .toggle:hover {
+    color: var(--text);
+  }
+  .toggle:hover input:not(:checked) + .sw span {
+    background: var(--text-2);
+  }
   .reset {
     margin-left: auto;
     background: transparent;
     border: 0;
     color: var(--text-3);
     font: var(--secondary);
-    padding: 3px 6px;
+    padding: var(--space-1) var(--space-2);
     cursor: pointer;
   }
   .reset:disabled {
@@ -701,8 +709,8 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 24px;
-    transition: opacity 0.15s;
+    gap: var(--space-7);
+    transition: opacity var(--motion-fast) var(--ease);
   }
   .body.stale {
     opacity: 0.6;
@@ -716,11 +724,11 @@
     overflow: hidden;
   }
   .stat {
-    padding: 14px 18px;
+    padding: var(--space-4) var(--space-5);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 84px;
     align-items: end;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .stat + .stat {
     border-left: 1px solid var(--border);
@@ -733,7 +741,7 @@
     margin: 0;
   }
   .metric {
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
   }
@@ -742,7 +750,7 @@
     color: var(--text-2);
   }
   .sub {
-    margin-top: 2px;
+    margin-top: var(--space-1);
     font: var(--secondary);
     color: var(--text-2);
   }
@@ -755,13 +763,13 @@
   .two {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+    gap: var(--space-7);
     align-items: start;
   }
   .three {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 24px;
+    gap: var(--space-7);
     align-items: stretch;
   }
   /* One column below 1248 px wide (DESIGN.md fifth rulings, 2; UI-BUILD-4 C), as Home: where the
@@ -791,8 +799,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 12px 16px;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
     min-height: 44px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--border);
@@ -807,13 +815,13 @@
   }
   .quiet {
     margin: 0;
-    padding: 16px;
+    padding: var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
   }
   .chart {
     margin: 0;
-    padding: 16px 16px 12px;
+    padding: var(--space-5) var(--space-5) var(--space-4);
   }
   .chart :global(.tick) {
     font: var(--chart-label);                    /* UX-2 (31): the token named for it, at the size drawn (400 10px) */
@@ -826,9 +834,9 @@
   .mq {
     display: grid;
     grid-template-columns: 88px minmax(0, 1fr);
-    gap: 10px 12px;
+    gap: var(--space-3) var(--space-4);
     align-items: center;
-    padding: 14px 16px 6px;
+    padding: var(--space-4) var(--space-5) var(--space-2);
   }
   .bl {
     color: var(--text);
@@ -838,7 +846,7 @@
     display: flex;
     gap: 1px;
     height: 8px;
-    border-radius: 3px;
+    border-radius: 3px; /* token-exempt: a small mark: an 8 px bar keeps 3 px */
     overflow: hidden;
   }
   /* POLISH-1 D: an empty bar in the skeleton */
@@ -868,13 +876,13 @@
     border-collapse: collapse;
   }
   .qt {
-    margin: 4px 0 8px;
+    margin: var(--space-1) 0 var(--space-3);
   }
   .qt th,
   .qt td,
   .cas th,
   .cas td {
-    padding: 5px 16px;
+    padding: var(--space-1) var(--space-5);
     text-align: right;
     font-weight: 400;
   }
@@ -882,7 +890,7 @@
   .cas thead th {
     color: var(--text-3);
     font: var(--secondary);
-    padding-top: 10px;
+    padding-top: var(--space-3);
   }
   .qt tbody th,
   .cas tbody th {
@@ -891,7 +899,7 @@
   .qt tbody th {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .qt td {
     color: var(--text-2);
@@ -911,8 +919,8 @@
   .legend {
     display: flex;
     justify-content: flex-end;
-    gap: 14px;
-    padding: 12px 16px 0;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5) 0;
     font: var(--secondary);
     color: var(--text-2);
   }
@@ -920,8 +928,8 @@
     display: inline-block;
     width: 8px;
     height: 3px;
-    border-radius: 2px;
-    margin-right: 6px;
+    border-radius: var(--radius-round);
+    margin-right: var(--space-2);
     vertical-align: middle;
   }
   .legend i.you {
@@ -934,7 +942,7 @@
     display: grid;
     grid-template-columns: 108px minmax(0, 1fr);
     align-items: center;
-    padding: 16px;
+    padding: var(--space-5);
     border-bottom: 1px solid var(--divider);
   }
   .pn {
@@ -943,19 +951,19 @@
   .pbars {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 56px;
-    gap: 10px 12px;
+    gap: var(--space-3) var(--space-4);
     align-items: center;
   }
   .track {
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--border);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
   }
   .fill.you {
     background: var(--chart-you);
@@ -976,16 +984,16 @@
   }
   .note {
     margin: 0;
-    padding: 14px 16px;
+    padding: var(--space-4) var(--space-5);
     color: var(--text-3);
     font: var(--secondary);
   }
   .orow {
     display: grid;
     grid-template-columns: minmax(0, 2.2fr) 64px minmax(0, 1.6fr) 64px 72px;
-    gap: 16px;
+    gap: var(--space-5);
     align-items: center;
-    padding: 9px 16px;
+    padding: var(--space-3) var(--space-5);
     border-top: 1px solid var(--divider);
   }
   .orow.head {
@@ -1010,14 +1018,14 @@
   .wdl {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 72px;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: center;
   }
   .wdl .bar {
     display: flex;
     gap: 1px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     overflow: hidden;
   }
   .wdl .bar span {
@@ -1045,7 +1053,7 @@
   .more {
     display: block;
     width: 100%;
-    padding: 10px 16px;
+    padding: var(--space-3) var(--space-5);
     border: 0;
     border-top: 1px solid var(--divider);
     background: transparent;
@@ -1058,20 +1066,20 @@
     color: var(--text);
   }
   .ends {
-    padding: 14px 16px 16px;
+    padding: var(--space-4) var(--space-5) var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
   }
   .eh {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .ebar {
     display: flex;
     height: 8px;
-    border-radius: 3px;
+    border-radius: 3px; /* token-exempt: a small mark: an 8 px bar keeps 3 px */
     overflow: hidden;
     gap: 1px;
   }
@@ -1082,7 +1090,7 @@
     background: var(--text);
   }
   .ebar .rs {
-    background: #8e8e96;
+    background: var(--text-3);
   }
   .ebar .tm {
     background: var(--disabled);
@@ -1093,18 +1101,18 @@
   .el {
     display: flex;
     justify-content: space-between;
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font: var(--secondary);
     color: var(--text-2);
   }
   .heat {
-    padding: 12px 16px 14px;
+    padding: var(--space-4) var(--space-5) var(--space-4);
   }
   .hrow {
     display: grid;
     grid-template-columns: 32px repeat(6, minmax(0, 1fr));
-    gap: 3px;
-    margin-bottom: 3px;
+    gap: var(--space-1);
+    margin-bottom: var(--space-1);
     align-items: center;
   }
   .hrow.hh {
@@ -1120,13 +1128,13 @@
   }
   .cell {
     height: 18px;
-    border-radius: 3px;
+    border-radius: var(--radius-board);
   }
   .cell.best {
     box-shadow: 0 0 0 1.5px var(--text);
   }
   .best {
-    margin: 8px 0 0;
+    margin: var(--space-3) 0 0;
     font: var(--secondary);
     color: var(--text-2);
   }
@@ -1144,6 +1152,13 @@
   }
   .cas tbody th,
   .cas tbody td {
-    padding: 9px 16px;
+    padding: var(--space-3) var(--space-5);
+  }
+  /* DESIGN-1b (his yes, bars-tween): a filter change moves each bar from its old length to its new one */
+  .fill,
+  .split > span,
+  .wdl .bar > span,
+  .ebar > span {
+    transition: width var(--motion-standard) var(--ease);
   }
 </style>

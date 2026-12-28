@@ -265,6 +265,8 @@ def web(tmp_path, monkeypatch):
     monkeypatch.setattr(common, "_send", common._send)          # build() points it at its outbox: restored after the test
     monkeypatch.setattr(common, "_emit", common._emit)
     monkeypatch.setattr("threading.Thread.start", web_entry._park)
+    # on Windows subprocess reads git's output in threads, which are parked here (SHIP-3 G); the website calls no git
+    monkeypatch.setattr("zugzwang.core.provenance.code_commit", lambda: {"commit": None, "dirty": None})
     monkeypatch.setenv("ZUGZWANG_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("ZUGZWANG_DB", str(tmp_path / "zugzwang.db"))
     return web_entry

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zugzwang: decimals test</title>
+<style>
+  body { font: 16px/1.45 system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; background: #14110d; color: #eee6d8; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p { margin: 6px 0 14px; color: #c9bfae; }
+  button { font: inherit; padding: 12px 18px; min-height: 44px; border-radius: 10px; border: 0; background: #e2b45a; color: #14110d; font-weight: 600; margin: 4px 8px 4px 0; }
+  button:disabled { opacity: .45; }
+  #status { font-size: 18px; margin: 14px 0; }
+  #verdict { font-size: 18px; font-weight: 600; margin: 10px 0; }
+  .ok { color: #8fd18f; } .bad { color: #ff8a7a; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #221d16; padding: 12px; border-radius: 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>Zugzwang website: decimals test</h1>
+<p>This page checks how this browser stores and reads decimal numbers (such as an accuracy of 67.3) in the website's own storage
+engine, the way the site does. It writes known numbers into a test database of its own and reads them back every way there is. It
+does not touch your games, downloads no chess engine and sends nothing anywhere. It takes about a minute. When it says Done, tap
+Copy results and paste them back.</p>
+<div id="device"></div>
+<div id="status">Starting…</div>
+<div id="verdict"></div>
+<button id="copy" disabled>Copy results</button><button id="again" disabled>Run again</button><button id="longer" disabled>Run longer (10 times the reads)</button>
+<pre id="out"></pre>
+<script type="module" src="realfix.js"></script>
+</body>
+</html>

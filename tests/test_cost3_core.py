@@ -25,6 +25,7 @@ LADDER_LINE = ["g1f1", "h8g8", "f1e1", "g8h8", "e1d1", "h8g8", "d1e1", "g8h8", "
 def _switches(monkeypatch):
     monkeypatch.setattr(EV, "CAP", True)
     monkeypatch.setattr(TA, "TRIGGER", True)
+    monkeypatch.setattr(CA, "NEAR", False)                   # COST-3's own texts; COST-6 F's rules: tests/test_cost6_cells.py
 
 
 def row(ply, fen, uci, label, pv, best=None, sb=(0, None), sa=(0, None), book=False):
@@ -51,7 +52,7 @@ def black_up_six(board):
 def test_the_trigger_is_named_first():
     """His COST-2 read, 8: the move that attacks (1... Rae8 hits the queen on the e-file) is named before what falls."""
     it = IT.fill(IT.read_item(game(), 41, None, "white", None), end_search=black_up_six)
-    assert IT.say(it)["sentence"] == ("1. Qe3 lets Black hit your queen on the e-file (1... Rae8): when it moves, you lose the knight "
+    assert IT.say(it)["sentence"] == ("1. Qe3 lets Black hit your queen on the e-file (1... Rae8): when it moves, you lose your knight "
                                       "on c3 (2... Bxc3).")
 
 
@@ -226,11 +227,12 @@ def test_a_middlegame_mistake_gets_no_sentence_but_its_line(monkeypatch):
     """M middlegame stayed below the bar (35/40): no sentence; L met it: the line, the cost alone (the effect says nothing kept)."""
     import zugzwang.core.review_extras as RX
     monkeypatch.setattr(RX, "phase_of_plies", lambda fens: ["middlegame"] * len(fens))
+    monkeypatch.setattr(IT, "SETS", frozenset({"M", "L"}))       # COST-3's rules alone (COST-5's: tests/test_cost5_app.py)
     it = IT.fill(IT.read_item(game(), 41, None, "white", None), end_search=black_up_six)
     assert it["sets"] == ["L"]
     s = IT.say(it)
     assert s["sentence"] is None
-    assert s["line"] == ("1. Qe3 lets them hit your queen on the e-file (1... Rae8): when it moves, you lose the knight on c3 "
+    assert s["line"] == ("1. Qe3 lets them hit your queen on the e-file (1... Rae8): when it moves, you lose your knight on c3 "
                          "(2... Bxc3).")
 
 

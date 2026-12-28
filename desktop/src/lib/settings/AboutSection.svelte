@@ -62,6 +62,8 @@
     }
     try {
       const res = await fetch(`/licenses/${file}`)
+      // DESIGN-1 C4: a missing file is an error here, not a 404 page's text shown as the licence
+      if (!res.ok) throw new Error(`The licence file did not load (${res.status}).`)
       licence = { name, text: await res.text() }
     } catch (e) {
       licence = { name, text: String(e) }
@@ -81,19 +83,21 @@
        the credits and the links stay (Source code and Stockfish 18 source wait for the build's details, disabled) -->
   <p class="quiet" data-part="version">The build's details could not be read: {error} <Button size="sm" variant="quiet" onclick={load}>Try again</Button></p>
   {:else}
-  <div class="strong" data-part="version">
+  <!-- DESIGN-1 C4 (DS-D): the values fade in slightly as they replace their placeholders (a class added to a kept element starts
+       its animation then) -->
+  <div class="strong" class:arrive={!!info} data-part="version">
     {#if info}Zugzwang {info.version}{info.commit ? ` · ${info.commit.slice(0, 7)}` : ''}{BETA ? ' · beta' : ''}{:else}<Placeholder w={BETA ? '250px' : '90px'} />{/if}
   </div>
-  <div class="sub" data-part="classifier">{#if info}Classifier version {info.classifierVersion}, rules version {info.ruleVersion}{:else}<Placeholder w="205px" />{/if}</div>
+  <div class="sub" class:arrive={!!info} data-part="classifier">{#if info}Classifier version {info.classifierVersion}, rules version {info.ruleVersion}{:else}<Placeholder w="205px" />{/if}</div>
   {/if}
 
   {#if BETA}
     <dl class="files">
       <!-- the files are the build's details: not drawn when they could not be read (the update check needs nothing from them) -->
       {#if !failed}
-      <div><dt>Log file</dt><dd title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
-      <div><dt>Flags</dt><dd title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
-      <div><dt>Data folder</dt><dd title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
+      <div><dt>Log file</dt><dd class:arrive={!!info} title={info?.logPath}>{#if info}{info.logPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.logPath)}>Show in folder</Button></div>
+      <div><dt>Flags</dt><dd class:arrive={!!info} title={info?.flagsPath}>{#if info}{info.flagsPath}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.flagsDir)}>Show in folder</Button></div>
+      <div><dt>Data folder</dt><dd class:arrive={!!info} title={info?.dataDir}>{#if info}{info.dataDir}{:else}<Placeholder w="70%" />{/if}</dd><Button size="sm" disabled={!info} onclick={() => info && reveal(info.dbPath ?? info.dataDir)}>Show in folder</Button></div>
       {/if}
       <div>
         <dt>Updates</dt><dd>{updateState.lastCheck || 'Checked when Zugzwang starts and every 4 hours while it is open.'}</dd>

@@ -50,12 +50,15 @@
   let version = $state(0)
   let downloadError = $state<string | null>(null)
   let trainNote = $state<string | null>(null)
+  /** DESIGN-1 C4: the note's timer, cleared by a second note so the new one keeps its full 4 s */
+  let trainNoteTimer: ReturnType<typeof setTimeout> | undefined
   async function train() {
     if (!ontrain) return
     const ok = await ontrain()
     if (ok === false || ok === null) {
       trainNote = ok === false ? 'No named opening leads to this position.' : 'The opening could not be looked up; try again.'
-      setTimeout(() => (trainNote = null), 4000)
+      clearTimeout(trainNoteTimer)
+      trainNoteTimer = setTimeout(() => (trainNote = null), 4000)
     }
   }
 
@@ -127,12 +130,17 @@
   const shown = $derived(current && !current.missing?.length && !current.pending ? shape(current, mark, 6, expanded) : null)
   const job = $derived(status?.job ?? null)
 
+  /** DESIGN-1 C4: Download is disabled while its request starts (a double click asked twice), until the job or an error arrives */
+  let starting = $state(false)
   function download() {
+    if (starting) return
+    starting = true
     downloadError = null
     api
       .explorerDownload(need.ids)
       .then(() => refreshStatus())
       .catch((e: unknown) => (downloadError = e instanceof Error ? e.message : String(e)))
+      .finally(() => (starting = false))
   }
   const onProgress = (d: Record<string, unknown>) => {
     if (status) status = { ...status, job: d as unknown as ExplorerStatus['job'] }
@@ -157,6 +165,7 @@
   })
   onDestroy(() => {
     if (timer) clearTimeout(timer)
+    clearTimeout(trainNoteTimer)
     sidecar.off('explorer_progress', onProgress)
     sidecar.off('explorer_done', onDone)
     sidecar.off('explorer_error', onError)
@@ -221,12 +230,12 @@
           {source === 'elite' ? 'The elite explorer' : `Your level (${need.ids.length} file${need.ids.length === 1 ? '' : 's'})`} is a {mb(need.bytes)} download,
           once.
         </p>
-        <button type="button" class="primary" onclick={download}>Download</button>
+        <button type="button" class="primary" disabled={starting} onclick={download}>Download</button>
         {#if downloadError}<p class="err">{downloadError}</p>{/if}
       {/if}
     </div>
   {:else if current?.pending}
-    <p class="note"><span class="pulse" aria-hidden="true"></span>Your games are being indexed; they show here when that is done.</p>
+    <p class="note"><span class="pulse-dot" aria-hidden="true"></span>Your games are being indexed; they show here when that is done.</p>
   {:else if shown}
     {#if !shown.rows.length}
       <p class="note">{source === 'games' ? 'None of your games reached this position.' : 'No games from this position in this data.'}</p>
@@ -262,7 +271,7 @@
     {/if}
   {:else if !current}
     <!-- UX-1 C (review#21): the first answer on its way; UX-2 (21): and every later one (the last rows hidden meanwhile) -->
-    <p class="note" role="status"><span class="pulse" aria-hidden="true"></span>Looking up this position…</p>
+    <p class="note" role="status"><span class="pulse-dot" aria-hidden="true"></span>Looking up this position…</p>
   {/if}
 </div>
 
@@ -284,7 +293,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .t {
     font: var(--body-strong);
@@ -293,25 +302,26 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 8px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
   }
   .tabs {
     display: flex;
-    gap: 2px;
-    padding: 2px;
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);            /* UX-2 (22): was 7 px; as ui/SegmentedControl, 6 outside, 4 inside */
   }
   .tabs button {
     border: 0;
     border-radius: var(--radius-board);
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     background: transparent;
     color: var(--text-2);
     white-space: nowrap;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .tabs button:hover:not([aria-selected='true']) {
     color: var(--text);                           /* UX-1 C: a hover */
@@ -335,9 +345,10 @@
     border-radius: var(--radius-control);
     color: var(--text-2);
     font: var(--secondary);
-    padding: 3px 9px;
+    padding: var(--space-1) var(--space-3);
     cursor: pointer;
     white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease);
   }
   .quiet:hover {
     color: var(--text);
@@ -348,8 +359,20 @@
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
     font: var(--body-strong);
-    padding: 4px 12px;
+    padding: var(--space-1) var(--space-4);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
+  }
+  /* DESIGN-1 C4: ui/Button's primary hover and disabled look */
+  .primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+  }
+  .primary:disabled {
+    background: var(--raised);
+    color: var(--disabled-control);
+    border-color: var(--raised);
+    cursor: default;
   }
   .band {
     appearance: none;
@@ -360,7 +383,7 @@
     border-radius: var(--radius-control);
     color: var(--text-2);
     font: var(--secondary);
-    padding: 2px 20px 2px 6px;
+    padding: var(--space-1) var(--space-6) var(--space-1) var(--space-2);
     max-width: 60%;
     text-overflow: ellipsis;
     cursor: pointer;
@@ -372,10 +395,10 @@
   .best {
     display: inline-flex;
     vertical-align: -3px;
-    margin-right: 5px;
+    margin-right: var(--space-1);
   }
   .ev {
-    margin-left: 4px;
+    margin-left: var(--space-1);
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -386,10 +409,10 @@
   .place {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-3);
     font: var(--secondary);
     color: var(--text-3);
-    margin: 0 0 6px 2px;
+    margin: 0 0 var(--space-2) var(--space-1);
     min-width: 0;
   }
   /* TRAINER-2 E2: the table measures its own width; at 380 px or less (Review's panel at about 412 px or less; the divider
@@ -398,6 +421,8 @@
      (review/scratch/ui/trainer2/review_explorer.out, Chromium and WebKit) */
   .grid {
     container-type: inline-size;
+    /* DESIGN-1 C4 (DS-D): an answer's rows fade in slightly as they replace "Looking up this position…" (opacity only, fast) */
+    animation: d1-soft var(--motion-fast) var(--ease);
   }
   .hshort {
     display: none;
@@ -410,16 +435,16 @@
        OPEN-2 E2: narrower gaps and padding, so that in Review's 420 px panel "this game" is not clipped and the header
        stays on one line ("White · Draw · Black" included); checked by reviewExplorer.browser.test.ts */
     grid-template-columns: minmax(0, 1.25fr) 49px 56px minmax(0, 1fr);
-    gap: 5px;
+    gap: var(--space-1);
     align-items: center;
-    padding: 0 6px;
+    padding: 0 var(--space-2);
   }
   .hrow > :last-child {
     text-align: center;          /* OPEN-2 E2: over its bars, clear of "How often" (visual-check review-explorer 2, 3) */
   }
   .hrow {
     white-space: nowrap;
-    padding-bottom: 4px;
+    padding-bottom: var(--space-1);
     font: var(--kbd);                                /* UX-2 (22): was 11.5 px; the scale's 11 */
     color: var(--text-3);
   }
@@ -434,9 +459,10 @@
     text-align: left;
     cursor: pointer;
     box-sizing: border-box;
+    transition: background-color var(--motion-fast) var(--ease);
   }
   button.row:hover {
-    background: var(--raised);
+    background: var(--surface);                       /* DESIGN-1b (his yes): the marked row is --raised, so hovering it shows too */
   }
   .row.here {
     background: var(--raised);
@@ -444,7 +470,7 @@
   }
   .row.all {
     cursor: default;
-    margin-top: 4px;
+    margin-top: var(--space-1);
     border-top: 1px solid var(--border);
     border-radius: 0;
   }
@@ -467,8 +493,8 @@
     color: var(--text-2);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-board);
-    padding: 0 4px;
-    margin-left: 4px;
+    padding: 0 var(--space-1);
+    margin-left: var(--space-1);
   }
   .dim {
     color: var(--text-3);
@@ -477,10 +503,11 @@
     background: none;
     border: 0;
     text-align: left;
-    padding: 4px 8px 2px;
+    padding: var(--space-1) var(--space-3) var(--space-1);
     font: var(--secondary);
     color: var(--yours);                         /* OPEN-6 E: a text link ("N more") */
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);
   }
   .more:hover {
     color: var(--text);
@@ -517,17 +544,17 @@
   .note {
     font: var(--secondary);
     color: var(--text-3);
-    margin: 6px 2px;
+    margin: var(--space-2) var(--space-1);
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .dl {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     font: var(--secondary);
@@ -542,7 +569,7 @@
   .prog {
     width: 100%;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--border);
     overflow: hidden;
   }
@@ -551,24 +578,12 @@
     height: 100%;
     background: var(--yours);                    /* FIX-1 F7: work in progress is yours again (the accent; reverses OPEN-6 E 29, COACH-3 21) */
   }
-  .pulse {
-    width: 8px;
-    height: 8px;
-    border-radius: 4px;
-    background: var(--text-3);
-    animation: pulse 1.2s ease-in-out infinite;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.3;
-    }
-  }
   @container (max-width: 380px) {
     .hrow,
     .row {
       grid-template-columns: minmax(0, 1fr) 49px 56px 52px;
-      gap: 3px;
-      padding: 0 3px;
+      gap: 3px; /* token-exempt: at 320 px "this game" is whole only with 3 px (reviewExplorer.browser.test.ts) */
+      padding: 0 3px; /* token-exempt: at 320 px "this game" is whole only with 3 px (reviewExplorer.browser.test.ts) */
     }
     .hfull {
       display: none;
@@ -577,10 +592,10 @@
       display: inline;
     }
     .tag {
-      padding: 0 3px;
-      margin-left: 3px;
+      padding: 0 3px; /* token-exempt: at 320 px "this game" is whole only with 3 px (reviewExplorer.browser.test.ts) */
+      margin-left: 3px; /* token-exempt: at 320 px "this game" is whole only with 3 px (reviewExplorer.browser.test.ts) */
     }
     .best {
-      margin-right: 3px;
+      margin-right: 3px; /* token-exempt: at 320 px "this game" is whole only with 3 px (reviewExplorer.browser.test.ts) */
     }
   }</style>

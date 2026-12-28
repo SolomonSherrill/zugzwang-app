@@ -132,6 +132,14 @@ export async function signup(handleName: string): Promise<Client> {
   return c
 }
 
+/** The local runtime counts a rate limit in windows fixed to the clock's minutes (miniflare: floor(now / period)), so a burst that runs
+ *  across a minute's turn is counted in two windows (gate 7c60b9d15ae1, 2026-12-13 22:35:57: 130 heartbeats, none refused). A test that
+ *  asserts exact counts waits here for the next minute when this one has less than *ms* left. */
+export async function roomInTheMinute(ms = 5000): Promise<void> {
+  const left = 60_000 - (Date.now() % 60_000)
+  if (left < ms) await new Promise((r) => setTimeout(r, left + 20))
+}
+
 export async function accountId(handleName: string): Promise<number> {
   const r = await env.DB.prepare('SELECT id FROM accounts WHERE handle = ?').bind(handleName).first<{ id: number }>()
   return r!.id

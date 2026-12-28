@@ -40,14 +40,14 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px 12px;
+    gap: var(--space-2) var(--space-4);
     min-width: 0;
   }
   .sw {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 2px 0;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
     background: none;
     border: 0;
     color: var(--text-2);
@@ -59,8 +59,26 @@
     color: var(--text);
   }
   .sw:disabled {
+    /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
     cursor: default;
-    opacity: 0.6;
+    color: var(--disabled-control);
+  }
+  .sw:disabled .track:not(.on) {
+    background: transparent;   /* off: an outlined track, so it reads apart from an enabled one (filled) and the knob still shows */
+    box-shadow: inset 0 0 0 1px var(--border-strong);
+  }
+  .sw:disabled .track .knob {
+    background: var(--disabled-control);
+  }
+  .sw:disabled .track.on {
+    background: var(--disabled-control);   /* on: the track in the disabled colour, the knob as on (DESIGN-1 checker round 2) */
+  }
+  .sw:disabled .track.on .knob {
+    background: var(--bg);
+  }
+  .side:disabled {
+    color: var(--disabled-control);
+    cursor: default;
   }
   .sw:hover:not(:disabled) .track:not(.on) .knob {
     background: var(--text-2);
@@ -69,37 +87,41 @@
   .side:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
-    border-radius: 4px;
+  }
+  /* DESIGN-1 C4: the ring's corner for the switch's label row only; a side button keeps its own 6 px (it jumped to 4 px on focus) */
+  .sw:focus-visible {
+    border-radius: var(--radius-board);
   }
   .track {
     flex: none;
     width: 28px;
     height: 16px;
-    border-radius: 8px;
+    border-radius: var(--radius-round);
     background: var(--selected);
     position: relative;
   }
+  /* DESIGN-1b (his yes, switch-slide): the knob slides across (28 px track, 12 px knob, 2 px in from each end) */
   .knob {
     position: absolute;
     left: 2px;
     top: 2px;
     width: 12px;
     height: 12px;
-    border-radius: 6px;
+    border-radius: var(--radius-round);
     background: var(--text-3);
+    transition: transform var(--motion-fast) var(--ease), background-color var(--motion-fast) var(--ease);
   }
   .track.on {
     background: var(--text);
   }
   .track.on .knob {
-    left: auto;
-    right: 2px;
+    transform: translateX(12px);
     background: var(--bg);
   }
   .ask {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
     font: var(--secondary);
     white-space: nowrap;
   }
@@ -108,7 +130,7 @@
   }
   .side {
     font: var(--secondary);
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     border: 1px solid var(--border-control);
     background: transparent;

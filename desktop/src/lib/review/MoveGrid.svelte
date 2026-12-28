@@ -95,7 +95,7 @@
   <div role="row" class="vrow">
     <div role="gridcell" class="vcell">
       {#each ls as l, li (li)}
-        <div class="vline" style:padding-left="{l.depth * 14}px">
+        <div class="vline" style:padding-left="calc({l.depth} * var(--space-4))">
           {#each tokens(l) as t, i (i)}
             {#if 'node' in t && t.node}
               {@const a = annot ? annot(`n${t.node.id}`) : null}
@@ -160,7 +160,7 @@
 <style>
   .glyph {
     font-weight: 700;
-    margin-left: 4px;
+    margin-left: var(--space-1);
   }
   .cell .glyph {
     margin-left: -6px;
@@ -169,7 +169,7 @@
     margin: 0 0 4px 34px;
   }
   .comment {
-    padding: 2px 10px;
+    padding: var(--space-1) var(--space-3);
     border-left: 2px solid var(--border-control);
     color: var(--text-2);
     font-style: italic;
@@ -185,18 +185,18 @@
     font-style: italic;
     color: var(--text-2);
     line-height: 19px;
-    margin: 0 0 2px;
+    margin: 0 0 var(--space-1);
   }
   .mrow {
     display: grid;
     grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
-    gap: 4px;
+    gap: var(--space-1);
     min-height: 30px;
   }
   .num {
     color: var(--text-3);
-    padding-left: 8px;
+    padding-left: var(--space-3);
   }
   /* R9Clocks: under the move's text (past its icon), neutral grey, white on the selected move */
   .tbar {
@@ -205,7 +205,7 @@
     right: 8px;
     bottom: 4px;
     height: 2px;
-    border-radius: 1px;
+    border-radius: var(--radius-round);
     background: transparent;
     pointer-events: none;
   }
@@ -215,7 +215,7 @@
   .tbar span {
     display: block;
     height: 100%;
-    border-radius: 1px;
+    border-radius: var(--radius-round);
     background: var(--track);
   }
   .cell[aria-selected='true'] .tbar span {
@@ -225,8 +225,8 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 5px 8px;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     background: transparent;
     border: 0;
@@ -261,15 +261,15 @@
     color: var(--text-2);
   }
   .vrow {
-    margin: 2px 0 4px 38px;
-    padding: 4px 0 4px 10px;
+    margin: var(--space-1) 0 var(--space-1) 38px;
+    padding: var(--space-1) 0 var(--space-1) var(--space-3);
     border-left: 1px solid var(--border-control);
   }
   .vline {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 4px;
+    gap: 0 var(--space-1);
     line-height: 24px;
   }
   .vnum {
@@ -278,7 +278,7 @@
     line-height: 24px;
   }
   .vmove {
-    padding: 0 5px;
+    padding: 0 var(--space-1);
     background: transparent;
     border: 0;
     border-radius: var(--radius-control);
@@ -291,12 +291,12 @@
     color: var(--text-3);
     font: var(--secondary);
     font-variant-numeric: tabular-nums;
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .vicon {
     display: inline-flex;
     vertical-align: -2px;
-    margin-right: 4px;
+    margin-right: var(--space-1);
   }
   .vmove:hover {
     background: var(--surface);

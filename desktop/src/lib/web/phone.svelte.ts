@@ -2,7 +2,8 @@
  *  labelled tabs at the bottom (PhoneTabs), and screens with a phone layout use it (the games list's rows, Review). */
 import { PLATFORM } from '../platform'
 
-export const PHONE_QUERY = '(max-width: 600px)'
+// WEB-1c C1 (WEB.md V5): and a phone turned sideways (WB8): short and touch-first, so 844 x 390 keeps the phone's screens
+export const PHONE_QUERY = '(max-width: 600px), (max-height: 500px) and (pointer: coarse)'
 
 export const phone = $state({ on: false })
 

@@ -40,7 +40,7 @@ def _all_true(card, row):
         assert CARD.true_on(m, b, mover), m
 
 
-def test_no_mark_of_the_played_move_on_any_card():
+def test_no_mark_of_the_played_move_on_any_card(unchecked):
     for name in CASES:
         if name.startswith("_"):
             continue
@@ -50,7 +50,7 @@ def test_no_mark_of_the_played_move_on_any_card():
         _all_true(card, row)
 
 
-def test_s1_a_piece_dropped_drawn_after_the_move():
+def test_s1_a_piece_dropped_drawn_after_the_move(unchecked):
     card, _ = _card("S1")
     assert card["sentence"] == "This drops the bishop on g5 — Qxg5 takes it."
     assert _marks(card) == [("arrow", "d8", "g5", "red", "after", 0), ("square", "g5", None, "red", "after", 0)]
@@ -69,7 +69,7 @@ def test_s2_the_threat_after_the_move_and_its_line_rooted_after():
 
 def test_s3_the_mate_allowed_drawn_after_the_move_no_button():
     card, _ = _card("S3")
-    assert card["sentence"] == "This allows mate in 1: 16...Qe2#."
+    assert card["sentence"] == "This does not stop mate in 1: 16...Qe2#."   # EXPLAIN-FIX F15: Qe2# was there before the move
     assert _marks(card) == [("arrow", "b5", "e2", "red", "after", 0)]
     assert card["line"] is None   # one move of the opponent's: no button (S3)
 
@@ -92,7 +92,7 @@ def test_s4_s5_s6_the_better_move_before_its_tactic_on_the_lines_first_move():
     assert not [m for m in card["marks"] if m["step"] == 3]
 
 
-def test_a_better_move_with_no_line_is_a_one_move_show_san():
+def test_a_better_move_with_no_line_is_a_one_move_show_san(unchecked):
     card, row = _card("SAN")
     assert card["sentence"] == "Rxe4 would have won the pawn on e4."
     assert card["line"]["root"] == "before" and len(card["line"]["ucis"]) == 1

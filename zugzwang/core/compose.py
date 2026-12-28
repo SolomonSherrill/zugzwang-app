@@ -28,7 +28,10 @@ from typing import Mapping
 
 import chess
 
+from zugzwang import config
+from zugzwang.core import claim_truth as T
 from zugzwang.core import describe as D
+from zugzwang.core import explain_loss as L
 from zugzwang.core import mechanisms as M
 from zugzwang.core import pv_reading as P
 from zugzwang.core import explain as X
@@ -46,8 +49,10 @@ from zugzwang.core.explain_text import (
     render_only_move,
     mover_losses,
     render_pv_claim,
+    rendered_pairs_stored_ply,
     shared_loss_reason,
     silenced_by_fix_b9,
+    silenced_by_truth,
     unframed_decided_loss,
     voice_for,
 )
@@ -169,11 +174,153 @@ def _k3b_reframe(text: str, row: Mapping, claim: ProvenClaim, player_color: str 
     return text[:-1] + clause + "." if text.endswith(".") else text + clause
 
 
+def true_claim(rows: Mapping[int, Mapping], ply: int, final_lines: list[dict] | None,
+               claim: ProvenClaim) -> tuple[ProvenClaim | None, str | None]:
+    """EXPLAIN-FIX F2-F4 and F8 (owner, 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX") for an engine-line claim: (the claim as it may be said,
+    None), or (None, why it is silent). Said as a larger gain only where the same line proves it (`pv_reading.larger_claim`)."""
+    from dataclasses import replace
+    if not T.CHECKS:
+        return claim, None
+    row = rows[ply]
+    fen, played = row["fen_before"], row["played_uci"]
+    line = list(claim.proof.line)
+    if claim.kind == "line_mates":
+        why = T.mate_was_there(row) if claim.subject == "played" else None
+        if why is None and claim.subject == "played" and T.REWORD:
+            how = T.mate_words(fen, played, line, (len(line) + 1) // 2, row["best_uci"])
+            claim = replace(claim, there=how == "does not stop", now=how == "now")
+        elif why is None and claim.subject == "played":
+            why = T.mate_unproved(fen, row["played_uci"], line, len(line))
+            if why is None and T.was_there(fen, row["played_uci"], line, len(line)):
+                claim = replace(claim, there=True)
+        return (None, why) if why else (claim, None)
+    nxt = rows.get(ply + 1)
+    refutation = (nxt["pv_uci"] or "").split() if nxt is not None else (final_lines[0]["uci"] if final_lines else [])
+    board = chess.Board(fen)
+    if claim.subject == "played":
+        ucis, x = [played, *refutation], not board.turn
+        deep = (nxt["score_before_mate"] if nxt is not None else final_lines[0].get("mate") if final_lines else None) or 0
+        if (row["score_after_mate"] or 0) < 0 or deep > 0:
+            return None, "the opponent mates"
+    else:
+        ucis, x = (row["pv_uci"] or "").split(), board.turn
+        if (row["score_before_mate"] or 0) > 0:
+            return None, "the best move mates"
+    r = T.replay(fen, ucis)
+    if r.winner is not None:
+        return None, "the line mates"
+    if T.REWORD and r.boards[-1].is_stalemate():
+        return None, "the line ends in stalemate"  # round 1 of the markers: "would have won a rook", offered for stalemate
+    rd = P.read_ply(fen, played, (row["pv_uci"] or "").split(), refutation)
+    if rd is None:
+        return None, "no line"
+    first = 1 if claim.subject == "played" else 0
+    said = claim
+    ref = r.bal(first, x)
+
+    def more(c: ProvenClaim) -> bool:
+        return T.bigger(r, x, r.end(x, ref) - (c.material or 0), max((P._value((p,)) for p in c.took), default=c.material or 0))
+
+    if more(said):
+        larger = P.larger_claim(fen, rd, claim)
+        if larger is None or more(larger):
+            larger = P.settled_claim(fen, rd, claim) if T.REWORD else None     # EXPLAIN-FIX-2 X4: the larger gain, where the line has settled
+        if larger is not None and not more(larger):
+            said = larger
+        elif T.REWORD and T.says_piece(claim) and r.kept(x, first, ref) >= T.enough(claim.material or 0) - T.EPS:
+            said = replace(claim, least=True)                                  # … or the first piece, said as "at least"
+        else:
+            return None, "the line wins more than the claim names"
+    given = 0.0
+    if claim.subject == "played":
+        given = max(0.0, T.base_against(rows, ply, board, r.moves[0]) - r.bal(1, x))      # what the move played took, unless it took back
+        end = r.end(x, ref + given)
+
+        def counted(c: ProvenClaim) -> tuple[ProvenClaim | None, str | None]:
+            """The claim counted from the board before the move."""
+            if given <= 0:
+                return c, None
+            took, gave = P.net_pieces(rd.played.steps[0:first + len(c.proof.line)], x)
+            left = (c.material or 0) - given
+            if left < P.HOLD_MIN:
+                return None, "the opponent only takes back"
+            if not took or abs(P._value(took) - P._value(gave) - left) > 1e-9:
+                return None, "the pieces do not add up from before the move"
+            return replace(c, took=took, gave=gave, material=left), None
+
+        said, why = counted(said)
+        # round 3 of the markers: the piece that falls had just taken one of the same worth on its own last move: the other side only takes back
+        before = rows.get(ply - 2)
+        hit = next((c for c in r.captures if c.i == 1), None)
+        if T.REWORD and said is not None and hit is not None and before is not None and hit.unit != r.moves[0].from_square:
+            bb, bm = chess.Board(before["fen_before"]), chess.Move.from_uci(before["played_uci"])
+            if bm.to_square == hit.unit and bm in bb.legal_moves and bb.is_capture(bm) \
+                    and (said.material or 0) - T.value(bb.piece_type_at(bm.to_square) or chess.PAWN) < P.HOLD_MIN:
+                return None, "the opponent only takes back"
+        if T.REWORD and not (said is not None and said.least) and (
+                said is None or abs(end - (said.material or 0)) >= T.LARGER - T.EPS or len(said.proof.line) > config.PV_PRINT_MAX_PLIES):
+            # X3, X6: the count is read again where the line has settled; else a piece that falls is said as "at least", if the line ends higher still
+            again = P.settled_claim(fen, rd, claim)
+            again = counted(again)[0] if again is not None else None
+            if again is not None and abs(end - (again.material or 0)) < 1:
+                said = replace(again, now=len(again.proof.line) > 1)
+            elif said is not None and end - (said.material or 0) >= T.LARGER - T.EPS and T.says_piece(said) and len(said.proof.line) <= config.PV_PRINT_MAX_PLIES:
+                said = replace(said, least=True)
+            elif said is not None:
+                return None, "the count is not the line's end" if abs(end - (said.material or 0)) >= T.LARGER - T.EPS else "won only by a later move"
+        if said is None:
+            return None, why
+        best = T.replay(fen, (row["pv_uci"] or "").split())
+        if best.moves and row["played_uci"] != row["best_uci"] and not T.cost_it(best, x, said.material or 0) \
+                and (not T.REWORD or T.same_units(best, r, x, len(said.proof.line))):
+            return None, "the best move loses it too"  # EXPLAIN-FIX-2 X8: only where it is the same units
+        if T.was_there(fen, played, refutation, len(said.proof.line)):
+            # round 3 (27 of the markers' items over three rounds): "does not stop" is true where the line's first five half-moves play the
+            # same before the move (7 of 8), and neither it nor "allows" can be trusted where only its first move does (5 of 14): silent
+            if not T.same_line_after_a_pass(fen, played, refutation, min(len(refutation), 5 if len(said.proof.line) > 1 else 1)):
+                if not T.REWORD:
+                    return None, "there before the move, but not the same line"
+                said = replace(said, now=True)     # X5: "White now wins …"
+            else:
+                said = replace(said, there=True)
+        elif T.REWORD:
+            fell = [c for c in r.captures if c.side == x and 1 <= c.i <= len(said.proof.line) and chess.piece_symbol(c.piece) in said.took]
+            said = replace(said, now=said.now or not fell or any(T.loose_before(fen, c.unit, x) for c in fell) or not T.cost_it(best, x, said.material or 0))
+        if not T.REWORD and abs(end - (said.material or 0)) >= T.LARGER - T.EPS:
+            return None, "the count is not the line's end"
+        if not T.REWORD and len(said.proof.line) > config.PV_PRINT_MAX_PLIES:
+            return None, "won only by a later move"      # round 3: "… by move 21" was true in 6 of 10 over three rounds
+        if (said.material or 0) < T.LARGER and set(said.took) & set("nb") and set(said.gave) & set("nb"):
+            return None, "a trade of pieces and a pawn"
+    else:
+        n = first + len(said.proof.line)
+        m = chess.Move.from_uci(line[0])
+        owed = T.base_before(rows, ply, board, m) - r.bal(0, x)
+        if owed > 0 and (said.material or 0) - owed < T.enough(said.material or 0) - T.EPS:
+            return None, "the best move only takes back"
+        units = [c.unit for c in r.captures if c.side == x and c.i < n and T.value(c.piece) >= (3 if T.says_piece(said) else 1)]
+        if not T.missed(r, T.replay(fen, [played, *refutation]) if refutation else None, x, said.material or 0, units):
+            return None, "the move played wins as much"
+        pm = chess.Move.from_uci(played)
+        hit = next((c for c in r.captures if c.side == x and c.i < n and T.takes_same_unit(fen, played, c.unit)), None)
+        if pm in board.legal_moves and hit is not None:
+            return None, "the move played takes the same piece"
+    if T.REWORD and len(said.proof.line) > config.PV_PRINT_MAX_PLIES:
+        return None, "won only by a later move"      # SHIP-2 S1 (owner, 2026-12-27): nothing is said to be won "by move N"
+    n = first + len(said.proof.line)
+    took = [p for p in T.fell(r, x, first, n)[0] if p in (chess.KNIGHT, chess.BISHOP)]
+    minors = [p for p in said.took if p in "nb"]
+    if len(took) == len(minors) and sorted(chess.piece_symbol(p) for p in took) != sorted(minors):
+        said = replace(said, took=tuple(sorted([p for p in said.took if p not in "nb"] + [chess.piece_symbol(p) for p in took], key="qrbnp".index)))
+    return said, None
+
+
 def _engine_output(rows: Mapping[int, Mapping], ply: int,
-                   final_lines: list[dict] | None, k3: bool = True) -> ProvenClaim | Description | None:
+                   final_lines: list[dict] | None, k3: bool = True, truth: bool = True) -> ProvenClaim | Description | None:
     """`_engine_line`, less the claims the audit rulings silence: what the screen may show
     from the engine's line at this ply. Every reader of the precedence goes through here.
-    `k3=False` leaves K3's checks out (`k3_silenced` alone)."""
+    `k3=False` leaves K3's checks and EXPLAIN-FIX's out (`k3_silenced` alone); `truth=False` EXPLAIN-FIX's alone: whether gate P proves
+    a line, not what may be said of it (`review_extras.error_kinds`)."""
     out = _engine_line(rows, ply, final_lines)
     if isinstance(out, ProvenClaim) and taken_next_move(rows, ply, out):
         return None
@@ -184,17 +331,20 @@ def _engine_output(rows: Mapping[int, Mapping], ply: int,
         return None
     if k3 and isinstance(out, ProvenClaim) and _k3_silences(rows[ply], out) is not None:
         return None
+    if k3 and truth and isinstance(out, ProvenClaim):
+        return true_claim(rows, ply, final_lines, out)[0]
     return out
 
 
 def k3_silenced(rows: Mapping[int, Mapping], ply: int, final_lines: list[dict] | None) -> bool:
-    """True where the ply's engine-line claim is silent by K3's checks alone: like FIX-B9's, they make the app say
-    less, so nothing (a description, the only-move line) takes the claim's place."""
+    """True where the ply's engine-line claim is silent by K3's checks or EXPLAIN-FIX's (`true_claim`): like FIX-B9's, they
+    make the app say less, so nothing (a description, the only-move line) takes the claim's place."""
     row = rows[ply]
     if not _diverges(row):
         return False
     out = _engine_output(rows, ply, final_lines, k3=False)
-    return isinstance(out, ProvenClaim) and _k3_silences(row, out) is not None
+    return isinstance(out, ProvenClaim) and (_k3_silences(row, out) is not None
+                                             or true_claim(rows, ply, final_lines, out)[0] is None)
 
 
 def _diverges(row: Mapping) -> bool:
@@ -236,7 +386,8 @@ def _shown_at(rows: Mapping[int, Mapping], ply: int, player_color: str | None,
         return []
     run = run_plies(rows, ply, final_lines)
     _, sentences = explain_and_describe_stored_ply(rows[ply], player_color, run=run)
-    if sentences or silenced_by_fix_b9(rows[ply], player_color, run=run) or k3_silenced(rows, ply, final_lines):
+    if sentences or silenced_by_fix_b9(rows[ply], player_color, run=run) or k3_silenced(rows, ply, final_lines) \
+            or silenced_by_truth(rows[ply], player_color, run=run):
         return []
     out = _engine_output(rows, ply, final_lines)
     if isinstance(out, ProvenClaim):
@@ -278,6 +429,8 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
                 text = ClaimText(M.with_name(text, name))
                 notes["mechanism"] = name.mechanism
             text = ClaimText(_k3b_reframe(text, row, out, player_color))
+            if out.now or out.least:
+                notes["reworded"] = True
             pv_claims.append(text)
             pv_line = out.proof.line
             proven = out
@@ -335,7 +488,35 @@ def explain_ply_full(rows: Mapping[int, Mapping], ply: int, player_color: str | 
         notes["claim"] = "silenced by K3"
     shown = tuple(("engine_line", str(t)) for t in pv_claims) if pv_claims else \
         (() if k3_quiet else tuple(("rules", t) for t in sentences))
-    if not shown and not k3_quiet:
+    why = None
+    if k3_quiet:
+        # EXPLAIN-FIX F3: a gain silenced because the line mates gives way to the rule layer's mate, the larger truth of the same line
+        claim = _engine_output(rows, ply, final_lines, truth=False)
+        why = true_claim(rows, ply, final_lines, claim)[1] if isinstance(claim, ProvenClaim) else None
+        if why in ("the opponent mates", "the best move mates", "the line mates"):
+            pairs = rendered_pairs_stored_ply(row, player_color, run=run_plies(rows, ply, final_lines))
+            shown = tuple(("rules", s) for f, s in pairs if f.kind == ("missed_mate" if claim.subject == "best" else "walks_into_mate"))[:1]
+    loss = L.loss_of(rows, ply, player_color, final_lines)
+    if loss is not None and shown and shown[0][0] == "engine_line" and L.hides(loss, shown[0][1], L.board_after(rows[ply])):
+        named = L.with_reply(loss, shown[0][1], L.board_after(rows[ply]))
+        if named is not None:                     # the proven count stands, with the capture that starts it
+            shown, pv_claims = (("engine_line", named),), [named]
+            notes["reworded"] = True
+    if loss is not None and shown and not L.hides(loss, shown[0][1], L.board_after(rows[ply])):
+        loss = None                               # a proven sentence stands, unless it does not say what falls at once
+    if loss is not None:
+        pv_claims, pv_line, proven = [], (), None
+        # EXPLAIN-FIX-2 (owner, 2026-12-26), X1: a plain loss is never silent; it speaks before any description or the only-move line
+        shown, descs = (("loss", loss.text),), []
+        notes["loss"] = loss
+        notes["reworded"] = True
+    if shown and shown[0][0] == "rules" and " now mate" in shown[0][1]:
+        notes["reworded"] = True
+    untrue = not shown and (why is not None if k3_quiet else silenced_by_truth(row, player_color, run=run_plies(rows, ply, final_lines)))
+    if untrue:
+        notes["silenced"] = True                  # EXPLAIN-FIX F10: nothing else takes the slot (`card.build_card` reads this too)
+        descs = []
+    if not shown and not k3_quiet and not untrue:
         # T4 (CLS-V3-T4, 2026-11-12): a critical-move miss with nothing else to say shows
         # the one fact the stored lines prove — never beside a claim or a rule sentence
         # (nor where a FIX-B9 check silenced one).

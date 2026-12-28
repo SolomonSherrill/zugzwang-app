@@ -201,7 +201,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px;
+    padding: 0 var(--space-5);
     border-bottom: 1px solid var(--border);
   }
   h2 {
@@ -215,9 +215,9 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-3);
     min-height: 48px;
-    padding: 6px 16px;
+    padding: var(--space-2) var(--space-5);
     box-sizing: border-box;
   }
   .row.div {
@@ -248,7 +248,7 @@
   }
   .sub {
     display: block;
-    margin-top: 2px;
+    margin-top: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -264,7 +264,7 @@
     flex: 1;
     min-width: 0;
     max-width: 240px;
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-3);
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
@@ -278,7 +278,7 @@
   }
   .err {
     margin: 0;
-    padding: 0 16px 12px;
+    padding: 0 var(--space-5) var(--space-4);
     color: var(--loss);
   }
 </style>

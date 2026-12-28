@@ -229,7 +229,7 @@ export type DescriptionText = string & { readonly __brand: 'DescriptionText' }
 
 export interface ExplainClaim {
   type: 'claim'
-  source: 'rules' | 'engine_line' | 'only_move'
+  source: 'rules' | 'engine_line' | 'loss' | 'only_move'
   text: ClaimText
   line?: string[]
 }
@@ -261,7 +261,7 @@ export interface CardWhy {
 }
 
 export interface ExplainCard {
-  source: 'rules' | 'engine_line' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost' | 'why_now'
+  source: 'rules' | 'engine_line' | 'loss' | 'only_move' | 'avoids_mate' | 'good_mates' | 'good_wins' | 'good_traps' | 'good_parries' | 'good_setup' | 'cost' | 'why_now'
   /** WHY-NOW-2 E (SHOW_WHY_NOW, every build since SHIP-1 Z4): where "why it works now" took the sentence's slot, the source of the card it replaced (null: no card) */
   replaced?: string | null
   sentence: string
@@ -398,7 +398,10 @@ export interface GameAnalysis {
   depth: number
   whiteAccuracy: number | null
   blackAccuracy: number | null
-  summary: Record<string, { counts: Record<string, number>; accuracy: number | null }>
+  /** ACC-FIX C2: {side: why} when the core's guard caught a stored accuracy (that side's is then null) */
+  accuracyFault?: Partial<Record<'white' | 'black', string>> | null
+  /** the run's summary; ACC-FIX C3 adds accuracyRepaired ({side: what was there}) to a repaired run's */
+  summary: Record<string, any>
   moves: MoveAnalysisInfo[]
 }
 
@@ -740,6 +743,8 @@ export interface HomeRecent {
   opponentAccuracy: number | null
 }
 export interface HomeSummary {
+  /** ACC-FIX C2: as GamesPage's */
+  accuracyFaults?: { run: number; why: string }[]
   games: number
   analysed: number
   avgAccuracy: number | null
@@ -896,8 +901,8 @@ export interface MoveLabel {
   /** EFFECTS-3 D: Analysis's "what the move does" line, from the move's depth-14 search (absent when there is none) */
   line?: string
 }
-/** COST-3 C (dev builds only, build.SHOW_COST): a move's cost (`move_cost`, `move_cost_line`, and the `move_cost` event for a
- *  pending one). `sentence` follows Review's card (an opening or endgame mistake); `line` is the good-and-bad line under a bad move,
+/** COST-3 C, COST-6 E (build.SHOW_COST; which sets answer: the sidecar's config.COST_SETS): a move's cost (`move_cost`, `move_cost_line`, and the `move_cost` event for a
+ *  pending one). `sentence` follows Review's card (an opening, endgame or COST-5 middlegame mistake), or takes its place (`instead`); `line` is the good-and-bad line under a bad move,
  *  with the move's name ("17. Qe3 centralises your queen, but lets them …."); `lineBody` the same without the move's name and full
  *  stop (Analysis's). `none`: the move is in no set the app shows; `pending`: its reads are running, the event follows. */
 export interface MoveCost {
@@ -909,6 +914,11 @@ export interface MoveCost {
   line?: string | null
   lineBody?: string | null
   form?: string | null
+  /** The marks on the board after his move: the pieces won or hit (red), the square that changed (yellow, or null; COST-5's sentence only),
+   *  the checks on his king; SHIP-2 D: the reply the text names (a red arrow) and a missed move's (green), [from, to] */
+  marks?: { red: string[]; yellow: string | null; check: [string, string][]; reply?: [string, string] | null; missed?: [string, string] | null }
+  /** COST-5, SHIP-2 C2 (every text of the cost): the sentence takes today's card's sentence's place (that is the same capture and nothing else) */
+  instead?: boolean
 }
 /** WHY-NOW-2 E (build.SHOW_WHY_NOW, on in every build since SHIP-1 Z4; EXPLANATIONS.md "WHY-NOW-2", Y7): "why it works now" for his good move (G) or his
  *  missed chance (C) (`move_why_now`, and the `move_why_now` event for a pending one). `marks` are true on the board after `uci` (his
@@ -1009,6 +1019,8 @@ export interface GamesMonth {
 
 export interface GamesPage {
   games: GamesItem[]
+  /** ACC-FIX C2: the runs whose stored accuracy is not a value in 0-100 (shown as a dash), for the report */
+  accuracyFaults?: { run: number; why: string }[]
   /** games the filters keep */
   total: number
   /** every stored game */
@@ -2147,13 +2159,13 @@ export const api = {
    *  `move_labels` events for `key` */
   labelLine: (key: string, startFen: string, moves: string[], fromIndex: number, screen: 'review' | 'analysis', gameId?: number) =>
     rpc.label_line<{ ok: boolean }>({ key, startFen, moves, fromIndex, screen, ...(gameId !== undefined ? { gameId } : {}) }),
-  /** COST-3 C (dev builds): Review's move's cost, at once or pending (then a `move_cost` event for `key`) */
+  /** COST-3 C: Review's move's cost, at once or pending (then a `move_cost` event for `key`) */
   moveCost: (key: string, gameId: number, ply: number, runId?: number | null) =>
     rpc.move_cost<MoveCost>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
   /** WHY-NOW-2 E (SHOW_WHY_NOW, every build since SHIP-1 Z4): "why it works now" for Review's move, at once or pending (then a `move_why_now` event for `key`) */
   moveWhyNow: (key: string, gameId: number, ply: number, runId?: number | null) =>
     rpc.move_why_now<MoveWhyNow>({ key, gameId, ply, ...(runId != null ? { runId } : {}) }),
-  /** COST-3 C (dev builds): Analysis's move's good-and-bad line, from the label worker's searches; at once or pending */
+  /** COST-3 C: Analysis's move's good-and-bad line (dev builds) or a middlegame mistake's sentence (COST-6 E, every build), from the label worker's searches; at once or pending */
   moveCostLine: (key: string, startFen: string, moves: string[], index: number, label: string) =>
     rpc.move_cost_line<MoveCost>({ key, startFen, moves, index, label }),
   /** ANALYSIS-1 B: the explorer's files, where Your level draws from, any download in flight */
@@ -2196,6 +2208,8 @@ export const api = {
     }),
   /** WEB-1 E: the website's Games figures that need no engine, each with its games and the minimum before it shows */
   gamesOverview: () => rpc.games_overview<GamesOverview>(),
+  /** WEB-1c C1: one game's rating change as Games' rows show it (null for none), for the phone Review's summary */
+  gameRatingChange: (gameId: number) => rpc.game_rating_change<{ white: number | null; black: number | null } | null>({ game_id: gameId }),
   /** The Games screen's page (UI-BUILD-3 E, core/games_list.py): the games under the filters,
    *  the count they keep, and each month's record over all of them. Read-only. */
   gamesPage: (params: GamesPageParams) => rpc.games_page<GamesPage>({ ...params }),

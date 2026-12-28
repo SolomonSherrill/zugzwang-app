@@ -1,5 +1,6 @@
 /** REPORTS-1 (STATS.md "REPORTS-1", ruling R8): error reports the user chose to send (src/reports.ts). Every name here is made up. */
 import { env, exports } from 'cloudflare:workers'
+import { roomInTheMinute } from './helpers'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { handle, type Env } from '../src/app'
 import { KEEP_DAYS, MAX_REPORT_BYTES, cleanup, dayOf, problem } from '../src/reports'
@@ -131,6 +132,7 @@ describe('POST /v1/reports (ruling R8)', () => {
     expect(await rows()).toEqual([])
   })
   it('counts at most 20 a minute per address, under a hash, and stores none of the refused ones (429)', async () => {
+    await roomInTheMinute()
     const ip = '203.0.113.9'
     const codes: number[] = []
     for (let i = 0; i < 22; i++) codes.push((await post(text(ERROR), { ip, now: NOW + i })).status)
@@ -138,7 +140,7 @@ describe('POST /v1/reports (ruling R8)', () => {
     expect(codes.slice(20)).toEqual([429, 429])
     expect((await rows())[0].count).toBe(20)
     expect((await post(text(ERROR), { ip: '203.0.113.10', now: NOW + 30 })).status).toBe(200)
-  })
+  }, 20_000)
   it("without Cloudflare's binding, this isolate's count under the same hash: a minute later the address may send again", async () => {
     const bare = { ...env, ANON_LIMITER: undefined } as unknown as Env
     const ip = '203.0.113.11'

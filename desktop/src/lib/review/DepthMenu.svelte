@@ -92,11 +92,11 @@
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 6px;
+    padding: var(--space-2);
     z-index: 20;
   }
   .title {
-    padding: 6px 8px 4px;
+    padding: var(--space-2) var(--space-3) var(--space-1);
     font: var(--secondary);
     color: var(--text-3);
   }
@@ -104,9 +104,9 @@
     width: 100%;
     display: grid;
     grid-template-columns: 14px 28px minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 7px 8px;
+    padding: var(--space-2) var(--space-3);
     border: 0;
     border-radius: var(--radius-control);
     background: transparent;
@@ -132,7 +132,7 @@
   .radio {
     width: 12px;
     height: 12px;
-    border-radius: 6px;
+    border-radius: var(--radius-round);
     border: 1.5px solid var(--disabled);
     box-sizing: border-box;
   }
@@ -161,19 +161,19 @@
     color: var(--text-2);
   }
   .rule {
-    margin: 6px 0;
+    margin: var(--space-2) 0;
     border-top: 1px solid var(--border);
   }
   .note {
     margin: 0;
-    padding: 2px 8px 10px;
+    padding: var(--space-1) var(--space-3) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
   }
   .acts {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
-    padding: 0 2px 2px;
+    gap: var(--space-2);
+    padding: 0 var(--space-1) var(--space-1);
   }
 </style>

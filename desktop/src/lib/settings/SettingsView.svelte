@@ -61,11 +61,48 @@
   import { SHOW_FRIENDS, SHOW_LINE_CHECK } from '../build'
   import { PLATFORM, capabilities, type SettingsSection } from '../platform'
   import { jobs } from '../background/jobs.svelte'
+  import { phone } from '../web/phone.svelte'
+  import { tick } from 'svelte'
   /** WEB-0 B1: the sections this platform has (lib/platform.ts); the desktop has every one */
   const has = (s: SettingsSection): boolean => capabilities.settings.includes(s)
   /** the order the sections are drawn in: the website's list as platform.ts gives it; the desktop's as this file has them */
   const FILE_ORDER: SettingsSection[] = ['accounts', 'sync', 'library', 'engine', 'book', 'appearance', 'boardPlay', 'review', 'sound', 'friends', 'maia', 'backups', 'tour', 'about']
   const sectionOrder: SettingsSection[] = PLATFORM === 'web' ? capabilities.settings : FILE_ORDER
+
+  // ── WEB-1c C2 (WB11): on a phone, Settings is a list of its sections, each its own page ──
+  const TITLE: Record<SettingsSection, string> = {
+    accounts: 'Accounts', sync: 'Game sync', library: 'Your library', engine: 'Engine', book: 'Opening book',
+    appearance: 'Appearance', boardPlay: 'Board and play', review: 'Review', sound: 'Sound', friends: 'Friends',
+    maia: 'Humanlike model', backups: 'Backups', tour: 'Getting started', about: 'About',
+  }
+  const GROUPS: SettingsSection[][] = [['accounts', 'sync', 'library'], ['appearance', 'boardPlay', 'review', 'sound'], ['tour', 'about']]
+  const phoneGroups = $derived.by(() => {
+    const shownHere = sectionOrder.filter((k) => k !== 'friends' || SHOW_FRIENDS)
+    const grouped = GROUPS.map((g) => g.filter((k) => shownHere.includes(k))).filter((g) => g.length)
+    const rest = shownHere.filter((k) => !GROUPS.flat().includes(k))
+    return rest.length ? [...grouped, rest] : grouped
+  })
+  let page = $state<SettingsSection | null>(null)
+  const shown = $derived<SettingsSection[]>(phone.on ? (page ? [page] : []) : sectionOrder)
+  async function openPage(k: SettingsSection | null) {
+    page = k
+    await tick()
+    document.querySelector<HTMLElement>('.settings')?.scrollTo?.({ top: 0 })
+  }
+  /** a section's row: what it holds now, in a few words */
+  function rowSub(k: SettingsSection): string {
+    if (k === 'accounts') {
+      const named = [accounts.chesscom && `Chess.com: ${accounts.chesscom}`, accounts.lichess && `Lichess: ${accounts.lichess}`].filter(Boolean)
+      return named.length ? named.join(' · ') : 'Add your usernames'
+    }
+    if (k === 'sync') return (status && sources.length ? importedLine(status, sources, lastSynced) : null) ?? 'Bring in new games'
+    return ({
+      library: 'Kept in this browser · download a copy', engine: 'Stockfish', book: 'Book moves and the trainer',
+      appearance: 'Theme and board', boardPlay: 'How moves are made and shown', review: 'What Review shows and how',
+      sound: 'Move sounds', friends: 'Your handle and chat', maia: 'The humanlike model', backups: 'Copies to go back to',
+      tour: 'The short tour again', about: 'Version, privacy, counts and reports',
+    } as Record<string, string>)[k] ?? ''
+  }
 
   interface Props {
     onnav?: (route: 'games') => void
@@ -288,12 +325,17 @@
 
 </script>
 
-<div class="settings">
+<div class="settings" class:phone={phone.on} class:web={PLATFORM === 'web'}>
   <header>
-    <h1>Settings</h1>
+    {#if phone.on && page}
+      <button type="button" class="pback" onclick={() => openPage(null)}>‹ Settings</button>
+      <h1>{TITLE[page]}</h1>
+    {:else}
+      <h1>Settings</h1>
+    {/if}
   </header>
 
-  <main>
+  <main class:ppage={phone.on && !!page}>
     {#snippet sec_accounts()}
     {#if has('accounts')}
       <section aria-labelledby="s-accounts">
@@ -355,8 +397,8 @@
           {#if sources.length === 0}
             <EmptyState
               sentence="No account to sync yet."
-              sub="Add your Chess.com or Lichess username above, then Save."
-              action={{ label: 'Add a username', run: () => chesscomInput?.focus() }}
+              sub={phone.on ? 'Add your Chess.com or Lichess username in Accounts.' : 'Add your Chess.com or Lichess username above, then Save.'}
+              action={{ label: 'Add a username', run: () => (phone.on ? void openPage('accounts').then(() => chesscomInput?.focus()) : chesscomInput?.focus()) }}
             />
           {:else if statusError && !status}
             <EmptyState
@@ -375,19 +417,22 @@
               <Button variant="primary" disabled>Sync now</Button>
             </div>
           {:else}
-            <div class="sync-row" data-section="sync">
+            <!-- DESIGN-1 C4 (DS-D): the row fades in slightly as it replaces its skeleton -->
+            <div class="sync-row arrive" data-section="sync">
               <div>
                 <div class="strong">{waitingLine(status, sources)}</div>
                 <div class="sub">{importedLine(status, sources, lastSynced)}</div>
               </div>
-              <!-- one primary per screen: with no engine, choosing one is it -->
+              <!-- one primary per screen: with no engine, choosing one is it (the app's; the website's sync needs none: WEB-1c C2) -->
               <div class="sync-actions">
                 <!-- WEB-1 C: the whole history, for a game a sync from the last one did not bring in -->
                 <Button variant="ghost" disabled={!canSync || phase === 'running'} onclick={() => syncNow(true)} title="Fetch every game of your accounts again, not only those since the last sync">Check all games</Button>
-                <Button variant={engine && !engine.ok ? 'ghost' : 'primary'} disabled={!canSync} onclick={() => syncNow()}>Sync now</Button>
+                <Button variant={PLATFORM !== 'web' && engine && !engine.ok ? 'ghost' : 'primary'} disabled={!canSync} onclick={() => syncNow()}>Sync now</Button>
               </div>
             </div>
             {#if dirty}<p class="quiet">Save your usernames before syncing.</p>{/if}
+            <!-- WEB-1c C2: no tooltips on a touch screen: Check all games says what it does in words there -->
+            {#if phone.on}<p class="quiet">Check all games fetches every game of your accounts again, not only those since the last sync.</p>{/if}
             {#if attentionLine(status, sources)}<p class="quiet">{attentionLine(status, sources)}</p>{/if}
             {#if phase === 'running'}
               <EmptyState
@@ -462,7 +507,7 @@
               action={{ label: picking ? 'Checking…' : 'Choose a Stockfish binary', run: chooseEngine, primary: true }}
             />
           {:else}
-            <div class="engine" data-section="engine">
+            <div class="engine arrive" data-section="engine">
               <div>
                 <div class="strong dotted"><span class="dot win" aria-hidden="true"></span>{engineTitle(engine)}</div>
                 <div class="sub" title={engine.path ?? ''}>{engineSource(engine)}</div>
@@ -609,7 +654,22 @@
 
     <!-- WEB-1 E: the sections in the platform's order (the website's is the prompt's: Accounts, Game sync, Appearance, Board
          and play, Review, Sound, Getting started, Your library, About); the desktop's stays the file's order above -->
-    {#each sectionOrder as k (k)}
+    {#if phone.on && !page}
+      <!-- WEB-1c C2 (WB11): the sections as a list, in groups; each row opens its own page -->
+      <nav class="plist" aria-label="Settings sections">
+        {#each phoneGroups as grp, gi (gi)}
+          <div class="pgroup">
+            {#each grp as k (k)}
+              <button type="button" class="prow" data-testid={`settings-row-${k}`} onclick={() => openPage(k)}>
+                <span class="ptext"><span class="pt">{TITLE[k]}</span><span class="ps">{rowSub(k)}</span></span>
+                <span class="chev" aria-hidden="true">›</span>
+              </button>
+            {/each}
+          </div>
+        {/each}
+      </nav>
+    {/if}
+    {#each shown as k (k)}
       {#if k === 'accounts'}{@render sec_accounts()}
       {:else if k === 'sync'}{@render sec_sync()}
       {:else if k === 'library'}{@render sec_library()}
@@ -796,8 +856,165 @@
   }
   .sync-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
     flex-shrink: 0;
+  }
+  /* ── WEB-1c C2 (WB11): Settings on a phone: a list of sections, each its own page; one column inside a page, each label
+     above a box the page's width (16 px text, so phones do not zoom), the username check under its box, buttons the page's
+     width and 48 px tall ── */
+  .settings.phone header {
+    padding: 0 var(--space-4);
+    gap: var(--space-2);
+  }
+  .pback {
+    flex: none;
+    min-height: 44px;
+    padding: 0 var(--space-2) 0 0;
+    background: transparent;
+    border: 0;
+    color: var(--text-2);
+    font: var(--body);
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .settings.phone main {
+    padding: var(--space-4) var(--space-4) var(--space-8);
+    max-width: none;
+  }
+  /* WB11: a section's own page has 16 px sides, the list 14 */
+  .settings.phone main.ppage {
+    padding-left: var(--space-5);
+    padding-right: var(--space-5);
+  }
+  .plist {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .pgroup {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .prow {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 57px;
+    padding: var(--space-2) var(--space-5);
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font: var(--body);
+    text-align: left;
+    cursor: pointer;
+  }
+  /* above the phone's touch rule (html.phone button: 44 px), which this selector outranks */
+  .settings.phone .plist .prow {
+    min-height: 57px;
+  }
+  .pgroup .prow:last-child {
+    border-bottom: 0;
+  }
+  .ptext {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .pt {
+    font-size: 15px;
+  }
+  .ps {
+    color: var(--text-3);
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chev {
+    flex: none;
+    color: var(--text-3);
+    font-size: 18px;
+  }
+  .settings.phone section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: 0;
+    border-bottom: 0;
+  }
+  .settings.phone .lead h2 {
+    display: none;
+  }
+  .settings.phone .lead p {
+    margin: 0;
+    font-size: 14px;
+  }
+  /* WEB-1c C2 (the checker's round 1): the website in a narrow window that is not a phone (a tablet at 768 px): the account row's three
+     columns left the box no width (B3's cause): label, box and check stacked, the section's columns too */
+  @media (max-width: 900px) {
+    .settings.web section {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .settings.web .acct {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-2);
+    }
+    .settings.web .acct input {
+      font-size: 16px;
+    }
+  }
+  .settings.phone .acct {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+  .settings.phone .acct input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 46px;
+    padding: 0 var(--space-4);
+    font-size: 16px;
+    border-radius: var(--radius-panel);
+  }
+  .settings.phone .state:empty {
+    display: none;
+  }
+  .settings.phone .row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  /* WB11: the sync's status in its own card on a phone, the buttons under it */
+  .settings.phone .sync-row > div:first-child {
+    padding: var(--space-5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-panel);
+    background: var(--surface);
+  }
+  .settings.phone .sync-row .strong {
+    font-size: 17px;
+  }
+  /* Sync now first, then Check all games (WB11) */
+  .settings.phone .sync-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .settings.phone .row-actions :global(button),
+  .settings.phone .sync-actions :global(button),
+  .settings.phone .body > div > :global(button) {
+    width: 100%;
+    min-height: 48px;
+  }
+  .settings.phone .sync-row,
+  .settings.phone .engine {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
   }
 </style>

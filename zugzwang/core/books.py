@@ -383,14 +383,15 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
     open at that ply under the new flags and labels. *runsOlderClassifier* counts the changed runs
     at an older classifier version, whose labels change at the book's plies only (the module's
     docstring, BOOK2). One transaction per run."""
-    from zugzwang.core import labelling
+    from zugzwang.core import labelling, real_guard
     from zugzwang.core.classification import CLASSIFIER_VERSION
-    from zugzwang.core.relabel import _COLS, _to_ma
+    from zugzwang.core.relabel import _to_ma, columns
 
     reader = chess.polyglot.open_reader(str(new_book)) if new_book is not None else None
     con = sqlite3.connect(str(db_path) if write else f"file:{db_path}?mode=ro",
                           uri=not write, isolation_level=None)
     con.execute("PRAGMA busy_timeout = 5000")
+    cols = columns(con)
     stats = Counter()
     trans: Counter = Counter()
     relabelled_runs: list[int] = []
@@ -402,7 +403,7 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
         for k, (rid, ver, fl, source, pgn) in enumerate(runs, 1):
             if cancelled is not None and cancelled():
                 raise Cancelled("book relabel cancelled")
-            rows = con.execute(f"SELECT {_COLS} FROM move_analyses WHERE run_id=? ORDER BY ply",
+            rows = con.execute(f"SELECT {cols} FROM move_analyses WHERE run_id=? ORDER BY ply",
                                (rid,)).fetchall()
             flags = _flags(reader, rows)
             old = [bool(r[14]) for r in rows]
@@ -447,11 +448,13 @@ def relabel_for_book(db_path: Path, new_book: Path | None, *, write: bool,
                             "UPDATE move_analyses SET is_book=?, classification=? WHERE id=?",
                             [(int(f), lab, r[0]) for r, f, lab in zip(rows, flags, labels)])
                         summ = labelling.summary(new)
+                        # ACC-FIX C2: an accuracy outside 0-100 is never stored (core/real_guard.py)
+                        wa, ba, summ = real_guard.guard_accuracies(summ, summ["white"]["accuracy"],
+                                                                   summ["black"]["accuracy"])
                         con.execute(
                             "UPDATE analysis_runs SET payload_json=?, white_accuracy=?, "
                             "black_accuracy=? WHERE id=?",
-                            (json.dumps(summ), summ["white"]["accuracy"],
-                             summ["black"]["accuracy"], rid))
+                            (json.dumps(summ), wa, ba, rid))
                         if n_lab:
                             stats["factsDeleted"] += con.execute(
                                 "DELETE FROM pattern_facts WHERE run_id=?", (rid,)).rowcount

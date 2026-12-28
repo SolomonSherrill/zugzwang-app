@@ -81,6 +81,14 @@ if (check1Fx) Object.assign(fx.responses, check1Fx.responses)
 const costFx = (await fetch('/cost3_fixtures.json')
   .then((r) => (r.ok ? r.json() : null))
   .catch(() => null)) as CostFixtures | null
+// SHIP-2 D and F: his C1, C4, C7, C8, a missed move and a brilliant (review/ui_fixtures/record_ship2_fixtures.py; optional, private)
+const ship2Fx = (await fetch('/ship2_fixtures.json')
+  .then((r) => (r.ok ? r.json() : null))
+  .catch(() => null)) as ({ responses: Record<string, unknown> } & CostFixtures) | null
+if (ship2Fx) {
+  Object.assign(fx.responses, ship2Fx.responses)
+  if (costFx) Object.assign(costFx.byGame, ship2Fx.byGame)
+}
 const gameParam = q.get('game')
 const gameId =
   gameParam === 'main'

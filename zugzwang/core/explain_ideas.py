@@ -446,7 +446,7 @@ def _threat_holds(b: chess.Board, idea) -> bool | None:
     return b.is_capture(k) and X.see(b, k) >= C.PV_MATERIAL_THETA - 0.05
 
 
-def _threat_gain(b: chess.Board, idea) -> str:
+def _threat_gain_before(b: chess.Board, idea) -> str:
     """"mate", "to win the knight": the most valuable piece the threat's line (from *b*, the threatening side to move) takes
     whose value the idea's net value covers; else "to win material"."""
     if idea.mate:
@@ -467,7 +467,58 @@ def _threat_gain(b: chess.Board, idea) -> str:
     return f"to win the {NAMES[best.piece_type]}" if best is not None else "to win material"
 
 
-def _good_parry(rows: Mapping[int, Mapping], ply: int, record) -> GoodMove | None:
+def _threat_gain(b: chess.Board, idea) -> str:
+    """"mate", "to win the knight": the piece the threat's first move takes, on its square on *b* (the threatening side to move), where
+    the exchange there nets its value; else "to win material" (EXPLAIN-FIX F6, 2026-12-26: a piece the threat only attacks next was
+    named, "Rdxe5, which threatened to win the rook")."""
+    if idea.mate:
+        return "mate"
+    from zugzwang.core import claim_truth as T
+    if not T.PARRIES:
+        return _threat_gain_before(b, idea)
+    k = chess.Move.from_uci(idea.line[0])
+    pc = b.piece_at(k.to_square)
+    if pc is not None and k in b.legal_moves and X.see(b, k) >= T.enough(T.value(pc.piece_type)) - 0.05:
+        return f"to win the {NAMES[pc.piece_type]}"
+    return "to win material"
+
+
+def _still_falls(rows: Mapping[int, Mapping], ply: int, idea, final_lines=None) -> str | None:
+    """EXPLAIN-FIX F7: why the stored line after the move shows the threat was not stopped, or None: the same capture is played later on
+    it, the piece the threat was on is taken at a loss, or the threatened side is mated."""
+    from zugzwang.core import claim_truth as T
+    if not T.PARRIES:
+        return None
+    row, nxt = rows[ply], rows.get(ply + 1)
+    line = _pv(nxt) if nxt is not None else list(final_lines[0]["uci"]) if final_lines and final_lines[0].get("uci") else []
+    if not line:
+        return None
+    r = T.replay(row["fen_before"], [row["played_uci"], *line])
+    them = not r.boards[0].turn
+    if r.winner == them:
+        return "mated on the line"
+    if idea.mate:
+        return None
+    k = chess.Move.from_uci(idea.line[0])
+    if any(m == k and r.boards[i].turn == them for i, m in enumerate(r.moves)):
+        return "the same capture comes later on the line"
+    m0 = r.moves[0] if r.moves else None
+    unit = m0.from_square if m0 is not None and m0.to_square == k.to_square else k.to_square
+    cap = r.taken(unit, them, 1)
+    if cap is not None and r.kept(them, cap.i, r.bal(0, them)) >= 1 - T.EPS:
+        return "the piece falls later on the line"
+    return None
+
+
+def parry_silenced(rows: Mapping[int, Mapping], ply: int, record, final_lines=None) -> bool:
+    """Whether F7 silenced "This stops ..." at *ply*: the effects line stays what it was beside it (`move_effects.line.game_line`)."""
+    from zugzwang.core import claim_truth as T
+    return (T.PARRIES and "good_parries" in ENABLED_RULES and rows[ply].get("classification") in GOOD_LABELS
+            and _good_parry(rows, ply, record, final_lines) is None
+            and _good_parry(rows, ply, record, final_lines, f7=False) is not None)
+
+
+def _good_parry(rows: Mapping[int, Mapping], ply: int, record, final_lines=None, f7: bool = True) -> GoodMove | None:
     """good_parries: the record's PARRIED at this ply, the mover being the defender. EXPLAIN-3 B (EXPLAIN-2's marks: a
     check that only delays, a recapture called a defence, a counter-attack, the wrong threat named): the move is no check
     and no capture; the threat works on the board before it (the mover passing) and is the biggest there; after the move
@@ -499,6 +550,8 @@ def _good_parry(rows: Mapping[int, Mapping], ply: int, record) -> GoodMove | Non
             continue                      # a bigger threat stood there: this one is not the point (G113)
         if _threat_holds(after, idea):
             continue                      # it still works after the move (G013, G069, G081)
+        if f7 and _still_falls(rows, ply, idea, final_lines) is not None:
+            continue                      # EXPLAIN-FIX F7: the stored line shows it was not stopped
         if _best_net(after) >= 1:
             continue                      # the other side still wins material (or mates) after the move
         an = _null(after)
@@ -558,7 +611,7 @@ def good_move(rows: Mapping[int, Mapping], ply: int, *, depth: int | None = None
         return trap
     if got is not None and got.rule in ENABLED_RULES:
         return got
-    parry = _good_parry(rows, ply, record) if "good_parries" in ENABLED_RULES else None
+    parry = _good_parry(rows, ply, record, final_lines) if "good_parries" in ENABLED_RULES else None
     if parry is not None:
         return parry
     if setup:

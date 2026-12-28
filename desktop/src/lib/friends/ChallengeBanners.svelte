@@ -113,10 +113,11 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .banners :global(.banner) {
     max-width: none;
+    animation: d1-rise var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): a challenge card slides in, as a toast (NoticeStack's rise) */
   }
   /* no challenges: nothing to see or click, the region kept for the next one */
   .banners.none {
@@ -138,7 +139,7 @@
     flex-direction: row;
     flex-wrap: wrap;
     justify-content: flex-end;
-    padding: 8px 16px;
+    padding: var(--space-3) var(--space-5);
     border-bottom: 1px solid var(--border);
     background: var(--bg);
   }

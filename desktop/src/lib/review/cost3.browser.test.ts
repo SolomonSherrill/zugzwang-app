@@ -1,9 +1,9 @@
 /**
- * COST-3 C (EXPLANATIONS.md "COST-3"; owner, 2026-12-07: "go", on in dev builds, off in packaged builds): the move's cost in Review,
+ * COST-3 C (EXPLANATIONS.md "COST-3"; owner, 2026-12-07: "go") and COST-6 E ("COST-6", Z9): the move's cost in Review,
  * over the fake sidecar with the texts the real core made for the fixtures' games (review/ui_fixtures/cost3_fixtures.json; fakeCost.ts).
  * A dev build: the card shows today's until the `move_cost` event, then a mistake's sentence after it, and the good-and-bad line under a
  * bad move (a mistake's too); a middlegame mistake with nothing to add is as today. A packaged build (`__BETA__` true, as
- * `vite build --mode beta`): no `move_cost` asked, the card as today's. Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
+ * `vite build --mode beta`) shows the same (SHIP-2 C: every set is on in every build). Chromium by default, WebKit with ZUGZWANG_HARNESS_BROWSER=webkit.
  * Skipped without the private fixtures.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Browser, Page } from 'playwright'
 import { harnessBrowser, harnessBrowserInstalled, harnessBrowserName } from '../../../harness/browser'
 import { createServer, type ViteDevServer } from 'vite'
+import { COST5 } from '../../../harness/fakeCost'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const desktop = resolve(here, '..', '..', '..')
@@ -73,7 +74,7 @@ for (const beta of [false, true]) {
       await server?.close()
     })
 
-    it('a mistake in the opening: the new sentence after the card when it arrives (dev); today\'s card (packaged)', async () => {
+    it('a mistake in the opening: the new sentence after the card when it arrives (either build)', async () => {
       const want = byGame[MISTAKE.game][MISTAKE.ply]
       expect(want.sentence).toBeTruthy()
       expect(want.phase).toBe('opening')
@@ -82,32 +83,32 @@ for (const beta of [false, true]) {
       const before = await text(today, 'card-sentence')
       await today.close()
       const page = await open(base, browser!, MISTAKE)
-      if (!beta) {
-        // pending: today's card first, then the event's texts (the stand-in waits 400 ms)
-        expect(await text(page, 'card-sentence')).toBe(before)
-        await page.waitForFunction((s) => document.querySelector('[data-testid="card-sentence"]')?.textContent?.includes(s), want.sentence!)
-        expect(await text(page, 'card-sentence')).toBe(before ? `${before} ${want.sentence}` : want.sentence)
-        expect(await asked(page)).toBe(1)
-      } else {
-        await page.waitForTimeout(800)
-        expect(await text(page, 'card-sentence')).toBe(before)
-        expect(await asked(page)).toBe(0)
-      }
+      // pending: today's card first, then the event's texts (the stand-in waits 400 ms)
+      expect(await text(page, 'card-sentence')).toBe(before)
+      await page.waitForFunction((s) => document.querySelector('[data-testid="card-sentence"]')?.textContent?.includes(s), want.sentence!)
+      expect(await text(page, 'card-sentence')).toBe(before ? `${before} ${want.sentence}` : want.sentence)
+      expect(await asked(page)).toBe(1)
       await page.close()
     }, 30_000)
 
-    it('a bad move: the good-and-bad line under it (dev); none, as beta.30 (packaged)', async () => {
+    it('a bad move: the good-and-bad line under it (either build)', async () => {
       const want = byGame[LINE.game][LINE.ply]
       expect(want.line).toMatch(/, but /)
       const page = await open(base, browser!, LINE)
-      if (!beta) {
-        await page.getByTestId('card-effects').waitFor()
-        expect(await text(page, 'card-effects')).toBe(want.line)
-      } else {
-        await page.waitForTimeout(800)
-        expect(await text(page, 'card-effects')).toBeNull()
-        expect(await asked(page)).toBe(0)
-      }
+      await page.getByTestId('card-effects').waitFor()
+      expect(await text(page, 'card-effects')).toBe(want.line)
+      await page.close()
+    }, 30_000)
+
+    it('COST-5: a middlegame mistake\'s sentence with its marks on the board, in either build (COST-6 E)', async () => {
+      const page = await open(base, browser!, QUIET, 'cost5')
+      const legend = () => page.locator('[data-testid="card-legend"] .lg').allTextContents().then((ls) => ls.map((l) => l.trim()))
+      await page.waitForFunction((s) => document.querySelector('[data-testid="card-sentence"]')?.textContent?.includes(s), COST5.sentence)
+      await page.waitForFunction(() => document.querySelectorAll('[data-testid="card-legend"] .lg').length >= 2)
+      expect(await legend()).toEqual(expect.arrayContaining(['attacked squares', 'what changed']))
+      // the card's box holds its sentence: nothing cut off
+      expect(await page.getByTestId('card-sentence').evaluate((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)).toBe(false)
+      if (process.env.COST5_SHOTS) await page.screenshot({ path: `${process.env.COST5_SHOTS}/review-m5${beta ? '-packaged' : ''}.png` })
       await page.close()
     }, 30_000)
 

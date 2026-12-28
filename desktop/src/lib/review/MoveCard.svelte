@@ -39,14 +39,14 @@
     ontry?: (() => void) | null
     onnext?: (() => void) | null
     flagOpen?: boolean
-    /** COST-3 C: the run shown, for the move's cost (dev builds only) */
+    /** COST-3 C: the run shown, for the move's cost */
     runId?: number | null
   }
   let { gameId, ply, label, cls, ex, guessing = false, onreveal, onstep, onwhy, showing = false, ontry = null, onnext = null, flagOpen = $bindable(false), runId = null }: Props = $props()
 
   const name = $derived(cls && isQualityClass(cls) ? QUALITY[cls].name : null)
   const mine = $derived(ex && ex.ply === ply ? ex : null)
-  // COST-3 C (dev builds only): the move's cost, asked once the move's explanation is here; its texts join the card when they come
+  // COST-3 C: the move's cost, asked once the move's explanation is here; its texts join the card when they come
   const costKey = $derived(SHOW_COST && mine ? reviewCostKey(gameId, runId, ply) : null)
   $effect(() => {
     const k = costKey
@@ -81,7 +81,7 @@
   const descriptions = $derived<string[]>(mine && !todayCard ? (mine.descriptions ?? []).map((d) => d.text) : [])
   // EFFECTS-3 D: what the move does, in grey under the card's sentence, or on its own in the card's place (no card); never on a
   // book move (the sidecar sends none); FIX-2 B: never on a mistake, miss or blunder (the sidecar sends none there either)
-  // COST-3 C (dev builds only): the good-and-bad line where a cost is found ("12. Nc3 develops your knight, but lets them …"), on
+  // COST-3 C (dev builds only): the good-and-bad line where a cost is found ("12. Bxf7+ checks their king, but lets them …"), on
   // a mistake, miss or blunder too; else as FIX-2 left it
   const effects = $derived(wnSays ? null : lineWithCost(mine?.effects_line && effectsLineShown(cls) ? `${label} ${mine.effects_line}.` : null, cost, SHOW_COST))
   const compared = $derived(`Compared with ${mine?.bestSan ?? 'the engine move'}`)
@@ -160,8 +160,8 @@
 <style>
   .card {
     flex: none;
-    margin: 8px 16px;
-    padding: 14px 16px;
+    margin: var(--space-3) var(--space-5);
+    padding: 14px 16px; /* token-exempt: the sentence card stays as SHIP-2 left it */
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);              /* UX-2 (22): was 10 px */
@@ -173,13 +173,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--space-1) var(--space-3);
     min-height: 22px;
   }
   .mv {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     white-space: nowrap;
   }
   .san {
@@ -197,25 +197,35 @@
   .flagslot :global(.form) {
     flex-wrap: wrap;
   }
+  /* DESIGN-1b (checker round 1): the shared parts inside the card keep the size SHIP-2 left the card with */
+  .flagslot :global(.btn-flag) {
+    padding: 0 3px; /* token-exempt: the sentence card stays as SHIP-2 left it */
+  }
+  .flagslot :global(.form input) {
+    padding: 3px 7px; /* token-exempt: the sentence card stays as SHIP-2 left it */
+  }
+  .card .acts :global(.btn.md) {
+    padding: 5px 10px; /* token-exempt: the sentence card stays as SHIP-2 left it */
+  }
   .say {
-    margin: 10px 0 0;
+    margin: 10px 0 0; /* token-exempt: the sentence card stays as SHIP-2 left it */
     font-size: 15px;
     font-weight: 500;
     line-height: 1.4;
     color: var(--text);
   }
   .grey {
-    margin: 6px 0 0;
+    margin: var(--space-2) 0 0;
     color: var(--text-2);
   }
   /* EFFECTS-3 D: on its own, in the sentence's place (a move with no card) */
   .effects.alone {
-    margin-top: 10px;
+    margin-top: 10px; /* token-exempt: the sentence card stays as SHIP-2 left it */
   }
   /* EXPLAIN-2 D: "Why?", a small text button under the sentence, and its trail in the card's secondary type */
   .whybtn {
     display: block;
-    margin: 6px 0 0;
+    margin: var(--space-2) 0 0;
     padding: 0;
     background: none;
     border: 0;
@@ -223,28 +233,30 @@
     font: var(--secondary);
     font-weight: 600;
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   /* UX-1 C: a text link's hover, as the app's other links in --yours (EngineLinesPanel .more, AnalysisScreen .oplink) */
   .whybtn:hover {
     color: var(--text);
   }
   .trail {
-    margin: 8px 0 0;
-    padding: 8px 10px;
+    margin: var(--space-3) 0 0;
+    padding: 8px 10px; /* token-exempt: the sentence card stays as SHIP-2 left it */
     border-left: 2px solid var(--border-strong);
     color: var(--text-2);
     font: var(--secondary);
     overflow-wrap: anywhere;
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-A: the card on the standard speed): the trail fades in, opacity only */
   }
   .cert {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     font-style: italic;
   }
   /* one row a source type: its heading, then its items */
   .grid {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 5px 10px;
+    gap: 5px 10px; /* token-exempt: the sentence card stays as SHIP-2 left it */
     align-items: start;
   }
   .items {
@@ -286,22 +298,22 @@
     cursor: pointer;
   }
   .cmp {
-    margin: 8px 0 0;
+    margin: var(--space-3) 0 0;
     color: var(--text-3);
     font: var(--secondary);
   }
   .acts {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
   }
   /* the purple accent (DESIGN.md Round 8, 6), at ui/Button's primary metrics (UX-2 (22): was radius 7 px, weight 600, no border) */
   .pri {
     display: inline-flex;
     align-items: center;
     border-radius: var(--radius-control);
-    padding: 6px 12px;
+    padding: var(--space-2) var(--space-4);
     font: var(--body);
     font-weight: 500;
     white-space: nowrap;
@@ -309,6 +321,7 @@
     background: var(--yours);                    /* OPEN-6 E: kept, by Round 8, 6 (the token, not the hex) */
     color: var(--q-ink);
     border: 1px solid var(--yours);
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .pri:focus-visible {
     outline: 2px solid var(--focus);
@@ -316,10 +329,10 @@
   }
   /* pressed while its line is on the board (S5, S6) */
   .pri.on {
-    background: color-mix(in srgb, var(--yours) 88%, #000);
+    background: color-mix(in srgb, var(--yours) 88%, #000); /* token-exempt: a shade of a token, mixed with black */
   }
   /* UX-1 C: hovers, as ui/Button's (the primary lightens; a bordered button takes a fill one step up from the card's) */
   .pri:hover:not(.on) {
-    background: color-mix(in srgb, var(--yours) 92%, #fff);
+    background: color-mix(in srgb, var(--yours) 92%, #fff); /* token-exempt: a tint of a token, mixed with white */
   }
 </style>

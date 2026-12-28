@@ -260,13 +260,13 @@
 <style>
   .xpl {
     flex: none;
-    padding: 12px 16px;
+    padding: var(--space-4) var(--space-5);
     border-bottom: 1px solid var(--border);
   }
   .xph {
     display: flex;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .pane {
     display: inline-flex;
@@ -279,38 +279,38 @@
   }
   .graph {
     flex: none;
-    padding: 12px 20px 10px;
+    padding: var(--space-4) var(--space-6) var(--space-3);
     border-bottom: 1px solid var(--border);
   }
   /* a divider between the engine lines and the move list (R8InReview) */
   .scroll.divided {
     border-top: 1px solid var(--border);
-    padding-top: 8px;
+    padding-top: var(--space-3);
   }
   .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 8px 12px 16px;
+    padding: var(--space-3) var(--space-4) var(--space-5);
     scrollbar-width: thin;
     scrollbar-color: var(--border-control) transparent;
   }
   .result {
-    margin: 10px 8px 0;
+    margin: var(--space-3) var(--space-3) 0;
     color: var(--text-2);
   }
   .counts {
-    margin: 18px 0 0;
-    padding-top: 14px;
+    margin: var(--space-5) 0 0;
+    padding-top: var(--space-4);
     border-top: 1px solid var(--border);
   }
   .ch,
   .crow {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 72px 72px;
-    column-gap: 10px;
+    column-gap: var(--space-3);
     align-items: center;
-    padding: 0 8px;
+    padding: 0 var(--space-3);
   }
   .lmt {
     font-weight: 600;
@@ -321,11 +321,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 16px 6px;
+    padding: var(--space-3) var(--space-5) var(--space-2);
     border-top: 1px solid var(--border);
   }
   .ch {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-2);
   }
   .ch span {
     min-width: 0;
@@ -351,14 +351,14 @@
   .cname {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     color: var(--text-2);
   }
   .zero {
     color: var(--disabled);
   }
   .cnote {
-    margin: 8px 8px 0;
+    margin: var(--space-3) var(--space-3) 0;
     color: var(--text-3);
     font: var(--secondary);
   }

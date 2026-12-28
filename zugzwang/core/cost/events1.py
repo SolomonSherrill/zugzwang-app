@@ -1,5 +1,5 @@
 """COST-1 B: what a move's line does after its first move (EXPLANATIONS.md "COST-1", P4-P7). Moved here from tools/cost1/
-in COST-3 B; the app reads it through `cost/item.py` (dev builds only, EXPLANATIONS.md "COST-3").
+in COST-3 B; the app reads it through `cost/item.py` (EXPLANATIONS.md "COST-3"; its lines are read by `allowed.py` in every build since COST-6).
 
 A line is a root board and the moves after it; *X* is the side whose line it is (the side that plays its best moves: the
 opponent in the punishment of a mistake, the player in the missed line, a good move's line and a missed chance). Five events,

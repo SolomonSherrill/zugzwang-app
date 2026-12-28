@@ -48,7 +48,7 @@
     flex: none;
     border: none;
     background: none;
-    padding: 2px 4px;
+    padding: var(--space-1) var(--space-1);
     color: var(--text-3);
     font-size: 12px;
     line-height: 1;
@@ -60,5 +60,10 @@
   .x:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+  /* WEB-1c C2: on the website's phone layout the dismiss button is a touch target 44 px each way */
+  :global(html.phone) .x {
+    min-width: 44px;
+    min-height: 44px;
   }
 </style>

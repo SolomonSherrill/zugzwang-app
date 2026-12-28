@@ -93,8 +93,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 28px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -109,10 +109,10 @@
     color: var(--text);
   }
   .pad {
-    padding: 20px 28px;
+    padding: var(--space-6) var(--space-8);
   }
   .err {
-    margin: 0 28px;
+    margin: 0 var(--space-8);
     color: var(--loss);
     font: var(--secondary);
   }

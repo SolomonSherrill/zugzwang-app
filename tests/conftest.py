@@ -34,3 +34,11 @@ def _isolated_user_dir(tmp_path, monkeypatch):
     rules.reset()
     yield
     rules.reset()
+
+
+@pytest.fixture
+def unchecked(monkeypatch):
+    """EXPLAIN-FIX's checks off (`claim_truth.CHECKS`): for tests of a sentence's wording, a card's marks or the report's clauses whose
+    recorded game gives a claim the stored line does not bear out, now silent (tests/test_xfix.py has those games' lines)."""
+    from zugzwang.core import claim_truth
+    monkeypatch.setattr(claim_truth, "CHECKS", False)

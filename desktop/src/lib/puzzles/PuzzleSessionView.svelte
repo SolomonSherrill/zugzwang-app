@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { phone } from '../web/phone.svelte'
+  import { touch } from '../web/touch.svelte'
   /**
    * A puzzle session (UI-BUILD-2 E2; DESIGN.md "Puzzles: rated session", ruling 19), for Rated
    * (with or without themes), Rush and Survival in one visual language. The puzzle logic is
@@ -16,6 +18,7 @@
   import type { Key } from 'chessground/types'
   import { uciArrow, type Mark } from '../board/marks'
   import Board from '../Board.svelte'
+  import { reducedMotion } from '../prefs.svelte'
   import { correctMoveSound, playSound } from '../sound/events'
   import { uciOf, type PromotionPiece } from '../board/promotion'
   import Button from '../ui/Button.svelte'
@@ -186,15 +189,25 @@
   // the board fills its column
   let section: HTMLElement | undefined = $state()
   let boardPx = $state(560)
+  /** WEB-1c C2: a phone on its side (the phone rule's landscape half) */
+  let land = $state(false)
   onMount(() => {
     const ro = new ResizeObserver(() => {
       if (!section) return
       const r = section.getBoundingClientRect()
       // a multiple of 8: chessground draws whole-pixel squares, so the strips, bar and
       // navigator line up with the board drawn (UI-BUILD-4 C)
-      boardPx = Math.max(240, Math.floor((Math.min(r.width - 56, r.height - 44 - 80)) / 8) * 8)
+      // WEB-1c C2 (WB12): on a phone the board is the screen's width (the page scrolls under it if it must)
+      land = phone.on && window.innerWidth > window.innerHeight
+      // on its side the lines above and under the board take what they need (one row or two) and the board the rest of the height
+      const linesH = [...section.querySelectorAll('.col > .line')].reduce((a, e) => a + e.getBoundingClientRect().height, 0)
+      boardPx = phone.on && land ? Math.max(120, Math.floor(Math.min(r.width - 16, r.height - (linesH || 56) - 8) / 8) * 8) : phone.on ? Math.max(200, Math.floor((r.width - 8) / 8) * 8) : Math.max(240, Math.floor((Math.min(r.width - 56, r.height - 44 - 80)) / 8) * 8)
     })
-    if (section) ro.observe(section)
+    if (section) {
+      ro.observe(section)
+      // a line that grows to two rows (a longer move or name) sizes the board again
+      for (const l of section.querySelectorAll('.col > .line')) ro.observe(l)
+    }
     return () => ro.disconnect()
   })
 
@@ -641,7 +654,7 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="session" data-state={sstate}>
+<div class="session" class:phone={phone.on} class:land data-state={sstate}>
   <header>
     <div class="crumb">
       <button type="button" class="back" onclick={onexit}>Puzzles</button>
@@ -671,7 +684,7 @@
             {check}
             {orientation}
             marks={shapes}
-            animationMs={ANIM}
+            animationMs={reducedMotion() ? 0 : ANIM}
             onmove={onUserMove}
           />
         </div>
@@ -738,7 +751,7 @@
           </div>
         {:else if sstate === 'solution'}
           <h2 class="state">Solution</h2>
-          <p>Step through it with ← and →.{solutionShown ? ' Grey moves are the rest of the solution.' : ''}</p>
+          <p>{touch.on ? 'Step through it with ‹ and › above the moves.' : 'Step through it with ← and →.'}{solutionShown ? ' Grey moves are the rest of the solution.' : ''}</p>
           {#if saveError}<p class="loss" role="alert">This result could not be saved: {saveError}</p>{/if}
           <div class="acts">
             {#if runOver}
@@ -751,7 +764,7 @@
         {:else if sstate === 'complete' && puzzle}
           {@const last = results.at(-1)}
           <h2 class="state">
-            <ResultDot result={failed ? 'missed' : 'solved'} />
+            <span class="popmark" class:d1-pop={!failed}><ResultDot result={failed ? 'missed' : 'solved'} /></span>
             {gaveUp ? 'Missed' : failed ? 'Solved after a miss' : 'Solved'}
           </h2>
           <p>
@@ -850,19 +863,20 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding: 0 16px 0 28px;
+    gap: var(--space-5);
+    padding: 0 var(--space-5) 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   .crumb {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
   }
   .back {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     background: none;
     border: 0;
     padding: 0;
@@ -894,7 +908,7 @@
     flex: 1 1 520px;
     min-width: 0;
     box-sizing: border-box;
-    padding: 20px 28px 24px;
+    padding: var(--space-6) var(--space-8) var(--space-7);
     display: flex;
     justify-content: center;
     overflow: hidden;
@@ -908,7 +922,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .muted {
     color: var(--text-3);
@@ -920,13 +934,13 @@
   .you {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     font-weight: 500;
   }
   .swatch {
     width: 14px;
     height: 14px;
-    border-radius: 3px;
+    border-radius: var(--radius-board);
     flex: none;
     display: inline-block;
   }
@@ -948,7 +962,7 @@
   }
   .top {
     flex: none;
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: flex-end;
@@ -980,48 +994,48 @@
   }
   .prompt {
     flex: none;
-    padding: 20px;
+    padding: var(--space-6);
     border-bottom: 1px solid var(--border);
+  }
+  .popmark {
+    display: inline-flex;   /* DESIGN-1 (DS-D): the solved mark pops in once (app.css .d1-pop) */
   }
   .state {
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-4);
     font: var(--heading);
     font-weight: 500;
   }
   .prompt p {
-    margin: 6px 0 0;
-    color: var(--text-2);
-  }
-  .prompt p.muted {
+    margin: var(--space-2) 0 0;
     color: var(--text-2);
   }
   .prompt p.best {
     color: var(--win);
   }
   .pair {
-    margin-top: 16px;
+    margin-top: var(--space-5);
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .acts {
-    margin-top: 16px;
+    margin-top: var(--space-5);
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .tally {
     flex: none;
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     border-bottom: 1px solid var(--border);
   }
   .th {
     display: flex;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   .strong {
     font-weight: 500;
@@ -1029,18 +1043,18 @@
   .dots {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .earlier {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 16px 20px;
+    padding: var(--space-5) var(--space-6);
     scrollbar-width: thin;
     scrollbar-color: var(--border-control) transparent;
   }
   .earlier .cap {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   ul {
     list-style: none;
@@ -1050,9 +1064,9 @@
   li {
     display: grid;
     grid-template-columns: 22px 48px minmax(0, 1fr) 40px;
-    gap: 12px;
+    gap: var(--space-4);
     align-items: center;
-    padding: 7px 0;
+    padding: var(--space-2) 0;
     border-top: 1px solid var(--divider);
     font-variant-numeric: tabular-nums;
   }
@@ -1067,5 +1081,107 @@
   }
   .chg {
     text-align: right;
+  }
+  /* ── WEB-1c C2 (WB12): Puzzles on a phone, the pattern of Practice: the board the screen's width first, the prompt under
+     it, the buttons at the bottom in thumb reach; one column that scrolls if it must, the buttons kept in view ── */
+  .session.phone header {
+    padding: 0 var(--space-4) 0 var(--space-5);
+  }
+  .session.phone header :global(button),
+  .session.phone .back {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .session.phone .body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .session.phone .board-col {
+    flex: none;
+    padding: 0 var(--space-1);
+    overflow: visible;
+  }
+  .session.phone .line {
+    height: auto;
+    min-height: 28px;
+    box-sizing: border-box;
+    padding: var(--space-1) var(--space-3);
+    flex-wrap: wrap;
+    row-gap: 0;
+    flex-shrink: 0;
+  }
+  .session.phone aside {
+    flex: 1 0 auto;
+    min-width: 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+  .session.phone .top {
+    padding: var(--space-3) var(--space-4);
+  }
+  /* WB12: the answers at the bottom: the prompt's own lines stay under the board, its answer row goes last in the panel (after the
+     moves and the tally), where it sticks to the screen's bottom */
+  .session.phone .prompt {
+    display: contents;
+  }
+  .session.phone .prompt > :global(*:not(.pair):not(.acts)) {
+    margin-left: var(--space-4);
+    margin-right: var(--space-4);
+  }
+  .session.phone .prompt > :global(:first-child) {
+    margin-top: var(--space-4);
+  }
+  .session.phone .prompt > :global(:nth-last-child(1 of :not(.pair):not(.acts))) {
+    margin-bottom: var(--space-4);
+  }
+  .session.phone .moves,
+  .session.phone .tally {
+    border-top: 1px solid var(--border);
+  }
+  .session.phone .pair,
+  .session.phone .acts {
+    order: 9;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: auto 0 0;
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .session.phone .pair :global(button),
+  .session.phone .acts :global(button) {
+    flex: 1 1 40%;
+    min-height: 48px;
+  }
+  /* WEB-1c C2: a phone on its side keeps the desktop's row, board left and the panel right (as Review's WB8), the board sized by
+     the height so it is seen whole */
+  .session.phone.land .body {
+    flex-direction: row;
+    overflow-y: hidden;
+  }
+  .session.phone.land .board-col {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  /* the lines span the column, not only the board, so they stay on one row each; the board centred under them */
+  .session.phone.land .col {
+    width: auto !important;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .session.phone.land .board {
+    margin: 0 auto;
+  }
+  .session.phone.land aside {
+    flex: 0 1 380px;
+    min-width: 280px;
+    border-top: 0;
+    border-left: 1px solid var(--border);
+    overflow-y: auto;
   }
 </style>

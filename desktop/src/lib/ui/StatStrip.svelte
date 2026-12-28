@@ -46,13 +46,13 @@
     margin: 0;
   }
   .metric {
-    margin-top: 6px;
+    margin-top: var(--space-2);
     font: var(--metric);
     letter-spacing: var(--metric-letter-spacing);
     font-variant-numeric: tabular-nums;
   }
   .sub {
-    margin-top: 4px;
+    margin-top: var(--space-1);
     font: var(--secondary);
     color: var(--text-3);
   }

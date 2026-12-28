@@ -19,6 +19,9 @@ from zugzwang.core.explain_text import material_phrase
 NAME = TA.NAME
 LETTERS = {v: k for k, v in EV1.LETTER.items()}
 ROLES = {"M": ("punish", "missed"), "C": ("missed",), "G": ("own",), "L": ("punish", "missed")}
+#: COST-6 F: rounds 2 and 3's rules (`_near`), on for M and L (dev builds only): with them every cell met the bar in round 3
+#: (27 to 29 of 30 true; round 1, without them, 10 to 14): review/scratch/cost6/marks.<cell>.3.out. False gives back COST-3's texts.
+NEAR = True
 CLEAR = 2.00                        # Q7: CHECK-2's band, T 1.25 + mu 0.75
 
 
@@ -291,7 +294,83 @@ def analyse(item: dict, role: str, R: dict, sw) -> dict:
                 out["forecast"] = b1
             else:
                 why.append("H: no forecast (its band is the stored score's, or not the line's direction)")
+    if NEAR and item.get("_kind") in ("M", "L"):
+        _near(item, role, rd, out)
     return out
+
+
+def _near(item: dict, role: str, rd: dict, out: dict) -> None:
+    """COST-6 F: rounds 2 and 3's rules (NEAR), each named from a fault the markers found (review/scratch/cost6/marks.*.1.out, marks.*.2.out). Said only: a tactic on
+    the line's first move for X, alone (no second clause), but not "hits your queen …: when it moves, you lose …" (an "attack"); a gain at most one move of X's later for the punishment, two for a missed chance, whose piece stands on its square, attacked, right
+    after that first move (not a piece the other side gives up later); a mate. Not said: a trade into an ending; a verdict "by the line's end"; a promotion; a
+    punishment that was there before his move (`item.fill`'s test with the turn passed: "there") or takes a piece that hung already; a pawn that is missed, or won a
+    move later; as missed, the capture he played; a price paid later than the sentence says. Where the punishment is silenced so, L's line may name the missed
+    chance instead (`cost`), which COST-3 said only where there was no punishment to say: rounds 2 and 3 were marked with it."""
+    line, s = rd["line"], rd["s"]
+    why = out["why"]
+    if out["forecast"] is not None:
+        why.append("N: a verdict is no reason")
+    out["forecast"] = None
+    out.pop("needs_stable", None)                 # no forecast is said, so its read is not made
+    if role == "punish" and item["lines"][role].get("there"):
+        why.append("N: there before his move")
+        out["events"], out["tactic"], out["then"] = [], None, None
+        return
+    t = out["tactic"]
+    if t is not None and (t["i"] != s or t["kind"] == "attack" or (role == "punish" and t["kind"] == "hanging" and _hung(item, line, s))):
+        # round 2 (Me 29, Lm 14): "hit your queen …: when it moves, you lose a pawn"; a piece that hung before his move
+        why.append("N: the tactic is on a later move, an attack, or was there")
+        out["tactic"], out["events"] = None, []
+        return
+    if t is not None:
+        out["events"] = []
+        return
+    far = 1 if role == "punish" else 2
+    keep = []
+    for e in out["events"]:
+        if e["kind"] == "E2":
+            why.append("N: a trade into an ending")
+            continue
+        if e["kind"] in ("E1", "E4"):
+            i = e["index"]
+            sq = line.moves[i].to_square if i < len(line.moves) else None
+            b = line.boards[s + 1] if s + 1 < len(line.boards) else line.end
+            at = b.piece_at(sq) if sq is not None else None
+            if i > s and (at is None or at.color == line.x or not b.is_attacked_by(line.x, sq)):
+                why.append("N: the piece won is not hit by the line's first move")
+                continue
+            if (i - s) // 2 > far:
+                why.append("N: too far off")
+                continue
+        # round 2's faults (marks.*.2.out)
+        if e["kind"] == "E3":
+            why.append("N: a promotion is moves away")                    # Me 2, 7, 15, 18, Le 3
+            continue
+        if e["kind"] == "E1" and e["net"] < 2 and (role != "punish" or e["index"] > s):
+            why.append("N: a pawn, missed or a move later")               # Mo 16, 17, 20, 22, Lo 10, 20, Lm 2, 10, Le 4, 17, 28
+            continue
+        if e["kind"] == "E1" and role == "missed" and line.moves[e["index"]].to_square == chess.Move.from_uci(item["uci"]).to_square:
+            why.append("N: the capture he played")                        # Lm 27
+            continue
+        if e["kind"] == "E1" and role == "punish" and e["index"] == s and _hung(item, line, s):
+            why.append("N: the piece hung before his move")               # Mo 11, 24, Lo 3, 22, Lm 6
+            continue
+        if e["kind"] == "E1":
+            paid = sum(1 for j in range(0, min(e["index"] + 2, len(line.moves))) if line.boards[j].turn != line.x and line.boards[j].is_capture(line.moves[j]))
+            if len(e.get("gave", [])) > paid:
+                why.append("N: the price is paid later than it says")     # Lo 6, Lm 5, Me 16, Le 19
+                continue
+        keep.append(e)
+    out["events"] = keep
+
+
+def _hung(item: dict, line: EV1.Line, i: int) -> bool:
+    """The piece the line's move *i* takes stood on its square before his move and could be won there (the static exchange, the turn passed)."""
+    from zugzwang.core.why_now import sentence as SE
+    b0 = chess.Board(item["fen"])
+    sq = line.moves[i].to_square
+    p, q = b0.piece_at(sq), line.boards[i].piece_at(sq)
+    return p is not None and p == q and SE.exchange(b0, sq, line.x) > 0
 
 
 # ── rendering ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -449,7 +528,7 @@ def role_sentences(item: dict, kind: str, sw=EV.ALL, R: dict | None = None) -> d
     it = dict(item)
     it["_kind"] = kind
     out: dict = {}
-    for role in {"M": ("punish", "missed"), "C": ("missed",), "G": ("own",)}[kind]:
+    for role in ROLES[kind]:
         if role in R:
             after = bool(item.get("today")) or any(out.values())
             out[role] = sentence(role, it, R, analyse(it, role, R, sw), sw, after=after)
@@ -558,11 +637,11 @@ _POSITIONAL = ("aims ", "opens ", "closes ", "takes safe squares", "takes square
 
 
 def concrete(effect: str | None) -> str | None:
-    """The effect without its clauses that begin with a phrase on _POSITIONAL (split at a verb in _VERB), the rest kept and joined
-    again; None where none is left. A list of what to drop: a positional clause off the list stays ("leaves them a backward pawn")."""
+    """The effect without its clauses that begin with a phrase on _POSITIONAL, or with "frees", "gives", "develops" or "brings" (NEAR, COST-6 F), split at a verb
+    in _VERB, the rest kept and joined again; None where none is left. A list of what to drop: a positional clause off the list stays ("leaves them a backward pawn")."""
     if not effect:
         return None
-    keep = [c for c in _VERB.split(effect) if c and not c.startswith(_POSITIONAL)]
+    keep = [c for c in _VERB.split(effect) if c and not c.startswith(_POSITIONAL + (("frees ", "gives ", "develops ", "brings ") if NEAR else ()))]
     if not keep:
         return None
     return keep[0] if len(keep) == 1 else ", ".join(keep[:-1]) + " and " + keep[-1]
@@ -570,7 +649,7 @@ _SAVES = re.compile(r"\b(saves|defends|protects|guards) (?:your|the) (pawn|knigh
 
 
 def good_bad(item: dict, sw=EV.ALL, R: dict | None = None) -> tuple[str | None, str]:
-    """Q10: the line on a move in L, with the move's name first ("12. Nc3 develops your knight, but lets them …" | "12. Nc3 lets
+    """Q10: the line on a move in L, with the move's name first ("12. Bxf7+ checks their king, but lets them …" | "12. Nc3 lets
     them …" | None), and its form: "but", "cost (no effect)", "cost (the effect contradicts it)" or "no cost"."""
     c, lost = cost(item, sw, R)
     eff = item.get("effect")

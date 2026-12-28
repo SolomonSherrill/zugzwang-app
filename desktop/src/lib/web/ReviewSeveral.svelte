@@ -87,7 +87,8 @@
   </div>
   <div class="list">
     {#if error}<p class="err" role="alert">{error}</p>
-    {:else if loaded && games.length === 0}<p class="none">Every game here is reviewed.</p>
+    {:else if !loaded}<p class="none" role="status">Reading your games…</p><!-- DESIGN-1 C4: the list was blank while it loaded (Coach's words) -->
+    {:else if games.length === 0}<p class="none">Every game here is reviewed.</p>
     {:else}
       {#each games as g (g.id)}
         {@const res = resultCell(g)}
@@ -126,6 +127,7 @@
     transform: translateX(-50%);
     width: min(600px, calc(100vw - 24px));
     max-height: calc(100vh - 120px);
+    max-height: calc(100dvh - 120px);
     background: var(--surface);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
@@ -135,7 +137,7 @@
     z-index: 1061;
   }
   .top {
-    padding: 22px 20px 12px;
+    padding: var(--space-6) var(--space-6) var(--space-4);
   }
   .title {
     display: flex;
@@ -153,16 +155,20 @@
     color: var(--text-3);
     font-size: 18px;
     cursor: pointer;
-    margin: 4px 6px 0 0;
+    margin: var(--space-1) var(--space-2) 0 0;
+  }
+  /* DESIGN-1 C4: the controls' hover and disabled states, as ui/Button's (ghost, primary) and ui/SegmentedControl's */
+  .x:hover {
+    color: var(--text);
   }
   .sub {
     color: var(--text-3);
-    margin: 8px 0 14px;
+    margin: var(--space-3) 0 var(--space-4);
   }
   .picks {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     flex-wrap: wrap;
   }
   .pl {
@@ -173,14 +179,14 @@
     display: inline-flex;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 2px;
-    gap: 2px;
+    padding: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
+    gap: 2px; /* token-exempt: the track of a segmented control: 2 px between its 6 px corner and the segment's 4 px one */
   }
   .picks button {
     background: transparent;
     border: 0;
-    border-radius: calc(var(--radius-control) - 2px);
-    padding: 3px 10px;
+    border-radius: calc(var(--radius-control) - 2px); /* token-exempt: inside a control's 2 px ring, its radius less the ring */
+    padding: var(--space-1) var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
     cursor: pointer;
@@ -189,9 +195,16 @@
     background: var(--selected);
     color: var(--text);
   }
+  .picks button:hover:not(.on):not(:disabled) {
+    color: var(--text);
+  }
+  .picks button:disabled {
+    color: var(--disabled-control);
+    cursor: default;
+  }
   .list {
     overflow: auto;
-    padding: 6px 12px;
+    padding: var(--space-2) var(--space-4);
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
     min-height: 120px;
@@ -199,9 +212,9 @@
   .item {
     display: grid;
     grid-template-columns: 16px 86px minmax(0, 1fr) 12px 84px 72px;
-    gap: 10px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 7px 8px;
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-control);
     cursor: pointer;
   }
@@ -216,7 +229,7 @@
     width: 14px;
     height: 14px;
     border: 1px solid var(--border-control);
-    border-radius: 3px;
+    border-radius: 3px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
     background: transparent;
     display: grid;
     place-content: center;
@@ -246,20 +259,20 @@
     box-sizing: border-box;
     width: 10px;
     height: 10px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
     border: 1px solid var(--border-control);
   }
   .sq.white {
-    background: var(--text);
+    background: var(--side-white);
   }
   .sq.black {
-    background: #4a4a50;
+    background: var(--side-black);
   }
   .sum b {
     font-weight: 500;
   }
   .sum .rest {
-    margin-left: 10px;
+    margin-left: var(--space-3);
     color: var(--text-3);
   }
   .d,
@@ -286,7 +299,7 @@
   .none,
   .err {
     color: var(--text-3);
-    padding: 8px;
+    padding: var(--space-3);
     margin: 0;
   }
   .err {
@@ -295,8 +308,8 @@
   .foot {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 14px 20px;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--space-6);
     flex-wrap: wrap;
   }
   .sum {
@@ -308,7 +321,7 @@
   .ghost,
   .primary {
     border-radius: var(--radius-control);
-    padding: 6px 14px;
+    padding: var(--space-2) var(--space-4);
     cursor: pointer;
     font: inherit;
   }
@@ -316,13 +329,21 @@
     background: transparent;
     border: 1px solid var(--border-control);
     color: var(--text-2);
-    padding: 6px 11px;
+    padding: var(--space-2) var(--space-4);
   }
   .primary {
     background: var(--primary);
     color: var(--primary-ink);
     border: 1px solid var(--primary);
     font-weight: 600;
+  }
+  .ghost:hover {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .primary:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
   }
   .primary:disabled {
     background: var(--raised);
@@ -334,6 +355,7 @@
     .dialog {
       top: 12px;
       max-height: calc(100vh - 24px);
+      max-height: calc(100dvh - 24px);
     }
     .item {
       grid-template-columns: 16px 64px minmax(0, 1fr) 12px 72px;

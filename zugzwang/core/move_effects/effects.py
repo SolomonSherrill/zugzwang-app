@@ -22,11 +22,16 @@ B_SWITCHES = ("B1", "B2", "B3", "B4", "B5")       # EFFECTS-2 part two's B: his 
 SWITCHES = PART1_SWITCHES + B_SWITCHES
 PART1 = frozenset(PART1_SWITCHES)
 ALL = frozenset(SWITCHES)                         # the studies' (EFFECTS-2B's figures)
-APP = ALL | {"R15"}                               # the app's: EFFECTS-3's R15 on
+APP = ALL | {"R15"}                              # the app's: EFFECTS-3's R15 on
+# EXPLAIN-FIX's "F2" ("takes a pawn" where the line gives it back, "a square beside their king", no "develops" on a capture by a piece already
+# out, …) is built and OFF: its markers' final fresh round was 26 of 30 (0.87), under the bar of 0.90 (EXPLANATIONS.md "EXPLAIN-FIX", as built).
+XFIX = APP | {"F2"}
 SIZE = 0.10                     # C's rule (EFFECTS-1): size >= 0.10 pawns and |line delta| >= 0.10
 MAX_LINE = 3
 # part one's hand-written order: the new effects, then EFFECTS-1's families
 RANK = {"M": -1, "N4": 0, "N3": 1, "N1": 2, "N5": 3, "N6": 4, "N2": 5, "P": 6, "K": 7, "T": 8, "L": 9, "S": 10, "A": 11}
+_HOME = {chess.KNIGHT: "bg", chess.BISHOP: "cf", chess.QUEEN: "d", chess.ROOK: "ah", chess.KING: "e", chess.PAWN: ""}
+HOME = {pt: {chess.parse_square(f + r) for f in fs for r in "18"} for pt, fs in _HOME.items()}   # first squares (either side's)
 SAVES = 3                       # EFFECTS-1's "saves a hanging ..." ranks with N5
 
 
@@ -52,10 +57,22 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
         if "B5" in switches:
             found = W.mate_threat(a) + found
         for tag, ph, det in found:
+            if tag == "N4" and det.get("kind") == "wins" and "F2" in switches and not wins_it(b, y, line, it.get("owed") or 0.0):
+                ph, det = f"takes a {det['piece']}", {**det, "kind": "takes"}      # EXPLAIN-FIX: the line gives it back
+            if tag == "N4" and det.get("kind") == "takes back" and "F2" in switches and it.get("owed") is not None and it["owed"] <= 0:
+                sq = W.G.captured_square(b, y)
+                ph = f"takes a {G.NAME[b.piece_type_at(sq)]}"       # the exchange was even when it was made: nothing is taken back
+            if tag == "N2" and "F2" in switches and b.is_capture(y) and y.from_square not in HOME[b.piece_type_at(y.from_square)]:
+                continue                                 # a capture by a piece already off its first square develops nothing (round 3)
+            if tag == "N1" and it.get("mates") and "F2" in switches:
+                continue                                 # the line mates: what the move attacks on the way is not the point (round 3)
             if tag in switches or tag == "M":
                 cl = ["B5"] if tag == "M" else []
                 if "B3" in switches and tag == "N3" and not det.get("check"):
-                    p3, how = W.attack_phrase(y, a, W.zone_new(y, a, p0, det.get("new", [])))
+                    fresh = W.zone_new(y, a, p0, det.get("new", []))
+                    p3, how = W.attack_phrase(y, a, fresh)
+                    if p3 and "F2" in switches:
+                        p3 = W.exact_aim(p3, y, a, fresh)
                     if not p3:
                         continue                  # B6's round (S4): every new attacker already aimed at the broad zone: silent
                     ph, det = p3, {**det, "how": how}
@@ -128,6 +145,8 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
         if "B3" in switches and not own and up and c == "king_attackers":
             na = W.new_zone_attackers(b, y, a, p0)
             p3, how = W.attack_phrase(y, a, na)
+            if p3 and "F2" in switches:
+                p3 = W.exact_aim(p3, y, a, na)
             if na and not p3:
                 continue                          # B's checker (round 1): every new attacker is left to be lost: silent, as on N3's path
             if p3:
@@ -141,6 +160,8 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
         if "W2" in switches and c == "developed" and own and up:
             if phase_of(it) != "opening":
                 continue                          # C: "develops" only in the opening, as N2 (M343, R038 false at move 19 and 21)
+            if "F2" in switches and b.is_capture(y) and y.from_square not in HOME[b.piece_type_at(y.from_square)]:
+                continue
             ph = G.developed_phrase(b, y, ph)
             classes.append("W2")
             if "N2" in tags:
@@ -159,6 +180,8 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
             if "N5" in raw_tags and set(X.hanging_change(p0, a, y, side, False)[0]) <= n5_sq:
                 continue
             rank = SAVES
+        if c == "hanging" and not own and not up and it.get("best") and "F2" in switches:
+            continue                              # EXPLAIN-FIX (round 2): the best move lets nobody off
         if "saves" in extra:
             rank = SAVES
         out.append({"tag": e["family"], "concept": c, "own": own, "up": up, "phrase": ph, "good": e["ds"] > 0, "size": abs(e["ds"]),
@@ -168,7 +191,7 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
     if "B2" in switches and any(e.get("mob") == ("opened", chess.BISHOP) for e in out):
         out = [e for e in out if not (e.get("concept") == "bishop_scope" and e["own"] and e["up"])]   # one unit, one phrase
     if "B3" in switches:
-        new, out = _join_attack(new, out, a, y)
+        new, out = _join_attack(new, out, a, y, switches)
     seen, res = set(), []
     for e in new + out:
         if e["phrase"] in seen:
@@ -176,6 +199,21 @@ def move_effects(it: dict, old: list[dict], facts: dict, prev_cap: str | None, s
         seen.add(e["phrase"])
         res.append(e)
     return res
+
+
+def wins_it(b: chess.Board, y: chess.Move, line: list[str], owed: float = 0.0) -> bool:
+    """EXPLAIN-FIX F2 (2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX"): the stored line after the capture *y* keeps at least the piece it took.
+    The exchange count on the square cannot see a piece hit next ("19...Qxd5 wins a pawn", where Be4 then wins the queen). *owed*: what
+    the other side's captures just before took (`line.owed`): taking that back, on any square, is no win (round 1 of the markers)."""
+    from zugzwang.core import claim_truth as T
+    r = T.replay(b.fen(), [y.uci(), *(line or [])])
+    cap = next((c for c in r.captures if c.i == 0), None)
+    if cap is None or r.winner == b.turn:
+        return cap is not None
+    base = r.bal(0, b.turn) + owed
+    if T.bigger(r, b.turn, r.end(b.turn, base) - T.value(cap.piece), T.value(cap.piece)):
+        return False                                     # round 3 of the markers: "wins a pawn" where the line wins the exchange too
+    return r.winner is None and r.keeps(b.turn, 0, base, T.value(cap.piece))
 
 
 def _merge_saves(out: list[dict]) -> list[dict]:
@@ -201,20 +239,24 @@ def _merge_saves(out: list[dict]) -> list[dict]:
     return res
 
 
-def _join_attack(new: list[dict], out: list[dict], a: chess.Board, y: chess.Move):
+def _join_attack(new: list[dict], out: list[dict], a: chess.Board, y: chess.Move, switches=ALL):
     """B3: the moved piece aimed at their king and B2's "puts your X on a more active square" of the same piece, said as one
     (N3's rank): "puts your X on a more active square, aimed at their king"."""
     pt = a.piece_type_at(y.to_square)
+
+    def joined(e: dict) -> str:
+        words = W.king_words(a, [y.to_square]) if "F2" in switches else None
+        return W.joined_phrase(pt).replace("their king", words) if words else W.joined_phrase(pt)
     mob = [e for e in out if e.get("mob") == ("moved", pt)]
     if not mob:
         return new, out
     for k, e in enumerate(new):
         if e["tag"] == "N3" and e["detail"].get("how") == "moved":
-            new = new[:k] + [{**e, "phrase": W.joined_phrase(pt), "classes": e["classes"] + ["B2"], "joined": True}] + new[k + 1:]
+            new = new[:k] + [{**e, "phrase": joined(e), "classes": e["classes"] + ["B2"], "joined": True}] + new[k + 1:]
             return new, [x for x in out if x is not mob[0]]
     for k, e in enumerate(out):
         if e.get("att") == "moved":
-            j = {**e, "phrase": W.joined_phrase(pt), "classes": e["classes"] + ["B2"], "joined": True, "rank": RANK["N3"]}   # the plan: as N3
+            j = {**e, "phrase": joined(e), "classes": e["classes"] + ["B2"], "joined": True, "rank": RANK["N3"]}   # the plan: as N3
             return new, [j if x is e else x for x in out if x is not mob[0]]
     return new, out
 

@@ -75,7 +75,7 @@
   {#if status.kind === 'note'}
     <p class="none">{status.text}</p>
   {:else if status.kind === 'pending'}
-    <p class="none"><span class="pulse" aria-hidden="true"></span>Analysing this position…</p>
+    <p class="none"><span class="pulse-dot" aria-hidden="true"></span>Analysing this position…</p>
   {:else if status.kind === 'error'}
     <div class="state">
       <EmptyState tone="error" sentence="The engine stopped on this position." sub={status.text} action={{ label: 'Try again', run: status.retry }} />
@@ -139,7 +139,7 @@
   .dt {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .pause {
     width: 22px;
@@ -153,6 +153,7 @@
     background: transparent;
     color: var(--text-2);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .pause:hover {
     color: var(--text);
@@ -162,27 +163,28 @@
     outline-offset: 1px;
   }
   .more {
-    margin: 2px 8px 10px;
-    padding: 2px 6px;
+    margin: var(--space-1) var(--space-3) var(--space-3);
+    padding: var(--space-1) var(--space-2);
     background: none;
     border: 0;
     color: var(--yours);                         /* OPEN-6 E: a text link ("More lines") */
     font: var(--secondary);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease);
   }
   .more:hover {
     color: var(--text);
   }
   .lines {
     flex: none;
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--border);
   }
   .lh {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 8px 6px;
+    padding: 0 var(--space-3) var(--space-2);
   }
   .t {
     font-weight: 500;
@@ -193,27 +195,15 @@
   }
   .none {
     margin: 0;
-    padding: 6px 8px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
     display: flex;
     align-items: center;
-    gap: 8px;
-  }
-  .pulse {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--text-3);
-    animation: pulse 1.2s ease-in-out infinite;
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.3;
-    }
+    gap: var(--space-3);
   }
   .state {
-    padding: 2px 0 4px;
+    padding: var(--space-1) 0 var(--space-1);
   }
   .lw.bestw {
     border-radius: var(--radius-control);
@@ -223,9 +213,9 @@
     width: 100%;
     display: grid;
     grid-template-columns: 12px 44px minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: var(--space-3);
     align-items: center;
-    padding: 7px 10px;
+    padding: var(--space-2) var(--space-3);
     background: none;
     border: 0;
     border-radius: var(--radius-control);
@@ -233,6 +223,12 @@
     color: inherit;
     font: var(--body);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);
+  }
+  /* DESIGN-1 C4 (DS-D): the lines fade in slightly as they replace "Analysing this position…" (keyed by index, so a deeper
+     search's update does not fade them again; opacity only, fast, so stepping never waits) */
+  .lw {
+    animation: d1-soft var(--motion-fast) var(--ease);
   }
   .line:hover {
     background: var(--surface);
@@ -264,17 +260,17 @@
     font: var(--secondary);
   }
   .full {
-    padding: 0 10px 10px 74px;
+    padding: 0 var(--space-3) var(--space-3) 72px;
     line-height: 1.8;
     color: var(--chart-line);
     display: flex;
     flex-wrap: wrap;
-    gap: 0 6px;
+    gap: 0 var(--space-2);
   }
   /* EXPLAIN-3 D: the plan line, under the top line's row, in the panel's secondary type, aligned with the line's moves */
   .plan {
     margin: 0;
-    padding: 0 10px 8px 74px;
+    padding: 0 var(--space-3) var(--space-3) 72px;
     color: var(--text-2);
     font: var(--secondary);
     overflow-wrap: anywhere;
@@ -283,15 +279,16 @@
     color: var(--text-3);
   }
   button.san {
-    padding: 0 2px;
-    margin: 0 -2px;
+    padding: 0 2px; /* token-exempt: a highlight's own reach: wider, it would lie under the next move */
+    margin: 0 -2px; /* token-exempt: a highlight's own reach: wider, it would lie under the next move */
     background: none;
     border: 0;
-    border-radius: 3px;
+    border-radius: var(--radius-board);
     color: inherit;
     font: inherit;
     line-height: inherit;
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
   button.san:hover {
     background: var(--raised);

@@ -30,13 +30,13 @@
 </script>
 
 {#if m}
-  <figure class="moment" data-testid="first-moment" data-moment={m.id}>
+  <figure class="moment arrive" data-testid="first-moment" data-moment={m.id}>
     <div class="card">
       <div class="head">
         {#if label}<MoveQualityIcon cls={m.label} size={18} decorative />{/if}
         <span class="mv">{m.moveText}</span>
         {#if label}<span class="lab" style:color="var({label.fill})">{label.name}</span>{/if}
-        {#if swing}<span class="swing" title="From the mover's side">{ev(swing[0])} → {ev(swing[1])}</span>{/if}
+        {#if swing}<span class="swing" title="From the mover's side">{ev(swing[0])} → {ev(swing[1])}<span class="swho"> from the mover's side</span></span>{/if}
       </div>
       <p class="sentence">{m.sentence}</p>
       <div class="board">
@@ -64,10 +64,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
     background: var(--surface);
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
   }
   .head {
     display: flex;
@@ -85,6 +85,15 @@
     color: var(--text-3);
     font: var(--secondary);
     font-variant-numeric: tabular-nums;
+  }
+  /* WEB-1c C2: a touch screen shows no tooltip, so the swing says whose side it is in words there */
+  .swho {
+    display: none;
+  }
+  @media (hover: none) {
+    .swho {
+      display: inline;
+    }
   }
   .sentence {
     margin: 0;
@@ -121,10 +130,27 @@
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 2px 10px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text);
     font: var(--secondary);
     white-space: nowrap;
     cursor: pointer;
+  }
+  /* DESIGN-1 C4: a ghost button's hover (ui/Button's ghost: the surface fill); the press is app.css's shared one */
+  .another:hover {
+    background: var(--surface);
+  }
+  /* WEB-1c C2: a touch target 44 px tall on a phone */
+  @media (max-width: 600px), (max-height: 500px) and (pointer: coarse) {
+    .another {
+      min-height: 44px;
+    }
+  }
+  /* WEB-1c C2 (the render check): a phone on its side sees the board whole (it was 424 px in a 390 px view) */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .board {
+      width: min(100%, calc(100dvh - 120px));
+      margin: 0 auto;
+    }
   }
 </style>

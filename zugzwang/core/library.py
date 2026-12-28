@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 
+from zugzwang.core import real_guard
 from zugzwang.core.db.model import standard_run_sql
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,17 @@ def import_library(db, path: str) -> dict:
         except Exception:
             conn.rollback()
             raise
+        # ACC-FIX C2/C3: the runs come in row for row; one holding an accuracy that is not a value in 0-100 is worked out again from
+        # its stored moves at once (core/accuracy_repair.py), on the desktop as on the website
+        # REAL-FIX C3 (core/real_repair.py): with them, every other REAL the library holds
+        try:
+            from zugzwang.core import real_repair
+            fixed = real_repair.repair(db)
+            acc = fixed.get("accuracies") or {}
+            if acc.get("repaired") or acc.get("failed"):
+                logger.warning("library import: accuracies repaired %s", acc)
+        except Exception:
+            logger.exception("library import: the REAL repair failed")
         return out
     finally:
         try:
@@ -156,8 +168,15 @@ def _merge(db, conn, tables: set[str]) -> dict:
                 if conn.execute("SELECT 1 FROM main.practice_attempts WHERE item_id = ? AND at IS ? AND kind IS ?",
                                 (item, a.get("at"), a.get("kind"))).fetchone():
                     continue
+                vals = list(row[1:])
+                # ACC-FIX C2 (checker round 2): a loss outside 0-1 is not brought in as a value; the attempt comes in with none
+                if "loss" in acols and vals[acols.index("loss")] is not None \
+                        and not real_guard.ok("practice_loss", vals[acols.index("loss")]):
+                    logger.warning("library import: a Practice answer's loss out of range, brought in as none: %s",
+                                   real_guard.describe(vals[acols.index("loss")], "practice_loss"))
+                    vals[acols.index("loss")] = None
                 conn.execute(f"INSERT INTO main.practice_attempts (item_id, {_q(acols)}) "
-                             f"VALUES (?, {', '.join('?' * len(acols))})", [item, *row[1:]])
+                             f"VALUES (?, {', '.join('?' * len(acols))})", [item, *vals])
                 out["attempts"] += 1
     logger.info("library import: %s", out)
     return out

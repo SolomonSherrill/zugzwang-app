@@ -56,6 +56,8 @@ class MigrationsMixin:
         self._migrate_v36()
         # SYNC-FIX takes v37 (Chess.com's game UUID: games.external_uuid)
         self._migrate_v37()
+        # BRIL-6 takes v38 (the depth-22 answers of the rules D and M: move_analyses.deep_json)
+        self._migrate_v38()
         # Stamped last, and overwritten rather than inserted-if-absent: the old
         # `INSERT OR IGNORE` meant the first value a database ever received was
         # the only one it ever had. On the live database that value was '1',
@@ -828,3 +830,11 @@ class MigrationsMixin:
         self._conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_games_external_uuid ON games(source, external_uuid)"
             " WHERE external_uuid IS NOT NULL")
+
+    def _migrate_v38(self) -> None:
+        # BRIL-6 (APPROVED 2026-12-26; BRILLIANT.md "BRIL-6" R6): the depth-22 searches the rules D and M asked for at a ply, JSON
+        # {FEN: [cp, mate, depth]} from the side to move there. Written by the analysis loop and the brilliant catch-up; a relabel reads
+        # it and never searches. NULL: none stored. Additive, no backfill (the catch-up fills it).
+        cols = {row[1] for row in self._conn.execute("PRAGMA table_info(move_analyses)").fetchall()}
+        if "deep_json" not in cols:
+            self._conn.execute("ALTER TABLE move_analyses ADD COLUMN deep_json TEXT")

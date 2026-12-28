@@ -1,0 +1,86 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CONCEPTS-0: your read</title><style>
+:root{--bg:#18191C;--panel:#202126;--line:#2A2B30;--txt:#E4E4E7;--mut:#A1A1AA;--acc:#7B7BF0;--ok:#26C2A3}
+*{box-sizing:border-box}body{background:var(--bg);color:var(--txt);font:14px/1.5 -apple-system,system-ui,sans-serif;margin:0}
+main{max-width:820px;margin:0 auto;padding:28px 20px 200px}h1{font-size:20px;margin:0 0 6px}p.lead{color:var(--mut);margin:0 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 18px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;margin-bottom:10px}.num{background:var(--line);border-radius:6px;padding:1px 8px;font-weight:600}
+.mv{font-size:16px;font-weight:600}.meta{color:var(--mut);font-size:12.5px}a{color:var(--acc)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}@media(max-width:620px){.two{grid-template-columns:1fr}}
+.box{background:#18191C;border:1px solid var(--line);border-radius:8px;padding:8px 10px}.box.new{border-color:#4B4BB0}
+.bl,.bl2{color:var(--mut);font-size:12px;margin-bottom:4px}.bl2{margin-top:8px}.bt{font-size:14.5px;overflow-wrap:anywhere}
+.qs{margin-top:12px}.qrow{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 0 8px}.ql{color:var(--mut);font-size:12.5px;min-width:190px}
+label.opt{display:inline-flex;gap:5px;align-items:center;cursor:pointer}
+textarea{width:100%;background:#18191C;color:var(--txt);border:1px solid #3F4046;border-radius:7px;padding:8px;font:13px -apple-system,system-ui,sans-serif}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#111214ee;border-top:1px solid var(--line);padding:10px 20px}
+.bar .in{max-width:820px;margin:0 auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.bar b{font-size:15px}
+.bar button{background:var(--acc);color:#fff;border:0;border-radius:7px;padding:7px 14px;cursor:pointer;font:inherit}
+.q{color:var(--mut);font-size:12.5px}#out{display:none;margin-top:8px;font:12.5px ui-monospace,monospace}
+.stp{margin:10px 0 4px}.stp .tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.stp .tabs button{background:none;border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:4px 10px;font:inherit;cursor:pointer}
+.stp .tabs button[aria-selected=true]{color:var(--txt);border-color:var(--acc);background:rgba(123,123,240,.12)}
+.stp .sub{color:var(--mut);font-size:12px;margin:-2px 0 8px}
+.stp .wrap{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.stp .bd{width:336px;height:336px;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);border-radius:4px;overflow:hidden;outline:none;flex:none}
+.stp .bd:focus-visible{box-shadow:0 0 0 2px var(--acc)}
+.stp .sq{position:relative;display:flex;align-items:center;justify-content:center;font-size:34px;line-height:1;font-family:"Apple Symbols","Segoe UI Symbol","Noto Sans Symbols 2",sans-serif}
+.stp .l{background:#D9D5CC}.stp .d{background:#8F897D}.stp .l.hl{background:#E2D7A6}.stp .d.hl{background:#ADA073}.stp .chk{box-shadow:inset 0 0 0 3px #F87171}.stp .con{box-shadow:inset 0 0 0 4px #7B7BF0}
+.stp .w{color:#fff;text-shadow:0 0 1px #16171A,0 1px 0 #16171A,0 -1px 0 #16171A,1px 0 0 #16171A,-1px 0 0 #16171A}.stp .k{color:#16171A}
+.stp .co{position:absolute;font-size:9px;font-weight:600;font-family:system-ui,sans-serif}.stp .co.r{left:3px;top:2px}.stp .co.f{right:3px;bottom:1px}
+.stp .side{flex:1;min-width:240px}.stp .nav{display:flex;gap:6px;align-items:center;margin-bottom:8px}.stp .nav button{width:34px;height:30px;background:none;border:1px solid var(--line);color:var(--txt);border-radius:6px;cursor:pointer;font:inherit}
+.stp .pos{color:var(--mut);font-size:12px;margin-left:6px}.stp .mvs{display:flex;flex-wrap:wrap;gap:4px}
+.stp .mvs button{background:none;border:1px solid transparent;color:var(--txt);border-radius:5px;padding:2px 6px;font:inherit;font-size:13px;cursor:pointer}
+.stp .mvs button.cur{background:#2A2B30;border-color:#45464E;font-weight:600}.stp .mvs button.nm{border-color:var(--acc)}
+.stp .key{color:var(--mut);font-size:12px;margin-top:8px}
+.nia{display:block;color:#F0B37B;font-size:12px;margin-top:2px}
+</style></head><body><main><h1>Your read (CONCEPTS-0)</h1>
+<p class="lead">{QUESTION} Nothing here is in the app. Your answers stay in this browser if you reload; when you are done, "Copy my answers" and paste the text back.</p>
+{CARDS}</main>
+<div class="bar"><div class="in"><b id="tally">0 of {N} answered</b><button id="copy">Copy my answers</button><span id="msg" class="q"></span></div>
+<div class="in"><textarea id="out" rows="8" readonly></textarea></div></div>
+<script>
+const STORE='{STORE}';
+const cards=[...document.querySelectorAll('.card')];
+function load(){try{return JSON.parse(localStorage.getItem(STORE)||'{}');}catch(e){return {};}}
+function state(c){const id=c.dataset.id;const t=c.querySelector('input[data-q=t]:checked');const b=c.querySelector('input[data-q=b]:checked');
+return {id,t:t?t.value:'',b:b?b.value:'',note:c.querySelector('.note').value};}
+function save(){const s={};cards.forEach(c=>{const x=state(c);if(x.t||x.b||x.note)s[x.id]={t:x.t,b:x.b,note:x.note};});
+try{localStorage.setItem(STORE,JSON.stringify(s));}catch(e){document.getElementById('msg').textContent='This browser will not keep the answers; copy them before you close it.';}}
+function tally(){document.getElementById('tally').textContent=cards.map(state).filter(x=>x.t&&x.b).length+' of {N} answered';}
+const saved=load();
+cards.forEach(c=>{const v=saved[c.dataset.id];if(v){if(v.t){const r=c.querySelector('input[data-q=t][value="'+v.t+'"]');if(r)r.checked=true;}
+ if(v.b){const r=c.querySelector('input[data-q=b][value="'+v.b+'"]');if(r)r.checked=true;}c.querySelector('.note').value=v.note||'';}
+ c.querySelectorAll('.qs input').forEach(i=>i.addEventListener('change',()=>{save();tally();}));
+ c.querySelector('.note').addEventListener('input',()=>{save();});});
+document.getElementById('copy').addEventListener('click',async()=>{const s=cards.map(state);
+const clean=t=>t.replace(/[\t\r\n]+/g,' ').trim();
+const lines=s.map(x=>x.id+'\t'+(x.t||'-')+'\t'+(x.b||'-')+'\t'+clean(x.note));
+const txt='CONCEPTS-0 read v1 ({N} moves; id, why the better move was better, tell me this, note)\n'+lines.join('\n');
+const ta=document.getElementById('out');ta.value=txt;ta.style.display='block';
+try{await navigator.clipboard.writeText(txt);document.getElementById('msg').textContent='Copied.';}catch(e){ta.select();document.getElementById('msg').textContent='Select and copy the text below.';}});
+tally();
+(function(){const D=__DATA__;const SYM={k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟︎'};
+function grid(fen){const g=[];fen.split('/').forEach(r=>{const row=[];for(const ch of r){if(/\d/.test(ch)){for(let i=0;i<+ch;i++)row.push(null);}else row.push(ch);}g.push(row);});return g;}
+function sqName(f,r){return 'abcdefgh'[f]+(r+1);}
+function mount(card){const d=D[card.dataset.id];if(!d||!d.lines.length)return;const host=card.querySelector('.stp');let li=0,at=0;
+ const tabs=host.querySelector('.tabs'),sub=host.querySelector('.sub'),bd=host.querySelector('.bd'),mvs=host.querySelector('.mvs'),pos=host.querySelector('.pos');
+ d.lines.forEach((ln,i)=>{const b=document.createElement('button');b.type='button';b.textContent=ln.name;b.setAttribute('role','tab');b.onclick=()=>{li=i;at=0;draw();};tabs.appendChild(b);});
+ function draw(){const ln=d.lines[li];[...tabs.children].forEach((b,i)=>b.setAttribute('aria-selected',String(i===li)));sub.textContent=ln.sub;
+  const st=ln.steps[at],g=grid(st.fen);bd.innerHTML='';
+  for(let row=0;row<8;row++)for(let col=0;col<8;col++){const f=d.flip?7-col:col,r=d.flip?row:7-row;const p=g[7-r][f];const name=sqName(f,r);
+   const c=document.createElement('div');c.className='sq '+((f+r)%2===0?'d':'l')+((name===st.from||name===st.to)?' hl':'');
+   if(p){c.innerHTML='<span class="'+(p===p.toUpperCase()?'w':'k')+'">'+SYM[p.toLowerCase()]+'</span>';}
+   if(st.chk===name)c.classList.add('chk');if(st.con&&st.con.includes(name))c.classList.add('con');
+   const lc=(f+r)%2===0?'#D9D5CC':'#8F897D';
+   if(col===0)c.insertAdjacentHTML('beforeend','<span class="co r" style="color:'+lc+'">'+(r+1)+'</span>');
+   if(row===7)c.insertAdjacentHTML('beforeend','<span class="co f" style="color:'+lc+'">'+'abcdefgh'[f]+'</span>');
+   bd.appendChild(c);}
+  mvs.innerHTML='';ln.labels.forEach((lab,i)=>{const b=document.createElement('button');b.type='button';b.textContent=lab;
+   if(i+1===at)b.className='cur';if(d.named.includes(lab))b.classList.add('nm');b.onclick=()=>{at=i+1;draw();};mvs.appendChild(b);});
+  pos.textContent=at===0?'start: before the move':('after '+ln.labels[at-1]+' ('+at+' of '+ln.labels.length+')');}
+ const go=k=>{const n=d.lines[li].labels.length;at=k==='s'?0:k==='e'?n:Math.max(0,Math.min(n,at+(k==='b'?-1:1)));draw();};
+ host.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>{go(b.dataset.k);bd.focus();});
+ bd.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){go('b');e.preventDefault();}else if(e.key==='ArrowRight'){go('f');e.preventDefault();}
+  else if(e.key==='Home'){go('s');e.preventDefault();}else if(e.key==='End'){go('e');e.preventDefault();}});
+ draw();}
+cards.forEach(mount);})();
+</script></body></html>

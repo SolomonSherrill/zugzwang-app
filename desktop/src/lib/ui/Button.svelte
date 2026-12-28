@@ -64,24 +64,24 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-2);
     font: var(--body);
     border-radius: var(--radius-control);
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color 80ms ease,
-      color 80ms ease,
-      border-color 80ms ease;
+      background-color var(--motion-fast) var(--ease),
+      color var(--motion-fast) var(--ease),
+      border-color var(--motion-fast) var(--ease);
   }
   .md {
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
   }
   .primary.md {
-    padding: 6px 12px;
+    padding: var(--space-2) var(--space-4);
   }
   .sm {
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
   }
   .primary {
@@ -89,7 +89,7 @@
     color: var(--primary-ink);
     border: 1px solid var(--primary);
     font-weight: 500;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .primary:hover:not(:disabled) {
     background: var(--primary-hover);            /* UX-2 (39): a token, 1.41:1 against --primary (was raw white, 1.17:1) */

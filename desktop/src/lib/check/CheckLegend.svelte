@@ -9,7 +9,8 @@
 </script>
 
 {#if items.length}
-  <div class="legend" class:barpad data-testid="card-legend">
+  <!-- DESIGN-1 C4 (DS-D): fades in with the result whose marks it names (app.css .arrive) -->
+  <div class="legend arrive" class:barpad data-testid="card-legend">
     {#each items as l (l.label)}
       <span class="lg"
         ><span class="sw {l.swatch}" style:background={l.swatch === 'square' ? swatchFill(l.color as MarkColor) : MARK_HEX[l.color as keyof typeof MARK_HEX]}></span>{l.label}</span
@@ -22,8 +23,8 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
-    margin-top: 10px;
+    gap: var(--space-2) var(--space-5);
+    margin-top: var(--space-3);
     color: var(--text-2);
     font: var(--secondary);
   }
@@ -33,16 +34,16 @@
   .lg {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
   }
   .sw.line {
     width: 16px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
   }
   .sw.square {
     width: 10px;
     height: 10px;
-    border-radius: 2px;
+    border-radius: 2px; /* token-exempt: a small mark: a colour square or a checkbox under 14 px keeps 2-3 px */
   }
 </style>

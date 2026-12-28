@@ -15,7 +15,7 @@
   const pct = (x: number) => `${Math.max(0, Math.min(100, x * 100))}%`
 </script>
 
-<span class="bar" style:width={typeof width === 'number' ? `${width}px` : width} style:height="{height}px" style:border-radius="{height / 2}px" role="img" aria-label="{Math.round(covered * 100)}% covered, {Math.round(learning * 100)}% being learned" data-testid="cover-bar"
+<span class="bar" style:width={typeof width === 'number' ? `${width}px` : width} style:height="{height}px" role="img" aria-label="{Math.round(covered * 100)}% covered, {Math.round(learning * 100)}% being learned" data-testid="cover-bar"
   ><span class="on" style:width={pct(covered)}></span><span class="lg" style:width={pct(learning)}></span></span
 >
 
@@ -23,6 +23,7 @@
   .bar {
     display: inline-flex;
     flex: none;
+    border-radius: var(--radius-round);          /* a pill at any height (was height / 2 px, inline: DESIGN-1's guard) */
     background: var(--border);
     overflow: hidden;
     vertical-align: middle;

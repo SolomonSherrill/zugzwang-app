@@ -100,9 +100,10 @@
   <p class="quiet">{BOOK_SWITCH_LINE}</p>
 {:else}
   {#if !status.active && !job}
-    <p class="none">No book is installed, so no move in your games is marked as book and the opening trainer has no lines.</p>
+    <p class="none arrive">No book is installed, so no move in your games is marked as book and the opening trainer has no lines.</p>
   {/if}
-  <ul class="books" aria-label="Opening books" data-section="books">
+  <!-- DESIGN-1 C4 (DS-D): the list fades in slightly as it replaces its placeholder rows -->
+  <ul class="books arrive" aria-label="Opening books" data-section="books">
     {#each status.books as b (b.id)}
       <li class:active={b.active} aria-current={b.active ? 'true' : undefined}>
         <span class="radio" class:on={b.active} aria-hidden="true"></span>
@@ -192,7 +193,7 @@
   }
   .note {
     display: block;
-    margin-top: 2px;
+    margin-top: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }

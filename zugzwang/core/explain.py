@@ -51,7 +51,17 @@ from .findings import MoveAbout, MoveRole
 # named by the piece that gives it ("g2+ forks the rook and bishop and uncovers a check from your queen."), the squares
 # drawn on the board (`Finding.check`); K3b option (c): on a good-or-better label a "loses" sentence takes "though the
 # position was lost either way" at a win probability of at most 0.10 and is silent at 0.90 or more (`K3B_SPLIT`).
-RULE_VERSION = 25
+# 27 (EXPLAIN-FIX-2, owner 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX-2"): on an error a plain loss is never silent (`explain_loss`), a count is
+# read where the line settles ("White now wins …"), and "allows" is said of a mate in one only. More sentences, over the same labels.
+# 28 (SHIP-2, owner 2026-12-27; EXPLANATIONS.md "SHIP-2"): a counted gain only where the winner's first or second move makes it, naming that move; whose
+# piece instead of a count, no "at least", no "a knight's worth"; a brilliant by the rules M and X says its reason (`explain_brilliant`).
+# 29 (SHIP-3 B, owner 2026-12-27; EXPLANATIONS.md "SHIP-3"): no sentence changes; the Report reads a plain loss as a piece dropped only where a knight,
+# bishop, rook or queen is lost with none given back, so its deciding move can move, and with it the stored pattern facts (PATTERNS.md §6e).
+RULE_VERSION = 29
+
+# 26 (EXPLAIN-FIX, 2026-12-26; EXPLANATIONS.md "EXPLAIN-FIX"): every sentence that names a gain or a mate is read against the whole
+# stored line (`claim_truth`): a recapture, a trade or a gain given back is not a win, the largest gain is named or none, a mate that was
+# there before the move is not "allowed", a skewer's front and back by the ray. Silent or more precise only; labels do not move.
 
 # K3b (FIX-B10, owner 2026-11-28: measure only, ship neither until the owner picks): two options for a true but
 # unframed "loses" sentence on a good-or-better move in a decided position, each behind its switch, both OFF.

@@ -155,10 +155,10 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 16px;
+    padding: var(--space-5);
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-4);
     font: var(--body);
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -174,7 +174,7 @@
     background: var(--bg);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text);
     font: var(--secondary);
     user-select: text;
@@ -189,7 +189,7 @@
   }
   .body {
     display: flex;
-    gap: 16px;
+    gap: var(--space-5);
     align-items: flex-start;
   }
   .mini {
@@ -202,15 +202,15 @@
   .status {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding-top: 2px;
+    gap: var(--space-1);
+    padding-top: var(--space-1);
     min-width: 0;
   }
   .legal,
   .illegal {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .turn {
     color: var(--text-2);
@@ -218,17 +218,17 @@
   .hint {
     color: var(--text-3);
     font: var(--secondary);
-    margin-top: 6px;
+    margin-top: var(--space-2);
   }
   .actions,
   .game {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-2);
   }
   /* UX-2 C: the game's row, above the position's actions, a hairline between */
   .game {
-    padding-top: 12px;
+    padding-top: var(--space-4);
     border-top: 1px solid var(--border);
   }
   .error {
@@ -240,9 +240,9 @@
     display: inline-block;
     width: 7px;
     height: 7px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     background: var(--loss);
-    margin-right: 8px;
+    margin-right: var(--space-3);
     vertical-align: 1px;
   }
   .grow {
@@ -251,7 +251,7 @@
   button {
     font: var(--body);
     border-radius: var(--radius-control);
-    padding: 5px 10px;
+    padding: var(--space-1) var(--space-3);
     cursor: pointer;
   }
   .ghost {

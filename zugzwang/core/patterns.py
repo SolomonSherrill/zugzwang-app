@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Sequence
 import chess
 import chess.pgn
 
+from .classification import CLASSIFIER_VERSION
 from .stats import benjamini_hochberg, normal_two_sided_p
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ if TYPE_CHECKING:
 FACTS_VERSION = 2
 
 SERIOUS = ("mistake", "miss", "blunder")
+ERRORS = frozenset({"inaccuracy", *SERIOUS})
 FDR = 0.05
 Z95 = 1.96
 
@@ -150,6 +152,29 @@ def facts_row(db: "Database", run_id: int) -> tuple | None:
     facts, cls_version = got
     return (run_id, FACTS_VERSION, cls_version, RULE_VERSION,
             json.dumps(facts, separators=(",", ":")))
+
+
+def carry_facts(con, run_id: int, old_version: int | None, plies: Sequence["MoveAnalysis"], new: Sequence["MoveAnalysis"]) -> bool:
+    """BRIL-6 E1: a relabelled run's stored facts, made the new version's without the report being built again (a phone would stop answering
+    for a second), inside the caller's transaction. P4's counts and P6's `decided` read which moves are errors, and (through the callout of
+    the move before) which are book, so they stand while neither comes or goes; only the labels P4 names beside its missed moves are written
+    again. False, nothing written, when one did (the row then counts no longer, as after any relabel, until it is
+    computed: `web_runners.relabel_reviews` does so after the labels) or no counting row was stored (there is none to carry)."""
+    from .explain import RULE_VERSION
+    now = {m.ply: m.classification for m in new}
+    if any(m.classification != now[m.ply] and (ERRORS | {"book"}) & {m.classification, now[m.ply]} for m in plies):
+        return False
+    row = con.execute("SELECT facts_json FROM pattern_facts WHERE run_id=? AND facts_version=? AND rule_version IS ? AND classifier_version IS ?",
+                      (run_id, FACTS_VERSION, RULE_VERSION, old_version)).fetchone()
+    if row is None:
+        return False
+    facts = json.loads(row[0])
+    for side in ("white", "black"):
+        for missed in facts["p4"][side]["missed"]:
+            missed[2] = now[missed[0]]
+    con.execute("UPDATE pattern_facts SET classifier_version=?, facts_json=? WHERE run_id=? AND facts_version=?",
+                (CLASSIFIER_VERSION, json.dumps(facts, separators=(",", ":")), run_id, FACTS_VERSION))
+    return True
 
 
 def write_facts_for_run(db: "Database", run_id: int) -> bool:

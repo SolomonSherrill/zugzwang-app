@@ -145,12 +145,14 @@ def name_r2(b0: chess.Board, u: chess.Move, line: EV1.Line, t: dict) -> list[dic
         for q, pt in sliders:
             for s in targets:
                 bt = chess.SquareSet(chess.between(q, s))
-                if a in bt and _aligned(pt, q, s) and not (bt & b1.occupied):
+                if a in bt and _aligned(pt, q, s) and not (bt & b1.occupied) and not (s == b and rules.LINE_KEEPS):
                     return {"kind": "line", "slider": pt, "q": q, "s": s, "a": a}
         return None
 
     # 1. his move's own path
-    if pt_m in (B, R, Q) and a in chess.SquareSet(chess.between(m0.from_square, m0.to_square)):
+    # (EXPLAIN-FIX, round 1: not where it only moved along that line to the square taken on: it opened nothing)
+    if pt_m in (B, R, Q) and a in chess.SquareSet(chess.between(m0.from_square, m0.to_square)) \
+            and not (m0.to_square == b and rules.LINE_KEEPS):
         add({"kind": "line", "slider": pt_m, "q": m0.from_square, "s": m0.to_square, "a": a, "path": True})
     # 2. his move's square
     if m0.to_square == a:
@@ -176,6 +178,8 @@ def name_r2(b0: chess.Board, u: chess.Move, line: EV1.Line, t: dict) -> list[dic
     if pu.piece_type != K and (b in s1 or m0.to_square == b):
         d = {"kind": "put", "piece": b1.piece_type_at(b), "b": b}
         h = holder(b1, m0, pt_m, b)
+        if h is not None and rules.LINE_KEEPS and a in chess.SquareSet(chess.between(h, b)):
+            h = None                                     # it stood on that line already, where 1 is held back: not put there (the checker)
         if h is not None:
             d["holder"] = h
             d["holder_piece"] = pt_m

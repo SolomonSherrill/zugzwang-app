@@ -70,7 +70,8 @@
     </div>
   </div>
 {:else}
-  <div class="checks" data-section="line-checks">
+  <!-- DESIGN-1 C4 (DS-D): fades in slightly as it replaces its placeholder -->
+  <div class="checks arrive" data-section="line-checks">
     <div class="line" bind:this={row}>
       <span class="what" data-testid="line-checks-count">{kept(count)} on this computer, never sent.</span>
       <Button size="sm" disabled={busy || count === 0 || confirming} onclick={ask}>Delete all…</Button>

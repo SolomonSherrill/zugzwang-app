@@ -36,12 +36,12 @@
 <style>
   .meter {
     position: fixed;
-    right: 12px;
-    bottom: 12px;
+    right: var(--space-4);
+    bottom: var(--space-4);
     z-index: 9999;
-    padding: 4px 8px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
-    background: rgba(12, 13, 15, 0.86);
+    background: color-mix(in srgb, var(--sidebar) 86%, transparent);   /* DESIGN-1 C4: the same rgba(12, 13, 15, 0.86), from the token */
     border: 1px solid var(--border);
     color: var(--text-2);
     font: var(--kbd);                            /* UX-2 (44): Geist, as the app; the figures tabular */

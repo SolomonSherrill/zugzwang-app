@@ -254,6 +254,9 @@ class ProvenClaim:
     material: float | None              # pawns' worth won for the attacker, kept
     took: tuple[str, ...] = ()          # piece letters the attacker takes in the line
     gave: tuple[str, ...] = ()          # … and gives, same kinds cancelled
+    now: bool = False                   # EXPLAIN-FIX-2 X5, X7: "White now wins", where the move is not shown to have made it possible
+    least: bool = False                 # EXPLAIN-FIX-2 X3, X4: the line ends higher than what is named: "at least"
+    there: bool = False                 # EXPLAIN-FIX F15: the same line worked before the move, which only did not stop it
 
     def __post_init__(self) -> None:
         if not isinstance(self.proof, Proof):

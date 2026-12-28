@@ -114,7 +114,7 @@
     padding: var(--space-5);                         /* UX-2 (66, friends#12): was 18px */
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-5);
     text-align: left;
     color: var(--text);
     font: var(--body);
@@ -136,7 +136,7 @@
     color: var(--win);
   }
   .note {
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4);
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
@@ -155,6 +155,6 @@
   .acts {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: var(--space-2);
   }
 </style>

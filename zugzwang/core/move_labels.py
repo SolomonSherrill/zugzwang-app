@@ -10,9 +10,9 @@ One rule, the game's own: a line of moves from a position is turned into the row
 - **The position after the last move** is its search (the run's "final lines", as the analysis loop's last ply).
 - **Book** is the probe of the book in use, as a prefix (BOOK-PREFIX): open at the line's first labelled move as the
   caller says (Review: the game's stored rows before it), then while every move passes `labelling.in_book`.
-- **Brilliant**: BR-F's verification and BR-H's capture searches are never run here. A candidate asks for them through
+- **Brilliant and D**: BR-F's verification, BR-H's capture searches and D's and M's positions are never run here. A candidate asks for them through
   *checks*; a search not yet run proves nothing, so the move gets the ladder's label and `checking` until the caller has
-  run them in the background (`verification_search`, `declined_search`) and labels the line again.
+  run them in the background (`verification_search`, `declined_search`, D's and M's `position_search`) and labels the line again.
 - Nothing is stored in the database.
 """
 from __future__ import annotations
@@ -78,6 +78,15 @@ def declined_search(engine: chess.engine.SimpleEngine, fen: str, uci: str, captu
     return out
 
 
+def position_search(engine: chess.engine.SimpleEngine, fen: str,
+                    is_cancelled: Callable[[], bool] = lambda: False) -> tuple[int | None, int | None] | None:
+    """A position D or M asks about (BRIL-6), as the analysis loop searches it (`analysis._search`): the score from the side to move
+    there. None when cancelled."""
+    board = chess.Board(fen)
+    info = _deep(engine, board, is_cancelled)
+    return None if info is None else _extract_score(info, board.turn)
+
+
 def _deep(engine: chess.engine.SimpleEngine, board: chess.Board,
           is_cancelled: Callable[[], bool]) -> chess.engine.InfoDict | None:
     """A depth-22 search that stops when *is_cancelled* (the live lines want the engine): None then."""
@@ -124,7 +133,7 @@ def row(ply: int, fen: str, uci: str, before: dict | None, is_book: bool) -> Mov
 class Labelled:
     index: int
     label: str
-    #: a brilliant candidate whose depth-22 searches have not run yet: the label may still become brilliant
+    #: a candidate (brilliant's rules, or D since BRIL-6) whose depth-22 searches have not run yet: the label may still go up
     checking: bool = False
     #: the book prefix still open after this move
     book_open_after: bool = False
@@ -132,8 +141,8 @@ class Labelled:
 
 @dataclass
 class Needs:
-    """Background searches a line's brilliant candidates ask for: ("verify", fen, uci) and ("declined", fen, uci,
-    captures)."""
+    """Background searches a line's candidates ask for: ("verify", fen, uci), ("declined", fen, uci, captures) and, for D and M
+    (BRIL-6), ("deep", fen, "") for a position itself."""
     items: list[tuple] = field(default_factory=list)
 
 
@@ -162,7 +171,7 @@ def label_line(start_fen: str, moves: Sequence[str], from_index: int,
     *from_index* (Review's game, read by the strata that look one ply back); otherwise a ply outside the range is a row
     with its position and move only (all `label_ply` reads of plies i−1 and i+2). *book_open*: the book prefix still
     open at the first index labelled. *checks*: the background searches run so far, keyed ("verify"|"declined", fen,
-    uci) → the result or FAILED; a candidate whose searches are missing is added to *needs* and labelled without them
+    uci) or ("deep", fen, "") → the result or FAILED; a candidate whose searches are missing is added to *needs* and labelled without them
     (`checking`).
 
     A move is labelled once its position and the next are searched; the result lists only those, in order, and stops
@@ -221,8 +230,16 @@ def label_line(start_fen: str, moves: Sequence[str], from_index: int,
                 return None
             return None if r == FAILED else r
 
+        def search(_m: MoveAnalysis, fen: str, _p=pending):
+            k = ("deep", fen, "")
+            r = checks.get(k)
+            if r is None:
+                _p.append(k)
+                return None
+            return None if r == FAILED else tuple(r)
+
         lab = labelling.label_ply(plies, i, final_lines if i == n - 1 else None, book_open=open_, ratings=ratings,
-                                  verify=verify, declined=declined)
+                                  verify=verify, declined=declined, search=search)
         plies[i] = replace(ma, score_after_cp=lab.score_after_cp, score_after_mate=lab.score_after_mate)
         if pending and needs is not None:
             needs.items.extend(pending)

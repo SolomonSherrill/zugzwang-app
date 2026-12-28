@@ -9,7 +9,7 @@ searches (the searches already made are kept, per position, for every later line
 - **Positions** come from the request's stored rows (Review: the game's own depth-14 analysis, up to the branch), the
   live search's depth-14 answer (Analysis: `Live14`, filled by `core/live_stream.py`; a position the live engine is
   searching now is waited for, briefly, rather than searched twice), or a depth-14 search here (`move_labels.search_position`).
-- **Brilliant's depth-22 searches** (BR-F's verification, BR-H's captures) go through *background(screen, fn)*: in Review,
+- **Brilliant's depth-22 searches** (BR-F's verification, BR-H's captures; since BRIL-6 D's and M's positions) go through *background(screen, fn)*: in Review,
   to the screen's live engine, run there only while it has no live search to do, and stopped when one arrives (then
   asked again); in Analysis (OPEN-2 E1, owner 2026-11-30: "starts at once"), to this worker's own engine (`self.bg`),
   run as soon as no label line waits, and stopped when one arrives. The move shows its ladder label, `checking`, until
@@ -385,6 +385,8 @@ class LabelRunner:
             def fn(engine, is_cancelled, _item=item, _key=key):
                 if _item[0] == "verify":
                     r = ML.verification_search(engine, _item[1], _item[2], is_cancelled)
+                elif _item[0] == "deep":          # BRIL-6: a position D or M asks about
+                    r = ML.position_search(engine, _item[1], is_cancelled)
                 else:
                     r = ML.declined_search(engine, _item[1], _item[2], _item[3], is_cancelled)
                 if r is None:

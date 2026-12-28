@@ -10,6 +10,8 @@ the network (`zugzwang.web.net`) or for a condition, so a click never waits for 
 - `check_usernames`: Settings' check, both sites at once, replying when both have answered.
 - `WebCoach`: CoachRunner's overview and Practice items, built in steps; `coach_refill`: the coach's moments for each run (the
   scan Practice's items come from), on the site's engine.
+- `relabel_reviews` (BRIL-6 E1): the reviews this browser keeps, brought to the classifier's version from their stored rows.
+- `WebCost`: CostRunner's answers on the site's engine, as `WebWhyNow`'s (COST-6 E).
 - `WebWhyNow`: WhyNowRunner's judge on the site's engine. Its searches run only while no review is in flight, and no review
   steps while one of its judgements runs, so a review's searches are never interleaved with others (the hash a review's labels
   depend on stays the review's own); each search starts a new game, as on the desktop.
@@ -17,6 +19,7 @@ the network (`zugzwang.web.net`) or for a condition, so a click never waits for 
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 
@@ -29,6 +32,7 @@ from zugzwang.web import net
 
 from features import common
 from features.coach import CoachRunner
+from features.cost import CostRunner
 from features.whynow import WhyNowRunner, present
 
 logger = logging.getLogger(__name__)
@@ -313,6 +317,70 @@ class WebCoach(CoachRunner):
             logger.exception("coach overview failed")
 
 
+#: BRIL-6 E1: how long after the start the kept reviews' relabel begins, so the first screen's requests and drawing come first (seconds)
+RELABEL_AFTER_S = 5.0
+
+
+def stale_facts(con) -> list[int]:
+    """Reviews at the classifier's version whose stored pattern facts are of an older one: relabelled, and the facts not carried over
+    (`patterns.carry_facts`), by this visit or one that ended before they were computed."""
+    from zugzwang.core.classification import CLASSIFIER_VERSION
+    return [r[0] for r in con.execute(
+        "SELECT DISTINCT f.run_id FROM pattern_facts f JOIN analysis_runs r ON r.id = f.run_id WHERE r.completed_at IS NOT NULL "
+        "AND r.classifier_version = ? AND f.classifier_version IS NOT r.classifier_version ORDER BY f.run_id", (CLASSIFIER_VERSION,))]
+
+
+def relabel_reviews(srv):
+    """BRIL-6 E1 (BRILLIANT.md "BRIL-6", R10): what the packaged app does on open (`relabel.relabel_stale`), on the website: every complete
+    review an older classifier labelled, newest first, labelled again from its stored rows (no engine), one move per step, each written
+    and stamped in one transaction (`relabel.relabel_run_steps`), so a closed tab goes on where it stopped. It waits while a review
+    runs or the engine is held, and reads the list again at its end (a library imported meanwhile). It says nothing: a failure is logged,
+    the old labels stay, and the next start tries again.
+
+    The brilliant catch-up (the depth-22 searches D, X, M, BR-F and BR-H ask for) does not run on the site for a kept review: one search takes
+    5.4 s at the median on a phone (tools/bril6/web_deep.py, 2026-12-26), over the 3 s the plan allowed (R11). A new review runs its own."""
+    from zugzwang.core import relabel
+    from zugzwang.core.patterns import write_facts_for_run
+    con = srv._db._conn
+    free = net.When(lambda: not srv._review_busy() and not srv._engine_held)
+    done = changed = 0
+    try:
+        yield from net.pause(RELABEL_AFTER_S)
+        tried: set[int] = set()
+        while todo := [r for r in relabel.stale_run_ids(con) if r not in tried]:
+            run_id = todo[-1]
+            tried.add(run_id)
+            if not free.ready():
+                yield free
+            try:
+                for got in relabel.relabel_run_steps(con, run_id):
+                    if got is not None:
+                        done, changed = done + 1, changed + got
+                    yield None if free.ready() else free
+            except sqlite3.Error:
+                logger.exception("relabel: the storage refused a write; the reviews left keep their labels until the next start")
+                break
+            except Exception:
+                logger.exception("relabel: review %s keeps its labels", run_id)
+        # the pattern facts that could not be carried over: computed here, one review a step (nothing else on the site does it)
+        for run_id in stale_facts(con):
+            if not free.ready():
+                yield free
+            try:
+                write_facts_for_run(srv._db, run_id)
+            except Exception:
+                logger.exception("relabel: the pattern facts of review %s wait for the next start", run_id)
+            yield None
+        logger.info("relabel: %d reviews at version %d, %d labels changed", done, relabel.CLASSIFIER_VERSION, changed)
+        if changed and srv._coach is not None:
+            srv._coach.rebuild()                        # its overview reads the labels
+    finally:
+        srv._relabelling = False
+        if srv._relabel_again:                          # asked for while it ran (a library imported): read the lists once more
+            srv._relabel_again = False
+            srv._start_relabel()
+
+
 def coach_refill(srv):
     """RecordsMixin._start_coach_refill on the website (WEB-1 C: the coach's scans that make Practice items): the runs whose
     moments are missing or stale (`runs_without_coach_moments`), each computed by the analysis runner's own `_coach_row` on
@@ -324,6 +392,9 @@ def coach_refill(srv):
     from zugzwang.core.themes import THEMES_VERSION
     from features.review import AnalysisRunner
     try:
+        # BRIL-6 E1: the kept reviews' relabel first: this scan holds the engine nearly all the time it runs, and the relabel waits then
+        if srv._relabelling:
+            yield net.When(lambda: not srv._relabelling)
         try:
             todo = srv._db.runs_without_coach_moments(coach_core.COACH_VERSION, THEMES_VERSION)
         except Exception:
@@ -381,6 +452,77 @@ def coach_refill(srv):
         if srv._coach_again:
             srv._coach_again = False
             srv._start_coach_refill()
+
+
+class WebCost(CostRunner):
+    """CostRunner on the website (COST-6 E; every set since SHIP-2 C): the tests' and the end reads' searches on the site's
+    engine, stepped and held as WebWhyNow's."""
+
+    def __init__(self, srv) -> None:
+        super().__init__(engine_starter=lambda: srv.lite(), emit=common._emit)
+        self._srv = srv
+        self._task_on = False
+
+    def submit(self, job: dict) -> None:
+        job["t0"] = time.monotonic()
+        with self._cond:
+            self._jobs.pop(job["key"], None)
+            self._jobs[job["key"]] = job
+        if not self._task_on:
+            self._task_on = True
+            self._srv.add_task("move-cost", self._task())
+
+    def _engine_now(self):
+        return self._srv.lite()
+
+    def _bury(self) -> None:
+        pass
+
+    def shutdown(self) -> None:
+        with self._cond:
+            self._jobs.clear()
+
+    def _task(self):
+        from zugzwang.core.analysis import SearchPending
+        srv = self._srv
+        try:
+            while True:
+                with self._cond:
+                    if not self._jobs:
+                        return
+                    _key, job = self._jobs.popitem(last=True)
+                yield net.When(lambda: srv.engine_ready() and not srv._jobs and not srv._engine_held)
+                t1 = time.monotonic()
+                try:
+                    eng = srv.lite()                    # before the hold: a failure here leaves nothing held
+                except Exception as exc:
+                    logger.exception("the move's cost: no engine")
+                    self._emit("move_cost", {"key": job["key"], "error": str(exc)})
+                    continue
+                srv._engine_held = True
+                try:
+                    while True:
+                        eng.pending_ok = True
+                        try:
+                            texts = self.answer(job)
+                            break
+                        except SearchPending:
+                            pass
+                        finally:
+                            eng.pending_ok = False
+                        yield None
+                    self.keep(job["cache"], texts)
+                    self._emit("move_cost", {"key": job["key"], **texts})
+                except Exception as exc:
+                    logger.exception("the move's cost failed")
+                    self._emit("move_cost", {"key": job["key"], "error": str(exc)})
+                finally:
+                    eng.settled()
+                    srv._engine_held = False
+                    now = time.monotonic()
+                    self.timings.append((now - job["t0"], now - t1))
+        finally:
+            self._task_on = False
 
 
 class WebWhyNow(WhyNowRunner):

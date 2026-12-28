@@ -38,8 +38,12 @@ class TimelineMixin:
         """(run_id, timeline_version, coach_version, themes_version, coach_computed_at, ideas, events) rows computed
         on another thread, ideas and events as core/timeline.py's row tuples; each run's old record is replaced. A
         run no longer complete is skipped."""
+        from zugzwang.core import real_guard
         n = 0
         now = datetime.now(timezone.utc).isoformat()
+        for _run, _tv, _cv, _thv, _cat, ideas, _events in rows:      # ACC-FIX C2: every idea's material checked before anything is written
+            for i in ideas:
+                real_guard.check("material", i[6], "a tactical idea's material")
         for run_id, tv, cv, thv, cat, ideas, events in rows:
             if self._conn.execute("SELECT 1 FROM analysis_runs WHERE id = ? AND completed_at IS NOT NULL",
                                   (run_id,)).fetchone() is None:

@@ -38,7 +38,14 @@ export class WorkerTransport implements SidecarTransport {
   constructor(
     private url: string,
     private onStatus: (event: string, data: Record<string, unknown>) => void = () => {},
+    /** WEB-1b C4: asked before the one restart; false: no restart (the page reloads itself onto a newer build instead) */
+    private beforeRespawn: (() => Promise<boolean>) | null = null,
   ) {}
+
+  /** Sidecar's restart asks this first (SidecarTransport.respawn) */
+  respawn(): Promise<boolean> {
+    return this.beforeRespawn ? this.beforeRespawn() : Promise.resolve(true)
+  }
 
   async spawn(onLine: (chunk: string) => void, onClose: () => void): Promise<SidecarProcess> {
     const worker = new Worker(this.url, { type: 'module' })
@@ -63,13 +70,18 @@ export class WorkerTransport implements SidecarTransport {
       if (m && m.event === 'web_ready') markReady()
       if (m && m.event && OWN.has(m.event)) {
         this.onStatus(m.event, m.data ?? {})
-        if (m.event === 'web_fatal') close()
+        if (m.event === 'web_fatal') {
+          // WEB-1b C4: a worker that failed is ended before the restart, so nothing it opened is still held when the next one starts
+          worker.terminate()
+          close()
+        }
         return
       }
       onLine(JSON.stringify(m) + '\n')
     }
     worker.onerror = (e: ErrorEvent) => {
       this.onStatus('web_fatal', { message: e.message })
+      worker.terminate()
       close()
     }
     return {

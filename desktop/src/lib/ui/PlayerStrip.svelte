@@ -29,6 +29,12 @@
   }
   let { name, rating = null, you = false, clock = null, active = false, engine = false, size = 'md', note = null, captured = null, clockOf = null, bare = false }: Props =
     $props()
+  // DESIGN-1 (DS-D, checker round 2): each piece keyed by its kind and its count so far, so a new capture is the one that fades in
+  // (the strip is sorted, pawns first: keyed by place, a pawn taken after a knight faded in the knight)
+  const capKeys = $derived.by(() => {
+    const n: Record<string, number> = {}
+    return (captured?.glyphs ?? []).map((g) => { const k = g.kind + (g.same ? '=' : ''); n[k] = (n[k] ?? 0) + 1; return k + n[k] })
+  })
   const capLabel = $derived(
     captured ? `Captured: ${captured.glyphs.length} ${captured.glyphs.length === 1 ? 'piece' : 'pieces'}${captured.lead > 0 ? `, ahead by ${captured.lead}` : ''}` : '',
   )
@@ -61,7 +67,7 @@
     {#if note}<span class="you-word">{note}</span>{:else if youWord}<span class="you-word">You</span>{/if}
     {#if captured && (captured.glyphs.length || captured.lead > 0)}
       <span class="caps" role="img" aria-label={capLabel} data-testid="captured"
-        >{#each captured.glyphs as g, i (i)}<span class="cap" class:same={g.same} data-kind={g.kind}>{g.glyph}</span>{/each}{#if captured.lead > 0}<span
+        >{#each capKeys as k, i (k)}{@const g = captured.glyphs[i]}<span class="cap" class:same={g.same} data-kind={g.kind}>{g.glyph}</span>{/each}{#if captured.lead > 0}<span
             class="lead"
             data-testid="lead">+{captured.lead}</span
           >{/if}</span
@@ -80,22 +86,23 @@
   .caps {
     display: inline-flex;
     align-items: center;
-    margin-left: 4px;
+    margin-left: var(--space-1);
     min-width: 0;
     overflow: hidden;
   }
   .cap {
-    margin-left: 3px;
+    margin-left: var(--space-1);
     font-family: 'Noto Sans Symbols 2', 'Apple Symbols', 'Segoe UI Symbol', sans-serif;
     font-size: 15px;
     line-height: 1;
     color: var(--text-2);
+    animation: d1-arrive var(--motion-fast) var(--ease);   /* DESIGN-1 (DS-D): a captured piece fades in */
   }
   .cap.same {
-    margin-left: -5px;
+    margin-left: -5px; /* token-exempt: captured pieces of a kind overlap */
   }
   .lead {
-    margin-left: 6px;
+    margin-left: var(--space-2);
     font-size: 12px;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
@@ -110,7 +117,7 @@
   .who {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-3);
     min-width: 0;
     white-space: nowrap;
   }
@@ -137,7 +144,7 @@
     text-overflow: ellipsis;
   }
   .rating.bare {
-    margin-left: 6px;
+    margin-left: var(--space-2);
   }
   .rating,
   .you-word {
@@ -146,7 +153,7 @@
   }
   .clock {
     font: var(--body-strong);                    /* UX-2 (42): the scale's 13 px (was 14px, 500) */
-    padding: 3px 8px;
+    padding: var(--space-1) var(--space-3);
     border-radius: var(--radius-control);
     background: var(--surface);
     border: 1px solid var(--border);
@@ -166,7 +173,7 @@
   .lg .clock {
     font: var(--clock);
     font-variant-numeric: tabular-nums;
-    padding: 3px 10px;
+    padding: var(--space-1) var(--space-3);
     color: var(--text-3);
   }
   .lg .clock.active {

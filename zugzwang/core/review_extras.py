@@ -81,7 +81,7 @@ def error_kinds(rows: Mapping[int, Mapping], final_lines: list[dict] | None) -> 
         cls = row.get("classification")
         if cls not in ERROR_CLASSES:
             continue
-        proven = isinstance(_engine_output(rows, ply, final_lines), ProvenClaim)
+        proven = isinstance(_engine_output(rows, ply, final_lines, truth=False), ProvenClaim)
         out.append({"ply": ply, "side": "white" if " w " in row["fen_before"] else "black",
                     "classification": cls, "kind": "tactical" if proven else None})
     return out

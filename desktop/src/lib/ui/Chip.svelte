@@ -19,8 +19,8 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
     font: var(--secondary);
     color: var(--text-2);
     background: transparent;
@@ -44,5 +44,10 @@
   .chip:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
+  }
+  /* WEB-1c C2: on the website's phone layout a chip is a touch target 44 px each way (html.phone: the website's phone only) */
+  :global(html.phone) button {
+    min-width: 44px;
+    min-height: 44px;
   }
 </style>

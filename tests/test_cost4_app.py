@@ -97,6 +97,7 @@ def test_a_middlegame_mistake_says_no_m_sentence(monkeypatch, sets_on):
     """M middlegame missed COST-4's bar (31/40 the real reason): no M sentence in the middlegame. Decided, for the owner to confirm:
     a middlegame mistake that is also a missed chance gets C's sentence (C passed in every phase); one that is not says nothing."""
     _middlegame(monkeypatch)
+    monkeypatch.setattr(IT, "SETS", frozenset({"M", "L"}))       # COST-4's rules alone (COST-5's: tests/test_cost5_app.py)
     assert "middlegame" not in IT.M_PHASES and IT.COST4_SETS == ON
     it = IT.read_item(chance_game("mistake"), 1, None, "white", None)
     assert it["phase"] == "middlegame" and it["sets"] == ["L", "C"]
@@ -109,8 +110,8 @@ def test_a_middlegame_mistake_says_no_m_sentence(monkeypatch, sets_on):
     assert IT.say(IT.fill(it, end_search=white_up))["sentence"] is None
 
 
-def test_the_switch_is_dev_only():
-    assert C.COST_ENABLED is (not C.FROZEN)
+def test_the_line_is_on_in_every_build():
+    assert C.COST_L is True
     assert RS.ALL == frozenset({"N", "I", "G", "C"})
 
 

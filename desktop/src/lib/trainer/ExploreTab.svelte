@@ -146,14 +146,15 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 12px;
-    margin-bottom: 14px;
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
   .lab,
   .k,
   .mv,
   .note,
   .none {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     color: var(--text-3);
   }
   .grow {
@@ -170,7 +171,7 @@
   }
   input {
     width: 222px;
-    padding: 4px 10px;
+    padding: var(--space-1) var(--space-3);
     background: transparent;
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
@@ -185,8 +186,8 @@
   .chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 3px 4px 3px 10px;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
     border: 1px solid var(--border-strong);      /* OPEN-6 E: a filter is not yours (was the accent) */
     background: var(--raised);
     border-radius: var(--radius-control);        /* UX-2 (30): was 7px */
@@ -194,24 +195,27 @@
     white-space: nowrap;
   }
   .chip button {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     border: 0;
     background: transparent;
     color: var(--text-2);
     cursor: pointer;
-    padding: 0 6px;
+    padding: 0 var(--space-2);
   }
   .info {
     position: relative;
   }
   .i {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     border: 0;
     background: transparent;
     color: var(--text-3);
     cursor: pointer;
     font: var(--body);                           /* UX-2 (30): was 14px */
-    padding: 2px;
+    padding: var(--space-1);
   }
   .pop {
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): a popover fades in, as the role="dialog" ones (app.css) */
     position: absolute;
     right: 0;
     top: 26px;
@@ -221,12 +225,12 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4);
     color: var(--text-2);
     font: var(--secondary);
   }
   .pop p {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
   }
   .pop p:last-child {
     margin: 0;
@@ -236,33 +240,35 @@
     font-weight: 500;
   }
   .note {
-    margin: -4px 0 14px;
+    margin: calc(-1 * var(--space-1)) 0 var(--space-4);
     font: var(--secondary);
   }
   .dl {
-    margin-left: 6px;
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
+    margin-left: var(--space-2);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--text);
     font: var(--secondary);
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-3);
     cursor: pointer;
   }
   .err {
-    margin-left: 8px;
+    margin-left: var(--space-3);
     color: var(--loss);
   }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 14px;
+    gap: var(--space-4);
   }
   .card {
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);          /* UX-2 (30): was 10px */
     background: var(--surface);
-    padding: 10px;
+    padding: var(--space-3);
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -289,7 +295,7 @@
     min-width: 0;
   }
   .name {
-    margin-top: 9px;
+    margin-top: var(--space-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -303,7 +309,7 @@
     text-overflow: ellipsis;
   }
   .desc {
-    margin: 5px 0 0;
+    margin: var(--space-1) 0 0;
     font: var(--secondary);                      /* UX-2 (30): was 12.5px */
     line-height: 1.45;
     color: var(--text-2);
@@ -317,11 +323,11 @@
     flex: 1;
   }
   .scores {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
     border-top: 1px solid var(--border);
     display: flex;
-    gap: 10px;
+    gap: var(--space-3);
   }
   .sc {
     line-height: 1.45;
@@ -344,13 +350,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: 8px;
-    padding-top: 8px;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
     border-top: 1px solid var(--border);
     font-size: 12px;
   }
   .save {
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
     display: flex;
     align-items: center;
     justify-content: center;
@@ -372,6 +379,6 @@
   .none {
     grid-column: 1 / -1;
     margin: 0;
-    padding: 16px 0;
+    padding: var(--space-5) 0;
   }
 </style>

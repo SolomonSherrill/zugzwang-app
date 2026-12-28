@@ -84,6 +84,9 @@ describe.skipIf(!ready)(`small windows (fifth rulings, 2) [${harnessBrowserName}
     // the search keeps its tooltip (its shortcut), on hover
     expect(await tipShown(page, 'Search or jump to')).toBe(false)
     await nav.getByRole('button', { name: 'Search or jump to', exact: true }).hover()
+    // DESIGN-1 (DS-D): a tooltip waits --delay-tooltip (400 ms) for the pointer to rest: not at once, then shown
+    expect(await tipShown(page, 'Search or jump to')).toBe(false)
+    await page.waitForTimeout(600)
     expect(await tipShown(page, 'Search or jump to')).toBe(true)
     await page.close()
   }, 30_000)

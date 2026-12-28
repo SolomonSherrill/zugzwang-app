@@ -12,6 +12,7 @@
     type RepertoirePayload, type TrainerFamilySummary,
   } from '../api'
   import EmptyState from '../ui/EmptyState.svelte'
+  import { tabIndex, tabKeys } from '../ui/tabKeys'
   import Placeholder from '../ui/Placeholder.svelte'
   import { formatBytes } from '../books'
   import { openingDescriptions } from './descriptions'
@@ -244,8 +245,11 @@
        choice made then is kept and the skeleton follows it), and inert where no tab can show (no book, its download, the
        indexing, an error) -->
   <div class="tabs" role="tablist" aria-label="Openings">
+    <!-- DESIGN-1 C4: the tabs pattern's keys (ui/tabKeys, UX-2 16): ← → Home End move between the tabs, one Tab stop (the
+         selected tab, or the first while none is marked) -->
     {#each [['repertoire', 'Your repertoire'], ['explore', 'Explore']] as [v, l] (v)}
-      <button type="button" role="tab" aria-selected={barTab === v} disabled={!tabsLive} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}>{l}</button>
+      <button type="button" role="tab" aria-selected={barTab === v} tabindex={tabIndex(barTab === null ? v === 'repertoire' : barTab === v)} disabled={!tabsLive} data-testid="tab-{v}" onclick={() => setTab(v as OpeningsTab)}
+        onkeydown={(e) => tabKeys(e, ['repertoire', 'explore'] as OpeningsTab[], barTab ?? 'repertoire', setTab)}>{l}</button>
     {/each}
   </div>
   <main>
@@ -356,7 +360,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 16px 0 var(--space-8);   /* UX-2 (26): on the page grid, as Home, Games and the other page screens (was 20 px) */
+    padding: 0 var(--space-5) 0 var(--space-8);   /* UX-2 (26): on the page grid, as Home, Games and the other page screens (was 20 px) */
     border-bottom: 1px solid var(--border);
   }
   h1 {
@@ -370,12 +374,13 @@
   .tabs {
     display: flex;
     flex: none;
-    padding: 0 28px;
+    padding: 0 var(--space-8);
     border-bottom: 1px solid var(--border);
   }
   .tabs button {
-    padding: 12px 0 10px;
-    margin-right: 22px;
+    transition: color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
+    padding: var(--space-4) 0 var(--space-3);
+    margin-right: var(--space-6);
     border: 0;
     border-bottom: 2px solid transparent;
     background: transparent;
@@ -407,19 +412,19 @@
   .skc {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 28px;
+    gap: var(--space-8);
   }
   .skh {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   .skcard {
     display: flex;
-    gap: 14px;
+    gap: var(--space-4);
     align-items: center;
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 12px 14px;
-    margin-bottom: 10px;
+    padding: var(--space-4) var(--space-4);
+    margin-bottom: var(--space-3);
   }
   .skb {
     width: 84px;
@@ -432,40 +437,40 @@
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
   }
   /* Explore's bar and grid (ExploreTab .bar, .grid, .card), empty */
   .skbar {
     display: flex;
     align-items: center;
     height: 29px;
-    margin-bottom: 14px;
+    margin-bottom: var(--space-4);
   }
   .skg {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 14px;
+    gap: var(--space-4);
   }
   .skgc {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 10px;
+    padding: var(--space-3);
   }
   .skgb {
     aspect-ratio: 1;
     border-radius: var(--radius-board);
     background: var(--border);
-    margin-bottom: 4px;
+    margin-bottom: var(--space-1);
   }
   .err {
-    margin: 12px 0 0;
+    margin: var(--space-4) 0 0;
     color: var(--loss);
     font: var(--secondary);
   }
   .err.top {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-4);
   }
 </style>

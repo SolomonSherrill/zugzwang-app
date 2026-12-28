@@ -72,12 +72,12 @@
   }
   .sheet {
     width: min(880px, calc(100vw - 48px));
-    max-height: calc(100vh - 64px);
+    max-height: calc(100vh - 32px);              /* DESIGN-1b: as many rows in view as before the 4 px rows (was 100vh - 64px) */
     overflow-y: auto;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-panel);
-    padding: 20px 24px;
+    padding: var(--space-6) var(--space-7);
     box-shadow: var(--shadow-popover);           /* UX-2 (44): the shared shadow (was its own, 0 12px 40px at 0.45) */
     outline: none;
   }
@@ -85,7 +85,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-4);
   }
   h2 {
     margin: 0;
@@ -97,7 +97,7 @@
     border-radius: var(--radius-board);
     color: var(--text-3);
     font: var(--kbd);
-    padding: 1px 6px;
+    padding: 1px var(--space-2);
     cursor: pointer;
   }
   .close:hover {
@@ -109,10 +109,10 @@
   }
   section {
     break-inside: avoid;
-    margin-bottom: 16px;
+    margin-bottom: var(--space-4);
   }
   h3 {
-    margin: 0 0 6px;
+    margin: 0 0 var(--space-2);
     font-size: 12px;
     font-weight: 600;
     color: var(--text-3);
@@ -124,7 +124,7 @@
     grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
     gap: var(--space-3);
     align-items: baseline;
-    padding: 3px 0;
+    padding: var(--space-1) 0;
   }
   kbd {
     font: var(--kbd);
@@ -132,7 +132,7 @@
     color: var(--text-2);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-board);
-    padding: 0 5px;
+    padding: 0 var(--space-1);
     justify-self: start;
     white-space: nowrap;
   }

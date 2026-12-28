@@ -272,3 +272,48 @@ describe('REPORTS-1: an error reply that carries a report', () => {
     off()
   })
 })
+
+describe('WEB-1b C4: the transport may refuse the restart (the website, a newer build deployed)', () => {
+  function fakeTransport(respawn?: () => Promise<boolean>) {
+    const spawned: { close: () => void }[] = []
+    const t = {
+      spawn: async (_onLine: (c: string) => void, onClose: () => void) => {
+        spawned.push({ close: onClose })
+        return { write: async () => {}, kill: async () => {} }
+      },
+      ...(respawn ? { respawn } : {}),
+    }
+    return { t, spawned }
+  }
+
+  it('without a hook the one restart happens as before', async () => {
+    const { t, spawned } = fakeTransport()
+    const s = new Sidecar()
+    s.useTransport(t)
+    await s.start()
+    spawned[0].close()
+    await vi.waitFor(() => expect(s.status).toBe('up'))
+    expect(spawned).toHaveLength(2)
+  })
+
+  it('a hook that says yes restarts; one that says no leaves it down (the page reloads instead)', async () => {
+    const yes = fakeTransport(async () => true)
+    const s1 = new Sidecar()
+    s1.useTransport(yes.t)
+    await s1.start()
+    yes.spawned[0].close()
+    await vi.waitFor(() => expect(s1.status).toBe('up'))
+    expect(yes.spawned).toHaveLength(2)
+
+    const no = fakeTransport(async () => false)
+    const s2 = new Sidecar()
+    const seen: string[] = []
+    s2.onStatus((st) => seen.push(st))
+    s2.useTransport(no.t)
+    await s2.start()
+    no.spawned[0].close()
+    await vi.waitFor(() => expect(s2.status).toBe('down'))
+    expect(no.spawned).toHaveLength(1)
+    expect(seen).toEqual(['starting', 'up', 'restarting', 'down'])
+  })
+})

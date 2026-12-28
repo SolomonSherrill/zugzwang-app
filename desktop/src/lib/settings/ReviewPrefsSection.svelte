@@ -7,6 +7,7 @@
   import { ANALYSIS_DEPTHS } from '../prefsModel'
   import { SHOW_LINE_CHECK } from '../build'
   import { PLATFORM } from '../platform'
+  import { touch } from '../web/touch.svelte'
   // WEB-1 E (the checker's round 8): the website has no Check my line and no Analysis board (Gap 8), so not their settings
   const web = PLATFORM === 'web'
 
@@ -28,7 +29,7 @@
     </div>
   {/if}
   <div class="sw" data-testid="settings-best-arrow">
-    <Switch label="Best-move arrow in Review" sub="A green arrow of the engine's best move for the side to move (A turns it on and off)." checked={prefs.bestArrowReview} onchange={(v) => setPref('bestArrowReview', v)} />
+    <Switch label="Best-move arrow in Review" sub={touch.on ? "A green arrow of the engine's best move for the side to move." : "A green arrow of the engine's best move for the side to move (A turns it on and off)."} checked={prefs.bestArrowReview} onchange={(v) => setPref('bestArrowReview', v)} />
   </div>
   {#if !web}
   <div class="sw">

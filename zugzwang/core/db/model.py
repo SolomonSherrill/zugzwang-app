@@ -147,8 +147,8 @@ class MoveAnalysis:
     hard_only_move: bool | None = None
     # BRIL-2 B (owner, 2026-11-26; BRILLIANT.md "BRIL-2"): BR-F's verification search (check (2)), the
     # score of the position after the move from the mover's side at depth `verify_depth`
-    # (`BRILLIANT_VERIFY_DEPTH`). Run by the analysis loop only, only on a BR-F candidate, only while
-    # `BRILLIANT_EVAL_SOUND` is on; a relabel reads it (`labelling.stored_verify`) and never searches.
+    # (`BRILLIANT_VERIFY_DEPTH`). Run by the analysis loop and the brilliant catch-up, only when a rule asks for
+    # it (BR-F, BR-H and, since BRIL-6, M and D); a relabel reads it (`labelling.stored_verify`) and never searches.
     # `verify_depth` None: no search was run (migration v25).
     verify_cp: int | None = None
     verify_mate: int | None = None
@@ -161,6 +161,9 @@ class MoveAnalysis:
     # {capture uci: [cp, mate, pv uci list]} from the mover's side, written by the analysis loop only with
     # `BRILLIANT_DECLINED` on; a relabel reads it (`labelling.stored_declined`). None: not searched (migration v28).
     declined_json: str | None = None
+    # BRIL-6 (R6): the depth-22 searches the rules D and M asked for at this ply, JSON {FEN: [cp, mate, depth]} from the side to move
+    # there (the position after the move itself is `verify_*`); a relabel reads it (`labelling.stored_search`). None: none (migration v38).
+    deep_json: str | None = None
 
 
 @dataclass
@@ -174,6 +177,9 @@ class AnalysisRun:
     white_accuracy: float | None = None
     black_accuracy: float | None = None
     final_lines_json: str | None = None     # v15; NULL before STORE-FINALPLY
+    # ACC-FIX C2 (core/real_guard.py): not a column. {side: why} when the read guard caught a stored accuracy (or the write guard
+    # had refused one); that side's accuracy is then None
+    accuracy_fault: dict | None = None
 
     @property
     def final_lines(self) -> list[dict]:

@@ -9,6 +9,7 @@
   import { pickSavePath } from '../pick'
   import { copyText } from './clipboard'
   import Button from '../ui/Button.svelte'
+  import CopiedCheck from '../ui/CopiedCheck.svelte'
 
   interface Props {
     gameId: number
@@ -119,7 +120,7 @@
     <Button disabled={busy} onclick={() => void saveAs()}>Save as .pgn…</Button>
     <Button variant="primary" disabled={busy} onclick={() => void copy()}>Copy PGN</Button>
   </div>
-  {#if status}<p class="status" class:failed role={failed ? 'alert' : 'status'}>{status}</p>{/if}
+  {#if status}<p class="status" class:failed role={failed ? 'alert' : 'status'}>{#if status === 'Copied'}<CopiedCheck />{/if}{status}</p>{/if}
 </div>
 
 <style>
@@ -131,23 +132,24 @@
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
     box-shadow: var(--shadow-popover);
-    padding: 6px;
+    padding: var(--space-2);
     z-index: 30;
   }
   .title {
-    padding: 6px 8px 4px;
+    padding: var(--space-2) var(--space-3) var(--space-1);
     font: var(--secondary);
     color: var(--text-3);
   }
   .opt {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-control);
     color: var(--text);
     font: var(--body);
     cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A) */
   }
   .opt:hover {
     background: var(--raised);
@@ -165,20 +167,20 @@
     outline-offset: 1px;
   }
   .note {
-    margin: 4px 0 0;
-    padding: 2px 8px 8px;
+    margin: var(--space-1) 0 0;
+    padding: var(--space-1) var(--space-3) var(--space-3);
     color: var(--text-3);
     font: var(--secondary);
   }
   .acts {
     display: flex;
     justify-content: flex-end;
-    gap: 8px;
-    padding: 2px 8px 8px;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-3) var(--space-3);
   }
   .status {
-    margin: 4px 0 0;
-    padding: 2px 8px 4px;
+    margin: var(--space-1) 0 0;
+    padding: var(--space-1) var(--space-3) var(--space-1);
     color: var(--text-2);
     font: var(--secondary);
   }

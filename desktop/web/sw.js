@@ -5,7 +5,12 @@
  * file when the site is built. Install caches those under zugzwang-site-<VERSION>; activate removes the caches of older
  * versions and only those (the full engine's own cache is engine/engineStore.js's). Requests: a navigation goes to the network
  * first, so a new build is seen at once, and to the cached page offline; a listed file is answered from the cache, the
- * network when it is missing; everything else (the data files, Lichess and Chess.com) goes to the network as before. */
+ * network when it is missing; everything else (the data files, Lichess and Chess.com) goes to the network as before.
+ * WEB-1b C5: a listed file asked for with ?b=<build> of another build (a page of a newer build, before this worker is replaced; or
+ * an old page after it) goes to the network, never to this version's cache; the network answers with the build deployed now. The
+ * service worker of the builds before WEB-1b does not look at ?b=: under it, on the first load after the WEB-1b deploy, the page
+ * starts core-worker.js (a name that worker does not list: tools/web0/build_web.py), but py/app.zip, sqlite/* and engine/* still
+ * come from its cache until this worker replaces it (review/reports/WEB-1b.md). */
 const VERSION = '__VERSION__'
 const PRECACHE = __PRECACHE__
 const CACHE = 'zugzwang-site-' + VERSION
@@ -41,6 +46,11 @@ self.addEventListener('fetch', (e) => {
     return
   }
   if (!LISTED.has(url.pathname)) return
+  const b = url.searchParams.get('b')
+  if (b && b !== VERSION) {
+    e.respondWith(fetch(req, { cache: 'no-store' }))
+    return
+  }
   e.respondWith((async () => {
     const c = await caches.open(CACHE)
     return (await c.match(req, { ignoreSearch: true })) || fetch(req)

@@ -8,6 +8,7 @@
   import { onMount, tick } from 'svelte'
   import Button from '../ui/Button.svelte'
   import { downloadLibrary, importLibraryFile, libraryKept, wipeBrowser } from '../web/library'
+  import { webStart } from '../web/webStart.svelte'
   import { sizeText } from '../welcome/welcomeModel'
   import { escCloses, focusFirstButton, focusLastButton } from './confirm'
 
@@ -111,7 +112,10 @@
     </div>
   {/if}
   {#if note}<p class="note {note.tone}" role="status">{note.text}</p>{/if}
-  {#if kept === true}
+  {#if webStart.memory}
+    <!-- DESIGN-1 C5 (DS-G 2): a private window: the library in memory -->
+    <p class="note" data-testid="library-kept">Nothing is kept after this tab closes. Download your library to keep it.</p>
+  {:else if kept === true}
     <p class="note" data-testid="library-kept">Your browser keeps this library until you delete it.</p>
   {:else if kept === false}
     <p class="note" data-testid="library-kept">Your browser may clear this library if it runs short of space: download it now and then.</p>

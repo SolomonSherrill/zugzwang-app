@@ -46,7 +46,7 @@
   .report {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: var(--space-5);
   }
   h1 {
     margin: 0;
@@ -54,14 +54,14 @@
     line-height: 1.4;
   }
   .sub {
-    margin: 2px 0 0;
+    margin: var(--space-1) 0 0;
     color: var(--text-2);
   }
   .meta {
-    margin-top: 3px;
+    margin-top: var(--space-1);
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: var(--space-1) var(--space-4);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -72,7 +72,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .hint {
     color: var(--text-3);
@@ -87,7 +87,7 @@
     grid-template-columns: minmax(0, 1fr) 60px 60px;
   }
   .cols {
-    padding-bottom: 4px;
+    padding-bottom: var(--space-1);
     color: var(--text-3);
     font: var(--secondary);
   }
@@ -102,11 +102,11 @@
     text-align: right;
   }
   .row {
-    padding: 4px 0;
+    padding: var(--space-1) 0;
     align-items: baseline;
   }
   .row.top {
-    padding: 6px 0;
+    padding: var(--space-2) 0;
     border-top: 1px solid var(--border);
   }
   .row.top dt {
@@ -114,7 +114,7 @@
   }
   .row.phase dt {
     color: var(--text-2);
-    padding-left: 12px;
+    padding-left: var(--space-4);
   }
   .big {
     font: var(--heading);                            /* UX-2 (22): as the Report's figure (was 17 px / 500) */

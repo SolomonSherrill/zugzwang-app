@@ -84,6 +84,7 @@ export interface RpcParams {
   friends_unblock: { handle?: string } // sidecar/features/friends.py
   friends_unlink: { site?: string } // sidecar/features/friends.py
   game_pgn: { game_id: number; labels?: boolean; explanations?: boolean; run_id?: number | null } // sidecar/features/review.py
+  game_rating_change: { game_id: number } // sidecar/features/games.py
   game_report: { game_id: number; run_id?: number | null } // sidecar/features/review.py
   games_overview: Record<string, never> // sidecar/features/games.py
   games_page: Record<string, unknown> // sidecar/features/games.py
@@ -249,6 +250,7 @@ export const RPC_METHODS: readonly RpcMethod[] = [
   'friends_unblock',
   'friends_unlink',
   'game_pgn',
+  'game_rating_change',
   'game_report',
   'games_overview',
   'games_page',
@@ -413,6 +415,7 @@ export function rpcClient(transport: RpcTransport) {
     friends_unblock: <T>(params?: RpcParams['friends_unblock']) => transport.request<T>('friends_unblock', params),
     friends_unlink: <T>(params?: RpcParams['friends_unlink']) => transport.request<T>('friends_unlink', params),
     game_pgn: <T>(params: RpcParams['game_pgn']) => transport.request<T>('game_pgn', params),
+    game_rating_change: <T>(params: RpcParams['game_rating_change']) => transport.request<T>('game_rating_change', params),
     game_report: <T>(params: RpcParams['game_report']) => transport.request<T>('game_report', params),
     games_overview: <T>(params?: RpcParams['games_overview']) => transport.request<T>('games_overview', params),
     games_page: <T>(params?: RpcParams['games_page']) => transport.request<T>('games_page', params),

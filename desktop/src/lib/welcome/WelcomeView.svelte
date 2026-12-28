@@ -320,17 +320,17 @@
     font-size: 28px;
     line-height: 1.2;
     font-weight: 600;
-    margin: 0 0 10px;
+    margin: 0 0 var(--space-3);
   }
   .door .lede {
     font-size: 15px;
-    margin: 0 0 26px;
+    margin: 0 0 var(--space-7);
   }
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-4);
   }
   .flab {
     color: var(--text-2);
@@ -344,17 +344,18 @@
   }
   .bring {
     width: 100%;
-    margin: 6px 0 26px;
+    margin: var(--space-2) 0 var(--space-7);
     background: var(--primary);
     color: var(--primary-ink);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
-    padding: 10px 12px;
+    padding: var(--space-3) var(--space-4);
     font-weight: 600;
     cursor: pointer;
   }
   .bring:hover:not(:disabled) {
     background: var(--primary-hover);
+    border-color: var(--primary-hover);          /* DESIGN-1 C4: as ui/Button's primary (the --primary border stayed) */
   }
   .bring:disabled {
     background: var(--raised);
@@ -368,8 +369,8 @@
   }
   /* under the facts' text (their dot and gap: 16 px), in their size; the links underlined */
   .pages {
-    margin: 8px 0 0;
-    padding-left: 16px;
+    margin: var(--space-3) 0 0;
+    padding-left: var(--space-5);
     color: var(--text-2);
   }
   .pages a {
@@ -379,7 +380,7 @@
     text-underline-offset: 3px;
   }
   .pages .sep {
-    margin: 0 6px;
+    margin: 0 var(--space-2);
   }
   .pages a:hover {
     color: var(--text);
@@ -391,16 +392,16 @@
   }
   .facts li {
     display: flex;
-    gap: 10px;
-    margin-bottom: 12px;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
   }
   .facts .dot {
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--text-3);
-    margin-top: 7px;
+    margin-top: 7px; /* token-exempt: centres the dot on its first line of text */
   }
   .ft {
     font-weight: 500;
@@ -418,6 +419,11 @@
     .welcome.web {
       padding: var(--space-5) var(--space-4);
       justify-content: flex-start;
+    }
+    /* WEB-1c C2: on a phone the username boxes' text is 16 px (iOS zooms the page on a smaller one), the boxes 44 px tall */
+    .welcome.web input {
+      font-size: 16px;
+      min-height: 44px;
     }
   }
   .welcome {
@@ -460,7 +466,7 @@
     grid-template-columns: 90px minmax(0, 1fr);
     grid-template-rows: auto auto;
     column-gap: var(--space-4);
-    row-gap: 4px;
+    row-gap: var(--space-1);
     align-items: center;
   }
   .acct .state {
@@ -478,7 +484,7 @@
     background: var(--bg);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-control);
-    padding: 6px 10px;
+    padding: var(--space-2) var(--space-3);
     color: var(--text);
     user-select: text;
     min-width: 0;
@@ -496,7 +502,7 @@
   .check {
     display: inline-flex;
     align-items: baseline;
-    gap: 6px;
+    gap: var(--space-2);
     color: var(--text-2);
   }
   .check::before {
@@ -504,7 +510,7 @@
     flex: none;
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     transform: translateY(-1px);
     background: var(--draw);
   }
@@ -529,12 +535,12 @@
   }
   .dots {
     display: flex;
-    gap: 6px;
+    gap: var(--space-2);
   }
   .dots span {
     width: 6px;
     height: 6px;
-    border-radius: 3px;
+    border-radius: var(--radius-round);
     background: var(--text-3);
   }
   .dots span.on {
@@ -546,7 +552,7 @@
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-3);
     font: var(--secondary);
     color: var(--text-2);
   }
@@ -565,7 +571,7 @@
   }
   .bar {
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-round);
     background: var(--raised);                   /* UX-2 (42): every progress track on --raised (was --border-strong) */
     overflow: hidden;
   }
@@ -573,10 +579,10 @@
     display: block;
     height: 100%;
     background: var(--yours); /* FIX-1 F7: work in progress is yours */
-    transition: width 120ms linear;
+    transition: width var(--motion-fast) var(--ease);
   }
   .bar span.indeterminate {
-    animation: slide 1.4s ease-in-out infinite;
+    animation: slide var(--motion-loop) var(--ease) infinite;
   }
   @keyframes slide {
     from {
@@ -590,5 +596,10 @@
     .bar span.indeterminate {
       animation: none;
     }
+  }
+  /* WEB-1c C2: on the website a short view (a phone on its side with the keyboard up) keeps the top reachable: centred while it fits,
+     from the top when it does not (B's sweep measured the username box 438 px above the view, out of reach) */
+  .welcome.web {
+    justify-content: safe center;
   }
 </style>

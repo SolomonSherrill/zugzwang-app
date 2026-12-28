@@ -76,9 +76,10 @@
     {:else if !friendsState.list}
       <p class="none" role="status">Loading your friends…</p>
     {:else if !friends.length}
-      <p class="none">No friends yet. <button type="button" class="link" onclick={() => onfriends?.()}>Add one on Friends</button>; they accept in their app.</p>
+      <p class="none arrive">No friends yet. <button type="button" class="link" onclick={() => onfriends?.()}>Add one on Friends</button>; they accept in their app.</p>
     {:else}
-      <div class="list" role="radiogroup" aria-labelledby="fr-l">
+      <!-- DESIGN-1 C4 (DS-D): the list fades in slightly as it replaces "Loading your friends…" -->
+      <div class="list arrive" role="radiogroup" aria-labelledby="fr-l">
         {#each friends as f (f.handle)}
           {@const p = presence(f, now)}
           {@const r = f.ratings.find((x) => x.speed === speed) ?? f.ratings[0]}
@@ -122,14 +123,14 @@
     padding: var(--space-6);
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: var(--space-7);
     overflow-y: auto;
   }
   .lbl {
     display: block;
     color: var(--text-3);
     font: var(--secondary);
-    margin-bottom: 8px;
+    margin-bottom: var(--space-3);
   }
   .list {
     border: 1px solid var(--border);
@@ -141,11 +142,11 @@
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-3);
     background: transparent;
     border: 0;
-    border-top: 1px solid var(--raised);
+    border-top: 1px solid var(--divider);        /* DESIGN-1 C4: the row-divider token (the same #1c1d21 as --raised) */
     color: var(--text);
     font: var(--body);
     text-align: left;
@@ -169,7 +170,7 @@
   .dot {
     width: 8px;
     height: 8px;
-    border-radius: 4px;
+    border-radius: var(--radius-round);
     background: var(--disabled);
     flex: none;
   }
@@ -207,9 +208,12 @@
     font: inherit;
     cursor: pointer;
   }
+  .link:hover:not(:disabled) {
+    color: var(--text);                          /* DESIGN-1 C4: a text link's hover, as the app's other links (Home, Coach, Flag this) */
+  }
   .start {
     margin-top: auto;
-    padding: 16px var(--space-6) var(--space-6);
+    padding: var(--space-5) var(--space-6) var(--space-6);
     border-top: 1px solid var(--border);
   }
   .startbtn {
@@ -217,24 +221,27 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: var(--space-3);
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius-control);
-    padding: 9px 12px;
+    padding: var(--space-3) var(--space-4);
     color: var(--primary-ink);
     font: var(--body-strong);
     cursor: pointer;
   }
   .startbtn:hover:not(:disabled) {
-    background: #ffffff; /* as Play's Start game */
+    background: var(--primary-hover); /* as Play's Start game; DESIGN-1 (DS-C): was #ffffff, from before the token */
   }
   .startbtn:disabled {
-    opacity: 0.5;
+    /* DESIGN-1 (DS-D): the one disabled look (ui/Button.svelte), not a faded copy */
+    background: var(--raised);
+    border-color: var(--raised);
+    color: var(--disabled-control);
     cursor: default;
   }
   .saved {
-    margin: 12px 0 0;
+    margin: var(--space-4) 0 0;
     text-align: center;
     color: var(--text-3);
     font: var(--secondary);

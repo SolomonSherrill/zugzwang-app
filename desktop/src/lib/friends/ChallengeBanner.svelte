@@ -44,9 +44,9 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
-    column-gap: 12px;
-    row-gap: 10px;
-    padding: 12px 16px;
+    column-gap: var(--space-4);
+    row-gap: var(--space-3);
+    padding: var(--space-4) var(--space-5);
     background: var(--surface);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-panel);
@@ -65,7 +65,7 @@
   .sub {
     color: var(--text-3);
     font: var(--secondary);
-    margin-top: 2px;
+    margin-top: var(--space-1);
   }
   .acts {
     grid-column: 1 / -1;

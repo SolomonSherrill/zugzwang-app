@@ -31,9 +31,9 @@ import json
 import sqlite3
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
-from zugzwang.core import labelling
+from zugzwang.core import labelling, real_guard
 from zugzwang.core.classification import CLASSIFIER_VERSION
 from zugzwang.core.database import MoveAnalysis
 
@@ -42,7 +42,13 @@ COUNTED = ("games", "analysis_runs", "move_analyses")
 _COLS = ("id, ply, fen_before, played_uci, best_uci, pv_uci, score_before_cp, "
          "score_before_mate, score_after_cp, score_after_mate, second_best_uci, "
          "second_best_cp, second_best_mate, classification, is_book, lines_json, "
-         "after_search_cp, after_search_mate, hard_only_move, verify_cp, verify_mate, verify_depth, declined_json")
+         "after_search_cp, after_search_mate, hard_only_move, verify_cp, verify_mate, verify_depth, declined_json, deep_json")
+
+
+def columns(con: sqlite3.Connection) -> str:
+    """`_COLS`, with NULL for `deep_json` on a database from before migration v38 (BRIL-6 R6: no searches stored)."""
+    has = any(c[1] == "deep_json" for c in con.execute("PRAGMA table_info(move_analyses)"))
+    return _COLS if has else _COLS.replace("deep_json", "NULL")
 
 
 class BackupFailed(RuntimeError):
@@ -103,7 +109,8 @@ def _to_ma(r) -> MoveAnalysis:
         lines=json.loads(r[15]) if r[15] else [], after_search_cp=r[16],
         after_search_mate=r[17], hard_only_move=None if r[18] is None else bool(r[18]),
         verify_cp=r[19], verify_mate=r[20], verify_depth=r[21],
-        declined_json=r[22] if len(r) > 22 else None)          # FIX-B11 C: BR-H's stored capture searches
+        declined_json=r[22] if len(r) > 22 else None,          # FIX-B11 C: BR-H's stored capture searches
+        deep_json=r[23] if len(r) > 23 else None)              # BRIL-6: D's and M's stored searches
 
 
 def _hom(v) -> int | None:
@@ -122,19 +129,66 @@ def relabel_run(con: sqlite3.Connection, run_id: int) -> int:
     return changed
 
 
+def _stored(con: sqlite3.Connection, run_id: int):
+    """(the run's head, its rows) as stored now; None when the run is gone (replaced by a re-analysis)."""
+    head = con.execute("SELECT r.final_lines_json, g.source, g.pgn, r.classifier_version, r.completed_at FROM analysis_runs r "
+                       "JOIN games g ON g.id = r.game_id WHERE r.id=?", (run_id,)).fetchone()
+    if head is None:
+        return None
+    return tuple(head), [tuple(r) for r in con.execute(
+        f"SELECT {columns(con)} FROM move_analyses WHERE run_id=? ORDER BY ply", (run_id,))]
+
+
+def _labels(head, plies: list[MoveAnalysis]) -> Iterator[MoveAnalysis]:
+    # BRIL-2 B: the mover's rating from the PGN (BR-A/C); every rule reads its stored searches only.
+    return labelling.label_steps(plies, json.loads(head[0]) if head[0] else [], ratings=labelling.game_ratings(head[1], head[2]))
+
+
 def relabel_rows(con: sqlite3.Connection, run_id: int) -> int:
     """Relabel one run from its stored rows inside the caller's transaction (`relabel_run`; the brilliant backfill,
     `core/brilliant_backfill.apply`); returns how many labels changed."""
-    fl = con.execute("SELECT r.final_lines_json, g.source, g.pgn FROM analysis_runs r "
-                     "JOIN games g ON g.id = r.game_id WHERE r.id=?", (run_id,)).fetchone()
-    if fl is None:
+    got = _stored(con, run_id)
+    if got is None:
         return 0                                   # replaced by a re-analysis meanwhile
-    rows = con.execute(f"SELECT {_COLS} FROM move_analyses WHERE run_id=? ORDER BY ply",
-                       (run_id,)).fetchall()
+    head, rows = got
     plies = [_to_ma(r) for r in rows]
-    # BRIL-2 B: the mover's rating from the PGN (BR-A/C); BR-F reads the stored search only.
-    new = labelling.label_game(plies, json.loads(fl[0]) if fl[0] else [],
-                               ratings=labelling.game_ratings(fl[1], fl[2]))
+    return write_labels(con, run_id, [r[0] for r in rows], plies, list(_labels(head, plies)))
+
+
+def relabel_run_steps(con: sqlite3.Connection, run_id: int) -> Iterator[int | None]:
+    """`relabel_run` in steps, for the website (BRIL-6 E1), which answers a click between two of them: one ply labelled per step, None
+    yielded after each, nothing written; then, in the last step, everything in one transaction (the labels, the stamp, the run's pattern
+    facts carried over: `patterns.carry_facts`), and how many labels changed is yielded. A run that is not what it was when its labels
+    were worked out (replaced, relabelled, its book flags changed) is left as it is: nothing yielded at the end."""
+    from zugzwang.core import patterns
+    got = _stored(con, run_id)
+    if got is None or got[0][4] is None:
+        return
+    head, rows = got
+    plies, new = [_to_ma(r) for r in rows], []
+    for ma in _labels(head, plies):
+        new.append(ma)
+        yield None
+    if con.in_transaction:
+        con.commit()                               # another writer's open write on the one connection: its own, kept
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if _stored(con, run_id) != got:
+            con.execute("ROLLBACK")
+            return
+        changed = write_labels(con, run_id, [r[0] for r in rows], plies, new)
+        patterns.carry_facts(con, run_id, head[3], plies, new)
+        con.execute("COMMIT")
+    except BaseException:
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        raise
+    yield changed
+
+
+def write_labels(con: sqlite3.Connection, run_id: int, ids: list[int], plies: list[MoveAnalysis], new: list[MoveAnalysis]) -> int:
+    """Write a run's labels (*new*, from its stored *plies*, whose row ids are *ids*), its summary and the version's stamp inside the
+    caller's transaction; returns how many labels changed. (The website labels a review in steps, then writes it here: BRIL-6 E.)"""
     summ = labelling.summary(new)
     changed = sum(1 for old, m in zip(plies, new) if old.classification != m.classification)
     con.executemany(
@@ -142,12 +196,12 @@ def relabel_rows(con: sqlite3.Connection, run_id: int) -> int:
         "score_after_mate=?, after_search_cp=?, after_search_mate=?, "
         "hard_only_move=? WHERE id=?",
         [(m.classification, m.score_after_cp, m.score_after_mate, m.after_search_cp,
-          m.after_search_mate, _hom(m.hard_only_move), r[0]) for r, m in zip(rows, new)])
+          m.after_search_mate, _hom(m.hard_only_move), rid) for rid, m in zip(ids, new)])
+    wa, ba, summ = real_guard.guard_accuracies(summ, summ["white"]["accuracy"], summ["black"]["accuracy"])  # ACC-FIX C2
     con.execute(
         "UPDATE analysis_runs SET payload_json=?, white_accuracy=?, black_accuracy=?, "
         "classifier_version=? WHERE id=?",
-        (json.dumps(summ), summ["white"]["accuracy"], summ["black"]["accuracy"],
-         CLASSIFIER_VERSION, run_id))
+        (json.dumps(summ), wa, ba, CLASSIFIER_VERSION, run_id))
     return changed
 
 

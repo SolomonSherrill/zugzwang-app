@@ -17,22 +17,15 @@
   --danger: var(--loss);
   --board-light: var(--board-stone-light);
   --board-dark: var(--board-stone-dark);
-  --side-white: #e8e2d4;
-  --side-white-ink: #2b2620;
-  --side-black: #2b2620;
-  --side-black-ink: #ece6da;
-
-  --bg-tile: var(--surface);
-  --accent-soft: rgba(237, 237, 239, 0.08);
-  --accent-line: rgba(237, 237, 239, 0.3);
-
-  --shadow-board: none;
-  --shadow-tile: none;
+  /* DESIGN-1 C4: --bg-tile, --accent-soft, --accent-line, --shadow-board, --shadow-tile, --radius-sm and --radius-lg removed: nothing
+     read them. The side swatches' colours are the website's side squares (DESIGN-1b, his yes: Games' figures, Review several) */
+  --side-white: #e8e2d4;      /* token-exempt: the side swatches' own (a board colour, as boardThemes.ts) */
+  --side-white-ink: #2b2620;  /* token-exempt: the side swatches' own */
+  --side-black: #2b2620;      /* token-exempt: the side swatches' own */
+  --side-black-ink: #ece6da;  /* token-exempt: the side swatches' own */
   --shadow-pop: var(--shadow-popover);
 
-  --radius-sm: var(--radius-control);
   --radius: var(--radius-panel);
-  --radius-lg: var(--radius-panel);
 
   --font-ui: var(--sans); /* Geist, bundled (src/lib/styles/fonts.css) */
 }
@@ -59,10 +52,10 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-board);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+  background: var(--text-3);
 }
 
 /* ── Shared controls ─────────────────────────────────────────────────────── */
@@ -79,46 +72,22 @@ button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  border-radius: 5px;
-  padding: 7px 14px;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-4);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.01em;
-  transition: background-color 90ms ease, color 90ms ease, border-color 90ms ease;
+  transition: background-color var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
 }
-.btn-accent {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn-accent:hover:not(:disabled) {
-  filter: brightness(1.07);
-}
-.btn-accent:disabled {
-  opacity: 0.45;
-}
-.btn-quiet {
-  background: transparent;
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-.btn-quiet:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--text-muted);
-}
-.btn-danger-confirm {
-  background: var(--danger);
-  color: #fff;
-}
-
 select,
 input[type='text'] {
   appearance: none;
   background: var(--bg-raised);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 6px 26px 6px 10px;
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-7) var(--space-2) var(--space-3);
   font-family: var(--font-ui);
   font-size: 13px;
 }
@@ -128,10 +97,14 @@ select {
   background-position: right 9px center;
 }
 select:hover {
-  border-color: var(--text-muted);
+  border-color: var(--text-3);
 }
 select:focus,
-button:focus-visible {
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+a[href]:focus-visible {
+  /* DESIGN-1 C4: text fields and links get the shared ring too (a component's own ring still wins) */
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -140,24 +113,24 @@ input[type='range'] {
   appearance: none;
   width: 100%;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-round);
   background: var(--border);
 }
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
-  background: var(--accent);
+  border-radius: var(--radius-round);
+  background: var(--primary);
   cursor: pointer;
 }
 
 .pulse-dot {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: pulse 1.1s ease-in-out infinite;
+  border-radius: var(--radius-round);
+  background: var(--primary);
+  animation: pulse var(--motion-loop) var(--ease) infinite;
 }
 @keyframes pulse {
   0%,
@@ -252,7 +225,7 @@ cg-board square.check {
 }
 .cg-wrap coords.ranks coord {
   transform: none;
-  padding-top: 3px;
+  padding-top: 3px; /* token-exempt: the board's own coordinates */
 }
 .cg-wrap coords.files {
   left: auto;
@@ -264,7 +237,7 @@ cg-board square.check {
    and 1 px above it keep each glyph where it was (its line box's centre stays 9.5 px from the box's top) and end on the edge */
 .cg-wrap coords.files coord {
   line-height: 17px;
-  padding-top: 1px;
+  padding-top: 1px; /* token-exempt: the board's own coordinates */
   flex: 1;
   padding-left: 0;
   text-align: right;
@@ -285,3 +258,71 @@ cg-board square.check {
 .cg-wrap.orientation-black coords coord:nth-child(2n) {
   color: var(--sq-light);
 }
+
+/* DESIGN-1 (DS-A, DESIGN.md "DESIGN-1"): every animation and transition off when motion is reduced. The switch is the app's own
+   rule for it (prefs.svelte.ts reducedMotion(): the system asks for reduced motion and Settings follows the system), set on <html>
+   as data-reduce-motion by App.svelte, so a component needs no rule of its own. Durations come from the motion tokens
+   (tokens.css: --motion-fast, --motion-standard, --motion-slow, --motion-loop, --ease); the gate's motion check holds both. */
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+  /* transition-delay is kept: a tooltip's wait (--delay-tooltip) is not motion, and without it tooltips flicker across a row */
+  scroll-behavior: auto !important;
+}
+
+/* ── DESIGN-1 (DS-D, DESIGN.md "DESIGN-1"): his feel list, shared. Every duration a motion token; all of it off under reduced motion
+   (the rule above). ── */
+@keyframes d1-arrive { from { opacity: 0; } }
+@keyframes d1-soft { from { opacity: 0.4; } }
+@keyframes d1-rise { from { opacity: 0; translate: 0 8px; } }
+@keyframes d1-pop { 0% { opacity: 0; scale: 0.6; } 60% { opacity: 1; scale: 1.12; } 100% { scale: 1; } }
+
+/* Press feedback: every control a step darker while it is pressed, by mouse or by touch (main.ts lets iOS Safari show :active).
+   A filter, so nothing moves and no component's own colours are overridden. */
+:where(button, [role='button'], [role='tab'], [role='menuitem'], [role='menuitemradio'], [role='option'], [role='switch'], [role='radio'], a[href], summary):active:not(:disabled):not([aria-disabled='true']) {
+  filter: brightness(0.82);
+}
+
+/* Menus, dialogs and the dimming behind them fade in. */
+:where([role='dialog'], [role='alertdialog'], [role='menu'], .scrim) {
+  animation: d1-arrive var(--motion-standard) var(--ease);
+}
+
+/* Newly loaded content fades in slightly: class="arrive" on what replaces a skeleton or a loading line. */
+.arrive {
+  animation: d1-soft var(--motion-standard) var(--ease);
+}
+
+/* The board's arrows fade in (CSS only: a step never waits on them; Board.svelte fades the last-move tint). His own arrows (.user)
+   show at once, under his hand. */
+svg.marks g.arrow:not(.user) {
+  animation: d1-arrive var(--motion-fast) var(--ease);
+}
+
+/* A short success mark (a puzzle solved, a line learned): the mark pops in once. */
+.d1-pop {
+  animation: d1-pop var(--motion-standard) var(--ease);
+}
+
+/* DESIGN-1b (his yes, confirm-drain): the armed Resign or Offer a draw shows its 3 s window draining (a game with Stockfish or a friend:
+   class="drains" on the pair) */
+.drains button[aria-pressed='true'] {
+  position: relative;
+  overflow: hidden;
+}
+.drains button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--text-2);
+  transform-origin: left;
+  animation: d1-drain 3s linear forwards; /* token-exempt: the confirm window's own length (requestAction's and ask's 3000 ms), not a motion */
+}
+@keyframes d1-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }

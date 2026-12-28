@@ -36,22 +36,23 @@
 <style>
   .tmoves {
     display: grid;
-    gap: 2px 0;
+    gap: var(--space-1) 0;
     font-variant-numeric: tabular-nums;
   }
   .mrow {
     display: grid;
     grid-template-columns: 30px minmax(0, 96px) minmax(0, 96px);   /* T3Train: the cells hug the moves */
-    gap: 4px 8px;
+    gap: var(--space-1) var(--space-3);
     align-items: center;
   }
   .num {
     color: var(--text-3);
   }
   .cell {
-    padding: 3px 6px;
+    transition: background-color var(--motion-fast) var(--ease);   /* DESIGN-1 C4 (DS-A): the hover on the fast speed */
+    padding: var(--space-1) var(--space-2);
     border: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-board);
     background: transparent;
     color: var(--text-2);
     font: inherit;
@@ -81,7 +82,7 @@
     text-decoration: line-through;
   }
   .hint {
-    margin-left: 6px;
+    margin-left: var(--space-2);
     color: var(--text-3);
     font-size: 11px;
   }

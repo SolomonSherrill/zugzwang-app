@@ -220,7 +220,7 @@ def test_the_hand_relabel_reads_the_stored_searches():
     spec = importlib.util.spec_from_file_location("cls_v3_relabel", p)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert mod.COLS.endswith("declined_json")
+    assert mod.COLS.endswith("declined_json, deep_json")
     row = (1, 1, 32, BXH6_FEN, "e3h6", "e3h6", BXH6_PV, 402, None, 427, None, "e3f4", 155, None, "great", 0, None,
            None, None, None, 390, None, 22, '{"g7h6": [861, null, []]}')
     assert mod.to_ma(row).declined_json == '{"g7h6": [861, null, []]}'

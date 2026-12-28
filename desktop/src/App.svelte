@@ -19,15 +19,22 @@
   import { capabilities, offers, PLATFORM } from './lib/platform'
   import { initWebEngine, webEngine } from './lib/web/webEngine.svelte'
   import WebEngineNotice from './lib/web/WebEngineNotice.svelte'
+  import MemoryNotice from './lib/web/MemoryNotice.svelte'
   import PhoneReviewSheet from './lib/web/PhoneReviewSheet.svelte'
   import PhoneTabs from './lib/web/PhoneTabs.svelte'
+  import { stoppedRun } from './lib/web/reviewResume'
   import { phone } from './lib/web/phone.svelte'
+  import OtherTab from './lib/web/OtherTab.svelte'
+  import { ownerNotice } from './lib/web/libraryOwner.svelte'
+  import { webStart } from './lib/web/webStart.svelte'
+  import { webUpdate } from './lib/web/webUpdate.svelte'
   import CommandMenu from './lib/shell/CommandMenu.svelte'
   import { startSound } from './lib/sound/sound.svelte'
   import ShortcutsSheet from './lib/shell/ShortcutsSheet.svelte'
   import FrameMeter from './lib/shell/FrameMeter.svelte'
   import { isShortcut } from './lib/shell/shortcuts'
   import { commandMenu, commandsFor, registerCommands } from './lib/shell/commands.svelte'
+  import { touch } from './lib/web/touch.svelte'
   import GameReview from './lib/review/GameReview.svelte'
   import ScreenBoundary from './lib/shell/ScreenBoundary.svelte'
   import AnalysisScreen from './lib/analysis/AnalysisScreen.svelte'
@@ -35,7 +42,7 @@
   import SettingsView from './lib/settings/SettingsView.svelte'
   import PuzzlesView from './lib/puzzles/PuzzlesView.svelte'
   import type { GameSummary } from './lib/api'
-  import { prefs } from './lib/prefs.svelte'
+  import { prefs, reducedMotion } from './lib/prefs.svelte'
   import { SHOW_FRIENDS, SHOW_TRAINER } from './lib/build'
   import FriendsView from './lib/friends/FriendsView.svelte'
   import FriendProfile from './lib/friends/FriendProfile.svelte'
@@ -278,6 +285,10 @@
         .catch(() => {})
     }
   })
+  // DESIGN-1 (DS-A): reduced motion on <html>, so app.css turns every animation and transition off at once
+  $effect(() => {
+    document.documentElement.toggleAttribute('data-reduce-motion', reducedMotion())
+  })
   // OPEN-6 D4: while the app is idle, the repertoire's openings are engine-checked in the background
   $effect(() => {
     if (!SHOW_TRAINER || backend !== 'up') return
@@ -302,6 +313,37 @@
       .listGames(5)
       .then((r) => (recent = r.games))
       .catch(() => (recent = null))
+  })
+  // WEB-1c C2: a text box has focus (the phone's keyboard is up): the tabs step aside
+  let typing = $state(false)
+  const typingBox = (t: EventTarget | null) =>
+    t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit', 'file', 'color'].includes(t.type))
+  $effect(() => {
+    if (!phone.on) {
+      typing = false
+      return
+    }
+    const on = (e: FocusEvent) => (typing = typingBox(e.target))
+    const off = () => setTimeout(() => (typing = typingBox(document.activeElement)), 0)
+    window.addEventListener('focusin', on)
+    window.addEventListener('focusout', off)
+    return () => {
+      window.removeEventListener('focusin', on)
+      window.removeEventListener('focusout', off)
+    }
+  })
+  // WEB-1c C2: the phone's touch rules (44 px targets, 16 px text boxes) hang on <html class="phone">, the website's phone only,
+  // so dialogs outside the shell follow them too
+  $effect(() => {
+    if (typeof document !== 'undefined') document.documentElement.classList.toggle('phone', phone.on)
+  })
+  // WEB-1c C1: a phone review a reload stopped (the phone dropped the tab) opens again, and the phone Review starts it again
+  let resumeAsked = false
+  $effect(() => {
+    if (PLATFORM !== 'web' || !phone.on || backend !== 'up' || resumeAsked) return
+    resumeAsked = true
+    const id = stoppedRun()
+    if (id !== null && route === 'home') openReview(id)
   })
   // ── FIX-1 E: the welcome on a new install (no account, no games, never answered), the walkthrough, the hints ──
   let welcomeMode = $state<'welcome' | 'tour'>('welcome')
@@ -354,6 +396,9 @@
   // C8: "?" opens the shortcuts sheet, generated from the key registry; Esc closes it
   let sheetOpen = $state(false)
   function onGlobalKey(e: KeyboardEvent) {
+    // WEB-1c C4: on a touch screen no key opens the command menu, the shortcuts sheet or the frame meter (a phone keyboard's keys
+    // included: a Bluetooth keyboard's ⌘K, a "?" typed outside a box)
+    if (touch.on) return
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       commandMenu.open = !commandMenu.open
@@ -437,9 +482,11 @@
   })
 </script>
 
-<div class="shell" class:phone={phone.on && route !== 'welcome'}>
+<div class="shell" class:phone={phone.on && route !== 'welcome'} class:notabs={phone.on && (route === 'review' || typing)}>
   {#if phone.on}
-    {#if route !== 'welcome'}<PhoneTabs active={sidebarActive ?? route} onnav={(r) => navTo(r as Route)} />{/if}
+    <!-- WEB-1c C1 (WB6): the phone Review has its own bottom bar (‹ Next moment ›) and no tabs under it -->
+    <!-- WEB-1c C2: no tabs while a text box has the keyboard up (as phones' own apps do), so they never cover the box -->
+    {#if route !== 'welcome' && route !== 'review' && !typing}<PhoneTabs active={sidebarActive ?? route} onnav={(r) => navTo(r as Route)} />{/if}
   {:else}
   <Sidebar
     active={sidebarActive}
@@ -451,7 +498,7 @@
     currentGameId={reviewTarget?.gameId ?? null}
     onnav={(r) => navTo(r as Route)}
     onopengame={openReview}
-    onsearch={() => (commandMenu.open = true)}
+    onsearch={touch.on ? null : () => (commandMenu.open = true)}
     onopenjob={openJob}
   />
   {/if}
@@ -460,7 +507,8 @@
        on its loading state -->
   <main class="content">
     {#if spawnError}
-      <div class="spawn-error">Zugzwang could not start its engine: {spawnError}. Quit and reopen Zugzwang.</div>
+      <!-- WEB-1b C4: the website's words (a reload restarts a web page) -->
+      <div class="spawn-error">Zugzwang could not start its engine: {spawnError}. {PLATFORM === 'web' ? 'Reload the page.' : 'Quit and reopen Zugzwang.'}</div>
     {:else}
       <!-- FRIENDS-2: challenges to you, on any screen (ruling S2); BETA-6 (S6): a floating card, in no screen's flow;
            FIX-B6 (S8): where it would cover a control, a strip at the top of the content instead -->
@@ -602,7 +650,31 @@
 <!-- Overlaid rather than placed in the layout: every screen needs the backend,
      so this has to be visible from all of them without any of them reserving
      space for a bar that is almost never there. -->
-{#if backend === 'restarting'}
+{#if PLATFORM === 'web'}
+  <!-- WEB-1b C1, C4 (WEB.md "WEB-1b"): the website's own words. A start waiting for the library says so; a stop says
+       "Reload the page" (a reload is what restarts a web page), not the desktop's "Quit and reopen" -->
+  {#if ownerNotice.shown}
+    <OtherTab />
+  {:else if webStart.held && backend !== 'up'}
+    <div class="banner backend-banner down" role="alert" data-testid="web-held">
+      Zugzwang is still open in another tab or window, so its library could not be opened here. Close it, then reload the page.
+      <button class="banner-x" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {:else if backend === 'restarting'}
+    <div class="banner backend-banner" role="status">
+      <span class="pulse-dot"></span> Zugzwang stopped working in this tab. Restarting…
+    </div>
+  {:else if backend === 'down'}
+    <div class="banner backend-banner down" role="alert" data-testid="web-down">
+      Zugzwang stopped working in this tab. Reload the page.
+      <button class="banner-x" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {:else if webStart.waiting}
+    <div class="banner backend-banner" role="status" data-testid="web-library-wait">
+      <span class="pulse-dot"></span> Opening your library: another page of Zugzwang is letting go of it…
+    </div>
+  {/if}
+{:else if backend === 'restarting'}
   <div class="banner backend-banner" role="status">
     <span class="pulse-dot"></span> The engine backend stopped. Restarting…
   </div>
@@ -619,7 +691,14 @@
   <UpdateCheck />
   <!-- UPDATE-1 (U7, U9): the rules file's banner, and the message of a site whose Sync is off -->
   <RulesNotice />
-  {#if PLATFORM === 'web'}<WebEngineNotice />{/if}
+  {#if PLATFORM === 'web'}<WebEngineNotice /><MemoryNotice />{/if}
+  <!-- WEB-1b C5: a newer build is deployed and this tab is busy (else it reloaded itself) -->
+  {#if PLATFORM === 'web' && webUpdate.ready}
+    <div class="banner" role="status" use:stacked data-testid="web-update">
+      A new version of Zugzwang is ready.
+      <button class="banner-x" onclick={() => location.reload()}>Reload</button>
+    </div>
+  {/if}
   <!-- REPORTS-1 (R4-R6): "Something went wrong." with "Send a report", the latest one -->
   <ReportLine />
   <!-- Relabel on update (BETA item 5) -->
@@ -641,9 +720,9 @@
     </div>
   {/if}
 </NoticeStack>
-<CommandMenu />
+{#if !touch.on}<CommandMenu />{/if}
 {#if reports.dialog}<ReportDialog />{/if}
-{#if sheetOpen}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
+{#if sheetOpen && !touch.on}<ShortcutsSheet onclose={() => (sheetOpen = false)} />{/if}
 {#if PLATFORM === 'web' && webEngine.sheet}<PhoneReviewSheet />{/if}
 {#if meterOn}<FrameMeter />{/if}
 <svelte:window onkeydown={onGlobalKey} />
@@ -684,9 +763,37 @@
     height: 100vh;
     display: flex;
   }
+  /* WEB-1c C2: on the website's phone layout every control is a touch target 44 px tall (a dense list, the engine lines'
+     30 px rows, excepted; the short ones are 44 px wide in their own components: a min-width here would let a flex row squeeze a
+     button below its text), and a text box's text is 16 px (iOS zooms the page on a smaller one) */
+  :global(html.phone button:not(.lrow):not([data-dense])),
+  :global(html.phone [role='button']:not([data-dense])),
+  :global(html.phone select),
+  :global(html.phone summary) {
+    min-height: 44px;
+  }
+  /* WB10-WB12: a screen's title on a phone is 17 px semibold */
+  :global(html.phone .content header h1) {
+    font-size: 17px;
+    font-weight: 600;
+  }
+  :global(html.phone label:has(> input[type='checkbox'])),
+  :global(html.phone label:has(> input[type='radio'])) {
+    min-height: 44px;
+  }
+  :global(html.phone input[type='text']),
+  :global(html.phone input[type='search']),
+  :global(html.phone input:not([type])),
+  :global(html.phone select),
+  :global(html.phone textarea) {
+    font-size: 16px;
+  }
   /* WEB-1 E: a phone's content ends above the bottom tabs */
   .shell.phone {
     height: calc(100dvh - var(--phone-tabs, 56px));
+  }
+  .shell.phone.notabs {
+    height: 100dvh;
   }
 
   .content {
@@ -708,12 +815,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--danger);
+    color: var(--loss);
     user-select: text;
   }
 
-  /* a notice's look: the top banners and the relabel banner (in the bottom notices' column) */
-  .banner {
+  /* a notice's look: the top banners and the relabel banner (in the bottom notices' column). DESIGN-1 (checker 1): and every notice a
+     component draws in the column (WebEngineNotice, MemoryNotice), which App's scoped rule never reached */
+  .banner,
+  :global(.notice-stack .banner) {
     display: flex;
     align-items: center;
     gap: var(--space-3);
@@ -727,29 +836,32 @@
   }
   .backend-banner {
     position: fixed;
-    top: 12px;
+    top: var(--space-4);
     left: 50%;
     transform: translateX(-50%);
     z-index: 1050;                               /* UX-2 (43): a notice, under every modal's scrim (1060) */
-    animation: pop 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    animation: pop var(--motion-standard) var(--ease);
   }
+  /* DESIGN-1 C4: its own "rise" entrance dropped: NoticeStack's rule (d1-rise) brings in every notice in the column, this one too */
   .banner.relabel {
     max-width: min(760px, calc(100vw - 32px));
     flex-wrap: wrap;
-    animation: rise 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .banner-x {
+  .banner-x,
+  :global(.notice-stack .banner-x) {
     border: none;
     background: none;
-    padding: 0 0 0 6px;
+    padding: 0 0 0 var(--space-2);
     color: var(--text-2);                        /* UX-2 (44): dimmer than its hover (it was --text already) */
     cursor: pointer;
     font: var(--secondary);
   }
-  .banner-x:hover {
+  .banner-x:hover,
+  :global(.notice-stack .banner-x:hover) {
     color: var(--text);
   }
-  .banner.down {
+  .banner.down,
+  :global(.notice-stack .banner.down) {
     color: var(--loss);
     border-color: var(--loss);
   }
@@ -762,6 +874,7 @@
     display: grid;
     place-items: center;
     background: var(--scrim);
+    animation: d1-arrive var(--motion-standard) var(--ease);   /* DESIGN-1 C4 (DS-D): the dimming fades in, as app.css's .scrim */
   }
   /* UX-2 (37): the top banners' entrance keeps the translateX(-50%) that centres them, so they rise in place instead of sliding
      in from the side (a function list unlike the element's own is interpolated as a matrix) */
@@ -769,13 +882,6 @@
     from {
       opacity: 0;
       transform: translateX(-50%) translateY(8px) scale(0.98);
-    }
-  }
-  /* a notice in the bottom column (no centring transform of its own) */
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(8px) scale(0.98);
     }
   }
 </style>
